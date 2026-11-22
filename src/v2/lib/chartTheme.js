@@ -11,10 +11,26 @@ export const CHART_TOKEN_VARS = {
   mono: '--mono',
 };
 
+/** Used when a var is unset or blank (dark theme), so a chart never gets an empty colour or font. */
+export const CHART_TOKEN_DEFAULTS = {
+  text: '#f2f3f7',
+  muted: '#9aa0b0',
+  line: '#ffffff1a',
+  accent: '#a78bfa',
+  good: '#7ee0a1',
+  bad: '#ff8a7a',
+  surface: '#1c1d25',
+  font: 'Urbanist, system-ui, sans-serif',
+  mono: '"JetBrains Mono", ui-monospace, monospace',
+};
+
 /** `getVar(name)` returns the raw custom-property value (e.g. from getComputedStyle). */
 export function chartTokensFrom(getVar) {
   return Object.fromEntries(
-    Object.entries(CHART_TOKEN_VARS).map(([key, name]) => [key, String(getVar(name) ?? '').trim()]),
+    Object.entries(CHART_TOKEN_VARS).map(([key, name]) => [
+      key,
+      String(getVar(name) ?? '').trim() || CHART_TOKEN_DEFAULTS[key],
+    ]),
   );
 }
 

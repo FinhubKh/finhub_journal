@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHART_TOKEN_DEFAULTS,
   CHART_TOKEN_VARS,
   chartTokensFrom,
   drawdownSegmentColor,
@@ -30,8 +31,21 @@ describe('chartTokensFrom', () => {
     expect(tokens.accent).toBe('value-of--accent');
   });
 
-  it('turns missing vars into empty strings', () => {
-    expect(chartTokensFrom(() => undefined).bad).toBe('');
+  it('falls back to the dark-theme default when a var is missing', () => {
+    const tokens = chartTokensFrom(() => undefined);
+    expect(tokens.bad).toBe('#ff8a7a');
+    expect(tokens).toEqual(CHART_TOKEN_DEFAULTS);
+  });
+
+  it('falls back to the default when a var is blank, and keeps vars that are set', () => {
+    const tokens = chartTokensFrom((name) => (name === '--accent' ? '#7c3aed' : '   '));
+    expect(tokens.accent).toBe('#7c3aed');
+    expect(tokens.text).toBe('#f2f3f7');
+    expect(tokens.mono).toBe('"JetBrains Mono", ui-monospace, monospace');
+  });
+
+  it('has a default for every token', () => {
+    expect(Object.keys(CHART_TOKEN_DEFAULTS).sort()).toEqual(Object.keys(CHART_TOKEN_VARS).sort());
   });
 });
 

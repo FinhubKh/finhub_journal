@@ -27,7 +27,6 @@ export default function Modal({ open, onClose, title, size = 'md', footer, child
 
     function onKeyDown(e) {
       if (e.key === 'Escape') {
-        e.stopPropagation();
         closeRef.current?.();
         return;
       }
@@ -39,10 +38,16 @@ export default function Modal({ open, onClose, title, size = 'md', footer, child
       }
       const first = list[0];
       const last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      const active = document.activeElement;
+      if (!list.includes(active)) {
+        // Focus is on the panel itself (or somewhere outside the list): pull it back in
+        // instead of letting Tab walk out of the dialog.
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && active === last) {
         e.preventDefault();
         first.focus();
       }
@@ -62,7 +67,11 @@ export default function Modal({ open, onClose, title, size = 'md', footer, child
       className="v2-modal"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) closeRef.current?.();
+        if (e.target !== e.currentTarget) return;
+        // Stop the browser's default mousedown focus change from stealing the focus
+        // that closing (the effect cleanup) restores to the opener.
+        e.preventDefault();
+        closeRef.current?.();
       }}
     >
       <div
