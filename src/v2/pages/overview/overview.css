@@ -37,6 +37,9 @@
 .ov-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ov-row--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
+/* Classic cards in a 2-up row stretch to the row height (their wrapper is the grid item). */
+.ov-row--even > .v2-reskin > * { height: 100%; }
+
 /* ── Equity ───────────────────────────────────────────── */
 .ov-equity { display: flex; flex-direction: column; min-height: 340px; }
 .ov-equity__canvas { position: relative; flex: 1; min-height: 240px; }
@@ -161,12 +164,16 @@
 
 @media (max-width: 1023px) {
   .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-row,
+  /* .ov-row--3 is excluded so it keeps its 2-column tablet layout (set at <=1279px);
+     it only collapses to 1 column in the <=639px block below. */
+  .ov-row:not(.ov-row--3),
   .ov-row--even { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 639px) {
   .ov-row--3 { grid-template-columns: minmax(0, 1fr); }
+  .ov-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-chips > :last-child { grid-column: 1 / -1; }
   .ov-head__actions,
   .ov-head__acct { width: 100%; }
   .ov-head__name { font-size: var(--fs-3xl); }

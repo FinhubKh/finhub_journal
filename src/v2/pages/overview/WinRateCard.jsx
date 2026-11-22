@@ -2,10 +2,8 @@ import GlassCard from '../../ui/GlassCard';
 
 const ARC = 'M10 60 A50 50 0 0 1 110 60';
 
-export default function WinRateCard({ wins = 0, losses = 0 }) {
-  const total = wins + losses;
-  const rate = total > 0 ? Math.round((wins / total) * 100) : 0;
-
+/** `rate` is the same whole-number win rate the KPI row shows (stats.wr); wins/losses only label the dial. */
+export default function WinRateCard({ rate = 0, wins = 0, losses = 0 }) {
   return (
     <GlassCard title="Win rate" actions={<span className="v2-dim num">{wins}W · {losses}L</span>}>
       <div className="ov-dial" role="img" aria-label={`Win rate ${rate}%`}>
@@ -17,7 +15,7 @@ export default function WinRateCard({ wins = 0, losses = 0 }) {
         </svg>
         <span className="ov-dial__label num">{rate}%</span>
       </div>
-      <p className="ov-dial__note">Closed trades only</p>
+      <p className="ov-dial__note">Of closed trades</p>
     </GlassCard>
   );
 }

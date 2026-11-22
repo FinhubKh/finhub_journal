@@ -1,8 +1,27 @@
+import { useMemo } from 'react';
+import { useAppData } from '../../../context/AppDataContext';
 import SiacLogo from '../../../components/common/SiacLogo';
 import PortfolioBreakdown from '../../../components/dashboard/PortfolioBreakdown';
 import SiacSummaryCard from '../../../components/dashboard/SiacSummaryCard';
 import RiskEligibilityPanel from '../../../components/settings/RiskEligibilityPanel';
 import GlassCard from '../../ui/GlassCard';
+
+/**
+ * True when classic PortfolioBreakdown would render a card. It returns null unless MORE THAN ONE
+ * journal row both matches a trading account and has trades (trade_count > 0), so its wrapper
+ * would otherwise leave an empty half-column. Keep this row filter in step with
+ * src/components/dashboard/PortfolioBreakdown.jsx.
+ */
+function usePortfolioBreakdownVisible() {
+  const { journalAccounts, tradingAccounts } = useAppData();
+  return useMemo(() => {
+    const byId = Object.fromEntries(tradingAccounts.map((a) => [a.id, a]));
+    const rows = (journalAccounts || []).filter((row) => (
+      byId[row.account_id] && (Number(row.trade_count) || 0) > 0
+    ));
+    return rows.length > 1;
+  }, [journalAccounts, tradingAccounts]);
+}
 
 /**
  * Single account: full SIAC eligibility. Portfolio: accounts list + per-account SIAC status.
@@ -18,6 +37,8 @@ export default function SiacSection({
   onSelectAccount,
   onChanged,
 }) {
+  const showBreakdown = usePortfolioBreakdownVisible();
+
   if (isAccountView) {
     return (
       <section ref={sectionRef} aria-label="SIAC eligibility">
@@ -43,14 +64,27 @@ export default function SiacSection({
     );
   }
 
+  const siac = (
+    <div className="v2-reskin">
+      <SiacSummaryCard accounts={accounts} onSelectAccount={onSelectAccount} onChanged={onChanged} />
+    </div>
+  );
+
+  // Without the breakdown the SIAC card takes the full width instead of leaving a blank column.
+  if (!showBreakdown) {
+    return (
+      <section ref={sectionRef} aria-label="Accounts and SIAC">
+        {siac}
+      </section>
+    );
+  }
+
   return (
     <section ref={sectionRef} className="ov-row ov-row--even" aria-label="Accounts and SIAC">
       <div className="v2-reskin">
         <PortfolioBreakdown />
       </div>
-      <div className="v2-reskin">
-        <SiacSummaryCard accounts={accounts} onSelectAccount={onSelectAccount} onChanged={onChanged} />
-      </div>
+      {siac}
     </section>
   );
 }

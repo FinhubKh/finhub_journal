@@ -56,6 +56,11 @@
 .v2-kpi--sm { gap: 4px; padding: 12px 14px; }
 .v2-kpi--sm .v2-kpi__value { font-size: var(--fs-xl); }
 
+/* .v2-kpi--sm (above) is more specific, so only the large tiles shrink. */
+@media (max-width: 639px) {
+  .v2-kpi__value { font-size: var(--fs-2xl); }
+}
+
 [data-tone="good"] > .v2-kpi__value,
 .v2-stat[data-tone="good"] .v2-stat__value { color: var(--good); }
 [data-tone="bad"] > .v2-kpi__value,
