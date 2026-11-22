@@ -15,11 +15,12 @@ function EmbeddedLeaderboard() {
 }
 
 /** Native v2 pages. A page key listed here wins over its classic fallback in PAGES. */
-const NATIVE_PAGES = {};
+const NATIVE_PAGES = {
+  overview: lazy(() => import('./pages/overview/OverviewPage')),
+};
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
 const PAGES = {
-  overview: lazy(() => import('../pages/OverviewPage')),
   log: lazy(() => import('../pages/LogPage')),
   calendar: lazy(() => import('../pages/CalendarPage')),
   checklist: lazy(() => import('../pages/ChecklistPage')),
