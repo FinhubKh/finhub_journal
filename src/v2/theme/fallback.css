@@ -87,7 +87,13 @@
    Join the same layer and win on specificity instead: the extra .v2-reskin class
    gives (0,3,0) against their (0,2,0). Classic keeps its own look outside .v2-reskin.
    No light-mode counterpart is needed: styles.css has no !important rules on these
-   classes outside [data-theme="dark"]. */
+   classes outside [data-theme="dark"].
+
+   The violet/hover rules below follow the same recipe for classic's emerald-green accent
+   remap (src/styles.css, "Precise Dark Mode Accent Mapping") and its hover:bg-zinc-50/100
+   rule, so re-skinned pages use the v2 accent instead. Selectors are comma lists, not :is(),
+   so each keeps its own specificity: base (0,3,0), :hover/:focus variants (0,4,0). Classic's
+   variants are (0,2,0)/(0,3,0), so every one of them is beaten. */
 @layer components {
   /* Page backgrounds disappear so the glass shows through. */
   [data-theme="dark"] .v2-reskin :is(.bg-zinc-50, .dark\:bg-zinc-950) {
@@ -113,5 +119,45 @@
     .dark\:border-zinc-800, .dark\:border-zinc-700
   ) {
     border-color: var(--line) !important;
+  }
+
+  /* Violet text (classic: green) follows the v2 accent. */
+  [data-theme="dark"] .v2-reskin .text-violet-500,
+  [data-theme="dark"] .v2-reskin .text-violet-600,
+  [data-theme="dark"] .v2-reskin .text-violet-700,
+  [data-theme="dark"] .v2-reskin .hover\:text-violet-600:hover,
+  [data-theme="dark"] .v2-reskin .hover\:text-violet-700:hover {
+    color: var(--accent) !important;
+  }
+
+  /* Solid violet fills (classic: green) become the accent, with its own on-accent text. */
+  [data-theme="dark"] .v2-reskin .bg-violet-500,
+  [data-theme="dark"] .v2-reskin .bg-violet-600,
+  [data-theme="dark"] .v2-reskin .hover\:bg-violet-500:hover,
+  [data-theme="dark"] .v2-reskin .hover\:bg-violet-600:hover {
+    background-color: var(--accent) !important;
+    color: var(--on-accent) !important;
+  }
+
+  /* Light violet tints and their hovers (classic: green) become a soft accent wash. */
+  [data-theme="dark"] .v2-reskin .bg-violet-50,
+  [data-theme="dark"] .v2-reskin .bg-violet-100,
+  [data-theme="dark"] .v2-reskin .hover\:bg-violet-50:hover,
+  [data-theme="dark"] .v2-reskin .hover\:bg-violet-100:hover {
+    background-color: color-mix(in oklab, var(--accent) 16%, transparent) !important;
+  }
+
+  /* Violet borders, including the focus state (classic: green). */
+  [data-theme="dark"] .v2-reskin .border-violet-200,
+  [data-theme="dark"] .v2-reskin .border-violet-300,
+  [data-theme="dark"] .v2-reskin .border-violet-600,
+  [data-theme="dark"] .v2-reskin .focus\:border-violet-500:focus {
+    border-color: color-mix(in oklab, var(--accent) 45%, transparent) !important;
+  }
+
+  /* Neutral row hover (classic: flat #222) uses the v2 well. */
+  [data-theme="dark"] .v2-reskin .hover\:bg-zinc-50:hover,
+  [data-theme="dark"] .v2-reskin .hover\:bg-zinc-100:hover {
+    background-color: var(--well-2) !important;
   }
 }
