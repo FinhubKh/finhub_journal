@@ -4,6 +4,7 @@ import TradeModal from '../components/modals/TradeModal';
 import { TradeModalProvider } from '../context/TradeModalContext';
 import ClassicInGlass from './ClassicInGlass';
 import V2ErrorBoundary from './ErrorBoundary';
+import V2Page from './V2Page';
 import V2Shell from './shell/V2Shell';
 import { DASHBOARD_ROUTES, V2_DASHBOARD, legacyTabToV2Path, toClassicTarget } from './shell/nav';
 
@@ -12,6 +13,9 @@ const LeaderboardPage = lazy(() => import('../pages/LeaderboardPage'));
 function EmbeddedLeaderboard() {
   return <LeaderboardPage embedded />;
 }
+
+/** Native v2 pages. A page key listed here wins over its classic fallback in PAGES. */
+const NATIVE_PAGES = {};
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
 const PAGES = {
@@ -44,12 +48,15 @@ export default function V2Dashboard() {
           <Routes>
             <Route index element={<LegacyTabRedirect />} />
             {DASHBOARD_ROUTES.map(({ path, page, fill }) => {
-              const Page = PAGES[page];
+              const Native = NATIVE_PAGES[page];
+              const Classic = PAGES[page];
               return (
                 <Route
                   key={path}
                   path={path}
-                  element={<ClassicInGlass fill={fill}><Page /></ClassicInGlass>}
+                  element={Native
+                    ? <V2Page><Native /></V2Page>
+                    : <ClassicInGlass fill={fill}><Classic /></ClassicInGlass>}
                 />
               );
             })}
