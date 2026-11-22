@@ -26,7 +26,7 @@ export function BrandLogo({
   as = 'link',
 }) {
   const appPath = useAppPath();
-  const href = to ?? appPath('/');
+  const href = to === undefined ? appPath('/') : to; // null/'' still means "no link"
   const onDark = tone === 'onDark';
   const img = (
     <img
