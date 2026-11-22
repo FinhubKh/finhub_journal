@@ -378,7 +378,7 @@ export default function LandingPage() {
           </nav>
           <div className="flex items-center gap-2">
             {isAuthenticated ? (
-              <Link to={isAdmin ? '/admin' : '/dashboard'} className={btnPrimary}>{isAdmin ? 'Open Admin' : 'Open Journal'}</Link>
+              <Link to={appPath(isAdmin ? '/admin' : '/dashboard')} className={btnPrimary}>{isAdmin ? 'Open Admin' : 'Open Journal'}</Link>
             ) : (
               <>
                 <Link to={appPath('/login')} className={`${btnOutline} hidden sm:inline-flex`}>Sign in</Link>
@@ -404,7 +404,7 @@ export default function LandingPage() {
             </p>
             <div className="landing-hero-in landing-hero-in-d2 mt-8 flex flex-wrap gap-3">
               {isAuthenticated ? (
-                <Link to={isAdmin ? '/admin' : '/dashboard'} className={btnPrimaryLg}>{isAdmin ? 'Open Admin' : 'Go to Journal'}</Link>
+                <Link to={appPath(isAdmin ? '/admin' : '/dashboard')} className={btnPrimaryLg}>{isAdmin ? 'Open Admin' : 'Go to Journal'}</Link>
               ) : (
                 <>
                   <Link to={appPath('/login?mode=signup')} className={btnPrimaryLg}>Start for free</Link>
@@ -609,7 +609,7 @@ export default function LandingPage() {
           <ScrollReveal delay={80} className="mt-8 flex flex-wrap items-center justify-center gap-3">
             {isAuthenticated ? (
               <Link
-                to={isAdmin ? '/admin' : '/dashboard/accounts?add=1'}
+                to={appPath(isAdmin ? '/admin' : '/dashboard/accounts?add=1')}
                 className={btnPrimaryLg}
               >
                 {isAdmin ? 'Open Admin' : 'Connect MetaTrader'}
@@ -691,7 +691,7 @@ export default function LandingPage() {
             </Link>
           )}
           {isAuthenticated && (
-            <Link to={isAdmin ? '/admin' : '/dashboard'} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
+            <Link to={appPath(isAdmin ? '/admin' : '/dashboard')} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
               {isAdmin ? 'Open Admin Panel' : 'Open your journal'}
             </Link>
           )}

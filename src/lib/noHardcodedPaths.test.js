@@ -12,6 +12,12 @@ const ALLOW_DIRS = ['v2/'];
 // navigate('/…'  navigate(`/…   to="/…"   to={'/…'}   to={`/…`}
 const PATTERN = /(?:navigate\(\s*|\bto=\{?\s*)['"`]\//;
 
+// Broader check: a link-ish construct (to= / to: / navigate() and a /dashboard-style string
+// literal on the same line, without appPath(). Catches ternaries like
+// to={isAdmin ? '/admin' : '/dashboard'} that PATTERN misses.
+const LINK_CTX = /(\bto=|\bto:|navigate\()/;
+const APP_ROUTE_LITERAL = /['"`]\/(dashboard|login|admin|leaderboard|share)\b/;
+
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -27,7 +33,9 @@ describe('internal links in shared code', () => {
       const rel = relative(SRC, file).split('\\').join('/');
       if (ALLOW_FILES.includes(rel) || ALLOW_DIRS.some((d) => rel.startsWith(d))) continue;
       readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
-        if (PATTERN.test(line)) offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
+        const hardcoded = PATTERN.test(line)
+          || (LINK_CTX.test(line) && APP_ROUTE_LITERAL.test(line) && !line.includes('appPath('));
+        if (hardcoded) offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
       });
     }
     expect(offenders).toEqual([]);
