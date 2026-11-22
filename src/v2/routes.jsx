@@ -1,0 +1,48 @@
+import { lazy } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppDataProvider } from '../context/AppDataContext';
+import { BasePathProvider } from '../context/BasePathContext';
+import { V2_BASE } from '../lib/basePath';
+import { AdminRoute, GuestRoute, ProtectedRoute } from '../routes/guards';
+import ClassicInGlass from './ClassicInGlass';
+import V2Root from './V2Root';
+
+const V2Dashboard = lazy(() => import('./V2Dashboard'));
+const LandingPage = lazy(() => import('../pages/LandingPage'));
+const AuthPage = lazy(() => import('../pages/AuthPage'));
+const LeaderboardPage = lazy(() => import('../pages/LeaderboardPage'));
+const PublicSharePage = lazy(() => import('../pages/PublicSharePage'));
+const PublicBacktestPage = lazy(() => import('../pages/PublicBacktestPage'));
+const AdminPage = lazy(() => import('../pages/AdminPage'));
+
+function Public({ children }) {
+  return <ClassicInGlass variant="public">{children}</ClassicInGlass>;
+}
+
+export default function V2Routes() {
+  return (
+    <BasePathProvider base={V2_BASE}>
+      <V2Root>
+        <Routes>
+          <Route index element={<Public><LandingPage /></Public>} />
+          <Route path="login" element={<GuestRoute><Public><AuthPage /></Public></GuestRoute>} />
+          <Route path="leaderboard" element={<Public><LeaderboardPage /></Public>} />
+          <Route path="share/:token" element={<Public><PublicSharePage /></Public>} />
+          <Route path="share/backtest/:token" element={<Public><PublicBacktestPage /></Public>} />
+          <Route
+            path="dashboard/*"
+            element={(
+              <ProtectedRoute>
+                <AppDataProvider>
+                  <V2Dashboard />
+                </AppDataProvider>
+              </ProtectedRoute>
+            )}
+          />
+          <Route path="admin" element={<AdminRoute><Public><AdminPage /></Public></AdminRoute>} />
+          <Route path="*" element={<Navigate to={V2_BASE} replace />} />
+        </Routes>
+      </V2Root>
+    </BasePathProvider>
+  );
+}

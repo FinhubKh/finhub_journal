@@ -14,6 +14,7 @@ const AdminPage = lazy(() => import('./pages/AdminPage'));
 const PublicSharePage = lazy(() => import('./pages/PublicSharePage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
 const PublicBacktestPage = lazy(() => import('./pages/PublicBacktestPage'));
+const V2Routes = lazy(() => import('./v2/routes'));
 
 function AppChrome({ children }) {
   const { theme } = useTheme();
@@ -68,6 +69,7 @@ export default function App() {
                   </AdminRoute>
                 )}
               />
+              <Route path="/v2/*" element={<V2Routes />} />
               <Route path="/app" element={<Navigate to="/dashboard" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
