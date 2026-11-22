@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { LuPanelLeftClose } from 'react-icons/lu';
-import { getUserDisplayName, getUserEmail } from '../../api/auth';
 import { BrandLogo } from '../../components/BrandLogo';
 import AccountViewDropdown from '../../components/layout/AccountViewDropdown';
+import { useAuth } from '../../context/AuthContext';
 import { IconButton } from '../ui/IconButton';
 import { PRIMARY_NAV, TRAILING_NAV, V2_DASHBOARD } from './nav';
 import { NavIcon } from './navIcons';
@@ -17,8 +17,9 @@ function SideLink({ item }) {
 }
 
 export default function Sidebar({ onFold }) {
-  const name = getUserDisplayName();
-  const email = getUserEmail();
+  const { user } = useAuth();
+  const name = user?.user_metadata?.display_name || '';
+  const email = user?.email || '';
 
   return (
     <aside className="v2-side v2-glass" aria-label="Sidebar">

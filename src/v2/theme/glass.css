@@ -338,6 +338,10 @@
 }
 
 .v2-top {
+  /* Its own stacking context (backdrop-filter) would otherwise paint under the later
+     .v2-classic panel, hiding the avatar menu. Stays below the dock (40) and classic modals. */
+  position: relative;
+  z-index: 30;
   display: flex;
   flex-shrink: 0;
   align-items: center;

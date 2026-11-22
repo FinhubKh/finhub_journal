@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LuLogOut, LuMoon, LuPlus, LuSettings, LuSun } from 'react-icons/lu';
-import { getUserDisplayName, getUserEmail } from '../../api/auth';
 import ManualTradeModal from '../../components/modals/ManualTradeModal';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -15,13 +14,13 @@ import { V2_DASHBOARD, navItemForPath } from './nav';
 export default function Topbar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [addOpen, setAddOpen] = useState(false);
 
   const title = navItemForPath(pathname)?.label ?? 'Dashboard';
-  const name = getUserDisplayName();
-  const email = getUserEmail();
+  const name = user?.user_metadata?.display_name || '';
+  const email = user?.email || '';
 
   async function handleSignOut() {
     await signOut();
