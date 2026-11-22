@@ -26,7 +26,7 @@ import RiskEligibilityPanel from '../components/settings/RiskEligibilityPanel';
 import SiacLogo from '../components/common/SiacLogo';
 import { computeOverviewMetrics, formatProfitFactor } from '../lib/overviewMetrics';
 import { bucketDailyByMonth, EMPTY_YEAR_BUCKETS, yearsFromDates } from '../lib/calendarCells';
-import { fetchTradeExtremes } from '../api/journal';
+import { useTradeExtremes } from '../hooks/useTradeExtremes';
 import { useAppPath } from '../context/BasePathContext';
 
 function StatTile({ label, value, hint, tone = 'neutral' }) {
@@ -723,24 +723,9 @@ export default function OverviewPage() {
   const showEligibility = viewMode === 'account' && Boolean(activeAccount);
 
   const [activeSection, setActiveSection] = useState('overview');
-  const [tradeExtremes, setTradeExtremes] = useState({ bestTrade: 0, worstTrade: 0 });
 
   const scopedAccountId = viewMode === 'account' && activeAccountId ? activeAccountId : null;
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const extremes = await fetchTradeExtremes(scopedAccountId, { accounts: tradingAccounts });
-        if (!cancelled) setTradeExtremes(extremes);
-      } catch {
-        if (!cancelled) setTradeExtremes({ bestTrade: 0, worstTrade: 0 });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [scopedAccountId, tradesEpoch, tradingAccounts]);
+  const tradeExtremes = useTradeExtremes(scopedAccountId, tradingAccounts, tradesEpoch);
 
   const tabs = useMemo(() => {
     const next = [
