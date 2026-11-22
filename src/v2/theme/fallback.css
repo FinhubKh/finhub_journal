@@ -1,0 +1,69 @@
+/* TEMPORARY (phases 1–5). Lets classic pages sit inside the v2 shell until their
+   native version ships. Delete this file and ClassicInGlass.jsx in phase 6.
+
+   Two independent classes:
+   .v2-classic--app / --public  layout frame for a classic page
+   .v2-reskin                   remaps the most common classic surfaces to v2 tokens
+
+   Rules here are unlayered, so they beat Tailwind utilities (which live in @layer). */
+
+/* ── Frame ─────────────────────────────────────────────── */
+.v2-classic {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Glass panel WITHOUT backdrop-filter on the element itself: classic pages render
+   `fixed inset-0` modals, and backdrop-filter would trap them inside this panel.
+   The blur lives on a pseudo-element instead. No z-index/isolation here, so modals
+   still stack above the dock. */
+.v2-classic--app {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+
+.v2-classic--app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--rim), var(--shadow);
+  pointer-events: none;
+}
+
+.v2-classic--app.is-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.v2-classic--public { min-height: 100dvh; }
+
+/* ── Re-skin ───────────────────────────────────────────── */
+.v2-reskin { font-family: var(--font); }
+
+/* Page backgrounds disappear so the glass shows through. */
+.v2-reskin .bg-zinc-50 { background-color: transparent; }
+[data-theme="dark"] .v2-reskin .dark\:bg-zinc-950 { background-color: transparent; }
+
+/* Cards and popovers become an opaque "float" surface (readable even over other content). */
+.v2-reskin .bg-white { background-color: var(--float); }
+[data-theme="dark"] .v2-reskin .dark\:bg-zinc-900 { background-color: var(--float); }
+
+/* Subtle fills become wells. */
+.v2-reskin :is(.bg-zinc-100, .bg-zinc-200) { background-color: var(--well); }
+[data-theme="dark"] .v2-reskin :is(.dark\:bg-zinc-800, .dark\:bg-zinc-800\/80, .dark\:bg-zinc-900\/40) {
+  background-color: var(--well);
+}
+
+/* Borders. */
+.v2-reskin :is(.border-zinc-100, .border-zinc-200) { border-color: var(--line); }
+[data-theme="dark"] .v2-reskin :is(.dark\:border-zinc-800, .dark\:border-zinc-700) { border-color: var(--line); }
