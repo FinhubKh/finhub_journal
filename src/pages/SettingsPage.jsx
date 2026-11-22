@@ -9,6 +9,7 @@ import {
   btnDanger, btnGhost, btnPrimary, card, cardBody,
   input, label, msgError, msgSuccess, sectionLabel,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
 
 function SettingsSection({ title, children, id }) {
   return (
@@ -33,6 +34,7 @@ function SettingsRow({ title, sub, children }) {
 
 export default function SettingsPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert } = useDialog();
   const { signOut, setDisplayName } = useAuth();
 
@@ -100,7 +102,7 @@ export default function SettingsPage() {
       <div className="flex flex-1 flex-col space-y-5">
         <SettingsSection title="Profile">
           <SettingsRow title="Signed in as" sub={email}>
-            <button className={btnDanger} type="button" onClick={async () => { await signOut(); navigate('/'); }}>Sign Out</button>
+            <button className={btnDanger} type="button" onClick={async () => { await signOut(); navigate(appPath('/')); }}>Sign Out</button>
           </SettingsRow>
           <div className={`${cardBody} space-y-3`}>
             <label className={label}>Display name</label>

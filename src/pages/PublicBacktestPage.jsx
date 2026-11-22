@@ -23,6 +23,7 @@ import HighlightsCard from '../components/dashboard/HighlightsCard';
 import BacktestDayTradesModal from '../components/modals/BacktestDayTradesModal';
 import { BrandLogo } from '../components/BrandLogo';
 import YearDropdown from '../components/common/YearDropdown';
+import { useAppPath } from '../context/BasePathContext';
 
 const EMPTY_OVERRIDE = {};
 
@@ -53,6 +54,7 @@ function formatPf(value) {
 }
 
 export default function PublicBacktestPage() {
+  const appPath = useAppPath();
   const { token } = useParams();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -142,7 +144,7 @@ export default function PublicBacktestPage() {
         </div>
         <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">Link Unavailable</h1>
         <p className="mt-2 max-w-sm text-sm text-zinc-500">{error || 'Strategy not found or no longer public.'}</p>
-        <Link to="/" className={`${btnSm} mt-6`}>Go to FinhubKH</Link>
+        <Link to={appPath('/')} className={`${btnSm} mt-6`}>Go to FinhubKH</Link>
       </div>
     );
   }
@@ -163,7 +165,7 @@ export default function PublicBacktestPage() {
             </div>
           </div>
           <Link
-            to="/"
+            to={appPath('/')}
             className="shrink-0 text-xs font-semibold text-zinc-500 transition hover:text-zinc-800 dark:hover:text-zinc-200"
           >
             Create your own

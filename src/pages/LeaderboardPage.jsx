@@ -25,6 +25,7 @@ import {
 } from '../lib/ui';
 import { fmtPnlStrict, toUsdPnl } from '../lib/format';
 import { BrandLogo } from '../components/BrandLogo';
+import { useAppPath } from '../context/BasePathContext';
 
 const SORTS = [
   { id: 'pnl', label: 'Net PnL' },
@@ -62,6 +63,7 @@ function RankBadge({ rank }) {
 }
 
 function GlobalLeaderboardTable({ entries, sort, embedded, siacMode = false }) {
+  const appPath = useAppPath();
   if (!entries.length) {
     return (
       <div className={`${card} ${emptyState}`}>
@@ -76,7 +78,7 @@ function GlobalLeaderboardTable({ entries, sort, embedded, siacMode = false }) {
             : 'Publish an account with enough trades to appear here.'}
         </p>
         {embedded ? (
-          <Link to="/dashboard/accounts" className={`${btnOutline} mt-4 inline-flex`}>
+          <Link to={appPath('/dashboard/accounts')} className={`${btnOutline} mt-4 inline-flex`}>
             Go to Accounts
           </Link>
         ) : null}
@@ -149,7 +151,7 @@ function GlobalLeaderboardTable({ entries, sort, embedded, siacMode = false }) {
                   <td className={`${tableTd} text-right`}>
                     {e.shareToken ? (
                       <Link
-                        to={`/share/${e.shareToken}`}
+                        to={appPath(`/share/${e.shareToken}`)}
                         className="text-xs font-semibold text-violet-600 dark:text-violet-400 transition hover:underline"
                       >
                         View
@@ -278,6 +280,7 @@ function useSafeAppData() {
  * LeaderboardPage Component
  */
 export default function LeaderboardPage({ embedded = false }) {
+  const appPath = useAppPath();
   const { isAuthenticated } = useAuth();
   const { tradingAccounts } = useSafeAppData();
   const { isDark, toggleTheme } = useTheme();
@@ -622,10 +625,10 @@ export default function LeaderboardPage({ embedded = false }) {
                 {isDark ? 'Dark' : 'Light'}
               </span>
             </button>
-            <Link to="/login" className={`${btnOutline} !px-4 !py-2 text-xs`}>
+            <Link to={appPath('/login')} className={`${btnOutline} !px-4 !py-2 text-xs`}>
               Sign in
             </Link>
-            <Link to="/login" className={`${btnPrimary} !px-4 !py-2 text-xs`}>
+            <Link to={appPath('/login')} className={`${btnPrimary} !px-4 !py-2 text-xs`}>
               Open your journal
             </Link>
           </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppData } from '../../context/AppDataContext';
 import { accountTypeLabel } from '../../lib/accounts';
+import { useAppPath } from '../../context/BasePathContext';
 
 function Chevron({ open }) {
   return (
@@ -59,6 +60,7 @@ function OptionRow({ selected, onClick, title, subtitle, trailing }) {
 
 export default function AccountViewDropdown({ variant = 'header' }) {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const {
@@ -105,7 +107,7 @@ export default function AccountViewDropdown({ variant = 'header' }) {
 
   function goManage() {
     setOpen(false);
-    navigate('/dashboard/accounts');
+    navigate(appPath('/dashboard/accounts'));
   }
 
   const toolbar = variant === 'toolbar';

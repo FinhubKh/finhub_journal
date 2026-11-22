@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { btnGhost, btnPrimary, card } from '../../lib/ui';
+import { useAppPath } from '../../context/BasePathContext';
 
 const STEPS = [
   {
@@ -91,6 +92,7 @@ function StepAction({ action, onAccounts }) {
 
 export default function InvestorGuideCard({ defaultOpen = true, standalone = false }) {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const [open, setOpen] = useState(standalone || defaultOpen);
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -123,7 +125,7 @@ export default function InvestorGuideCard({ defaultOpen = true, standalone = fal
   }
 
   function goAccounts() {
-    navigate('/dashboard/accounts');
+    navigate(appPath('/dashboard/accounts'));
   }
 
   const slideClass = direction >= 0 ? 'animate-install-in-right' : 'animate-install-in-left';

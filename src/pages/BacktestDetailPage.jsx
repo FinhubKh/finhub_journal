@@ -45,6 +45,7 @@ import {
   setBacktestPublic,
 } from '../api/backtests';
 import Mt5Worker from '../workers/mt5Worker?worker';
+import { useAppPath } from '../context/BasePathContext';
 
 const EMPTY_OVERRIDE = {};
 
@@ -117,6 +118,7 @@ function metaFromBacktest(row) {
 export default function BacktestDetailPage() {
   const { backtestId } = useParams();
   const navigate = useNavigate();
+  const appPath = useAppPath();
 
   const [backtestRow, setBacktestRow] = useState(null);
   const [daily, setDaily] = useState([]);
@@ -306,12 +308,12 @@ export default function BacktestDetailPage() {
     return (
       <div className={dashboardPageWideFull}>
         <div className="mb-4 shrink-0">
-          <BackButton onClick={() => navigate('/dashboard/backtests')} />
+          <BackButton onClick={() => navigate(appPath('/dashboard/backtests'))} />
         </div>
         <div className={`${card} ${emptyState} flex min-h-0 flex-1 flex-col items-center justify-center py-14`}>
           <p className="font-semibold text-zinc-800 dark:text-zinc-200">Strategy not found</p>
           <p className="mt-2 text-sm text-zinc-500">It may have been deleted.</p>
-          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate('/dashboard/backtests')}>
+          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate(appPath('/dashboard/backtests'))}>
             Back to strategies
           </button>
         </div>
@@ -323,7 +325,7 @@ export default function BacktestDetailPage() {
     <div className={dashboardPageWideFull}>
       <header className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <BackButton onClick={() => navigate('/dashboard/backtests')} />
+          <BackButton onClick={() => navigate(appPath('/dashboard/backtests'))} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">

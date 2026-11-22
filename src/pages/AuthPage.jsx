@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { getRemembered, clearRemembered } from '../api/auth';
 import { btnAuthGoogle, btnAuthSubmit, btnAuthTab, btnText } from '../lib/ui';
 import { BrandLogo } from '../components/BrandLogo';
+import { useAppPath } from '../context/BasePathContext';
 
 const PERKS = [
   'Log trades with R-multiples and notes',
@@ -97,6 +98,7 @@ function AuthDivider() {
 }
 
 export default function AuthPage() {
+  const appPath = useAppPath();
   const { signIn, signUp, resetPassword, quickSignIn, configured } = useAuth();
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState(() => (searchParams.get('mode') === 'signup' ? 'signup' : 'signin'));
@@ -181,7 +183,7 @@ export default function AuthPage() {
   return (
     <div className="fixed inset-0 z-10 overflow-y-auto bg-white px-4 py-10 sm:px-6">
       <div className="relative mx-auto flex min-h-[calc(100dvh-5rem)] max-w-4xl flex-col items-center justify-center">
-        <Link to="/" className="mb-6 self-start text-xs font-semibold uppercase tracking-widest text-zinc-400 transition hover:text-violet-600 sm:self-center">
+        <Link to={appPath('/')} className="mb-6 self-start text-xs font-semibold uppercase tracking-widest text-zinc-400 transition hover:text-violet-600 sm:self-center">
           Back to home
         </Link>
 

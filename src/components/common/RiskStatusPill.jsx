@@ -3,6 +3,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { normalizeRiskTrack } from '../../lib/accounts';
 import { RISK_RULE_IDS } from '../../lib/riskEligibility';
 import SiacLogo from './SiacLogo';
+import { useAppPath } from '../../context/BasePathContext';
 
 function asFailedList(value) {
   if (Array.isArray(value)) return value.map(String);
@@ -48,6 +49,7 @@ const TOOLBAR_PILL =
  */
 export default function RiskStatusPill({ className = '', onClick, variant = 'default' }) {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { viewMode, activeAccount } = useAppData();
 
   if (viewMode !== 'account' || !activeAccount) return null;
@@ -75,7 +77,7 @@ export default function RiskStatusPill({ className = '', onClick, variant = 'def
           onClick();
           return;
         }
-        navigate(`/dashboard/accounts/${activeAccount.id}`);
+        navigate(appPath(`/dashboard/accounts/${activeAccount.id}`));
       }}
     >
       {toolbar ? (

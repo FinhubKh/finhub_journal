@@ -24,6 +24,7 @@ import EquityChart from '../components/dashboard/EquityChart';
 import { BrandLogo } from '../components/BrandLogo';
 import PublicCalendar from '../components/share/PublicCalendar';
 import { startingEquityFromStats } from '../lib/equityChart';
+import { useAppPath } from '../context/BasePathContext';
 
 const PAGE_SIZE = 20;
 
@@ -91,6 +92,7 @@ function TabBar({ active, onSelect }) {
  * Compact horizontal glass banner bar.
  */
 function GateBanner({ feature = 'trade log', tradeCount, ownerName }) {
+  const appPath = useAppPath();
   const headline = tradeCount
     ? `Viewing 3 of ${tradeCount} Trades`
     : ownerName
@@ -129,13 +131,13 @@ function GateBanner({ feature = 'trade log', tradeCount, ownerName }) {
         {/* Right Side: CTAs */}
         <div className="flex shrink-0 items-center gap-2.5 w-full sm:w-auto">
           <Link
-            to="/login"
+            to={appPath('/login')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/80 px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition hover:bg-zinc-100 dark:hover:bg-zinc-700 active:scale-[0.98]"
           >
             Sign In
           </Link>
           <Link
-            to="/login?mode=signup"
+            to={appPath('/login?mode=signup')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center rounded-xl bg-violet-600 px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-violet-500 active:scale-[0.98]"
           >
             Create Free Account →
@@ -315,6 +317,7 @@ function TradeLogView({ trades, denomination, isLoggedIn, page, setPage, totalPa
 
 /* --- Main page ----------------------------------------------------- */
 export default function PublicSharePage() {
+  const appPath = useAppPath();
   const { token } = useParams();
   const [data, setData]         = useState(null);
   const [loading, setLoading]   = useState(true);
@@ -379,7 +382,7 @@ export default function PublicSharePage() {
           <div className={`${card} ${cardBody} max-w-lg`}>
             <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Link unavailable</h1>
             <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{error || 'Not found.'}</p>
-            <Link to="/" className={`${btnOutline} mt-5 inline-flex`}>Back to FinHub Journal</Link>
+            <Link to={appPath('/')} className={`${btnOutline} mt-5 inline-flex`}>Back to FinHub Journal</Link>
           </div>
         </div>
       </div>
@@ -397,10 +400,10 @@ export default function PublicSharePage() {
         <div className={`${dashboardPageWide} flex flex-wrap items-center justify-between gap-3 !pb-4 !pt-4`}>
           <BrandLogo size="sm" />
           <div className="flex items-center gap-2">
-            <Link to="/leaderboard" className={`${btnOutline} !px-4 !py-2 text-xs`}>Leaderboard</Link>
+            <Link to={appPath('/leaderboard')} className={`${btnOutline} !px-4 !py-2 text-xs`}>Leaderboard</Link>
             {isLoggedIn
-              ? <Link to="/dashboard" className={`${btnPrimary} !px-4 !py-2 text-xs`}>My Journal</Link>
-              : <Link to="/login"     className={`${btnPrimary} !px-4 !py-2 text-xs`}>Open your journal</Link>
+              ? <Link to={appPath('/dashboard')} className={`${btnPrimary} !px-4 !py-2 text-xs`}>My Journal</Link>
+              : <Link to={appPath('/login')}     className={`${btnPrimary} !px-4 !py-2 text-xs`}>Open your journal</Link>
             }
           </div>
         </div>

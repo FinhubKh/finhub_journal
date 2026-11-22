@@ -11,6 +11,7 @@ import { SiacStatusPill } from '../components/settings/SiacChecklist';
 import {
   btnPrimary, card, dashboardPageWideFull, emptyState,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
 
 function IconButton({ label, onClick, tone = 'neutral', children }) {
   const toneClass = tone === 'danger'
@@ -125,6 +126,7 @@ function AccountListCard({ account, onOpen, onEdit, onDelete, busy }) {
 
 export default function AccountsPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert, confirm } = useDialog();
   const {
     tradingAccounts,
@@ -225,7 +227,7 @@ export default function AccountsPage() {
               key={account.id}
               account={account}
               busy={busyId === account.id}
-              onOpen={() => navigate(`/dashboard/accounts/${account.id}`)}
+              onOpen={() => navigate(appPath(`/dashboard/accounts/${account.id}`))}
               onEdit={() => setModal({ mode: 'edit', account })}
               onDelete={() => void handleDelete(account)}
             />

@@ -15,6 +15,7 @@ import {
   input,
   msgError,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
 
 function CreateStrategyModal({ onClose, onCreated }) {
   const [name, setName] = useState('');
@@ -212,6 +213,7 @@ function StrategyCard({ row, onOpen, onDelete }) {
 
 export default function BacktestsPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert } = useDialog();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -396,7 +398,7 @@ export default function BacktestsPage() {
                   <tr key={r.id} className="group transition-colors hover:bg-white dark:hover:bg-zinc-800/40">
                     <td className="px-6 py-4 font-medium text-zinc-400 dark:text-zinc-500">#{i + 1}</td>
                     <td className="px-6 py-4">
-                      <button type="button" onClick={() => navigate(`/dashboard/backtests/${r.id}`)} className="text-left font-bold text-zinc-900 transition-colors hover:text-violet-600 dark:text-zinc-100 dark:hover:text-violet-400">
+                      <button type="button" onClick={() => navigate(appPath(`/dashboard/backtests/${r.id}`))} className="text-left font-bold text-zinc-900 transition-colors hover:text-violet-600 dark:text-zinc-100 dark:hover:text-violet-400">
                         {r.name}
                       </button>
                     </td>
@@ -465,7 +467,7 @@ export default function BacktestsPage() {
               <StrategyCard
                 key={r.id}
                 row={r}
-                onOpen={() => navigate(`/dashboard/backtests/${r.id}`)}
+                onOpen={() => navigate(appPath(`/dashboard/backtests/${r.id}`))}
                 onDelete={() => setDeleteTarget(r)}
               />
             ))}
@@ -478,7 +480,7 @@ export default function BacktestsPage() {
           onClose={() => setShowCreate(false)}
           onCreated={(created) => {
             setShowCreate(false);
-            navigate(`/dashboard/backtests/${created.id}`);
+            navigate(appPath(`/dashboard/backtests/${created.id}`));
           }}
         />
       ) : null}

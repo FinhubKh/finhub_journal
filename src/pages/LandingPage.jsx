@@ -6,6 +6,7 @@ import { ScrollReveal } from '../components/common/ScrollReveal';
 import LeaderboardPreview from '../components/leaderboard/LeaderboardPreview';
 import { BrandLogo } from '../components/BrandLogo';
 import SiacLogo from '../components/common/SiacLogo';
+import { useAppPath } from '../context/BasePathContext';
 
 const NAV_LINKS = [
   { href: '#platform', label: 'Platform' },
@@ -352,6 +353,7 @@ function FaqItem({ q, a }) {
 }
 
 export default function LandingPage() {
+  const appPath = useAppPath();
   const { isAuthenticated, isAdmin } = useAuth();
   const [headerScrolled, setHeaderScrolled] = useState(false);
 
@@ -379,8 +381,8 @@ export default function LandingPage() {
               <Link to={isAdmin ? '/admin' : '/dashboard'} className={btnPrimary}>{isAdmin ? 'Open Admin' : 'Open Journal'}</Link>
             ) : (
               <>
-                <Link to="/login" className={`${btnOutline} hidden sm:inline-flex`}>Sign in</Link>
-                <Link to="/login?mode=signup" className={btnPrimary}>Get started</Link>
+                <Link to={appPath('/login')} className={`${btnOutline} hidden sm:inline-flex`}>Sign in</Link>
+                <Link to={appPath('/login?mode=signup')} className={btnPrimary}>Get started</Link>
               </>
             )}
           </div>
@@ -405,8 +407,8 @@ export default function LandingPage() {
                 <Link to={isAdmin ? '/admin' : '/dashboard'} className={btnPrimaryLg}>{isAdmin ? 'Open Admin' : 'Go to Journal'}</Link>
               ) : (
                 <>
-                  <Link to="/login?mode=signup" className={btnPrimaryLg}>Start for free</Link>
-                  <Link to="/login" className={`${btnOutline} px-8 py-3.5 text-[15px]`}>Sign in</Link>
+                  <Link to={appPath('/login?mode=signup')} className={btnPrimaryLg}>Start for free</Link>
+                  <Link to={appPath('/login')} className={`${btnOutline} px-8 py-3.5 text-[15px]`}>Sign in</Link>
                 </>
               )}
             </div>
@@ -613,7 +615,7 @@ export default function LandingPage() {
                 {isAdmin ? 'Open Admin' : 'Connect MetaTrader'}
               </Link>
             ) : (
-              <Link to="/login?mode=signup" className={btnPrimaryLg}>
+              <Link to={appPath('/login?mode=signup')} className={btnPrimaryLg}>
                 Sign up free
               </Link>
             )}
@@ -684,7 +686,7 @@ export default function LandingPage() {
             The one journal that brings logging, analytics, and discipline together. Get started today.
           </p>
           {!isAuthenticated && (
-            <Link to="/login?mode=signup" className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
+            <Link to={appPath('/login?mode=signup')} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
               Get started free
             </Link>
           )}
@@ -709,7 +711,7 @@ export default function LandingPage() {
             <a href="#siac" className="hover:text-violet-600 dark:hover:text-violet-400">SIAC</a>
             <a href="#install" className="hover:text-violet-600 dark:hover:text-violet-400">Install</a>
             <a href="#faq" className="hover:text-violet-600 dark:hover:text-violet-400">FAQ</a>
-            <Link to="/login" className="hover:text-violet-600 dark:hover:text-violet-400">Sign in</Link>
+            <Link to={appPath('/login')} className="hover:text-violet-600 dark:hover:text-violet-400">Sign in</Link>
           </div>
         </div>
       </footer>

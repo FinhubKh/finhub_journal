@@ -27,6 +27,7 @@ import SiacLogo from '../components/common/SiacLogo';
 import { startingEquityFromStats } from '../lib/equityChart';
 import { bucketDailyByMonth, EMPTY_YEAR_BUCKETS, yearsFromDates } from '../lib/calendarCells';
 import { fetchTradeExtremes } from '../api/journal';
+import { useAppPath } from '../context/BasePathContext';
 
 function StatTile({ label, value, hint, tone = 'neutral' }) {
   const valueCls =
@@ -718,6 +719,7 @@ function StrategyOverviewSection({
 
 export default function OverviewPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const {
     journalStats: stats,
     journalDaily,
@@ -798,12 +800,12 @@ export default function OverviewPage() {
               {viewMode === 'portfolio' || tradingAccounts.length === 0 ? (
                 <GettingStarted
                   firstAccount={tradingAccounts[0] || null}
-                  onAddAccount={() => navigate('/dashboard/accounts?add=1')}
-                  onOpenAccount={(id) => navigate(`/dashboard/accounts/${id}`)}
-                  onOpenTab={(tab) => navigate('/dashboard', { state: { tab } })}
+                  onAddAccount={() => navigate(appPath('/dashboard/accounts?add=1'))}
+                  onOpenAccount={(id) => navigate(appPath(`/dashboard/accounts/${id}`))}
+                  onOpenTab={(tab) => navigate(appPath('/dashboard'), { state: { tab } })}
                 />
               ) : (
-                <EmptyOverview onOpenAccounts={() => navigate('/dashboard/accounts')} />
+                <EmptyOverview onOpenAccounts={() => navigate(appPath('/dashboard/accounts'))} />
               )}
             </div>
           )}

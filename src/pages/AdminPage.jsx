@@ -32,6 +32,7 @@ import {
   appShell, btnDanger, btnOutline, card, cardHd, cardTitle,
   emptyState, input, msgError, tableTd, tableTh,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
 
 const NAV = [
   { id: 'overview', label: 'Overview', icon: LuChartPie, group: 'General' },
@@ -179,6 +180,7 @@ function AdminSidebar({ active, onChange, onSignOut, onClose, counts }) {
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { signOut } = useAuth();
   const { alert, confirm } = useDialog();
 
@@ -338,7 +340,7 @@ export default function AdminPage() {
 
   async function handleSignOut() {
     await signOut();
-    navigate('/');
+    navigate(appPath('/'));
   }
 
   function openUserDetail(userId) {

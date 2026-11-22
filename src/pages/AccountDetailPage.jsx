@@ -22,6 +22,7 @@ import {
   btnDanger, btnGhost, btnOutline, btnSm, card, cardBody, cardHd, cardTitle,
   dashboardPageWideFull, emptyState, sectionLabel,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
 
 function Panel({ eyebrow, title, badge, children, danger = false, icon = null }) {
   return (
@@ -62,6 +63,7 @@ function StatusBadge({ ok, okLabel, idleLabel }) {
 export default function AccountDetailPage() {
   const { accountId } = useParams();
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert, confirm } = useDialog();
   const {
     tradingAccounts,
@@ -201,7 +203,7 @@ export default function AccountDetailPage() {
       await refreshTradingAccounts();
       await refreshTrades();
       toast.success('Account removed');
-      navigate('/dashboard/accounts');
+      navigate(appPath('/dashboard/accounts'));
     } catch (e) {
       await alert({ title: 'Error', message: e.message || 'Could not remove account.' });
       setBusy(false);
@@ -211,11 +213,11 @@ export default function AccountDetailPage() {
   if (!account) {
     return (
       <div className={`${dashboardPageWideFull} overflow-y-auto`}>
-        <BackButton onClick={() => navigate('/dashboard/accounts')} />
+        <BackButton onClick={() => navigate(appPath('/dashboard/accounts'))} />
         <div className={`${card} ${emptyState} mt-6 py-14`}>
           <p className="font-semibold text-zinc-800 dark:text-zinc-200">Account not found</p>
           <p className="mt-2 text-sm text-zinc-500">It may have been removed.</p>
-          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate('/dashboard/accounts')}>
+          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate(appPath('/dashboard/accounts'))}>
             Back to accounts
           </button>
         </div>
@@ -230,7 +232,7 @@ export default function AccountDetailPage() {
   return (
     <div className={`${dashboardPageWideFull} overflow-y-auto`}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <BackButton onClick={() => navigate('/dashboard/accounts')} />
+        <BackButton onClick={() => navigate(appPath('/dashboard/accounts'))} />
         <div className="flex flex-wrap gap-2">
           <button className={btnGhost} type="button" disabled={busy} onClick={() => setEditOpen(true)}>
             Edit details

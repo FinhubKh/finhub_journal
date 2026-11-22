@@ -8,6 +8,7 @@ import { platformShort } from '../../lib/accounts';
 import { AUTO_SYNC_HINT, formatSyncAgo, formatSyncExact, isAutoRetryError } from '../../lib/syncStatus';
 import { btnOutline } from '../../lib/ui';
 import SyncLoadingModal, { syncStageLabel } from './SyncLoadingModal';
+import { useAppPath } from '../../context/BasePathContext';
 
 function findStatus(rows, accountId) {
   return rows.find((r) => r.trading_account_id === accountId) || null;
@@ -19,6 +20,7 @@ function findStatus(rows, accountId) {
  */
 export default function SyncNowButton({ size = 'md', className = '', variant = 'default' }) {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert } = useDialog();
   const { viewMode, activeAccount, refreshTrades, tradesEpoch } = useAppData();
   const [busy, setBusy] = useState(false);
@@ -83,7 +85,7 @@ export default function SyncNowButton({ size = 'md', className = '', variant = '
     }
     if (!hasInvestor) {
       toast.info(`Connect investor password for "${activeAccount.name}" in Accounts first.`);
-      navigate('/dashboard/accounts');
+      navigate(appPath('/dashboard/accounts'));
       return;
     }
 
