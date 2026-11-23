@@ -3,7 +3,7 @@ import Chart from 'chart.js/auto';
 import { LuMaximize2 } from 'react-icons/lu';
 import { normalizePnlDenomination } from '../../../lib/accounts';
 import { buildSeries, pointsFromProps } from '../../../lib/equityChart';
-import { fmtPnlStrict, moneySymbol } from '../../../lib/format';
+import { fmtBalance, fmtPnlStrict, moneySymbol } from '../../../lib/format';
 import { equityChartConfig } from '../../lib/chartTheme';
 import useChartTokens from '../../lib/useChartTokens';
 import GlassCard from '../../ui/GlassCard';
@@ -33,18 +33,25 @@ function EquityCanvas({ series, tokens, denom }) {
   return <canvas ref={canvasRef} />;
 }
 
-export default function EquityCard({ daily, denomination }) {
+/**
+ * initialDeposit: where the curve starts. 0 (the Overview) plots cumulative trade PnL;
+ * a backtest passes its starting balance so the curve is the account balance.
+ */
+export default function EquityCard({ daily, denomination, initialDeposit = 0 }) {
   const denom = normalizePnlDenomination(denomination);
   const tokens = useChartTokens();
   const [expanded, setExpanded] = useState(false);
-  // The curve starts at 0 so it shows cumulative trade PnL (same as classic).
-  const series = useMemo(() => buildSeries(pointsFromProps(daily), denom, 0), [daily, denom]);
+  const series = useMemo(
+    () => buildSeries(pointsFromProps(daily), denom, initialDeposit),
+    [daily, denom, initialDeposit],
+  );
   const empty = series.labels.length === 0;
   const last = empty ? null : series.dataUsd[series.dataUsd.length - 1];
+  const lastText = initialDeposit > 0 ? fmtBalance(last, denom) : fmtPnlStrict(last, denom);
 
   const actions = empty ? null : (
     <>
-      <span className="ov-total" data-tone={last >= 0 ? 'good' : 'bad'}>{fmtPnlStrict(last, denom)}</span>
+      <span className="ov-total" data-tone={last >= initialDeposit ? 'good' : 'bad'}>{lastText}</span>
       <IconButton label="Expand chart" onClick={() => setExpanded(true)}>
         <LuMaximize2 aria-hidden="true" />
       </IconButton>

@@ -1,6 +1,6 @@
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { MONTHS, MONTHS_SHORT, WEEK_DAYS } from '../../../lib/calendarCells';
-import { miniMonth, monthSummary, todayString, yearOptions } from '../../../lib/calendarView';
+import { miniMonth, monthSummary, stepYear, todayString, yearChoices, yearOptions } from '../../../lib/calendarView';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel } from '../../../lib/tradeLogView';
 import { Button } from '../../ui/Button';
@@ -51,24 +51,29 @@ function MonthCard({ cal, month, today }) {
   );
 }
 
+/** cal.years (optional): only these years are offered, and the arrows step through them. */
 export default function YearGrid({ cal }) {
   const currentYear = new Date().getFullYear();
   const today = todayString();
-  const years = yearOptions(currentYear, cal.year).map((y) => ({ value: String(y), label: String(y) }));
+  const choices = cal.years ? yearChoices(cal.years, cal.year) : yearOptions(currentYear, cal.year);
+  const years = choices.map((y) => ({ value: String(y), label: String(y) }));
+  const prevYear = stepYear(cal.year, -1, cal.years);
+  const nextYear = stepYear(cal.year, 1, cal.years);
+  const canGoToCurrent = cal.year !== currentYear && (!cal.years || cal.years.includes(currentYear));
 
   return (
     <>
       <div className="cal-bar">
         <div className="cal-bar__group">
-          <IconButton label="Previous year" onClick={() => cal.setYear(cal.year - 1)}>
+          <IconButton label="Previous year" disabled={prevYear == null} onClick={() => cal.setYear(prevYear)}>
             <LuChevronLeft aria-hidden="true" />
           </IconButton>
           <Select aria-label="Year" value={String(cal.year)} onChange={(e) => cal.setYear(Number(e.target.value))} options={years} />
-          <IconButton label="Next year" onClick={() => cal.setYear(cal.year + 1)}>
+          <IconButton label="Next year" disabled={nextYear == null} onClick={() => cal.setYear(nextYear)}>
             <LuChevronRight aria-hidden="true" />
           </IconButton>
         </div>
-        {cal.year !== currentYear ? (
+        {canGoToCurrent ? (
           <Button variant="ghost" onClick={() => cal.setYear(currentYear)}>Go to {currentYear}</Button>
         ) : null}
       </div>

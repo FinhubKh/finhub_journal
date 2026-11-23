@@ -167,6 +167,8 @@
 .v2-iconbtn svg { width: 18px; height: 18px; }
 .v2-iconbtn:hover { background: var(--well); color: var(--text); }
 .v2-iconbtn.is-active { background: var(--glass-3); color: var(--text); }
+.v2-iconbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.v2-iconbtn:disabled:hover { background: transparent; color: var(--muted); }
 
 @media (pointer: coarse) {
   .v2-btn { min-height: 44px; }

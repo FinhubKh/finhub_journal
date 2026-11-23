@@ -9,7 +9,8 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
 /**
  * Glass-styled dialog. Escape / scrim click / close button call onClose.
  * Focus moves into the dialog, Tab is trapped, and focus returns on close.
- * Becomes a bottom sheet under 640px. size: 'md' | 'xl'.
+ * Becomes a bottom sheet under 640px. size: 'md' | 'lg' | 'xl'.
+ * An element with `data-autofocus` inside gets the initial focus (else the first focusable).
  */
 export default function Modal({ open, onClose, title, size = 'md', footer, children }) {
   const target = useContext(V2PortalContext);
@@ -23,7 +24,7 @@ export default function Modal({ open, onClose, title, size = 'md', footer, child
     const previous = document.activeElement;
     const panel = panelRef.current;
     const focusables = () => [...(panel?.querySelectorAll(FOCUSABLE) ?? [])];
-    (focusables()[0] || panel)?.focus();
+    (panel?.querySelector('[data-autofocus]') || focusables()[0] || panel)?.focus();
 
     function onKeyDown(e) {
       if (e.key === 'Escape') {

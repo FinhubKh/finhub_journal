@@ -27,7 +27,10 @@ function dayLabel(cell, pnlText) {
   return parts.join(', ');
 }
 
-function DayCell({ cell, denomination, editable, onEdit }) {
+const ACTION_LABEL = { edit: 'Edit manual PnL', view: 'View trades' };
+
+/** action: 'edit' (portfolio manual PnL), 'view' (open the day's trades) or null (not clickable). */
+function DayCell({ cell, denomination, action, onAction }) {
   const pnlText = fmtPnlStrict(cell.pnl, denomination);
   const content = (
     <>
@@ -41,7 +44,7 @@ function DayCell({ cell, denomination, editable, onEdit }) {
           <span className="cal-day__trades">{countLabel(cell.trades, 'trade')}</span>
         </>
       ) : null}
-      {!cell.active && editable ? <span className="cal-day__add">Tap to add</span> : null}
+      {!cell.active && action === 'edit' ? <span className="cal-day__add">Tap to add</span> : null}
     </>
   );
   const attrs = {
@@ -52,13 +55,13 @@ function DayCell({ cell, denomination, editable, onEdit }) {
     'aria-current': cell.isToday ? 'date' : undefined,
   };
 
-  if (editable) {
+  if (action) {
     return (
       <button
         type="button"
         {...attrs}
-        aria-label={`${dayLabel(cell, pnlText)}. Edit manual PnL`}
-        onClick={() => onEdit(cell.ds, cell.row, cell.override)}
+        aria-label={`${dayLabel(cell, pnlText)}. ${ACTION_LABEL[action]}`}
+        onClick={() => onAction(action, cell)}
       >
         {content}
       </button>
@@ -84,6 +87,18 @@ export default function MonthDetail({ cal }) {
   const best = bestWeek(weeks);
   const label = `${MONTHS[cal.month - 1]} ${cal.year}`;
   const tone = (n) => (n >= 0 ? 'good' : 'bad');
+  // Portfolio view edits manual PnL on any day; a read-only calendar (cal.openDay) opens days with trades.
+  const actionFor = (cell) => {
+    if (cal.useOverrides) return 'edit';
+    return cal.openDay && cell.active ? 'view' : null;
+  };
+  const onDayAction = (action, cell) => {
+    if (action === 'edit') cal.openDayEditor(cell.ds, cell.row, cell.override);
+    else cal.openDay(cell.ds, cell.row);
+  };
+  let hint = null;
+  if (cal.useOverrides) hint = 'Click any day to set or edit manual PnL.';
+  else if (cal.openDay) hint = 'Click a day with trades to see them.';
 
   return (
     <>
@@ -119,7 +134,7 @@ export default function MonthDetail({ cal }) {
         />
       </div>
 
-      {cal.useOverrides ? <p className="v2-dim cal-hint">Click any day to set or edit manual PnL.</p> : null}
+      {hint ? <p className="v2-dim cal-hint">{hint}</p> : null}
 
       <section className="v2-glass cal-board" aria-label={`${label} by day`}>
         {cal.loading ? (
@@ -133,17 +148,19 @@ export default function MonthDetail({ cal }) {
               <div className="cal-dow cal-dow--week">Week</div>
               {weeks.map((week) => (
                 <Fragment key={week.index}>
-                  {week.days.map((ds, i) => (ds ? (
-                    <DayCell
-                      key={ds}
-                      cell={dayCell(ds, { dayMap, overrideMap: cal.overrideMap, useOverrides: cal.useOverrides, today })}
-                      denomination={d}
-                      editable={cal.useOverrides}
-                      onEdit={cal.openDayEditor}
-                    />
-                  ) : (
-                    <div key={`blank-${week.index}-${i}`} className="cal-day cal-day--blank" aria-hidden="true" />
-                  )))}
+                  {week.days.map((ds, i) => {
+                    if (!ds) return <div key={`blank-${week.index}-${i}`} className="cal-day cal-day--blank" aria-hidden="true" />;
+                    const cell = dayCell(ds, { dayMap, overrideMap: cal.overrideMap, useOverrides: cal.useOverrides, today });
+                    return (
+                      <DayCell
+                        key={ds}
+                        cell={cell}
+                        denomination={d}
+                        action={actionFor(cell)}
+                        onAction={onDayAction}
+                      />
+                    );
+                  })}
                   <div className="cal-week" data-tone={week.weekActive ? tone(week.weekPnl) : 'none'}>
                     <span className="cal-week__range">{weekRangeLabel(week.days)}</span>
                     <span className="cal-week__pnl">{week.weekActive ? fmtPnlStrict(week.weekPnl, d) : '—'}</span>
