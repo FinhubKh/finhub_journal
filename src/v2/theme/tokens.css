@@ -33,6 +33,7 @@ html.v2-active .Toastify {
   --on-accent: #ffffff;
   --good: #1f8a4c;
   --bad: #c2412d;
+  --warn: #a16207;
   --scrim: #0c0e1661;
 
   --blur: blur(26px) saturate(150%);
@@ -85,5 +86,6 @@ html[data-theme="dark"].v2-active .Toastify {
   --on-accent: #14101f;
   --good: #7ee0a1;
   --bad: #ff8a7a;
+  --warn: #f2c46d;
   --scrim: #00000080;
 }
