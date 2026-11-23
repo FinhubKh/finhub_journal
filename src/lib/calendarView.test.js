@@ -6,7 +6,9 @@ import {
   miniMonth,
   monthSummary,
   shiftMonth,
+  stepYear,
   todayString,
+  yearChoices,
   yearOptions,
 } from './calendarView.js';
 
@@ -154,5 +156,31 @@ describe('miniMonth', () => {
 
   it('handles a month starting on Thursday', () => {
     expect(miniMonth({ year: 2025, month: 5, days: [] }).leading).toBe(3);
+  });
+});
+
+describe('yearChoices', () => {
+  it('lists the given years plus the selected one, newest first', () => {
+    expect(yearChoices([2022, 2024], 2023)).toEqual([2024, 2023, 2022]);
+    expect(yearChoices([2024], 2024)).toEqual([2024]);
+    expect(yearChoices(undefined, 2024)).toEqual([2024]);
+  });
+});
+
+describe('stepYear', () => {
+  it('moves one year without a list', () => {
+    expect(stepYear(2024, 1)).toBe(2025);
+    expect(stepYear(2024, -1)).toBe(2023);
+  });
+
+  it('steps through a list of years and stops at either end', () => {
+    expect(stepYear(2024, -1, [2021, 2024])).toBe(2021);
+    expect(stepYear(2024, 1, [2021, 2024])).toBeNull();
+    expect(stepYear(2021, -1, [2021, 2024])).toBeNull();
+  });
+
+  it('steps from a year that is not in the list to its neighbours', () => {
+    expect(stepYear(2023, 1, [2021, 2024])).toBe(2024);
+    expect(stepYear(2023, -1, [2021, 2024])).toBe(2021);
   });
 });

@@ -30,6 +30,22 @@ export function yearOptions(currentYear, selectedYear = currentYear) {
   return [...years].sort((a, b) => b - a);
 }
 
+/** Years for a picker limited to a fixed list (e.g. years with data), plus the selected year; newest first. */
+export function yearChoices(years, selectedYear) {
+  return [...new Set([...(years || []), selectedYear])].sort((a, b) => b - a);
+}
+
+/**
+ * The year `delta` (±1) steps away from `year`. Without a list it is plain arithmetic.
+ * With a list it steps through the list (plus `year`) and returns null past either end.
+ */
+export function stepYear(year, delta, years = null) {
+  if (!years) return year + delta;
+  const oldestFirst = yearChoices(years, year).reverse();
+  const i = oldestFirst.indexOf(year) + delta;
+  return i >= 0 && i < oldestFirst.length ? oldestFirst[i] : null;
+}
+
 /** PnL / trades / win rate for one month. winRate is null when no real trades were closed. */
 export function monthSummary({ year, month, days, overrideMap = {}, useOverrides = false }) {
   const prefix = monthPrefix(year, month);
