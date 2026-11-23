@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { fmtPnlStrict } from '../../lib/format';
 import { toneFromPnl } from '../../lib/dailyPnl';
+import { bestWeek as findBestWeek, monthSummary, todayString } from '../../lib/calendarView';
 import YearDropdown from '../common/YearDropdown';
 import BackButton from '../common/BackButton';
 import { btnGhost, card, cardBody } from '../../lib/ui';
@@ -13,14 +14,12 @@ import {
   rowPnl,
   rowTrades,
   rowActive,
-  periodTotals,
   isWeekendDow,
   isWeekendDateString,
   cellClass,
   miniCellClass,
   buildMonthWeeks,
   weekRangeLabel,
-  monthPrefix,
 } from '../../lib/calendarCells';
 
 export function CalendarStatCard({ value, label, valueClass = 'text-zinc-900' }) {
@@ -51,11 +50,11 @@ function MonthPickerCard({ year, month, days, overrideMap, useOverrides, denomin
   const dayMap = rowsToMap(days);
   const firstDay = new Date(year, month - 1, 1).getDay();
   const daysInMonth = new Date(year, month, 0).getDate();
-  const today = new Date().toISOString().split('T')[0];
-  const totals = periodTotals(days, overrideMap, useOverrides, monthPrefix(year, month));
-  const totalPnl = totals.pnl;
-  const totalTrades = totals.trades;
-  const hasActivity = totalTrades > 0 || (useOverrides && Object.keys(overrideMap).some((d) => d.startsWith(monthPrefix(year, month))));
+  const today = todayString();
+  const summary = monthSummary({ year, month, days, overrideMap, useOverrides });
+  const totalPnl = summary.pnl;
+  const totalTrades = summary.trades;
+  const hasActivity = summary.hasActivity;
 
   const cells = [];
   for (let i = 0; i < firstDay; i++) cells.push(<div className="h-5 w-5" key={`e${i}`} />);
@@ -183,12 +182,11 @@ export function MonthDetailView({
   showManualLegend = true,
   fill = false,
 }) {
-  const totals = periodTotals(monthDays, overrideMap, useOverrides, monthPrefix(year, month));
-  const totalPnl = totals.pnl;
-  const totalTrades = totals.trades;
-  const wr = totals.actualTrades > 0 ? Math.round((totals.wins / totals.actualTrades) * 100) : 0;
-  const today = new Date().toISOString().split('T')[0];
-  const hasActivity = totalTrades > 0 || (useOverrides && Object.keys(overrideMap).some((d) => d.startsWith(monthPrefix(year, month))));
+  const summary = monthSummary({ year, month, days: monthDays, overrideMap, useOverrides });
+  const totalPnl = summary.pnl;
+  const totalTrades = summary.trades;
+  const today = todayString();
+  const hasActivity = summary.hasActivity;
 
   const { weeks, dayMap } = useMemo(() => {
     const map = rowsToMap(monthDays);
@@ -198,8 +196,7 @@ export function MonthDetailView({
     };
   }, [year, month, monthDays, overrideMap, useOverrides]);
 
-  const bestWeekPnl = weeks.reduce((best, w) => (w.weekActive && w.weekPnl > best ? w.weekPnl : best), -Infinity);
-  const bestWeek = bestWeekPnl === -Infinity ? null : weeks.find((w) => w.weekPnl === bestWeekPnl);
+  const bestWeek = findBestWeek(weeks);
 
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col gap-3' : 'space-y-4'}>
@@ -221,7 +218,7 @@ export function MonthDetailView({
           valueClass={totalPnl >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}
         />
         <CalendarStatCard value={hasActivity ? totalTrades : '—'} label="Trades" />
-        <CalendarStatCard value={totals.actualTrades > 0 ? `${wr}%` : '—'} label="Win Rate" />
+        <CalendarStatCard value={summary.winRate != null ? `${summary.winRate}%` : '—'} label="Win Rate" />
         <CalendarStatCard
           value={bestWeek ? fmtPnlStrict(bestWeek.weekPnl, denomination) : '—'}
           label={bestWeek ? `Best week (${weekRangeLabel(bestWeek.days)})` : 'Best week'}
