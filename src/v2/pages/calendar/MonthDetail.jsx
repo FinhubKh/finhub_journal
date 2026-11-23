@@ -1,0 +1,146 @@
+import { Fragment, useMemo } from 'react';
+import { LuArrowLeft, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
+import {
+  MONTHS,
+  WEEK_DAYS,
+  buildMonthWeeks,
+  rowsToMap,
+  weekRangeLabel,
+} from '../../../lib/calendarCells';
+import { bestWeek, dayCell, monthSummary, todayString } from '../../../lib/calendarView';
+import { fmtPnlStrict } from '../../../lib/format';
+import { countLabel } from '../../../lib/tradeLogView';
+import { Button } from '../../ui/Button';
+import { IconButton } from '../../ui/IconButton';
+import Kpi from '../../ui/Kpi';
+import Skeleton from '../../ui/Skeleton';
+
+function DayCell({ cell, denomination, editable, onEdit }) {
+  const content = (
+    <>
+      <span className="cal-day__top">
+        <span className="cal-day__num">{cell.day}</span>
+        {cell.manual ? <span className="cal-m" title="Manual PnL">M</span> : null}
+      </span>
+      {cell.active ? (
+        <>
+          <span className="cal-day__pnl num">{fmtPnlStrict(cell.pnl, denomination)}</span>
+          <span className="cal-day__trades">{countLabel(cell.trades, 'trade')}</span>
+        </>
+      ) : null}
+      {!cell.active && editable ? <span className="cal-day__add">Tap to add</span> : null}
+    </>
+  );
+  const attrs = {
+    className: 'cal-day',
+    'data-tone': cell.tone,
+    'data-weekend': cell.weekend || undefined,
+    'data-today': cell.isToday || undefined,
+  };
+
+  if (editable) {
+    return (
+      <button
+        type="button"
+        {...attrs}
+        aria-label={`${cell.ds}${cell.active ? `: ${fmtPnlStrict(cell.pnl, denomination)}` : ''} — edit manual PnL`}
+        onClick={() => onEdit(cell.ds, cell.row, cell.override)}
+      >
+        {content}
+      </button>
+    );
+  }
+  return <div {...attrs}>{content}</div>;
+}
+
+export default function MonthDetail({ cal }) {
+  const today = todayString();
+  const d = cal.denomination;
+  const { weeks, dayMap } = useMemo(() => {
+    const map = rowsToMap(cal.monthDays);
+    return { weeks: buildMonthWeeks(cal.year, cal.month, map, cal.overrideMap, cal.useOverrides), dayMap: map };
+  }, [cal.year, cal.month, cal.monthDays, cal.overrideMap, cal.useOverrides]);
+  const summary = monthSummary({
+    year: cal.year,
+    month: cal.month,
+    days: cal.monthDays,
+    overrideMap: cal.overrideMap,
+    useOverrides: cal.useOverrides,
+  });
+  const best = bestWeek(weeks);
+  const label = `${MONTHS[cal.month - 1]} ${cal.year}`;
+  const tone = (n) => (n >= 0 ? 'good' : 'bad');
+
+  return (
+    <>
+      <div className="cal-bar">
+        <Button variant="ghost" onClick={cal.backToYear}>
+          <LuArrowLeft aria-hidden="true" />
+          {cal.year}
+        </Button>
+        <div className="cal-bar__group">
+          <IconButton label="Previous month" onClick={cal.prevMonth}>
+            <LuChevronLeft aria-hidden="true" />
+          </IconButton>
+          <span className="cal-bar__label" aria-live="polite">{label}</span>
+          <IconButton label="Next month" onClick={cal.nextMonth}>
+            <LuChevronRight aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>
+
+      <div className="cal-kpis">
+        <Kpi
+          label="Monthly PnL"
+          value={summary.hasActivity ? fmtPnlStrict(summary.pnl, d) : '—'}
+          tone={summary.hasActivity ? tone(summary.pnl) : 'neutral'}
+        />
+        <Kpi label="Trades" value={summary.hasActivity ? summary.trades : '—'} />
+        <Kpi label="Win rate" value={summary.winRate != null ? `${summary.winRate}%` : '—'} />
+        <Kpi
+          label="Best week"
+          value={best ? fmtPnlStrict(best.weekPnl, d) : '—'}
+          hint={best ? weekRangeLabel(best.days) : undefined}
+          tone={best ? tone(best.weekPnl) : 'neutral'}
+        />
+      </div>
+
+      {cal.useOverrides ? <p className="v2-dim cal-hint">Click any day to set or edit manual PnL.</p> : null}
+
+      <section className="v2-glass cal-board" aria-label={`${label} by day`}>
+        {cal.loading ? (
+          <Skeleton height={440} />
+        ) : (
+          <div className="cal-board__scroll">
+            <div className="cal-grid">
+              {WEEK_DAYS.map((w) => (
+                <div key={w} className="cal-dow" data-weekend={w === 'Sat' || w === 'Sun' || undefined}>{w}</div>
+              ))}
+              <div className="cal-dow cal-dow--week">Week</div>
+              {weeks.map((week) => (
+                <Fragment key={week.index}>
+                  {week.days.map((ds, i) => (ds ? (
+                    <DayCell
+                      key={ds}
+                      cell={dayCell(ds, { dayMap, overrideMap: cal.overrideMap, useOverrides: cal.useOverrides, today })}
+                      denomination={d}
+                      editable={cal.useOverrides}
+                      onEdit={cal.openDayEditor}
+                    />
+                  ) : (
+                    <div key={`blank-${week.index}-${i}`} className="cal-day cal-day--blank" aria-hidden="true" />
+                  )))}
+                  <div className="cal-week" data-tone={week.weekActive ? tone(week.weekPnl) : 'none'}>
+                    <span className="cal-week__range">{weekRangeLabel(week.days)}</span>
+                    <span className="cal-week__pnl num">{week.weekActive ? fmtPnlStrict(week.weekPnl, d) : '—'}</span>
+                    {week.weekTrades > 0 ? <span className="cal-week__trades">{countLabel(week.weekTrades, 'trade')}</span> : null}
+                  </div>
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
