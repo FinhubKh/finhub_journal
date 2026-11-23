@@ -20,6 +20,7 @@ const NATIVE_PAGES = {
   overview: { Component: lazy(() => import('./pages/overview/OverviewPage')), fill: false },
   log: { Component: lazy(() => import('./pages/log/LogPage')), fill: true },
   calendar: { Component: lazy(() => import('./pages/calendar/CalendarPage')), fill: false },
+  backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
 };
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
@@ -30,7 +31,6 @@ const PAGES = {
   settings: lazy(() => import('../pages/SettingsPage')),
   accounts: lazy(() => import('../pages/AccountsPage')),
   accountDetail: lazy(() => import('../pages/AccountDetailPage')),
-  backtests: lazy(() => import('../pages/BacktestsPage')),
   backtestDetail: lazy(() => import('../pages/BacktestDetailPage')),
 };
 
