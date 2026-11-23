@@ -128,7 +128,8 @@ export function computeBacktestMetrics(meta, daily) {
     beCount: meta?.beCount || 0,
     wr: meta?.wr || 0,
     pfText,
-    pfPositive: pfText === '∞' || Number(meta?.profitFactor) >= 1,
+    // Tone follows the rounded text: 0.996 reads "1.00" and is not shown as a loss.
+    pfPositive: pfText === '∞' || Number(Number(meta?.profitFactor).toFixed(2)) >= 1,
     expectancy: trades > 0 ? totalPnl / trades : 0,
     initialDeposit,
     endingBalance: initialDeposit + totalPnl,

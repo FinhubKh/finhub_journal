@@ -57,7 +57,12 @@ export default function BacktestDetailPage() {
 
   let body = null;
   if (bt.loading) {
-    body = <Skeleton height={420} />;
+    body = (
+      <div aria-busy="true" aria-live="polite">
+        <span className="sr-only">Loading strategy…</span>
+        <Skeleton height={420} />
+      </div>
+    );
   } else if (upload.preview) {
     body = <UploadPreview upload={upload} />;
   } else if (!bt.hasUpload) {

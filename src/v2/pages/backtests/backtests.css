@@ -199,6 +199,8 @@
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 639px) {
   .bt-head__title { font-size: var(--fs-2xl); }
+  /* 16px stops iOS Safari zooming the page when the field is focused. */
+  .bt-share__url { font-size: 16px; }
   .bt-head__actions,
   .bt-share { width: 100%; }
   .bt-share__url { flex: 1; width: auto; }

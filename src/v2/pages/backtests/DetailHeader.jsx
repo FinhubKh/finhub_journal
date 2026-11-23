@@ -32,10 +32,11 @@ export default function DetailHeader({ bt, upload, accept, onBack }) {
           <LuArrowLeft aria-hidden="true" />
         </IconButton>
         <div className="bt-head__text">
-          <h2 className="bt-head__title">
-            <span className="bt-head__name">{bt.meta?.name || 'Strategy'}</span>
+          {/* The badge sits beside the heading, not inside it, so the heading is just the name. */}
+          <div className="bt-head__title">
+            <h2 className="bt-head__name" title={bt.meta?.name || undefined}>{bt.meta?.name || 'Strategy'}</h2>
             {bt.hasUpload ? <Badge tone={bt.isPublic ? 'good' : 'warn'}>{bt.isPublic ? 'Public' : 'Private'}</Badge> : null}
-          </h2>
+          </div>
           <p className="bt-head__sub">{subtitle(bt.meta)}</p>
         </div>
       </div>

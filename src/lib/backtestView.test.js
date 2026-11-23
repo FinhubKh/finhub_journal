@@ -252,6 +252,11 @@ describe('computeBacktestMetrics', () => {
     expect(computeBacktestMetrics(backtestMeta(row), [{ pnl: 100 }, { pnl: -80 }]).maxDd).toBe(0);
   });
 
+  it('tones the profit factor on its rounded value', () => {
+    const row = { ...ROW, profit_factor: 0.996 };
+    expect(computeBacktestMetrics(backtestMeta(row), [])).toMatchObject({ pfText: '1.00', pfPositive: true });
+  });
+
   it('copes with no strategy', () => {
     expect(computeBacktestMetrics(null, [])).toMatchObject({
       trades: 0,

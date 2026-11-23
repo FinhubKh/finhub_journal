@@ -40,9 +40,9 @@ export default function BacktestOverview({ meta, daily, currency }) {
         <Kpi
           size="sm"
           label="Expectancy"
-          value={m.trades > 0 ? fmtPnlStrict(m.expectancy, currency) : '—'}
+          value={m.expectancy !== 0 ? fmtPnlStrict(m.expectancy, currency) : '—'}
           hint="Per trade"
-          tone={m.trades > 0 ? signTone(m.expectancy) : 'neutral'}
+          tone={m.expectancy !== 0 ? signTone(m.expectancy) : 'neutral'}
         />
         <Kpi size="sm" label="Trades" value={m.trades || '—'} hint={`${m.tradingDays} trading days`} />
         <Kpi size="sm" label="Currency" value={currency.toUpperCase()} hint={meta.symbol || 'Strategy tester'} />
