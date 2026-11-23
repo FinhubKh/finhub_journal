@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { deleteTradingAccount } from '../api';
 import { useAppData } from '../context/AppDataContext';
 import { useDialog } from '../context/DialogContext';
-import { accountTypeLabel, pnlDenominationLabel } from '../lib/accounts';
-import { resolveSiacStatus } from '../lib/siacEligibilityUi';
+import { useAccountActions } from '../hooks/useAccountActions';
+import { accountLimitPrompt, accountSummary, removeAccountPrompt, siacBadge } from '../lib/accountView';
 import { AccountFormModal } from '../components/settings/TradingAccountsManager';
 import { SiacStatusPill } from '../components/settings/SiacChecklist';
 import {
@@ -71,7 +69,7 @@ function ChevronIcon() {
 }
 
 function AccountListCard({ account, onOpen, onEdit, onDelete, busy }) {
-  const siacStatus = resolveSiacStatus(account);
+  const siacStatus = siacBadge(account).status;
 
   return (
     <div
@@ -95,9 +93,7 @@ function AccountListCard({ account, onOpen, onEdit, onDelete, busy }) {
             <SiacStatusPill status={siacStatus} />
           </div>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            {accountTypeLabel(account.account_type)}
-            {' · '}
-            {pnlDenominationLabel(account.pnl_denomination)}
+            {accountSummary(account)}
           </p>
         </button>
 
@@ -136,8 +132,9 @@ export default function AccountsPage() {
   } = useAppData();
 
   const [modal, setModal] = useState(null);
-  const [busyId, setBusyId] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
+  const actions = useAccountActions({ onError: (message) => alert({ title: 'Error', message }) });
+  const busyId = actions.busyId;
 
   async function handleSaved() {
     await refreshTradingAccounts();
@@ -146,12 +143,7 @@ export default function AccountsPage() {
 
   async function handleAddAccount() {
     if (tradingAccounts.length >= limits.maxTradingAccounts) {
-      await alert({
-        title: 'Account limit reached',
-        message: `You can create at most ${limits.maxTradingAccounts} trading accounts. Delete an existing account to add a new one.`,
-        confirmLabel: 'Got it',
-        tone: 'danger',
-      });
+      await alert({ ...accountLimitPrompt(limits.maxTradingAccounts), tone: 'danger' });
       return;
     }
     setModal({ mode: 'add' });
@@ -165,25 +157,9 @@ export default function AccountsPage() {
   }, [searchParams]);
 
   async function handleDelete(account) {
-    const ok = await confirm({
-      title: `Remove "${account.name}"?`,
-      message: 'All synced trades for this account will be permanently deleted, and its investor login will be removed.',
-      confirmLabel: 'Remove account',
-      destructive: true,
-    });
+    const ok = await confirm({ ...removeAccountPrompt(account), destructive: true });
     if (!ok) return;
-
-    setBusyId(account.id);
-    try {
-      await deleteTradingAccount(account);
-      await refreshTradingAccounts();
-      await refreshTrades();
-      toast.success('Account removed');
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not remove account.' });
-    } finally {
-      setBusyId('');
-    }
+    await actions.remove(account);
   }
 
   return (
