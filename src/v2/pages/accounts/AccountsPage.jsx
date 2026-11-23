@@ -30,12 +30,13 @@ export default function AccountsPage() {
   const open = (id) => navigate(`${V2_DASHBOARD}/accounts/${id}`);
   const add = () => (count >= max ? setLimitOpen(true) : setForm({ mode: 'add' }));
 
-  // Deep link from the Overview "Getting started" checklist.
+  // Deep link from the Overview "Getting started" checklist. Waits for the account list so the
+  // limit check sees the real count (otherwise a user at the limit would get the Add form).
   useEffect(() => {
-    if (searchParams.get('add') !== '1') return;
+    if (searchParams.get('add') !== '1' || dataLoading) return;
     setSearchParams({}, { replace: true });
     add();
-  }, [searchParams]);
+  }, [searchParams, dataLoading]);
 
   let body;
   if (dataLoading && count === 0) {
