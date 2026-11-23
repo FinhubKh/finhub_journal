@@ -7,7 +7,8 @@ import Modal from './Modal';
  * Escape / scrim clicks are ignored. tone 'danger' paints the confirm button red.
  * Without `onConfirm` it is a one-button notice whose button just closes it.
  * The safe button (Cancel, or the notice's only button) gets the initial focus.
- * If `onConfirm` throws, the dialog stays open; callers should show their own error.
+ * If `onConfirm` throws, the dialog stays open. Callers that handle their own errors (toast and
+ * resolve) get a dialog that closes either way, which is fine for delete / reset.
  */
 export default function ConfirmModal({
   open,

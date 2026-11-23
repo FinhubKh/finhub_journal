@@ -7,7 +7,7 @@ import {
   regenerateBacktestShareToken,
   setBacktestPublic,
 } from '../api/backtests';
-import { backtestMeta } from '../lib/backtestView';
+import { backtestHasUpload, backtestMeta } from '../lib/backtestView';
 import { dailyRowsForCalendar } from '../lib/mt5BacktestParse';
 
 /** One strategy (row + daily rows) with publish / share-link actions. Shared by classic and v2. */
@@ -102,8 +102,9 @@ export function useBacktestDetail(backtestId) {
     error,
     busy,
     notFound: !loading && !row && !error,
-    hasUpload: Boolean(meta && meta.tradeCount > 0),
-    currency: meta?.currency === 'cent' ? 'cent' : 'usd',
+    // Same rule as the list ("Awaiting report" there means the empty state here).
+    hasUpload: backtestHasUpload(row),
+    currency: meta?.currency ?? 'usd',
     isPublic: Boolean(row?.is_public),
     shareUrl,
     reload,
