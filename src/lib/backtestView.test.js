@@ -128,6 +128,10 @@ describe('backtestRowView', () => {
     expect(backtestRowView({ ...ROW, profit_factor: 0.8 }).pfTone).toBe('bad');
     expect(backtestRowView({ ...ROW, profit_factor: undefined }).pf).toBe('N/A');
   });
+
+  it('tones the profit factor on the rounded value shown', () => {
+    expect(backtestRowView({ ...ROW, profit_factor: 1.499 })).toMatchObject({ pf: '1.50', pfTone: 'good' });
+  });
 });
 
 describe('formatBacktestPf', () => {
@@ -236,6 +240,11 @@ describe('computeBacktestMetrics', () => {
       initialDeposit: 0,
       endingBalance: 300,
     });
+  });
+
+  it('derives the drawdown percent from the deposit when MT5 did not report one', () => {
+    const row = { ...ROW, source_html: JSON.stringify({ initialDeposit: 1000, maxDdAmount: 50 }) };
+    expect(computeBacktestMetrics(backtestMeta(row), []).maxDdPercent).toBe(5);
   });
 
   it('keeps a reported zero drawdown instead of recomputing it', () => {

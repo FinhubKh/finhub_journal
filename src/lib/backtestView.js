@@ -32,8 +32,10 @@ export function backtestRowView(row) {
   const winRate = completed > 0 ? (wins / completed) * 100 : 0;
   const pfNum = row.profit_factor == null ? NaN : Number(row.profit_factor);
   const hasPf = Number.isFinite(pfNum);
+  // Tone the rounded value so the colour always matches the text shown (1.499 reads "1.50").
+  const pfShown = hasPf ? Number(pfNum.toFixed(2)) : NaN;
   let pfTone = 'neutral';
-  if (hasPf) pfTone = pfNum >= 1.5 ? 'good' : pfNum >= 1 ? 'warn' : 'bad';
+  if (hasPf) pfTone = pfShown >= 1.5 ? 'good' : pfShown >= 1 ? 'warn' : 'bad';
 
   return {
     id: row.id,
@@ -87,7 +89,10 @@ export function backtestMeta(row) {
   };
 }
 
-/** Deepest peak-to-trough drop of cumulative daily PnL, starting from 0. */
+/**
+ * Deepest peak-to-trough drop of cumulative daily PnL, starting from 0.
+ * `daily` is `dailyRowsForCalendar` rows (`{ date, pnl, … }`), not raw API rows.
+ */
 export function maxDrawdownFromDaily(daily) {
   let peak = 0;
   let cum = 0;
@@ -103,6 +108,7 @@ export function maxDrawdownFromDaily(daily) {
 /**
  * Every number the v2 backtest Overview shows, in the shape the v2 Overview cards read.
  * Prefers the values MT5 reported, with the same fallbacks as classic RiskCard / HighlightsCard.
+ * `daily` is `dailyRowsForCalendar` rows (`{ date, pnl, … }`), not raw API rows.
  */
 export function computeBacktestMetrics(meta, daily) {
   const b = meta?.breakdown || EMPTY_BREAKDOWN;

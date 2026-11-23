@@ -179,6 +179,10 @@ describe('stepYear', () => {
     expect(stepYear(2021, -1, [2021, 2024])).toBeNull();
   });
 
+  it('has nowhere to go with an empty list', () => {
+    expect(stepYear(2024, 1, [])).toBeNull();
+  });
+
   it('steps from a year that is not in the list to its neighbours', () => {
     expect(stepYear(2023, 1, [2021, 2024])).toBe(2024);
     expect(stepYear(2023, -1, [2021, 2024])).toBe(2021);

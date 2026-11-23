@@ -22,6 +22,8 @@ export function useBacktestDetail(backtestId) {
     if (!backtestId) return undefined;
     let cancelled = false;
     setLoading(true);
+    setRow(null);
+    setDaily([]);
     setError('');
     (async () => {
       try {
@@ -43,8 +45,9 @@ export function useBacktestDetail(backtestId) {
 
   /** Re-read the row and daily rows (after a report is saved). Throws on failure. */
   const reload = useCallback(async () => {
-    setRow(await fetchBacktest(backtestId));
-    setDaily((await fetchBacktestDaily(backtestId)) || []);
+    const [next, days] = await Promise.all([fetchBacktest(backtestId), fetchBacktestDaily(backtestId)]);
+    setRow(next);
+    setDaily(days || []);
   }, [backtestId]);
 
   const togglePublic = useCallback(async () => {

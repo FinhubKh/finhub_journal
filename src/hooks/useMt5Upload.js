@@ -31,6 +31,21 @@ export function useMt5Upload(backtestId, onSaved) {
     stopWorker();
   }, [stopWorker]);
 
+  // A different strategy starts with a clean upload (a pending preview belongs to the previous one).
+  // Compared against the last seen id rather than "skip the first run", so StrictMode's double mount is a no-op.
+  const seenIdRef = useRef(backtestId);
+  useEffect(() => {
+    if (seenIdRef.current === backtestId) return;
+    seenIdRef.current = backtestId;
+    runRef.current += 1;
+    stopWorker();
+    setPreview(null);
+    setSourceHtml(null);
+    setFileLabel('');
+    setParseError('');
+    setParsing(false);
+  }, [backtestId, stopWorker]);
+
   const onFile = useCallback(async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -49,6 +64,7 @@ export function useMt5Upload(backtestId, onSaved) {
       const worker = new Mt5Worker();
       workerRef.current = worker;
       worker.onmessage = ({ data }) => {
+        if (workerRef.current !== worker) return; // a stale worker (superseded or cancelled)
         if (data.success) {
           setPreview(data.parsed);
         } else {
@@ -59,6 +75,7 @@ export function useMt5Upload(backtestId, onSaved) {
         stopWorker();
       };
       worker.onerror = () => {
+        if (workerRef.current !== worker) return;
         setPreview(null);
         setParseError('A worker error occurred during parsing.');
         setParsing(false);
@@ -74,21 +91,32 @@ export function useMt5Upload(backtestId, onSaved) {
   }, [stopWorker]);
 
   const cancel = useCallback(() => {
+    runRef.current += 1; // a read or parse still in flight must not bring the preview back
+    stopWorker();
+    setParsing(false);
     setPreview(null);
     setSourceHtml(null);
     setFileLabel('');
-  }, []);
+  }, [stopWorker]);
 
   const save = useCallback(async () => {
     if (!backtestId || !preview) return;
     setSaving(true);
     try {
-      await saveBacktestUpload(backtestId, buildUploadPayload(preview, sourceHtml));
-      await onSaved?.();
+      try {
+        await saveBacktestUpload(backtestId, buildUploadPayload(preview, sourceHtml));
+      } catch (err) {
+        toast.error(err?.message || 'Could not save report.');
+        return;
+      }
       cancel();
       toast.success('Report saved successfully');
-    } catch (err) {
-      toast.error(err?.message || 'Could not save report.');
+      // The report is saved; a failed refresh must not read as a failed save.
+      try {
+        await onSaved?.();
+      } catch {
+        toast.error('Report saved, but the page could not refresh. Reload to see it.');
+      }
     } finally {
       setSaving(false);
     }

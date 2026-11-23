@@ -16,12 +16,14 @@ export function useBacktestCalendar({ daily, loading, denomination, onOpenDay })
   const [screen, setScreen] = useState('year');
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState(() => new Date().getMonth() + 1);
-  const [seenYears, setSeenYears] = useState(null);
+  // Compared by content, so a caller passing a fresh `daily` array each render cannot loop.
+  const yearsKey = years.join(',');
+  const [seenKey, setSeenKey] = useState(null);
 
   // Adjusting state during render (React's documented pattern) so a year without data never paints.
   // Only on a data change: navigating past the data no longer bounces back to the year view.
-  if (seenYears !== years) {
-    setSeenYears(years);
+  if (seenKey !== yearsKey) {
+    setSeenKey(yearsKey);
     if (!years.includes(year)) {
       setYear(years[years.length - 1]);
       setScreen('year');
