@@ -6,6 +6,8 @@ import Modal from './Modal';
  * Glass confirm dialog. `onConfirm` may be async; both buttons are disabled while it runs and
  * Escape / scrim clicks are ignored. tone 'danger' paints the confirm button red.
  * Without `onConfirm` it is a one-button notice whose button just closes it.
+ * The safe button (Cancel, or the notice's only button) gets the initial focus.
+ * If `onConfirm` throws, the dialog stays open; callers should show their own error.
  */
 export default function ConfirmModal({
   open,
@@ -27,6 +29,8 @@ export default function ConfirmModal({
     setBusy(true);
     try {
       await onConfirm();
+    } catch (err) {
+      console.error(err);
     } finally {
       setBusy(false);
     }
@@ -34,18 +38,18 @@ export default function ConfirmModal({
 
   const footer = onConfirm ? (
     <>
-      <Button onClick={close} disabled={busy}>{cancelLabel}</Button>
+      <Button onClick={close} disabled={busy} data-autofocus>{cancelLabel}</Button>
       <Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={confirm} disabled={busy}>
         {busy ? busyLabel || confirmLabel : confirmLabel}
       </Button>
     </>
   ) : (
-    <Button variant="primary" onClick={onClose}>{confirmLabel}</Button>
+    <Button variant="primary" onClick={onClose} data-autofocus>{confirmLabel}</Button>
   );
 
   return (
     <Modal open={open} onClose={close} title={title} footer={footer}>
-      <p className="v2-dim">{message}</p>
+      <div className="v2-dim">{message}</div>
     </Modal>
   );
 }

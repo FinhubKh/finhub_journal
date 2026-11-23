@@ -10,7 +10,8 @@ import GlassCard from '../../ui/GlassCard';
 import { IconButton } from '../../ui/IconButton';
 import Modal from '../../ui/Modal';
 
-function EquityCanvas({ series, tokens, denom }) {
+/** balance: values are account balances, so no "+" sign (PnL mode keeps it). */
+function EquityCanvas({ series, tokens, denom, balance = false }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -18,6 +19,7 @@ function EquityCanvas({ series, tokens, denom }) {
     const sym = moneySymbol(denom);
     const formatValue = (v) => {
       const n = Number(v);
+      if (balance) return n >= 0 ? `${sym}${n.toFixed(2)}` : `-${sym}${Math.abs(n).toFixed(2)}`;
       return n >= 0 ? `+${sym}${n.toFixed(2)}` : `-${sym}${Math.abs(n).toFixed(2)}`;
     };
     const chart = new Chart(canvasRef.current, equityChartConfig({
@@ -28,7 +30,7 @@ function EquityCanvas({ series, tokens, denom }) {
       formatValue,
     }));
     return () => chart.destroy();
-  }, [series, tokens, denom]);
+  }, [series, tokens, denom, balance]);
 
   return <canvas ref={canvasRef} />;
 }
@@ -65,13 +67,13 @@ export default function EquityCard({ daily, denomination, initialDeposit = 0 }) 
           <p className="v2-empty">No trades to chart yet.</p>
         ) : (
           <div className="ov-equity__canvas">
-            <EquityCanvas series={series} tokens={tokens} denom={denom} />
+            <EquityCanvas series={series} tokens={tokens} denom={denom} balance={initialDeposit > 0} />
           </div>
         )}
       </GlassCard>
       <Modal open={expanded} onClose={() => setExpanded(false)} title="Equity curve" size="xl">
         <div className="ov-equity__canvas ov-equity__canvas--modal">
-          <EquityCanvas series={series} tokens={tokens} denom={denom} />
+          <EquityCanvas series={series} tokens={tokens} denom={denom} balance={initialDeposit > 0} />
         </div>
       </Modal>
     </>
