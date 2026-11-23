@@ -20,7 +20,8 @@ export function useCalendarData() {
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState(() => new Date().getMonth() + 1);
   const [overrideMap, setOverrideMap] = useState({});
-  const [loadingOverrides, setLoadingOverrides] = useState(false);
+  // Start "loading" in portfolio view so the first paint shows skeletons, not a flash of data.
+  const [loadingOverrides, setLoadingOverrides] = useState(() => viewMode === 'portfolio');
   const [editDay, setEditDay] = useState(null);
 
   const yearDays = useMemo(

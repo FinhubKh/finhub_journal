@@ -15,7 +15,20 @@ import { IconButton } from '../../ui/IconButton';
 import Kpi from '../../ui/Kpi';
 import Skeleton from '../../ui/Skeleton';
 
+function dayLabel(cell, pnlText) {
+  const date = new Date(`${cell.ds}T12:00:00`).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  const parts = [date];
+  if (cell.active) parts.push(pnlText, countLabel(cell.trades, 'trade'));
+  if (cell.manual) parts.push('manual PnL');
+  return parts.join(', ');
+}
+
 function DayCell({ cell, denomination, editable, onEdit }) {
+  const pnlText = fmtPnlStrict(cell.pnl, denomination);
   const content = (
     <>
       <span className="cal-day__top">
@@ -24,7 +37,7 @@ function DayCell({ cell, denomination, editable, onEdit }) {
       </span>
       {cell.active ? (
         <>
-          <span className="cal-day__pnl num">{fmtPnlStrict(cell.pnl, denomination)}</span>
+          <span className="cal-day__pnl" title={pnlText}>{pnlText}</span>
           <span className="cal-day__trades">{countLabel(cell.trades, 'trade')}</span>
         </>
       ) : null}
@@ -36,6 +49,7 @@ function DayCell({ cell, denomination, editable, onEdit }) {
     'data-tone': cell.tone,
     'data-weekend': cell.weekend || undefined,
     'data-today': cell.isToday || undefined,
+    'aria-current': cell.isToday ? 'date' : undefined,
   };
 
   if (editable) {
@@ -43,7 +57,7 @@ function DayCell({ cell, denomination, editable, onEdit }) {
       <button
         type="button"
         {...attrs}
-        aria-label={`${cell.ds}${cell.active ? `: ${fmtPnlStrict(cell.pnl, denomination)}` : ''} — edit manual PnL`}
+        aria-label={`${dayLabel(cell, pnlText)}. Edit manual PnL`}
         onClick={() => onEdit(cell.ds, cell.row, cell.override)}
       >
         {content}
@@ -132,7 +146,7 @@ export default function MonthDetail({ cal }) {
                   )))}
                   <div className="cal-week" data-tone={week.weekActive ? tone(week.weekPnl) : 'none'}>
                     <span className="cal-week__range">{weekRangeLabel(week.days)}</span>
-                    <span className="cal-week__pnl num">{week.weekActive ? fmtPnlStrict(week.weekPnl, d) : '—'}</span>
+                    <span className="cal-week__pnl">{week.weekActive ? fmtPnlStrict(week.weekPnl, d) : '—'}</span>
                     {week.weekTrades > 0 ? <span className="cal-week__trades">{countLabel(week.weekTrades, 'trade')}</span> : null}
                   </div>
                 </Fragment>

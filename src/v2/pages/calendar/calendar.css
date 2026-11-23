@@ -35,6 +35,7 @@
 }
 
 .cal-month:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.cal-month:active { transform: scale(0.98); }
 .cal-month__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .cal-month__name { font-size: var(--fs-lg); font-weight: 700; }
 .cal-month__sum { display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-xs); }
@@ -65,13 +66,14 @@
 /* ── Month: stats + board ─────────────────────────────── */
 .cal-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .cal-board { padding: 14px; border-radius: var(--r-card); }
-.cal-board__scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+/* Padding + negative margin give the today ring and focus outlines room inside the scroller. */
+.cal-board__scroll { margin: -4px; padding: 4px; overflow-x: auto; overscroll-behavior-x: contain; }
 
 .cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(72px, 1fr)) minmax(96px, 1.1fr);
+  grid-template-columns: repeat(7, minmax(84px, 1fr)) minmax(104px, 1.1fr);
   gap: 8px;
-  min-width: 680px;
+  min-width: 760px;
 }
 
 .cal-dow { padding: 4px 0; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
@@ -95,7 +97,10 @@
 button.cal-day { cursor: pointer; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease); }
 button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-day--blank { border-color: transparent; background: transparent; }
-.cal-day[data-weekend] { opacity: 0.65; }
+/* Dim only the date number on weekends so tones and the today ring stay at full strength. */
+.cal-day[data-weekend] .cal-day__num { opacity: 0.6; }
+.cal-day--blank[data-weekend],
+.cal-day[data-weekend][data-tone="none"]:not([data-today]) { opacity: 0.65; }
 .cal-day[data-tone="win"] { border-color: color-mix(in oklab, var(--good) 35%, transparent); background: color-mix(in oklab, var(--good) 14%, transparent); }
 .cal-day[data-tone="loss"] { border-color: color-mix(in oklab, var(--bad) 35%, transparent); background: color-mix(in oklab, var(--bad) 14%, transparent); }
 .cal-day[data-tone="be"] { border-color: color-mix(in oklab, var(--warn) 35%, transparent); background: color-mix(in oklab, var(--warn) 14%, transparent); }
@@ -105,14 +110,20 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-day__num { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .cal-m { color: var(--accent); font-size: 10px; font-weight: 800; }
 
-.cal-day__pnl {
-  margin-top: auto;
+/* Proportional font (not mono) so values like "+$1234.56" fit narrow day cells. */
+.cal-day__pnl,
+.cal-week__pnl {
   overflow: hidden;
-  font-size: var(--fs-sm);
+  max-width: 100%;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.cal-day__pnl { margin-top: auto; font-size: var(--fs-xs); }
 
 .cal-day[data-tone="win"] .cal-day__pnl { color: var(--good); }
 .cal-day[data-tone="loss"] .cal-day__pnl { color: var(--bad); }
@@ -125,7 +136,7 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-week[data-tone="good"] { border-color: color-mix(in oklab, var(--good) 35%, transparent); }
 .cal-week[data-tone="bad"] { border-color: color-mix(in oklab, var(--bad) 35%, transparent); }
 .cal-week__range { color: var(--faint); font-size: var(--fs-2xs); }
-.cal-week__pnl { font-size: var(--fs-md); font-weight: 700; }
+.cal-week__pnl { font-size: var(--fs-md); }
 .cal-week[data-tone="good"] .cal-week__pnl { color: var(--good); }
 .cal-week[data-tone="bad"] .cal-week__pnl { color: var(--bad); }
 .cal-week__trades { color: var(--faint); font-size: 10px; }
