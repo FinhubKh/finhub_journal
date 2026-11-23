@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
   deleteTradingAccount,
@@ -31,6 +31,9 @@ async function copyToClipboard(text) {
 export function useAccountActions({ onError } = {}) {
   const { tradingAccounts, refreshTradingAccounts, refreshTrades } = useAppData();
   const [busyId, setBusyId] = useState('');
+  // Callers pass an inline onError; a ref keeps the action callbacks stable across renders.
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   const run = useCallback(async (account, fallback, fn) => {
     setBusyId(account.id);
@@ -38,12 +41,13 @@ export function useAccountActions({ onError } = {}) {
       await fn();
       return true;
     } catch (e) {
-      await onError?.(e?.message || fallback);
+      await onErrorRef.current?.(e?.message || fallback);
       return false;
     } finally {
-      setBusyId('');
+      // Only clear our own busy state: an overlapping action on another account keeps its own.
+      setBusyId((current) => (current === account.id ? '' : current));
     }
-  }, [onError]);
+  }, []);
 
   const setDefault = useCallback((account) => run(account, 'Could not update default account.', async () => {
     await Promise.all(
