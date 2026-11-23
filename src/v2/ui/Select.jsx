@@ -6,7 +6,7 @@ export default function Select({ options, className = '', ...rest }) {
     <div className="v2-select">
       <select className={`v2-input v2-select__el ${className}`} {...rest}>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
+          <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>
         ))}
       </select>
       <LuChevronDown className="v2-select__icon" aria-hidden="true" />

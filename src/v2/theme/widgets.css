@@ -216,10 +216,12 @@
 }
 
 /* ── Fill page (child manages its own scrolling) ───────── */
-.v2-page--fill { overflow: hidden; padding-bottom: 8px; }
+/* Scrolls only when the viewport is too short for the fixed parts + the child's min-height
+   (e.g. a phone in landscape); otherwise the child fills exactly. */
+.v2-page--fill { overflow-y: auto; padding-bottom: 24px; }
 
 @media (max-width: 639px) {
-  .v2-page--fill { overflow-y: auto; padding-bottom: 40px; }
+  .v2-page--fill { padding-bottom: 40px; }
 }
 
 /* ── Field / Input / Select ─────────────────────────────── */
@@ -252,6 +254,19 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
   outline: none;
+}
+
+/* Classic src/styles.css forces dark select/input/textarea colours with !important inside
+   @layer components; a layered !important beats unlayered rules, so counter it in the same
+   layer with higher specificity. */
+@layer components {
+  [data-theme="dark"] .v2 .v2-input {
+    background-color: var(--well) !important;
+    color: var(--text) !important;
+    border-color: var(--line) !important;
+  }
+  [data-theme="dark"] .v2 .v2-input:hover { border-color: var(--line-2) !important; }
+  [data-theme="dark"] .v2 .v2-input:focus-visible { border-color: var(--accent) !important; }
 }
 
 .v2-input:disabled { cursor: not-allowed; opacity: 0.5; }
@@ -297,7 +312,8 @@
 .v2-badge[data-tone="warn"] { background: color-mix(in oklab, var(--warn) 20%, transparent); color: var(--warn); }
 
 /* ── Table ─────────────────────────────────────────────── */
-.v2-table-wrap { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+/* Only contain sideways overscroll: vertical wheel/touch must still reach the page on mobile. */
+.v2-table-wrap { min-height: 0; overflow: auto; overscroll-behavior-x: contain; }
 .v2 .v2-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .v2-table {
@@ -331,7 +347,8 @@
 }
 
 .v2-table tbody tr:last-child td { border-bottom: 0; }
-.v2-table .is-num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.v2-table .is-num { text-align: right; }
+.v2-table td.is-num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .v2-table tbody tr[data-clickable="true"] { cursor: pointer; }
 .v2-table tbody tr[data-clickable="true"]:hover td { background: var(--well); }
 .v2 .v2-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

@@ -66,7 +66,7 @@ export default function LogPage() {
 
       <LogFilters log={log} />
 
-      <section className="v2-glass lg-card" aria-label="Trades" aria-busy={log.listLoading}>
+      <section className="v2-glass lg-card" aria-busy={log.listLoading}>
         {body}
         {log.total > 0 ? (
           <footer className="lg-foot">
