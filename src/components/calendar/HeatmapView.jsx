@@ -1,86 +1,41 @@
 import { useMemo } from 'react';
-import { fmtPnlStrict } from '../../lib/format';
-import { MONTHS_SHORT, bucketDailyByMonth, periodTotals, yearsFromDates } from '../../lib/calendarCells';
+import { MONTHS_SHORT } from '../../lib/calendarCells';
+import { compactPnl, heatCellLabel, heatmapYears } from '../../lib/heatmapView';
 import { card, cardBody, cardHd, cardTitle, emptyState } from '../../lib/ui';
 
-function monthTone(pnl, hasActivity) {
-  if (!hasActivity) {
-    return {
-      bg: 'bg-transparent',
-      text: 'text-zinc-300 dark:text-zinc-700',
-      border: 'border border-dashed border-zinc-200/80 dark:border-zinc-800',
-    };
-  }
-  if (pnl > 0) {
-    return {
-      bg: 'bg-emerald-500/15 dark:bg-emerald-950/50',
-      text: 'text-emerald-700 dark:text-emerald-400',
-      border: 'border border-emerald-500/20 dark:border-emerald-500/15',
-    };
-  }
-  if (pnl < 0) {
-    return {
-      bg: 'bg-rose-500/15 dark:bg-rose-950/50',
-      text: 'text-rose-600 dark:text-rose-400',
-      border: 'border border-rose-500/20 dark:border-rose-500/15',
-    };
-  }
-  return {
+const MONTH_TONE = {
+  none: {
+    bg: 'bg-transparent',
+    text: 'text-zinc-300 dark:text-zinc-700',
+    border: 'border border-dashed border-zinc-200/80 dark:border-zinc-800',
+  },
+  good: {
+    bg: 'bg-emerald-500/15 dark:bg-emerald-950/50',
+    text: 'text-emerald-700 dark:text-emerald-400',
+    border: 'border border-emerald-500/20 dark:border-emerald-500/15',
+  },
+  bad: {
+    bg: 'bg-rose-500/15 dark:bg-rose-950/50',
+    text: 'text-rose-600 dark:text-rose-400',
+    border: 'border border-rose-500/20 dark:border-rose-500/15',
+  },
+  flat: {
     bg: 'bg-zinc-100 dark:bg-zinc-800',
     text: 'text-zinc-700 dark:text-zinc-200',
     border: 'border border-zinc-200 dark:border-zinc-700',
-  };
-}
+  },
+};
 
-function compactPnl(pnl, denomination) {
-  const abs = Math.abs(pnl);
-  if (abs >= 1000) {
-    const signed = pnl >= 0 ? '+' : '−';
-    return `${signed}${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
-  }
-  return fmtPnlStrict(pnl, denomination);
-}
+const YEAR_TONE = {
+  good: 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:border-emerald-500/15 dark:bg-emerald-500/20 dark:text-emerald-400',
+  bad: 'border border-rose-500/20 bg-rose-500/10 text-rose-600 dark:border-rose-500/15 dark:bg-rose-500/20 dark:text-rose-400',
+  flat: 'border border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800',
+};
 
 export default function HeatmapView({ daily, denomination = 'usd', fill = false }) {
-  const years = useMemo(() => {
-    const y = yearsFromDates(daily);
-    return [...y].sort((a, b) => b - a);
-  }, [daily]);
+  const yearData = useMemo(() => heatmapYears(daily), [daily]);
 
-  const yearData = useMemo(() => years.map((year) => {
-    const yearDaysMap = bucketDailyByMonth(daily, year);
-    let yearTotalPnl = 0;
-    let yearTotalTrades = 0;
-    let yearWins = 0;
-
-    const months = Array.from({ length: 12 }, (_, i) => {
-      const monthIndex = i + 1;
-      const monthDays = yearDaysMap[monthIndex] || [];
-      const prefix = `${year}-${String(monthIndex).padStart(2, '0')}`;
-      const totals = periodTotals(monthDays, {}, false, prefix);
-
-      yearTotalPnl += totals.pnl;
-      yearTotalTrades += totals.trades;
-      yearWins += totals.wins;
-
-      return {
-        month: monthIndex,
-        pnl: totals.pnl,
-        trades: totals.trades,
-        hasActivity: totals.trades > 0 || totals.pnl !== 0,
-      };
-    });
-
-    return {
-      year,
-      months,
-      yearTotalPnl,
-      yearTotalTrades,
-      yearWr: yearTotalTrades > 0 ? Math.round((yearWins / yearTotalTrades) * 100) : 0,
-    };
-  }), [daily, years]);
-
-  if (!daily || daily.length === 0) {
+  if (yearData.length === 0) {
     return (
       <div className={`${card} ${fill ? 'flex h-full min-h-0 items-center justify-center' : ''} ${cardBody}`}>
         <div className={emptyState}>No data available for heatmap.</div>
@@ -131,18 +86,16 @@ export default function HeatmapView({ daily, denomination = 'usd', fill = false 
             <div className="contents" key={yd.year}>
               <div className="flex flex-col items-center justify-center py-1">
                 <div className="text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100">{yd.year}</div>
-                <div className="text-[10px] text-zinc-500">{yd.yearWr}% WR</div>
+                <div className="text-[10px] text-zinc-500">{yd.winRate}% WR</div>
               </div>
 
               {yd.months.map((m) => {
-                const tone = monthTone(m.pnl, m.hasActivity);
+                const tone = MONTH_TONE[m.tone];
                 return (
                   <div
                     key={m.month}
                     className={`${cellClass} ${tone.bg} ${tone.border}`}
-                    title={m.hasActivity
-                      ? `${MONTHS_SHORT[m.month - 1]} ${yd.year}: ${fmtPnlStrict(m.pnl, denomination)} · ${m.trades} trades`
-                      : `${MONTHS_SHORT[m.month - 1]} ${yd.year}: no trades`}
+                    title={heatCellLabel(m, yd.year, denomination)}
                   >
                     {m.hasActivity ? (
                       <>
@@ -161,16 +114,8 @@ export default function HeatmapView({ daily, denomination = 'usd', fill = false 
               })}
 
               <div className="flex items-center justify-center">
-                <div
-                  className={`${cellClass} w-full px-2 text-[11px] font-bold tabular-nums sm:text-xs ${
-                    yd.yearTotalPnl > 0
-                      ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:border-emerald-500/15 dark:bg-emerald-500/20 dark:text-emerald-400'
-                      : yd.yearTotalPnl < 0
-                        ? 'border border-rose-500/20 bg-rose-500/10 text-rose-600 dark:border-rose-500/15 dark:bg-rose-500/20 dark:text-rose-400'
-                        : 'border border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800'
-                  }`}
-                >
-                  {compactPnl(yd.yearTotalPnl, denomination)}
+                <div className={`${cellClass} w-full px-2 text-[11px] font-bold tabular-nums sm:text-xs ${YEAR_TONE[yd.tone]}`}>
+                  {compactPnl(yd.pnl, denomination)}
                 </div>
               </div>
             </div>
