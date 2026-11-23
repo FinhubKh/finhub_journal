@@ -7,6 +7,7 @@ import Input from '../../ui/Input';
 import Modal from '../../ui/Modal';
 
 const FORM_ID = 'bt-create-form';
+const ERROR_ID = 'bt-create-error';
 
 export default function CreateStrategyModal({ open, onClose, onCreated }) {
   const [name, setName] = useState('');
@@ -22,6 +23,7 @@ export default function CreateStrategyModal({ open, onClose, onCreated }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     const clean = name.trim();
     if (!clean) {
       setError('Please enter a strategy name.');
@@ -62,10 +64,12 @@ export default function CreateStrategyModal({ open, onClose, onCreated }) {
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. OneCERSIEntry - Run 1"
             maxLength={120}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? ERROR_ID : undefined}
             data-autofocus
           />
         </Field>
-        {error ? <p className="bt-error" role="alert">{error}</p> : null}
+        {error ? <p id={ERROR_ID} className="bt-error" role="alert">{error}</p> : null}
       </form>
     </Modal>
   );

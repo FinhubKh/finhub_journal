@@ -55,7 +55,7 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
                 <td className="is-num">
                   {v.hasUpload ? (
                     <>
-                      {v.winRate}%
+                      <span className="bt-tone" data-tone={v.winRateTone}>{v.winRate}%</span>
                       <span className="bt-rank__sub">{v.record}</span>
                     </>
                   ) : '—'}

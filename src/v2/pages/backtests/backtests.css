@@ -111,9 +111,10 @@
 .bt-tone[data-tone="warn"] { color: var(--warn); }
 
 /* ── Ranking table ────────────────────────────────────── */
-.bt-rank { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-card); }
-.bt-rank__n { color: var(--faint); font-weight: 600; }
-.bt-strong { font-weight: 600; }
+/* flex-shrink: 0 so a long ranking scrolls the page instead of shrinking into a tiny inner scroller. */
+.bt-rank { display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; border-radius: var(--r-card); }
+.v2-table .bt-rank__n { color: var(--faint); font-weight: 600; }
+.v2-table .bt-strong { color: var(--text); font-weight: 600; }
 .bt-rank__sym { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .bt-rank__sub { display: block; color: var(--faint); font-size: var(--fs-2xs); }
 
