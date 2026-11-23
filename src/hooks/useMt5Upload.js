@@ -109,14 +109,17 @@ export function useMt5Upload(backtestId, onSaved) {
         toast.error(err?.message || 'Could not save report.');
         return;
       }
-      cancel();
-      toast.success('Report saved successfully');
-      // The report is saved; a failed refresh must not read as a failed save.
+      // Refresh before clearing the preview, so a first upload never flashes the empty state.
+      // The report is saved either way; a failed refresh must not read as a failed save.
+      let refreshed = true;
       try {
         await onSaved?.();
       } catch {
-        toast.error('Report saved, but the page could not refresh. Reload to see it.');
+        refreshed = false;
       }
+      cancel();
+      if (refreshed) toast.success('Report saved successfully');
+      else toast.error('Report saved, but the page could not refresh. Reload to see it.');
     } finally {
       setSaving(false);
     }
