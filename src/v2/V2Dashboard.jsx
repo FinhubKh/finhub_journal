@@ -18,11 +18,11 @@ function EmbeddedLeaderboard() {
  *  fill: the page manages its own scrolling (e.g. a table that fills the height). */
 const NATIVE_PAGES = {
   overview: { Component: lazy(() => import('./pages/overview/OverviewPage')), fill: false },
+  log: { Component: lazy(() => import('./pages/log/LogPage')), fill: true },
 };
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
 const PAGES = {
-  log: lazy(() => import('../pages/LogPage')),
   calendar: lazy(() => import('../pages/CalendarPage')),
   checklist: lazy(() => import('../pages/ChecklistPage')),
   compound: lazy(() => import('../pages/CompoundingPage')),

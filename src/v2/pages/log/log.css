@@ -1,0 +1,90 @@
+.lg-head {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
+
+.lg-head__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.lg-head__sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
+
+.lg-filters {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-card);
+}
+
+.lg-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+
+.lg-card .v2-table-wrap { flex: 1; }
+
+.lg-state {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 40px 16px;
+  color: var(--faint);
+  text-align: center;
+}
+
+.v2-table .lg-strong { color: var(--text); font-weight: 600; }
+.lg-row[data-result="win"] td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+.lg-row[data-result="loss"] td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.lg-row[data-cash="true"] td { background: var(--well); }
+.lg-side { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; }
+.lg-clip { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.lg-notes { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.lg-tone[data-tone="good"] { color: var(--good); }
+.lg-tone[data-tone="bad"] { color: var(--bad); }
+.lg-tone[data-tone="warn"] { color: var(--warn); }
+.lg-del.v2-btn { height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
+
+.lg-foot {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.lg-pager { display: flex; align-items: center; gap: 8px; }
+.lg-pager__label { min-width: 88px; color: var(--muted); font-weight: 600; text-align: center; }
+
+@media (max-width: 1279px) {
+  .lg-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 639px) {
+  .lg-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lg-filters__clear { grid-column: 1 / -1; }
+  .lg-card { flex: none; min-height: 70dvh; }
+  .lg-head__title { font-size: var(--fs-2xl); }
+}
