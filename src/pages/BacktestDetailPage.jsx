@@ -289,7 +289,7 @@ export default function BacktestDetailPage() {
               {view === 'calendar' && cal.screen === 'year' && (
                 <div className="flex items-center gap-2">
                   <YearDropdown value={cal.year} onChange={cal.setYear} minYear={minYear} maxYear={maxYear} />
-                  {cal.year !== new Date().getFullYear() && (
+                  {cal.year !== new Date().getFullYear() && cal.years.includes(new Date().getFullYear()) && (
                     <button className={btnGhost} type="button" onClick={() => cal.setYear(new Date().getFullYear())}>
                       Go to {new Date().getFullYear()}
                     </button>
@@ -330,7 +330,7 @@ export default function BacktestDetailPage() {
                     label="Profit factor"
                     value={formatBacktestPf(overview.profitFactor, overview.profitFactorInfinite)}
                     hint="Gross wins ÷ gross losses"
-                    tone={overview.profitFactorInfinite || Number(overview.profitFactor) >= 1 ? 'positive' : 'negative'}
+                    tone={overview.profitFactorInfinite || Number(Number(overview.profitFactor).toFixed(2)) >= 1 ? 'positive' : 'negative'}
                   />
                   <StatTile
                     label="Win rate"
