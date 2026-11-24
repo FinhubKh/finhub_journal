@@ -23,6 +23,7 @@ const NATIVE_PAGES = {
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },
+  accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
 };
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
@@ -31,7 +32,6 @@ const PAGES = {
   compound: lazy(() => import('../pages/CompoundingPage')),
   leaderboard: EmbeddedLeaderboard,
   settings: lazy(() => import('../pages/SettingsPage')),
-  accountDetail: lazy(() => import('../pages/AccountDetailPage')),
 };
 
 /** Classic code navigates to /dashboard with state.tab; turn that into a real v2 URL. */
