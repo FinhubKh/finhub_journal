@@ -65,6 +65,12 @@ const iconMail = (
     <path d="M3 7l9 6 9-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
+const iconUser = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
 const iconEye = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" stroke="currentColor" strokeWidth="1.6" />
@@ -111,6 +117,7 @@ export default function AuthPage() {
   const [siLoading, setSiLoading] = useState(false);
   const [siRemember, setSiRemember] = useState(true);
 
+  const [suName, setSuName] = useState('');
   const [suEmail, setSuEmail] = useState('');
   const [suPass, setSuPass] = useState('');
   const [suPass2, setSuPass2] = useState('');
@@ -141,14 +148,15 @@ export default function AuthPage() {
   }
 
   async function handleSignUp() {
-    if (!suEmail || !suPass || !suPass2) return toast.error('Please fill in all fields.');
+    if (!suName.trim() || !suEmail || !suPass || !suPass2) return toast.error('Please fill in all fields.');
+    if (suName.trim().length > 40) return toast.error('Keep your name under 40 characters.');
     if (suPass !== suPass2) return toast.error('Passwords do not match.');
     if (suPass.length < 6) return toast.error('Password must be at least 6 characters.');
     if (!configured) return toast.error('Add your Supabase keys first.');
     setSuLoading(true);
     try {
-      const data = await signUp(suEmail.trim(), suPass);
-      setSuEmail(''); setSuPass(''); setSuPass2('');
+      const data = await signUp(suEmail.trim(), suPass, suName.trim());
+      setSuName(''); setSuEmail(''); setSuPass(''); setSuPass2('');
       if (data?.access_token || data?.session?.access_token) {
         toast.success('Account created. Welcome!');
       } else {
@@ -293,6 +301,13 @@ export default function AuthPage() {
                       Coming soon
                     </button>
                     <AuthDivider />
+                    <AuthField
+                      placeholder="Display name"
+                      autoComplete="name"
+                      value={suName}
+                      onChange={(e) => setSuName(e.target.value)}
+                      icon={iconUser}
+                    />
                     <AuthField
                       placeholder="Email"
                       type="email"
