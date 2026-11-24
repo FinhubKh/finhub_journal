@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LuArrowLeft } from 'react-icons/lu';
 import { toast } from 'react-toastify';
@@ -30,6 +30,7 @@ import AccountPanel from './AccountPanel';
 import './accounts.css';
 
 const DANGER = new Set(['regenerate', 'remove']);
+const BUSY_LABEL = { publish: 'Publishing…', unpublish: 'Unpublishing…', regenerate: 'Regenerating…', remove: 'Removing…' };
 
 export default function AccountDetailPage() {
   const { accountId } = useParams();
@@ -44,6 +45,8 @@ export default function AccountDetailPage() {
     activeAccountId,
   } = useAppData();
   const account = tradingAccounts.find((a) => a.id === accountId) || null;
+  const tradingAccountsRef = useRef(tradingAccounts);
+  tradingAccountsRef.current = tradingAccounts;
   const actions = useAccountActions({ onError: (message) => toast.error(message) });
   const sync = useInvestorStatus(accountId, tradingAccounts.length);
   const [editOpen, setEditOpen] = useState(false);
@@ -98,7 +101,9 @@ export default function AccountDetailPage() {
     regenerate: () => actions.regenerateLink(account),
     remove: async () => {
       setRemoving(true);
-      if (await actions.remove(account)) backToList();
+      const ok = await actions.remove(account);
+      // A delete that succeeded but whose follow-up refresh failed still leaves nothing to show here.
+      if (ok || !tradingAccountsRef.current.some((a) => a.id === account.id)) backToList();
       else setRemoving(false);
     },
   };
@@ -213,6 +218,7 @@ export default function AccountDetailPage() {
         title={prompt?.title}
         message={prompt?.message}
         confirmLabel={prompt?.confirmLabel}
+        busyLabel={BUSY_LABEL[pending]}
         tone={DANGER.has(pending) ? 'danger' : 'primary'}
         onConfirm={async () => {
           await runPending[pending]();

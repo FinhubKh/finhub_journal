@@ -45,7 +45,7 @@
 .ac-card__name { min-width: 0; overflow: hidden; font-size: var(--fs-lg); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .ac-card__meta { display: block; margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); }
 .ac-card__actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
-.ac-danger:hover { background: color-mix(in oklab, var(--bad) 12%, transparent); color: var(--bad); }
+.v2-iconbtn.ac-danger:hover { background: color-mix(in oklab, var(--bad) 12%, transparent); color: var(--bad); }
 
 /* ── Empty / not found ────────────────────────────────── */
 .ac-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 20px; text-align: center; }
