@@ -299,3 +299,8 @@ export function useAppData() {
   if (!ctx) throw new Error('useAppData must be used within AppDataProvider');
   return ctx;
 }
+
+/** Like useAppData, but null outside AppDataProvider (public pages). */
+export function useOptionalAppData() {
+  return useContext(AppDataContext);
+}

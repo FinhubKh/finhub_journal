@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LuGlobe, LuHandshake, LuMoon, LuShield, LuSun, LuUsers } from 'react-icons/lu';
-import { getCachedPublicLeaderboard } from '../lib/leaderboardCache';
-import { fetchTeamsLeaderboard, fetchMyTeam, leaveTeam, updateTeamAccount } from '../api/teams';
 import { accountTypeLabel, riskTrackLabel } from '../lib/accounts';
-import { useAuth } from '../context/AuthContext';
-import { useAppData } from '../context/AppDataContext';
+import { useOptionalAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
 import TeamDetailsModal from '../components/leaderboard/TeamDetailsModal';
 import CreateTeamModal from '../components/leaderboard/CreateTeamModal';
@@ -23,27 +20,17 @@ import {
   tableTd,
   tableTh,
 } from '../lib/ui';
-import { fmtPnlStrict, toUsdPnl } from '../lib/format';
+import { fmtPnlStrict } from '../lib/format';
 import { BrandLogo } from '../components/BrandLogo';
 import { useAppPath } from '../context/BasePathContext';
-
-const SORTS = [
-  { id: 'pnl', label: 'Net PnL' },
-  { id: 'wr', label: 'Win rate' },
-  { id: 'pf', label: 'Profit factor' },
-];
-
-function fmtPf(v) {
-  if (v === Infinity) return '∞';
-  if (v == null || Number.isNaN(v)) return '—';
-  return Number(v).toFixed(2);
-}
-
-function pfSortValue(v) {
-  if (v === Infinity) return Number.POSITIVE_INFINITY;
-  if (v == null || Number.isNaN(v)) return Number.NEGATIVE_INFINITY;
-  return Number(v);
-}
+import { useLeaderboard } from '../hooks/useLeaderboard';
+import {
+  LEADERBOARD_SORTS as SORTS,
+  formatLeaderboardPf as fmtPf,
+  leaderboardEmptyCopy,
+  leaderboardLoadingLabel,
+  leaderboardSubtitle,
+} from '../lib/leaderboardView';
 
 function RankBadge({ rank }) {
   let podium = 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300 border-zinc-200/80 dark:border-zinc-700/60';
@@ -65,18 +52,11 @@ function RankBadge({ rank }) {
 function GlobalLeaderboardTable({ entries, sort, embedded, siacMode = false }) {
   const appPath = useAppPath();
   if (!entries.length) {
+    const empty = leaderboardEmptyCopy(siacMode);
     return (
       <div className={`${card} ${emptyState}`}>
-        <p>
-          {siacMode
-            ? 'No SIAC-eligible published accounts yet.'
-            : 'No published accounts qualify yet.'}
-        </p>
-        <p className="mt-1 text-xs text-zinc-400">
-          {siacMode
-            ? 'Publish an account that passes the Master / EA checklist to appear here.'
-            : 'Publish an account with enough trades to appear here.'}
-        </p>
+        <p>{empty.title}</p>
+        <p className="mt-1 text-xs text-zinc-400">{empty.hint}</p>
         {embedded ? (
           <Link to={appPath('/dashboard/accounts')} className={`${btnOutline} mt-4 inline-flex`}>
             Go to Accounts
@@ -268,120 +248,32 @@ function TeamLeaderboardTable({ teams, onSelectTeam }) {
   );
 }
 
-function useSafeAppData() {
-  try {
-    return useAppData();
-  } catch {
-    return { tradingAccounts: [] };
-  }
-}
-
 /**
  * LeaderboardPage Component
  */
 export default function LeaderboardPage({ embedded = false }) {
   const appPath = useAppPath();
-  const { isAuthenticated } = useAuth();
-  const { tradingAccounts } = useSafeAppData();
+  const appData = useOptionalAppData();
+  const tradingAccounts = appData?.tradingAccounts || [];
   const { isDark, toggleTheme } = useTheme();
-
-  const [mode, setMode] = useState('global'); // 'global' | 'siac' | 'teams'
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  // Global payload
-  const [globalPayload, setGlobalPayload] = useState(null);
-  const [sort, setSort] = useState('pnl');
-
-  // Teams payload
-  const [teamsPayload, setTeamsPayload] = useState([]);
-  const [userTeam, setUserTeam] = useState(null);
+  const lb = useLeaderboard({ onError: (message) => alert(message) });
+  const { mode, setMode, sort, setSort, siacMode, loading, error, userTeam } = lb;
+  const sortedGlobal = lb.entries;
+  const teamsPayload = lb.teams;
+  const leavingTeam = lb.leaving;
 
   // Modals state
   const [selectedTeamId, setSelectedTeamId] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
-  const [leavingTeam, setLeavingTeam] = useState(false);
-
-  // Load Global Leaderboard
-  const loadGlobal = useCallback((eligibleOnly = false) => {
-    setLoading(true);
-    setError(null);
-    getCachedPublicLeaderboard({ limit: 50, minTrades: 5, eligibleOnly })
-      .then((data) => setGlobalPayload(data))
-      .catch((e) => setError(e?.message || 'Could not load global leaderboard.'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  // Load Teams Leaderboard & User Team
-  const loadTeams = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [teamsData, myTeamData] = await Promise.all([
-        fetchTeamsLeaderboard({ limit: 50 }),
-        isAuthenticated ? fetchMyTeam().catch(() => null) : Promise.resolve(null),
-      ]);
-      setTeamsPayload(teamsData?.entries || []);
-      setUserTeam(myTeamData);
-    } catch (e) {
-      setError(e?.message || 'Could not load teams leaderboard.');
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated]);
-
-  const siacMode = mode === 'siac';
-
-  useEffect(() => {
-    if (mode === 'teams') {
-      loadTeams();
-    } else {
-      loadGlobal(siacMode);
-    }
-  }, [mode, siacMode, loadGlobal, loadTeams]);
-
-  // Sorted global / SIAC entries
-  const sortedGlobal = useMemo(() => {
-    let list = [...(globalPayload?.entries || [])];
-    const pnlUsd = (e) => toUsdPnl(e.totalPnl, e.pnlDenomination);
-
-    if (siacMode) {
-      list = list.filter((e) => e.riskEligible);
-    }
-
-    if (sort === 'wr') {
-      list.sort((a, b) => b.winRate - a.winRate || pnlUsd(b) - pnlUsd(a));
-    } else if (sort === 'pf') {
-      list.sort((a, b) => pfSortValue(b.profitFactor) - pfSortValue(a.profitFactor) || pnlUsd(b) - pnlUsd(a));
-    } else {
-      list.sort((a, b) => pnlUsd(b) - pnlUsd(a) || b.tradeCount - a.tradeCount);
-    }
-    return list.map((e, i) => ({ ...e, displayRank: i + 1 }));
-  }, [globalPayload, sort, siacMode]);
+  const loadTeams = lb.reloadTeams;
 
   const handleLeaveTeam = async () => {
     if (!window.confirm('Are you sure you want to leave your team?')) return;
-    setLeavingTeam(true);
-    try {
-      await leaveTeam();
-      await loadTeams();
-    } catch (e) {
-      alert(e?.message || 'Could not leave team.');
-    } finally {
-      setLeavingTeam(false);
-    }
+    await lb.leaveTeam();
   };
 
-  const handleAccountChange = async (e) => {
-    const accId = e.target.value;
-    try {
-      await updateTeamAccount(accId);
-      await loadTeams();
-    } catch (err) {
-      alert(err?.message || 'Could not update account.');
-    }
-  };
+  const handleAccountChange = (e) => lb.changeTeamAccount(e.target.value);
 
   const publishedAccounts = (tradingAccounts || []).filter((a) => a.is_public);
 
@@ -393,11 +285,7 @@ export default function LeaderboardPage({ embedded = false }) {
           <p className={`${sectionLabel} !mb-1`}>Community Rankings</p>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Leaderboard</h1>
           <p className="mt-1 max-w-xl text-sm text-zinc-500">
-            {mode === 'teams'
-              ? 'Clan battleground! Teams ranked by combined total PnL across all team members.'
-              : mode === 'siac'
-                ? 'Only SIAC-eligible published accounts — ranked among traders who pass the checklist.'
-                : 'Rankings of published trading accounts. Open any profile to view performance stats.'}
+            {leaderboardSubtitle(mode)}
           </p>
         </div>
 
@@ -553,7 +441,7 @@ export default function LeaderboardPage({ embedded = false }) {
       {/* Main Content Area */}
       {loading ? (
         <p className="text-sm text-zinc-400">
-          Loading {mode === 'teams' ? 'teams' : mode === 'siac' ? 'SIAC rankings' : 'traders'}…
+          {leaderboardLoadingLabel(mode)}
         </p>
       ) : error ? (
         <div className={`${card} p-5`}>
