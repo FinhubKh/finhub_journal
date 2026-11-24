@@ -1,10 +1,7 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { fetchAllTrades } from '../api';
 import { useDialog } from '../context/DialogContext';
-import { getUserDisplayName, getUserEmail } from '../api/auth';
-import { escapeCsvField } from '../lib/format';
+import { useProfileSettings } from '../hooks/useProfileSettings';
 import {
   btnDanger, btnGhost, btnPrimary, card, cardBody,
   input, label, msgError, msgSuccess, sectionLabel,
@@ -36,61 +33,18 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const appPath = useAppPath();
   const { alert } = useDialog();
-  const { signOut, setDisplayName } = useAuth();
-
-  const email = getUserEmail();
-
-  const [dnInput, setDnInput] = useState(getUserDisplayName());
-  const [dnMsg, setDnMsg] = useState(null);
-  const [dnSaving, setDnSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
-
-  async function saveDisplayName() {
-    const name = dnInput.trim();
-    if (!name) return;
-    setDnSaving(true);
-    try {
-      await setDisplayName(name);
-      setDnMsg({ text: 'Saved!', type: 'success' });
-      setTimeout(() => setDnMsg(null), 3000);
-    } catch (e) {
-      setDnMsg({ text: e.message, type: 'error' });
-    } finally {
-      setDnSaving(false);
-    }
-  }
-
-  async function exportCSV() {
-    setExporting(true);
-    try {
-      const trades = await fetchAllTrades();
-      if (trades.length === 0) {
-        await alert({ title: 'Nothing to export', message: 'No trades to export yet.' });
-        return;
-      }
-      const headers = ['Date', 'Result', 'R Value', 'PnL (USD)', 'Account', 'Session', 'Notes'];
-      const rows = trades.map((t) => [
-        t.date,
-        t.result,
-        t.r_value || '',
-        t.pnl_usd || '',
-        t.account || '',
-        t.session || '',
-        t.notes || '',
-      ]);
-      const csv = [headers, ...rows]
-        .map((r) => r.map(escapeCsvField).join(','))
-        .join('\n');
-      const a = document.createElement('a');
-      a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
-      a.download = `nxuu-trades-${new Date().toISOString().split('T')[0]}.csv`;
-      a.click();
-    } catch (e) {
-      await alert({ title: 'Export failed', message: e?.message || 'Could not export trades.' });
-    } finally {
-      setExporting(false);
-    }
-  }
+  const { signOut } = useAuth();
+  const profile = useProfileSettings({ onNotice: (notice) => alert(notice) });
+  const {
+    email,
+    name: dnInput,
+    setName: setDnInput,
+    nameMsg: dnMsg,
+    savingName: dnSaving,
+    saveName: saveDisplayName,
+    exporting,
+    exportTrades: exportCSV,
+  } = profile;
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-col px-4 pb-6 pt-4 md:px-6 md:pt-6">
