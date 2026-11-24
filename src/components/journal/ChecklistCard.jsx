@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
-import { useAppData } from '../../context/AppDataContext';
-import { deleteStep } from '../../api';
+import { useState } from 'react';
 import { useDialog } from '../../context/DialogContext';
-import { unlockAudio, playTick, playUncheck, playFanfare, fireConfetti } from '../../lib/effects';
+import { useChecklist } from '../../hooks/useChecklist';
+import { deleteStepPrompt } from '../../lib/checklistView';
 import ChecklistStepModal from '../modals/ChecklistStepModal';
 import { btnGhost, card, cardBody, cardHd, cardTitle } from '../../lib/ui';
 
@@ -23,65 +22,19 @@ function IconTrash() {
 }
 
 export default function ChecklistCard() {
-  const { userSteps, refreshSteps } = useAppData();
   const { alert, confirm } = useDialog();
-  const [checked, setChecked] = useState(() => new Set());
+  const list = useChecklist({ onError: (message) => alert({ title: 'Error', message }) });
+  const { sections, total, done, pct, complete, busyId } = list;
   const [editingStep, setEditingStep] = useState(null);
-  const [busyId, setBusyId] = useState(null);
-
-  const sections = useMemo(() => {
-    const map = {};
-    userSteps.forEach((s) => { (map[s.section] ||= []).push(s); });
-    return Object.entries(map);
-  }, [userSteps]);
-
-  const total = userSteps.length;
-  const done = checked.size;
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  const complete = total > 0 && done === total;
-
-  function toggle(id) {
-    unlockAudio();
-    setChecked((prev) => {
-      const next = new Set(prev);
-      const willCheck = !next.has(id);
-      if (willCheck) next.add(id); else next.delete(id);
-      willCheck ? playTick() : playUncheck();
-      if (willCheck && next.size === total && total > 0) {
-        fireConfetti(document.getElementById('confetti-container'));
-        playFanfare();
-      }
-      return next;
-    });
-  }
 
   function handleKey(e, id) {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(id); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); list.toggle(id); }
   }
 
   async function handleDelete(step) {
-    const ok = await confirm({
-      title: 'Delete checklist step?',
-      message: `"${step.title}" will be removed.`,
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
+    const ok = await confirm({ ...deleteStepPrompt(step), destructive: true });
     if (!ok) return;
-
-    setBusyId(step.id);
-    try {
-      await deleteStep(step.id);
-      setChecked((prev) => {
-        const next = new Set(prev);
-        next.delete(step.id);
-        return next;
-      });
-      await refreshSteps();
-    } catch (err) {
-      await alert({ title: 'Error', message: 'Could not delete checklist step.' });
-    } finally {
-      setBusyId(null);
-    }
+    await list.remove(step);
   }
 
   return (
@@ -121,7 +74,7 @@ export default function ChecklistCard() {
                 </div>
                 <ul className="space-y-1.5">
                   {steps.map((step) => {
-                    const isChecked = checked.has(step.id);
+                    const isChecked = list.isChecked(step.id);
                     const busy = busyId === step.id;
                     return (
                       <li key={step.id} className="group">
@@ -137,7 +90,7 @@ export default function ChecklistCard() {
                             className="flex min-w-0 flex-1 items-start gap-3 text-left"
                             aria-pressed={isChecked}
                             disabled={busy}
-                            onClick={() => toggle(step.id)}
+                            onClick={() => list.toggle(step.id)}
                             onKeyDown={(e) => handleKey(e, step.id)}
                           >
                             <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition ${
@@ -189,7 +142,7 @@ export default function ChecklistCard() {
 
       {total > 0 && (
         <div className="flex shrink-0 justify-end border-t border-zinc-100 px-4 py-3 md:px-5">
-          <button className={btnGhost} type="button" onClick={() => setChecked(new Set())}>Reset</button>
+          <button className={btnGhost} type="button" onClick={list.reset}>Reset</button>
         </div>
       )}
 
