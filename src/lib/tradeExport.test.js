@@ -23,6 +23,18 @@ describe('tradesToCsv', () => {
   });
 });
 
+describe('negative numbers', () => {
+  it('stay numeric (no formula-guard quote)', () => {
+    const [, row] = tradesToCsv([{ date: '2024-01-02', result: 'loss', r_value: -1, pnl_usd: -50.25 }]).split('\n');
+    expect(row).toBe('2024-01-02,loss,-1,-50.25,,,');
+  });
+
+  it('still guard text that starts with a minus', () => {
+    const [, row] = tradesToCsv([{ date: 'x', notes: '-cmd' }]).split('\n');
+    expect(row.endsWith(",'-cmd")).toBe(true);
+  });
+});
+
 describe('tradesCsvFilename', () => {
   it('uses the ISO date', () => {
     expect(tradesCsvFilename(new Date('2024-03-05T10:00:00Z'))).toBe('nxuu-trades-2024-03-05.csv');

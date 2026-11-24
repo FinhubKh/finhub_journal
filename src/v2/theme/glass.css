@@ -485,11 +485,13 @@ html.v2-active .Toastify__close-button { color: var(--muted); }
 /* ── Accessibility fallbacks ──────────────────────────── */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .v2-glass,
+  .v2 .v2-classic--app::before,
   html.v2-active .Toastify__toast { background: var(--solid); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .v2-glass,
+  .v2 .v2-classic--app::before,
   html.v2-active .Toastify__toast {
     background: var(--solid);
     -webkit-backdrop-filter: none;

@@ -5,7 +5,7 @@ export default function Switch({ checked, onChange, label, labelledBy, described
       type="button"
       role="switch"
       className="v2-switch"
-      aria-checked={checked}
+      aria-checked={Boolean(checked)}
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}

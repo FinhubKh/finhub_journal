@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { LuArrowRight, LuDownload, LuLogOut } from 'react-icons/lu';
 import { useAuth } from '../../../context/AuthContext';
 import { useAppPath } from '../../../context/BasePathContext';
@@ -117,10 +117,10 @@ export default function SettingsPage() {
               <p className="st-row__title">Trading accounts</p>
               <p className="st-row__sub">Accounts, investor-password sync and SIAC eligibility.</p>
             </div>
-            <Button onClick={() => navigate(`${V2_DASHBOARD}/accounts`)}>
+            <Link className="v2-btn v2-btn--ghost" to={`${V2_DASHBOARD}/accounts`}>
               Manage accounts
               <LuArrowRight aria-hidden="true" />
-            </Button>
+            </Link>
           </div>
         </GlassCard>
       </div>

@@ -151,7 +151,9 @@ export function capitalize(s) {
 /** Escape a CSV field (quotes, commas, newlines, formula injection). */
 export function escapeCsvField(value) {
   let s = value == null ? '' : String(value);
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
+  // Formula-injection guard, but a plain number such as -50 is data, not a formula.
+  const plainNumber = /^-?\d+(\.\d+)?$/.test(s);
+  if (!plainNumber && /^[=+\-@]/.test(s)) s = `'${s}`;
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

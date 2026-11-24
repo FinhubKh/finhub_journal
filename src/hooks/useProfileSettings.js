@@ -16,17 +16,29 @@ export function useProfileSettings({ onNotice } = {}) {
   const [exporting, setExporting] = useState(false);
   const clearTimer = useRef(null);
 
-  useEffect(() => () => clearTimeout(clearTimer.current), []);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(clearTimer.current);
+    };
+  }, []);
 
   async function saveName() {
     const clean = name.trim();
     if (!clean) return;
+    // A pending "Saved!" timer must not clear the outcome of this save; a cleared message also
+    // lets a repeated "Saved!" be announced again.
+    clearTimeout(clearTimer.current);
+    setNameMsg(null);
     setSavingName(true);
     try {
       await setDisplayName(clean);
       setNameMsg({ text: 'Saved!', type: 'success' });
       clearTimeout(clearTimer.current);
-      clearTimer.current = setTimeout(() => setNameMsg(null), 3000);
+      if (mountedRef.current) clearTimer.current = setTimeout(() => setNameMsg(null), 3000);
     } catch (e) {
       setNameMsg({ text: e.message, type: 'error' });
     } finally {

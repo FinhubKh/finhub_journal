@@ -21,6 +21,8 @@
 .st-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: 100%; }
 .st-name .v2-field { flex: 1 1 240px; }
 .st-msg { width: 100%; font-size: var(--fs-sm); }
+/* Out of the flex flow while empty, but still rendered so the live region keeps announcing. */
+.st-msg:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 .st-msg[data-tone="good"] { color: var(--good); }
 .st-msg[data-tone="bad"] { color: var(--bad); }
 
