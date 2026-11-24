@@ -529,7 +529,7 @@ html.v2-active.v2-solid .Toastify__toast {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: min(1200px, calc(100% - 24px));
+  width: min(1200px, calc(100% - 32px));
   margin: 12px auto 0;
   padding: 8px 10px 8px 14px;
   border-radius: var(--r-card);

@@ -24,7 +24,8 @@ import './leaderboard.css';
 /** embedded: inside the dashboard shell (links to Accounts); otherwise inside PublicShell. */
 export default function LeaderboardPage({ embedded = false }) {
   const { isAuthenticated } = useAuth();
-  const tradingAccounts = useOptionalAppData()?.tradingAccounts || [];
+  const appData = useOptionalAppData();
+  const tradingAccounts = appData?.tradingAccounts || [];
   const lb = useLeaderboard({ onError: (message) => toast.error(message) });
   const [teamId, setTeamId] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -77,6 +78,7 @@ export default function LeaderboardPage({ embedded = false }) {
           isAuthenticated={isAuthenticated}
           userTeam={lb.userTeam}
           publishedAccounts={tradingAccounts.filter((a) => a.is_public)}
+          canChangeAccount={Boolean(appData)}
           leaving={lb.leaving}
           onChangeAccount={lb.changeTeamAccount}
           onViewTeam={() => setTeamId(lb.userTeam.teamId)}

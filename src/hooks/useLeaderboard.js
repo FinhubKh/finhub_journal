@@ -24,6 +24,8 @@ export function useLeaderboard({ onError } = {}) {
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const siacMode = mode === 'siac';
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   const loadGlobal = useCallback(async (eligibleOnly) => {
     const seq = ++seqRef.current;
@@ -63,6 +65,14 @@ export function useLeaderboard({ onError } = {}) {
     else loadGlobal(siacMode);
   }, [mode, siacMode, loadGlobal, loadTeams]);
 
+  // Refresh teams after an action only while Team mode is still on screen: otherwise the reload
+  // would take the newest sequence number and drop the Global/SIAC load the user switched to.
+  // Re-entering Team mode refetches anyway.
+  const reloadTeamsIfShown = useCallback(
+    () => (modeRef.current === 'teams' ? loadTeams() : undefined),
+    [loadTeams],
+  );
+
   const entries = useMemo(
     () => rankLeaderboard(globalPayload?.entries, { sort, siacOnly: siacMode }),
     [globalPayload, sort, siacMode],
@@ -73,7 +83,7 @@ export function useLeaderboard({ onError } = {}) {
     setLeaving(true);
     try {
       await apiLeaveTeam();
-      await loadTeams();
+      await reloadTeamsIfShown();
       return true;
     } catch (e) {
       await onErrorRef.current?.(e?.message || 'Could not leave team.');
@@ -81,17 +91,17 @@ export function useLeaderboard({ onError } = {}) {
     } finally {
       setLeaving(false);
     }
-  }, [loadTeams]);
+  }, [reloadTeamsIfShown]);
 
   /** Switches which published account represents the user in their team. */
   const changeTeamAccount = useCallback(async (accountId) => {
     try {
       await updateTeamAccount(accountId);
-      await loadTeams();
+      await reloadTeamsIfShown();
     } catch (err) {
       await onErrorRef.current?.(err?.message || 'Could not update account.');
     }
-  }, [loadTeams]);
+  }, [reloadTeamsIfShown]);
 
   return {
     mode,
@@ -107,6 +117,6 @@ export function useLeaderboard({ onError } = {}) {
     leaving,
     leaveTeam,
     changeTeamAccount,
-    reloadTeams: loadTeams,
+    reloadTeams: reloadTeamsIfShown,
   };
 }

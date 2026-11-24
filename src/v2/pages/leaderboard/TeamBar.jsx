@@ -1,12 +1,19 @@
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { LuHandshake, LuPlus, LuShield } from 'react-icons/lu';
 import { V2_BASE } from '../../../lib/basePath';
+import { V2_DASHBOARD } from '../../shell/nav';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import Select from '../../ui/Select';
 
 /** Team mode banner: my team (account select, details, leave), join/create, or sign-in prompt. */
-export default function TeamBar({ isAuthenticated, userTeam, publishedAccounts, leaving, onChangeAccount, onViewTeam, onLeave, onJoin, onCreate }) {
+/**
+ * canChangeAccount: false on the public route, which has no account list (no AppDataProvider);
+ * the account switch then links to the dashboard leaderboard instead of showing an empty select.
+ */
+export default function TeamBar({ isAuthenticated, userTeam, publishedAccounts, canChangeAccount = true, leaving, onChangeAccount, onViewTeam, onLeave, onJoin, onCreate }) {
+  const repLabelId = useId();
   if (!isAuthenticated) {
     return (
       <div className="v2-glass lb-bar">
@@ -56,13 +63,17 @@ export default function TeamBar({ isAuthenticated, userTeam, publishedAccounts, 
             <Badge>{userTeam.role}</Badge>
           </p>
           <div className="lb-bar__sub">
-            <span id="lb-rep-label">Representing account</span>
-            <Select
-              aria-labelledby="lb-rep-label"
-              value={userTeam.accountId || ''}
-              onChange={(e) => onChangeAccount(e.target.value)}
-              options={options}
-            />
+            <span id={repLabelId}>Representing account</span>
+            {canChangeAccount ? (
+              <Select
+                aria-labelledby={repLabelId}
+                value={userTeam.accountId || ''}
+                onChange={(e) => onChangeAccount(e.target.value)}
+                options={options}
+              />
+            ) : (
+              <Link className="lb-link" to={`${V2_DASHBOARD}/leaderboard`}>Change it in your dashboard</Link>
+            )}
           </div>
         </div>
       </div>
