@@ -6,11 +6,12 @@ import { V2_BASE } from '../lib/basePath';
 import { AdminRoute, GuestRoute, ProtectedRoute } from '../routes/guards';
 import ClassicInGlass from './ClassicInGlass';
 import V2Root from './V2Root';
+import PublicShell from './shell/PublicShell';
 
 const V2Dashboard = lazy(() => import('./V2Dashboard'));
 const LandingPage = lazy(() => import('../pages/LandingPage'));
 const AuthPage = lazy(() => import('../pages/AuthPage'));
-const LeaderboardPage = lazy(() => import('../pages/LeaderboardPage'));
+const LeaderboardPage = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
 const PublicSharePage = lazy(() => import('../pages/PublicSharePage'));
 const PublicBacktestPage = lazy(() => import('../pages/PublicBacktestPage'));
 const AdminPage = lazy(() => import('../pages/AdminPage'));
@@ -26,7 +27,7 @@ export default function V2Routes() {
         <Routes>
           <Route index element={<Public><LandingPage /></Public>} />
           <Route path="login" element={<GuestRoute><Public><AuthPage /></Public></GuestRoute>} />
-          <Route path="leaderboard" element={<Public><LeaderboardPage /></Public>} />
+          <Route path="leaderboard" element={<PublicShell><LeaderboardPage /></PublicShell>} />
           <Route path="share/:token" element={<Public><PublicSharePage /></Public>} />
           <Route path="share/backtest/:token" element={<Public><PublicBacktestPage /></Public>} />
           <Route

@@ -8,10 +8,10 @@ import V2Page from './V2Page';
 import V2Shell from './shell/V2Shell';
 import { DASHBOARD_ROUTES, V2_DASHBOARD, legacyTabToV2Path, toClassicTarget } from './shell/nav';
 
-const LeaderboardPage = lazy(() => import('../pages/LeaderboardPage'));
+const V2Leaderboard = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
 
 function EmbeddedLeaderboard() {
-  return <LeaderboardPage embedded />;
+  return <V2Leaderboard embedded />;
 }
 
 /** Native v2 pages. A page key listed here wins over its classic fallback in PAGES.
@@ -26,13 +26,13 @@ const NATIVE_PAGES = {
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
   checklist: { Component: lazy(() => import('./pages/checklist/ChecklistPage')), fill: true },
   compound: { Component: lazy(() => import('./pages/compound/CompoundPage')), fill: false },
+  leaderboard: { Component: EmbeddedLeaderboard, fill: false },
   settings: { Component: lazy(() => import('./pages/settings/SettingsPage')), fill: false },
 };
 
-/** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
-const PAGES = {
-  leaderboard: EmbeddedLeaderboard,
-};
+/** page key (from DASHBOARD_ROUTES) → classic fallback component. Every dashboard page is native
+ *  now, so this is empty; the ClassicInGlass branch below goes in Phase 6. */
+const PAGES = {};
 
 /** Classic code navigates to /dashboard with state.tab; turn that into a real v2 URL. */
 function LegacyTabRedirect() {

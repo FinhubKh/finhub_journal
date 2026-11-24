@@ -1,0 +1,64 @@
+.lb-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.lb-eyebrow { color: var(--accent); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.lb-head__title { margin-top: 2px; font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; }
+.lb-head__sub { max-width: 620px; margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
+.lb-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.lb-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-card); }
+
+/* The classic team modals mount here; the wrapper must not add a box (or a flex gap) to the page. */
+.lb-modals { display: contents; }
+
+.lb-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--well);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+/* Podium markers (not P&L colour). */
+.lb-rank[data-rank="1"] { border-color: transparent; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #1c1917; }
+.lb-rank[data-rank="2"] { border-color: transparent; background: linear-gradient(135deg, #e2e8f0, #94a3b8); color: #0f172a; }
+.lb-rank[data-rank="3"] { border-color: transparent; background: linear-gradient(135deg, #d97706, #b45309); color: #fff; }
+.v2-table tbody tr[data-first] td { background: color-mix(in oklab, #f59e0b 6%, transparent); }
+
+.v2-table .lb-strong { color: var(--text); font-weight: 600; }
+.lb-acct { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lb-acct__text { min-width: 0; }
+.lb-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--lb-color, var(--accent)); }
+.lb-acct__name { display: block; overflow: hidden; color: var(--text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.lb-acct__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; color: var(--faint); font-size: var(--fs-2xs); }
+.v2-table th.lb-sorted { color: var(--accent); }
+.lb-tone[data-tone="good"] { color: var(--good); font-weight: 700; }
+.lb-tone[data-tone="bad"] { color: var(--bad); font-weight: 700; }
+.lb-link { color: var(--accent); font-size: var(--fs-xs); font-weight: 600; text-decoration: none; }
+.lb-link:hover { text-decoration: underline; }
+
+.lb-team { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lb-team:hover .lb-team__name { color: var(--accent); }
+.lb-team__name { color: var(--text); font-weight: 700; }
+.lb-team__desc { display: block; max-width: 280px; overflow: hidden; color: var(--faint); font-size: var(--fs-2xs); text-overflow: ellipsis; white-space: nowrap; }
+
+.lb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: var(--r-card); }
+.lb-bar__main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lb-bar__icon { display: grid; flex-shrink: 0; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--lb-color, var(--accent)); color: #fff; }
+.lb-bar__icon svg { width: 20px; height: 20px; }
+.lb-bar__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 700; }
+.lb-bar__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); }
+.lb-bar__sub .v2-select { width: 200px; }
+.lb-bar__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.lb-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 20px; text-align: center; }
+.lb-empty__title { font-weight: 600; }
+.lb-error code { padding: 1px 4px; border-radius: 4px; background: var(--well-2); font-family: var(--mono); font-size: var(--fs-xs); }
+
+@media (max-width: 639px) {
+  .lb-head__title { font-size: var(--fs-2xl); }
+  .lb-controls,
+  .lb-controls .v2-seg { width: 100%; }
+}
