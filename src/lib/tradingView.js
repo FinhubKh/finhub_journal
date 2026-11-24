@@ -1,5 +1,6 @@
 const TV_SCRIPT = 'https://s3.tradingview.com/tv.js';
 
+/** Loads tv.js once. A failed load is forgotten, so a later call can retry. */
 export function loadTradingViewScript() {
   if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
   if (window.TradingView) return Promise.resolve();
@@ -25,5 +26,8 @@ export function loadTradingViewScript() {
     document.head.appendChild(script);
   });
 
+  window.__tvScriptPromise.catch(() => {
+    window.__tvScriptPromise = null;
+  });
   return window.__tvScriptPromise;
 }

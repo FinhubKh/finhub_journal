@@ -46,11 +46,11 @@ export function useChecklist({ onError } = {}) {
     setBusyId(step.id);
     try {
       await deleteStep(step.id);
-      setChecked((prev) => {
-        const next = new Set(prev);
-        next.delete(step.id);
-        return next;
-      });
+      // Update the ref too, so a tick made before the next render can't bring the deleted id back.
+      const next = new Set(checkedRef.current);
+      next.delete(step.id);
+      checkedRef.current = next;
+      setChecked(next);
       await refreshSteps();
       return true;
     } catch {

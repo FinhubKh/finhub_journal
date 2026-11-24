@@ -37,6 +37,7 @@ export function useCompoundingPlans() {
   const create = useCallback(async (values) => {
     try {
       const created = await insertCompoundingAccount(newPlanPayload(values));
+      if (!created) throw new Error('Failed to create plan');
       toast.success('Compounding plan created');
       return created;
     } catch (e) {
