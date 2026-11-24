@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { fetchSharedBacktest } from '../api/backtests';
 import { fmtPnlStrict, fmtDateShort } from '../lib/format';
-import { bucketDailyByMonth, EMPTY_YEAR_BUCKETS, yearsFromDates } from '../lib/calendarCells';
-import { dailyRowsForCalendar, parseBacktestStoredPayload } from '../lib/mt5BacktestParse';
+import { parseBacktestStoredPayload } from '../lib/mt5BacktestParse';
+import { tradesForDay } from '../lib/backtestView';
 import {
   btnSm,
   card,
@@ -24,6 +23,8 @@ import BacktestDayTradesModal from '../components/modals/BacktestDayTradesModal'
 import { BrandLogo } from '../components/BrandLogo';
 import YearDropdown from '../components/common/YearDropdown';
 import { useAppPath } from '../context/BasePathContext';
+import { useBacktestCalendar } from '../hooks/useBacktestCalendar';
+import { useSharedBacktest } from '../hooks/useSharedBacktest';
 
 const EMPTY_OVERRIDE = {};
 
@@ -56,61 +57,30 @@ function formatPf(value) {
 export default function PublicBacktestPage() {
   const appPath = useAppPath();
   const { token } = useParams();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const shared = useSharedBacktest(token);
+  const { loading, error } = shared;
+  const data = shared.row ? { backtest: shared.row } : null;
+  const calendarDaily = shared.calendarDaily;
 
   const [view, setView] = useState('overview');
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [screen, setScreen] = useState('year');
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [selectedDay, setSelectedDay] = useState(null);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const d = await fetchSharedBacktest(token);
-        setData(d);
-        if (d.daily?.length > 0) {
-          const first = new Date(d.daily[0].date).getFullYear();
-          const last = new Date(d.daily[d.daily.length - 1].date).getFullYear();
-          const current = new Date().getFullYear();
-          if (current >= first && current <= last) setYear(current);
-          else setYear(last);
-        }
-      } catch (err) {
-        setError(err.message || 'Could not load shared strategy.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [token]);
+  const openDay = useCallback((date, row) => setSelectedDay({ date, pnl: Number(row?.pnl) || 0 }), []);
+  const cal = useBacktestCalendar({ daily: calendarDaily, loading, denomination: shared.currency, onOpenDay: openDay });
+  const year = cal.year;
+  const minYear = cal.years[0];
+  const maxYear = cal.years[cal.years.length - 1];
 
   const overview = useMemo(() => {
-    if (!data?.backtest) return null;
-    const base = data.backtest;
-    const stored = parseBacktestStoredPayload(base.source_html);
-    return { ...base, breakdown: stored.breakdown, trades: stored.trades };
-  }, [data?.backtest]);
-  const calendarDaily = useMemo(() => dailyRowsForCalendar(data?.daily), [data?.daily]);
+    if (!shared.row) return null;
+    const stored = parseBacktestStoredPayload(shared.row.source_html);
+    return { ...shared.row, breakdown: stored.breakdown, trades: stored.trades };
+  }, [shared.row]);
   const uiCurrency = overview?.currency === 'cent' ? 'cent' : 'usd';
   const wins = Number(overview?.wins) || 0;
   const losses = Number(overview?.losses) || 0;
   const tradeCount = Number(overview?.trade_count) || 0;
   const totalPnl = Number(overview?.total_pnl) || 0;
   const wr = tradeCount > 0 ? Math.round((wins / tradeCount) * 100) : 0;
-
-  const availableYears = useMemo(() => yearsFromDates(calendarDaily), [calendarDaily]);
-  const minYear = availableYears.length ? availableYears[0] : year;
-  const maxYear = availableYears.length ? availableYears[availableYears.length - 1] : year;
-
-  const yearDays = useMemo(() => {
-    if (loading || !calendarDaily.length) return EMPTY_YEAR_BUCKETS;
-    return bucketDailyByMonth(calendarDaily, year);
-  }, [calendarDaily, year, loading]);
-
-  const monthDays = yearDays[month] || [];
 
   const breakdown = overview?.breakdown || { symbol: [], session: [] };
 
@@ -203,11 +173,11 @@ export default function PublicBacktestPage() {
                 ))}
               </div>
             </nav>
-            {view === 'calendar' && screen === 'year' && (
+            {view === 'calendar' && cal.screen === 'year' && (
               <div className="flex items-center gap-2">
-                <YearDropdown value={year} onChange={setYear} minYear={minYear} maxYear={maxYear} />
-                {year !== new Date().getFullYear() && (
-                  <button className={btnSm} type="button" onClick={() => setYear(new Date().getFullYear())}>
+                <YearDropdown value={cal.year} onChange={cal.setYear} minYear={minYear} maxYear={maxYear} />
+                {year !== new Date().getFullYear() && cal.years.includes(new Date().getFullYear()) && (
+                  <button className={btnSm} type="button" onClick={() => cal.setYear(new Date().getFullYear())}>
                     Go to {new Date().getFullYear()}
                   </button>
                 )}
@@ -299,16 +269,16 @@ export default function PublicBacktestPage() {
 
           {view === 'calendar' && (
             <section aria-label="Calendar" role="tabpanel" className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-              {screen === 'year' ? (
+              {cal.screen === 'year' ? (
                 <YearView
                   year={year}
-                  yearDays={yearDays}
+                  yearDays={cal.yearDays}
                   overrideMap={EMPTY_OVERRIDE}
                   useOverrides={false}
                   denomination={uiCurrency}
                   loading={loading}
-                  onYearChange={setYear}
-                  onSelectMonth={(m) => { setMonth(m); setScreen('detail'); }}
+                  onYearChange={cal.setYear}
+                  onSelectMonth={cal.openMonth}
                   hint="Select a month to view daily backtest PnL"
                   showManualLegend={false}
                   minYear={minYear}
@@ -319,30 +289,16 @@ export default function PublicBacktestPage() {
               ) : (
                 <MonthDetailView
                   year={year}
-                  month={month}
-                  monthDays={monthDays}
+                  month={cal.month}
+                  monthDays={cal.monthDays}
                   overrideMap={EMPTY_OVERRIDE}
                   useOverrides={false}
                   denomination={uiCurrency}
                   loading={loading}
-                  onBack={() => setScreen('year')}
-                  onPrevMonth={() => {
-                    setMonth((m) => {
-                      if (m === 1) { setYear((y) => y - 1); return 12; }
-                      return m - 1;
-                    });
-                  }}
-                  onNextMonth={() => {
-                    setMonth((m) => {
-                      if (m === 12) { setYear((y) => y + 1); return 1; }
-                      return m + 1;
-                    });
-                  }}
-                  onSelectDay={(date, row) => setSelectedDay({
-                    date,
-                    pnl: Number(row?.pnl) || 0,
-                    trades: (overview?.trades || []).filter((t) => t.date === date),
-                  })}
+                  onBack={cal.backToYear}
+                  onPrevMonth={cal.prevMonth}
+                  onNextMonth={cal.nextMonth}
+                  onSelectDay={openDay}
                   showManualLegend={false}
                   fill
                 />
@@ -355,7 +311,7 @@ export default function PublicBacktestPage() {
       {selectedDay ? (
         <BacktestDayTradesModal
           date={selectedDay.date}
-          trades={selectedDay.trades}
+          trades={tradesForDay(overview?.trades, selectedDay.date)}
           dayPnl={selectedDay.pnl}
           denomination={uiCurrency}
           onClose={() => setSelectedDay(null)}
