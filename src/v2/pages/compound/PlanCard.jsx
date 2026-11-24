@@ -26,7 +26,7 @@ export default function PlanCard({ plan, linkedName, onOpen, onDelete }) {
           <dt>Starting capital</dt>
           <dd className="num">{formatMoney(v.start)}</dd>
         </div>
-        <LuArrowRight className="cp-range__arrow" aria-hidden="true" />
+        <div className="cp-range__arrow" aria-hidden="true"><LuArrowRight /></div>
         <div>
           <dt>Target balance</dt>
           <dd className="num cp-target">{formatMoney(v.target)}</dd>

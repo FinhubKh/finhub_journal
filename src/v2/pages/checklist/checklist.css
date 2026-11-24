@@ -10,9 +10,11 @@
 /* ── Market ───────────────────────────────────────────── */
 .ck-market { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-card); }
 .ck-market[data-full] { position: fixed; inset: 0; z-index: 60; border-radius: 0; background: var(--float); }
-.ck-market__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ck-market__bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .ck-market__label { color: var(--faint); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
-.ck-market__bar .v2-seg { margin-left: auto; max-width: 100%; }
+/* One row at any width: the symbol switch shrinks and scrolls, the buttons keep their size. */
+.ck-market__bar .v2-seg { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; }
+.ck-market__bar .v2-iconbtn { flex-shrink: 0; }
 .ck-market__host { flex: 1; min-height: 0; }
 .ck-market__error { display: grid; flex: 1; place-items: center; padding: 40px 16px; color: var(--muted); font-size: var(--fs-sm); }
 
@@ -62,7 +64,7 @@
   cursor: pointer;
 }
 
-.v2 .ck-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-inner); }
+.v2 .ck-item .ck-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-inner); }
 
 .ck-box {
   display: grid;
@@ -71,7 +73,7 @@
   width: 18px;
   height: 18px;
   margin-top: 1px;
-  border: 2px solid var(--line-2);
+  border: 2px solid var(--faint);
   border-radius: 5px;
   color: var(--on-accent);
 }
@@ -80,14 +82,15 @@
 .ck-item[data-checked] .ck-box { border-color: var(--accent); background: var(--accent); }
 .ck-item[data-checked] .ck-toggle__text { color: var(--faint); text-decoration: line-through; }
 .ck-item__actions { display: flex; flex-shrink: 0; }
-.ck-danger:hover { background: color-mix(in oklab, var(--bad) 12%, transparent); color: var(--bad); }
+.v2-iconbtn.ck-danger:not(:disabled):hover { background: color-mix(in oklab, var(--bad) 12%, transparent); color: var(--bad); }
 .ck-list__foot { display: flex; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--line); }
 .ck-error { color: var(--bad); font-size: var(--fs-sm); }
 .ck-form { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 1023px) {
   .ck-layout { flex: none; grid-template-columns: minmax(0, 1fr); }
-  .ck-market:not([data-full]) { height: 420px; }
+  /* Short viewports (phone landscape) get a shorter chart so the page can still be scrolled past it. */
+  .ck-market:not([data-full]) { height: min(420px, max(260px, calc(100dvh - 200px))); }
   .ck-steps { overflow: visible; }
 }
 

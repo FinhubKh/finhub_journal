@@ -41,7 +41,7 @@ export default function MarketPanel({ onHide }) {
           {full ? <LuMinimize2 aria-hidden="true" /> : <LuMaximize2 aria-hidden="true" />}
         </IconButton>
         {!full ? (
-          <IconButton label="Hide market" className="ck-danger" onClick={onHide}>
+          <IconButton label="Hide market" onClick={onHide}>
             <LuX aria-hidden="true" />
           </IconButton>
         ) : null}

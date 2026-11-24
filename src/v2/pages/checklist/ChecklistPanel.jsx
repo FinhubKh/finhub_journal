@@ -21,8 +21,9 @@ export default function ChecklistPanel() {
           <h3 className="ck-list__title">Pre-trade checklist</h3>
           <p className="v2-dim">Complete before every session.</p>
         </div>
-        <span className="ck-count num" aria-label={`${list.done} of ${list.total} done`}>
-          {list.done}<span>/{list.total}</span>
+        <span className="ck-count num">
+          <span className="sr-only">{`${list.done} of ${list.total} done`}</span>
+          <span aria-hidden="true">{list.done}<span>/{list.total}</span></span>
         </span>
       </header>
 
@@ -31,18 +32,22 @@ export default function ChecklistPanel() {
         role="progressbar"
         aria-label="Checklist progress"
         aria-valuemin={0}
-        aria-valuemax={list.total}
-        aria-valuenow={list.done}
+        aria-valuemax={100}
+        aria-valuenow={list.pct}
+        aria-valuetext={`${list.done} of ${list.total} steps`}
       >
         <span style={{ width: `${list.pct}%` }} />
       </div>
 
-      {list.complete ? (
-        <div className="ck-done" role="status">
-          <strong>Checklist complete</strong>
-          <span>You are cleared to execute — log the trade after entry.</span>
-        </div>
-      ) : null}
+      {/* The live region stays mounted so screen readers announce the banner when it appears. */}
+      <div role="status">
+        {list.complete ? (
+          <div className="ck-done">
+            <strong>Checklist complete</strong>
+            <span>You are cleared to execute — log the trade after entry.</span>
+          </div>
+        ) : null}
+      </div>
 
       <div className="ck-steps">
         {list.total === 0 ? (

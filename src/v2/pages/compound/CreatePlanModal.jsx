@@ -20,6 +20,7 @@ const NUMBER_FIELDS = [
 export default function CreatePlanModal({ tradingAccounts, initialData, onCreate, onClose, onCreated }) {
   const [form, setForm] = useState(() => initialPlanForm(initialData));
   const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState(0); // remounts the alert so a repeated error is announced again
   const [saving, setSaving] = useState(false);
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
   const close = () => {
@@ -37,6 +38,7 @@ export default function CreatePlanModal({ tradingAccounts, initialData, onCreate
     const result = validatePlanForm(form);
     if (result.error) {
       setError(result.error);
+      setErrorKey((k) => k + 1);
       return;
     }
     setError('');
@@ -63,7 +65,7 @@ export default function CreatePlanModal({ tradingAccounts, initialData, onCreate
         </>
       )}
     >
-      <form id={FORM_ID} className="cp-form" onSubmit={submit}>
+      <form id={FORM_ID} className="cp-form" onSubmit={submit} noValidate>
         <p className="v2-dim">Capital, target balance, profit % per win, and risk % — generates your compound table.</p>
         <Field label="Plan name">
           <Input
@@ -79,7 +81,7 @@ export default function CreatePlanModal({ tradingAccounts, initialData, onCreate
             <Field key={f.key} label={f.label}>
               <Input
                 type="number"
-                step="0.01"
+                step="any"
                 inputMode="decimal"
                 value={form[f.key]}
                 onChange={(e) => setField(f.key, e.target.value)}
@@ -95,7 +97,7 @@ export default function CreatePlanModal({ tradingAccounts, initialData, onCreate
             options={accountOptions}
           />
         </Field>
-        {error ? <p id={ERROR_ID} className="cp-error" role="alert">{error}</p> : null}
+        {error ? <p key={errorKey} id={ERROR_ID} className="cp-error" role="alert">{error}</p> : null}
       </form>
     </Modal>
   );

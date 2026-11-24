@@ -11,11 +11,15 @@ const ERROR_ID = 'ck-step-error';
 /** Add (no step) or edit a checklist step. Errors show inline. */
 export default function StepModal({ open, step = null, onClose }) {
   const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState(0); // remounts the alert so a repeated error is announced again
   const close = () => {
     setError('');
     onClose();
   };
-  const form = useStepForm({ isOpen: open, step, onClose: close, onError: ({ message }) => setError(message) });
+  const form = useStepForm({ isOpen: open, step, onClose: close, onError: ({ message }) => {
+    setError(message);
+    setErrorKey((k) => k + 1);
+  } });
   const safeClose = () => {
     if (!form.saving) close();
   };
@@ -35,7 +39,7 @@ export default function StepModal({ open, step = null, onClose }) {
         </>
       )}
     >
-      <form id={FORM_ID} className="ck-form" onSubmit={(e) => { setError(''); form.save(e); }}>
+      <form id={FORM_ID} className="ck-form" onSubmit={form.save} noValidate>
         <Field label="Section (e.g. HTF Context)">
           <Input
             value={form.section}
@@ -55,7 +59,7 @@ export default function StepModal({ open, step = null, onClose }) {
             aria-describedby={error ? ERROR_ID : undefined}
           />
         </Field>
-        {error ? <p id={ERROR_ID} className="ck-error" role="alert">{error}</p> : null}
+        {error ? <p key={errorKey} id={ERROR_ID} className="ck-error" role="alert">{error}</p> : null}
       </form>
     </Modal>
   );

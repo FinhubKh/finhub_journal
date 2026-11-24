@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 export default function Seg({ options, value, onChange, label }) {
   const rootRef = useRef(null);
   const [thumb, setThumb] = useState(null);
-  const optionsKey = options.map((o) => o.id).join('|');
+  // Labels too: "My plans (9)" → "(10)" changes the active option's width.
+  const optionsKey = options.map((o) => `${o.id}:${o.label}`).join('|');
 
   useLayoutEffect(() => {
     function measure() {

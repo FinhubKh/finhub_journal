@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LuCirclePlus, LuPlus } from 'react-icons/lu';
 import CompoundingAccountView from '../../../components/compounding/CompoundingAccountView';
 import GrowthScheduleSimulator from '../../../components/compounding/GrowthScheduleSimulator';
@@ -22,10 +22,17 @@ export default function CompoundPage() {
   const [deleting, setDeleting] = useState(null);
   const prompt = deleting ? deletePlanPrompt(deleting) : null;
   const openCreate = (initialData = null) => setCreate({ initialData });
+  const rootRef = useRef(null);
+
+  // The list and a plan share the page's scroll container: start each view at the top.
+  useEffect(() => {
+    rootRef.current?.closest('.v2-page')?.scrollTo?.({ top: 0 });
+  }, [selectedId]);
 
   if (selectedId) {
     return (
-      <div className="v2-reskin">
+      // .cp-plan gives the classic view (built for an h-full parent) a real height to fill.
+      <div ref={rootRef} className="v2-reskin cp-plan">
         <CompoundingAccountView
           accountId={selectedId}
           onBack={() => {
@@ -94,7 +101,7 @@ export default function CompoundPage() {
 
   return (
     <>
-      <header className="cp-head">
+      <header ref={rootRef} className="cp-head">
         <div>
           <h2 className="cp-head__title">
             Compounding engine
