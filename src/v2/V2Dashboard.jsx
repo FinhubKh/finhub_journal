@@ -26,12 +26,12 @@ const NATIVE_PAGES = {
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
   checklist: { Component: lazy(() => import('./pages/checklist/ChecklistPage')), fill: true },
   compound: { Component: lazy(() => import('./pages/compound/CompoundPage')), fill: false },
+  settings: { Component: lazy(() => import('./pages/settings/SettingsPage')), fill: false },
 };
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
 const PAGES = {
   leaderboard: EmbeddedLeaderboard,
-  settings: lazy(() => import('../pages/SettingsPage')),
 };
 
 /** Classic code navigates to /dashboard with state.tab; turn that into a real v2 URL. */
