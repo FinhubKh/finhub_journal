@@ -24,11 +24,11 @@ const NATIVE_PAGES = {
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
+  checklist: { Component: lazy(() => import('./pages/checklist/ChecklistPage')), fill: true },
 };
 
 /** page key (from DASHBOARD_ROUTES) → component. Swap entries for native v2 pages phase by phase. */
 const PAGES = {
-  checklist: lazy(() => import('../pages/ChecklistPage')),
   compound: lazy(() => import('../pages/CompoundingPage')),
   leaderboard: EmbeddedLeaderboard,
   settings: lazy(() => import('../pages/SettingsPage')),
