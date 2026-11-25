@@ -32,6 +32,8 @@ begin
           'admin_list_users',
           'admin_set_user_role',
           'admin_delete_user',
+        'delete_my_account',
+          'delete_my_account',
           'set_trading_account_public',
           'regenerate_trading_account_share_token',
           'is_admin'

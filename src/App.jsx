@@ -14,6 +14,7 @@ const AdminPage = lazy(() => import('./pages/AdminPage'));
 const PublicSharePage = lazy(() => import('./pages/PublicSharePage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
 const PublicBacktestPage = lazy(() => import('./pages/PublicBacktestPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const V2Routes = lazy(() => import('./v2/routes'));
 
 function AppChrome({ children }) {
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/share/:token" element={<PublicSharePage />} />
               <Route path="/share/backtest/:token" element={<PublicBacktestPage />} />
               <Route path="/leaderboard" element={<LeaderboardPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/login" element={<GuestRoute><AuthPage /></GuestRoute>} />
               <Route
                 path="/dashboard/*"
