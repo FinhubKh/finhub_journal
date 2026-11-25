@@ -68,3 +68,6 @@
   .au-brand-sm { display: block; }
   .au-form-wrap { padding: 28px 22px; }
 }
+
+/* Full white in dark: the lighter dark-theme gradient start is too close to 90% white. */
+[data-theme="dark"] .au-welcome__text { color: #fff; }

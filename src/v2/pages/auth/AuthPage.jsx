@@ -36,7 +36,8 @@ function PasswordField({ label, value, onChange, autoComplete }) {
       <label className="v2-field__label" htmlFor={id}>{label}</label>
       <Input id={id} type={visible ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} />
       <IconButton
-        label={visible ? 'Hide password' : 'Show password'}
+        // Fixed name; aria-pressed carries the state (a changing name + pressed reads as a double toggle).
+        label="Show password"
         aria-pressed={visible}
         onClick={() => setVisible((v) => !v)}
       >
@@ -49,7 +50,7 @@ function PasswordField({ label, value, onChange, autoComplete }) {
 function GoogleButton({ onClick }) {
   return (
     <>
-      <Button className="au-google" disabled onClick={onClick}>
+      <Button className="au-google" disabled onClick={onClick} aria-label="Continue with Google (coming soon)">
         {GOOGLE}
         Coming soon
       </Button>
@@ -64,7 +65,7 @@ export default function AuthPage() {
   const f = useAuthForms({ initialMode: searchParams.get('mode') === 'signup' ? 'signup' : 'signin' });
   const rememberId = useId();
 
-  let title = f.mode === 'signup' ? 'Create your account' : 'Welcome back';
+  let title = f.mode === 'signup' ? 'Create your account' : 'Sign in';
   let sub = f.mode === 'signup' ? 'Start journaling in a minute.' : 'Sign in to your trading journal.';
   if (f.showReset) {
     title = 'Reset password';
