@@ -12,7 +12,7 @@ import { toClassicTarget } from './shell/nav';
 import Spinner from './ui/Spinner';
 
 const V2Dashboard = lazy(() => import('./V2Dashboard'));
-const LandingPage = lazy(() => import('../pages/LandingPage'));
+const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
 const AuthPage = lazy(() => import('./pages/auth/AuthPage'));
 const LeaderboardPage = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
 const SharedAccountPage = lazy(() => import('./pages/share/SharedAccountPage'));
@@ -38,7 +38,7 @@ export default function V2Routes() {
     <BasePathProvider base={V2_BASE}>
       <V2Root>
         <Routes>
-          <Route index element={<Public><LandingPage /></Public>} />
+          <Route index element={<Bare><LandingPage /></Bare>} />
           <Route path="login" element={<GuestRoute><Bare><AuthPage /></Bare></GuestRoute>} />
           <Route path="leaderboard" element={<PublicShell><LeaderboardPage /></PublicShell>} />
           <Route path="share/:token" element={<PublicShell><SharedAccountPage /></PublicShell>} />
