@@ -12,7 +12,7 @@ const V2Dashboard = lazy(() => import('./V2Dashboard'));
 const LandingPage = lazy(() => import('../pages/LandingPage'));
 const AuthPage = lazy(() => import('../pages/AuthPage'));
 const LeaderboardPage = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
-const PublicSharePage = lazy(() => import('../pages/PublicSharePage'));
+const SharedAccountPage = lazy(() => import('./pages/share/SharedAccountPage'));
 const PublicBacktestPage = lazy(() => import('../pages/PublicBacktestPage'));
 const AdminPage = lazy(() => import('../pages/AdminPage'));
 
@@ -28,7 +28,7 @@ export default function V2Routes() {
           <Route index element={<Public><LandingPage /></Public>} />
           <Route path="login" element={<GuestRoute><Public><AuthPage /></Public></GuestRoute>} />
           <Route path="leaderboard" element={<PublicShell><LeaderboardPage /></PublicShell>} />
-          <Route path="share/:token" element={<Public><PublicSharePage /></Public>} />
+          <Route path="share/:token" element={<PublicShell><SharedAccountPage /></PublicShell>} />
           <Route path="share/backtest/:token" element={<Public><PublicBacktestPage /></Public>} />
           <Route
             path="dashboard/*"

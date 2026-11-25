@@ -24,6 +24,9 @@ export default function PublicShell({ children }) {
       <header className="v2-public__top v2-glass">
         <BrandLogo size="sm" />
         <nav className="v2-public__actions" aria-label="Account">
+          {pathname !== `${V2_BASE}/leaderboard` ? (
+            <Link className="v2-btn v2-btn--ghost v2-public__secondary" to={`${V2_BASE}/leaderboard`}>Leaderboard</Link>
+          ) : null}
           <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
             {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           </IconButton>
