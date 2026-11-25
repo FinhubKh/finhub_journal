@@ -1,0 +1,70 @@
+.au { display: flex; flex-direction: column; min-height: 100dvh; padding: 16px; }
+.au-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(960px, 100%); margin: 0 auto; }
+.au-top__actions { display: flex; align-items: center; gap: 8px; }
+.au-back { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.1em; text-decoration: none; text-transform: uppercase; }
+.au-back:hover { color: var(--accent); }
+.au-main { display: grid; flex: 1; place-items: center; padding: 24px 0 40px; }
+
+.au-card {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  width: min(960px, 100%);
+  min-height: 540px;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+
+.au-welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 40px;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--accent), color-mix(in oklab, var(--accent) 55%, #1e1b4b));
+  color: #fff;
+}
+
+/* The dark-theme accent is a light violet: white text on it fails contrast, so start deeper. */
+[data-theme="dark"] .au-welcome {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 65%, #1e1b4b), color-mix(in oklab, var(--accent) 40%, #1e1b4b));
+}
+
+.au-welcome__title { margin-top: 32px; font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; }
+.au-welcome__text { margin-top: 10px; color: rgba(255, 255, 255, 0.9); font-size: var(--fs-sm); line-height: 1.6; }
+.au-perks { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.au-perks li { display: flex; align-items: flex-start; gap: 10px; }
+.au-perks svg { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; }
+
+.au-form-wrap { display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 40px 48px; }
+.au-form-wrap > .v2-seg { align-self: flex-start; }
+.au-brand-sm { display: none; }
+.au-title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.au-sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); }
+.au-form { display: flex; flex-direction: column; gap: 14px; }
+.au-pass { position: relative; }
+.au-pass .v2-input { padding-right: 44px; }
+.au-pass .v2-iconbtn { position: absolute; right: 0; bottom: 0; border-radius: 10px; }
+.v2 .au-pass .v2-iconbtn:focus-visible { outline-offset: -2px; }
+.au-check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.au-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.au-submit { width: 100%; }
+.au-google { width: 100%; }
+.au-google svg { width: 18px; height: 18px; }
+.au-divider { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.au-divider::before,
+.au-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.au-welcome-back { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent); border-radius: var(--r-inner); background: color-mix(in oklab, var(--accent) 10%, transparent); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.au-welcome-back strong { color: var(--text); }
+.au-text-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.au-text-btn:hover { text-decoration: underline; }
+.au-foot { color: var(--faint); font-size: var(--fs-sm); text-align: center; }
+
+@media (max-width: 767px) {
+  .au-card { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .au-welcome { display: none; }
+  .au-brand-sm { display: block; }
+  .au-form-wrap { padding: 28px 22px; }
+}
