@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { V2_BASE } from '../../lib/basePath';
 import V2ErrorBoundary from '../ErrorBoundary';
+import useDocumentScroll from '../lib/useDocumentScroll';
 import { IconButton } from '../ui/IconButton';
 import Spinner from '../ui/Spinner';
 import { V2_DASHBOARD, toClassicTarget } from './nav';
@@ -16,6 +17,7 @@ import { V2_DASHBOARD, toClassicTarget } from './nav';
  */
 export default function PublicShell({ children }) {
   const { pathname } = useLocation();
+  useDocumentScroll();
   const onLeaderboard = pathname.replace(/\/+$/, '') === `${V2_BASE}/leaderboard`;
   const { isAuthenticated } = useAuth();
   const { isDark, toggleTheme } = useTheme();

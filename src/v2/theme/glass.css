@@ -553,3 +553,12 @@ html.v2-active.v2-solid .Toastify__toast {
   .v2-public__secondary { display: none; }
   .v2-public__compact { display: inline-grid; }
 }
+
+/* ── Document scrolling for public pages ───────────────
+   Classic sets html, body { height: 100%; overflow: hidden } (its pages scroll inside fixed
+   shells). Public v2 pages scroll the document, so useDocumentScroll flags <html> and this
+   (unlayered) rule lifts the lock. overflow-x on body propagates to the viewport: no sideways
+   scroll from reveal offsets on older Safari, and position: sticky keeps working. */
+html.v2-doc-scroll,
+html.v2-doc-scroll body { height: auto; overflow: visible; }
+html.v2-doc-scroll body { overflow-x: hidden; }

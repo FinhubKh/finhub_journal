@@ -11,8 +11,14 @@ export default function TopTraders() {
   const top = lb.entries.slice(0, 10);
 
   let body;
-  if (lb.loading) body = <Skeleton height={320} />;
-  else if (lb.error) body = <p className="v2-empty">Leaderboard is unavailable right now.</p>;
+  if (lb.loading) {
+    body = (
+      <div aria-busy="true" aria-live="polite">
+        <span className="sr-only">Loading top traders…</span>
+        <Skeleton height={610} />
+      </div>
+    );
+  } else if (lb.error) body = <p className="v2-empty">Leaderboard is unavailable right now.</p>;
   else if (top.length === 0) body = <p className="v2-empty">No published accounts qualify yet. Be the first to publish and claim the top spot.</p>;
   else {
     body = (

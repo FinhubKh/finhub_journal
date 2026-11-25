@@ -6,6 +6,7 @@ import { V2_BASE } from '../lib/basePath';
 import { AdminRoute, GuestRoute, ProtectedRoute } from '../routes/guards';
 import ClassicInGlass from './ClassicInGlass';
 import V2ErrorBoundary from './ErrorBoundary';
+import useDocumentScroll from './lib/useDocumentScroll';
 import V2Root from './V2Root';
 import PublicShell from './shell/PublicShell';
 import { toClassicTarget } from './shell/nav';
@@ -26,6 +27,7 @@ function Public({ children }) {
 /** A native v2 page that draws its own frame (no shell): just an error boundary and Suspense. */
 function Bare({ children }) {
   const { pathname } = useLocation();
+  useDocumentScroll();
   return (
     <V2ErrorBoundary key={pathname} classicTarget={toClassicTarget(pathname)}>
       <Suspense fallback={<Spinner />}>{children}</Suspense>

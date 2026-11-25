@@ -29,7 +29,9 @@
 .ld-shot img { display: block; width: 100%; height: auto; border-radius: var(--r-card); }
 
 /* ── Ticker ───────────────────────────────────────────── */
-.ld-ticker { overflow: hidden; padding: 14px 0; border-block: 1px solid var(--line); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.ld-ticker { overflow: hidden; padding: 14px 0; border-block: 1px solid var(--line); -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+/* Moving content must be pausable (WCAG 2.2.2), as classic's ticker was. */
+.ld-ticker:hover .ld-ticker__track { animation-play-state: paused; }
 .ld-ticker__track { display: flex; width: max-content; animation: ld-ticker 32s linear infinite; }
 .ld-ticker__item { flex-shrink: 0; padding: 0 22px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 @keyframes ld-ticker { to { transform: translateX(-50%); } }
@@ -161,6 +163,7 @@ a.ld-trader__name:hover { color: var(--accent); }
 }
 
 @media (max-width: 639px) {
+  .ld-rule__name span:last-child { white-space: normal; }
   .ld-section { padding: 64px 0; }
   .ld-grid2,
   .ld-grid3,

@@ -44,7 +44,7 @@ function FaqItem({ q, a }) {
         {q}
         <LuPlus aria-hidden="true" />
       </button>
-      {open ? <p id={id} className="ld-faq__a">{a}</p> : null}
+      <p id={id} className="ld-faq__a" hidden={!open}>{a}</p>
     </div>
   );
 }
@@ -92,7 +92,7 @@ export default function LandingPage() {
             <p className="ld-hero__note">No credit card. Private by default.</p>
           </div>
           <div className="v2-glass ld-shot">
-            <img src="/image/heroSection.png" alt="FinhubKH Journal overview dashboard" width={1600} height={1000} decoding="async" fetchPriority="high" />
+            <img src="/image/heroSection.png" alt="FinhubKH Journal overview dashboard" width={3024} height={1964} decoding="async" fetchPriority="high" />
           </div>
         </section>
 
