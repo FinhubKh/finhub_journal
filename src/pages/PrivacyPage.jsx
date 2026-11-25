@@ -5,9 +5,9 @@ import { useAppPath } from '../context/BasePathContext';
 const CONTACT_EMAIL = 'bunkheangheng99@gmail.com';
 const UPDATED = '25 November 2026';
 
-function Section({ title, children }) {
+function Section({ id, title, children }) {
   return (
-    <section className="space-y-3">
+    <section id={id} className="scroll-mt-6 space-y-3">
       <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{title}</h2>
       <div className="space-y-3 text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-300">{children}</div>
     </section>
@@ -103,7 +103,7 @@ export default function PrivacyPage() {
           </ul>
         </Section>
 
-        <Section title="Deleting your account">
+        <Section id="deleting" title="Deleting your account">
           <p>
             In the mobile app, open <strong>Settings → Delete account</strong>. This permanently deletes your account
             together with your trading accounts, trades, screenshots, backtests and compounding plans, on web and
