@@ -116,10 +116,10 @@ export default function SharedAccountPage() {
                   <div className="sh-card__head">
                     <h2 id="sh-recent" className="sh-card__title">Recent trades</h2>
                     <button type="button" className="sh-link" onClick={() => setTab('log')}>
-                      View all {trades.length} trades →
+                      View all {share.tradeCount} trades →
                     </button>
                   </div>
-                  <ShareTradesTable trades={recent} denomination={denomination} avgLoss={share.avgLoss} showSession={false} />
+                  <ShareTradesTable label="Recent trades" trades={recent} denomination={denomination} avgLoss={share.avgLoss} showSession={false} />
                   <Gated gate={<Gate feature="trade log" tradeCount={share.tradeCount} ownerName={owner.display_name} />}>
                     <ShareTradesTable placeholder denomination={denomination} showSession={false} />
                   </Gated>
@@ -148,7 +148,7 @@ export default function SharedAccountPage() {
               </div>
               {isLoggedIn ? (
                 <>
-                  <ShareTradesTable trades={share.pageTrades} denomination={denomination} avgLoss={share.avgLoss} />
+                  <ShareTradesTable label="Trade history" trades={share.pageTrades} denomination={denomination} avgLoss={share.avgLoss} />
                   <footer className="sh-foot">
                     <span>
                       {trades.length > SHARE_PAGE_SIZE
@@ -166,7 +166,7 @@ export default function SharedAccountPage() {
                 </>
               ) : (
                 <>
-                  <ShareTradesTable trades={recent} denomination={denomination} avgLoss={share.avgLoss} showLot={false} />
+                  <ShareTradesTable label="Trade history" trades={recent} denomination={denomination} avgLoss={share.avgLoss} showLot={false} />
                   <Gated gate={<Gate feature="trade log" tradeCount={share.tradeCount} />}>
                     <ShareTradesTable placeholder denomination={denomination} showLot={false} />
                   </Gated>

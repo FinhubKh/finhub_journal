@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LuMoon, LuSun } from 'react-icons/lu';
+import { LuMoon, LuSun, LuTrophy } from 'react-icons/lu';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -16,6 +16,7 @@ import { V2_DASHBOARD, toClassicTarget } from './nav';
  */
 export default function PublicShell({ children }) {
   const { pathname } = useLocation();
+  const onLeaderboard = pathname.replace(/\/+$/, '') === `${V2_BASE}/leaderboard`;
   const { isAuthenticated } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
@@ -24,8 +25,14 @@ export default function PublicShell({ children }) {
       <header className="v2-public__top v2-glass">
         <BrandLogo size="sm" />
         <nav className="v2-public__actions" aria-label="Account">
-          {pathname !== `${V2_BASE}/leaderboard` ? (
-            <Link className="v2-btn v2-btn--ghost v2-public__secondary" to={`${V2_BASE}/leaderboard`}>Leaderboard</Link>
+          {!onLeaderboard ? (
+            <>
+              <Link className="v2-btn v2-btn--ghost v2-public__secondary" to={`${V2_BASE}/leaderboard`}>Leaderboard</Link>
+              {/* Phones: icon-only, so the link stays reachable when the text buttons are hidden. */}
+              <Link className="v2-iconbtn v2-public__compact" to={`${V2_BASE}/leaderboard`} aria-label="Leaderboard" title="Leaderboard">
+                <LuTrophy aria-hidden="true" />
+              </Link>
+            </>
           ) : null}
           <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
             {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}

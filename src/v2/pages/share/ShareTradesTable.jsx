@@ -9,9 +9,9 @@ const PLACEHOLDER_ROWS = [0, 1, 2, 3];
  * Trades table for the share page. `placeholder` renders 4 fake, data-free rows
  * (for the blurred guest teaser) instead of `trades`.
  */
-export default function ShareTradesTable({ trades = [], denomination, avgLoss = 0, showLot = true, showSession = true, placeholder = false }) {
+export default function ShareTradesTable({ label = 'Trades', trades = [], denomination, avgLoss = 0, showLot = true, showSession = true, placeholder = false }) {
   return (
-    <Table label="Trades" minWidth={640}>
+    <Table label={label} minWidth={640}>
       <thead>
         <tr>
           <th>Date</th>

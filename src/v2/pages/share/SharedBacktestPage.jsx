@@ -69,7 +69,7 @@ export default function SharedBacktestPage() {
           <h1 className="sh-title">{m.name}</h1>
           <p className="sh-sub">{symbol ? `${symbol} · ` : ''}{range}</p>
         </div>
-        <div className="sh-pager">
+        <div className="sh-head__actions">
           <Seg label="Strategy views" options={TABS} value={tab} onChange={setTab} />
           <Link className="v2-btn v2-btn--ghost" to={V2_BASE}>Create your own</Link>
         </div>
