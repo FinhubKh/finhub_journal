@@ -7,133 +7,39 @@ import LeaderboardPreview from '../components/leaderboard/LeaderboardPreview';
 import { BrandLogo } from '../components/BrandLogo';
 import SiacLogo from '../components/common/SiacLogo';
 import { useAppPath } from '../context/BasePathContext';
+import {
+  FAQS,
+  FEATURE_SECTIONS,
+  INSTALL_STEPS,
+  MOCK_CALENDAR,
+  MOCK_CHECKLIST,
+  MOCK_STATS,
+  MOCK_TRADES,
+  NAV_LINKS,
+  PLATFORM_TOOLS,
+  SIAC_MOCK_RULES,
+  SIAC_STEPS,
+  STAT_TILES,
+  STEPS,
+  TICKER_ITEMS,
+  landingCtas,
+} from '../lib/landingContent';
 
-const NAV_LINKS = [
-  { href: '#platform', label: 'Platform' },
-  { href: '#leaderboard', label: 'Leaderboard' },
-  { href: '#features', label: 'Features' },
-  { href: '#siac', label: 'SIAC' },
-  { href: '#how-it-works', label: 'How it works' },
-  { href: '#install', label: 'Install' },
-  { href: '#faq', label: 'FAQ' },
-];
+const STAT_TONE_CLASS = {
+  good: 'text-emerald-600 dark:text-emerald-400',
+  accent: 'text-violet-600 dark:text-violet-400',
+  neutral: 'text-zinc-900 dark:text-zinc-100',
+};
 
-const SIAC_STEPS = [
-  {
-    n: '01',
-    title: 'Know SIAC',
-    desc: 'Cambodia’s securities investors association — education and representation for trading, including forex and digital assets.',
-  },
-  {
-    n: '02',
-    title: 'Track Master or EA',
-    desc: 'Pick a track on each journal account. Shared capital rules; one extra check per track.',
-  },
-  {
-    n: '03',
-    title: 'Auto-check from history',
-    desc: 'Trades and equity feed the checklist. Status: Eligible, Open items, or Building history.',
-  },
-];
-
-const SIAC_MOCK_RULES = [
-  { label: 'Trading history ≥ 6 months', pass: true, actual: '214 days', limit: '182 days' },
-  { label: 'Max daily loss ≤ 1%', pass: true, actual: '0.62%', limit: '1.00%' },
-  { label: 'Max overall loss ≤ 10%', pass: true, actual: '4.10%', limit: '10.00%' },
-  { label: 'Max drawdown ≤ 10%', pass: true, actual: '7.40%', limit: '10.00%' },
-  { label: 'Risk per trade ≤ 1%', pass: true, actual: '0 breaches', limit: '0 breaches' },
-  { label: 'Losing streak control (no 3+)', pass: false, actual: '3+ streak found', limit: 'No 3+ streak' },
-];
-
-const PLATFORM_TOOLS = [
-  { title: 'Automated journaling', desc: 'Sync MT5 trades on terminal start. No manual copy-paste.' },
-  { title: 'Deep analytics', desc: 'Win rate, profit factor, expectancy, and R-multiple in one view.' },
-  { title: 'Session discipline', desc: 'Pre-trade checklist keeps your process consistent every day.' },
-  { title: 'Calendar review', desc: 'See winning and losing days at a glance across months and years.' },
-];
-
-const FEATURE_SECTIONS = [
-  {
-    id: 'journal',
-    tag: 'Trade log',
-    title: 'Log every trade with context that actually matters',
-    desc: 'Capture result, R-multiple, session, and notes in seconds. Filter by account, date, or setup so reviews stay focused.',
-    bullets: ['Manual logging with smart defaults', 'Account-level filtering', 'Edit and review any past trade'],
-    mock: 'journal',
-  },
-  {
-    id: 'analytics',
-    tag: 'Analytics',
-    title: 'See what is driving profits and what is costing you',
-    desc: 'Equity curve, breakdown by pair and session, and overview tiles update as soon as trades are logged or synced.',
-    bullets: ['Equity curve in $ or R', 'Breakdown pie charts', 'Win rate, PF, and expectancy'],
-    mock: 'analytics',
-    reverse: true,
-  },
-  {
-    id: 'calendar',
-    tag: 'Calendar',
-    title: 'Spot your best days and worst habits at a glance',
-    desc: 'Monthly and yearly calendar views color-code PnL so you can see streaks, drawdown periods, and consistency over time.',
-    bullets: ['Daily PnL on each cell', 'Month and year toggle', 'Session summary stats'],
-    mock: 'calendar',
-  },
-  {
-    id: 'checklist',
-    tag: 'Checklist',
-    title: 'Run your process before every session',
-    desc: 'Custom checklist steps you define once and run every day. Build the discipline habit without opening another app.',
-    bullets: ['Fully custom steps', 'Progress tracking per session', 'Stays synced across devices'],
-    mock: 'checklist',
-    reverse: true,
-  },
-];
-
-const STEPS = [
-  { n: '01', title: 'Create your account', desc: 'Sign up free and set your display name and checklist steps.' },
-  { n: '02', title: 'Log or sync trades', desc: 'Add trades manually or connect MT4 / MT5 with your read-only investor password to import closed history automatically.' },
-  { n: '03', title: 'Review and improve', desc: 'Use overview, calendar, and breakdown reports to refine your edge every week.' },
-];
-
-const INSTALL_STEPS = [
-  {
-    n: '01',
-    title: 'Create your free account',
-    desc: 'Sign up in under a minute — no card, no download.',
-  },
-  {
-    n: '02',
-    title: 'Add your trading account',
-    desc: 'Under Accounts, choose MT4 or MT5, pick your broker and server, and name the account.',
-  },
-  {
-    n: '03',
-    title: 'Enter your investor password',
-    desc: 'Use the read-only investor password from your broker (not the master password). We encrypt it before storing it.',
-  },
-  {
-    n: '04',
-    title: 'Trades sync automatically',
-    desc: 'Your full closed-trade history imports on the first sync, then stays up to date every few hours — even with your PC off.',
-  },
-];
-
-const FAQS = [
-  { q: 'Is FinhubKH Journal free?', a: 'Yes. Create an account and start journaling at no cost. Your data is private to your account.' },
-  { q: 'What is SIAC?', a: 'SIAC is the Securities Investors Association of Cambodia — an association focused on securities trading education (including forex and digital assets), member representation, and collaboration with regulators such as SERC. Learn more at siac.org.kh.' },
-  { q: 'What is SIAC Eligibility in the journal?', a: 'FinhubKH Journal auto-checks Master or EA capital-protection rules from your trade history — history length, daily and overall loss, drawdown, risk per trade, plus streak control (Master) or a performance report (EA). Status shows Eligible, Open items, or Building history.' },
-  { q: 'How does MetaTrader sync work?', a: 'Add your MT4 or MT5 account and enter its investor (read-only) password. We import your full closed-trade history, then keep it updated automatically every few hours — nothing to install, and your PC can be off.' },
-  { q: 'Is the investor password safe to share?', a: 'The investor password is read-only by design: it can view history but can never place, modify or close trades or withdraw funds. We encrypt it before storing it, and you can disconnect it anytime.' },
-  { q: 'Can I use multiple accounts?', a: 'Yes. Add each MT4 or MT5 account with its own investor password and filter the journal by account.' },
-  { q: 'Is my data shared publicly?', a: 'By default, no — trades and stats are private. If you publish a trading account in Settings, anyone with the share link can view that account’s stats and trade history (notes stay private), and it may appear on the public leaderboard. You can unpublish or regenerate the link anytime.' },
-];
+const CALENDAR_TONE_CLASS = {
+  win: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  loss: 'bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-300',
+  'win-soft': 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+  'loss-soft': 'bg-rose-50 text-rose-500 dark:bg-rose-950/60 dark:text-rose-400',
+  flat: 'bg-zinc-100 dark:bg-zinc-800',
+};
 
 function MockJournal() {
-  const rows = [
-    { sym: 'XAUUSD', r: '+2.0R', pnl: '+$240', res: 'win' },
-    { sym: 'NAS100', r: '-1.0R', pnl: '-$120', res: 'loss' },
-    { sym: 'EURUSD', r: '+1.5R', pnl: '+$180', res: 'win' },
-  ];
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-violet-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-violet-900/20">
       <div className="flex items-center justify-between border-b border-zinc-100 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950/80">
@@ -141,7 +47,7 @@ function MockJournal() {
         <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-950 dark:text-violet-300">Live</span>
       </div>
       <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-        {rows.map((r) => (
+        {MOCK_TRADES.map((r) => (
           <div key={r.sym} className="flex items-center justify-between px-4 py-3">
             <div>
               <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{r.sym}</div>
@@ -162,14 +68,10 @@ function MockAnalytics() {
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl shadow-violet-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-violet-900/20">
       <div className="grid grid-cols-3 gap-2">
-        {[
-          { l: 'Net PnL', v: '+$1,240', c: 'text-emerald-600 dark:text-emerald-400' },
-          { l: 'Win rate', v: '62%', c: 'text-violet-600 dark:text-violet-400' },
-          { l: 'Profit factor', v: '1.84', c: 'text-zinc-900 dark:text-zinc-100' },
-        ].map((s) => (
+        {MOCK_STATS.map((s) => (
           <div key={s.l} className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-950/80">
             <div className="text-[10px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500">{s.l}</div>
-            <div className={`mt-1 text-lg font-bold ${s.c}`}>{s.v}</div>
+            <div className={`mt-1 text-lg font-bold ${STAT_TONE_CLASS[s.tone]}`}>{s.v}</div>
           </div>
         ))}
       </div>
@@ -191,30 +93,6 @@ function MockAnalytics() {
 }
 
 function MockCalendar() {
-  const cells = ['', '', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'];
-  const tones = [
-    '',
-    '',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    'bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-300',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    '',
-    'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
-    'bg-rose-50 text-rose-500 dark:bg-rose-950/60 dark:text-rose-400',
-    '',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    'bg-zinc-100 dark:bg-zinc-800',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    '',
-    'bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-300',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
-    '',
-    '',
-    'bg-rose-50 text-rose-500 dark:bg-rose-950/60 dark:text-rose-400',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-  ];
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl shadow-violet-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-violet-900/20">
       <div className="mb-3 flex items-center justify-between">
@@ -225,8 +103,8 @@ function MockCalendar() {
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={`${d}-${i}`}>{d}</span>)}
       </div>
       <div className="mt-1 grid grid-cols-7 gap-1">
-        {cells.map((c, i) => (
-          <div key={i} className={`flex h-7 items-center justify-center rounded-md text-[10px] font-medium ${tones[i] || 'text-zinc-300 dark:text-zinc-600'}`}>{c}</div>
+        {MOCK_CALENDAR.map((c, i) => (
+          <div key={i} className={`flex h-7 items-center justify-center rounded-md text-[10px] font-medium ${CALENDAR_TONE_CLASS[c.tone] || 'text-zinc-300 dark:text-zinc-600'}`}>{c.day}</div>
         ))}
       </div>
     </div>
@@ -234,22 +112,22 @@ function MockCalendar() {
 }
 
 function MockChecklist() {
-  const items = ['Market structure confirmed', 'Risk defined (1R)', 'News checked', 'Entry plan written'];
+  const { items, done } = MOCK_CHECKLIST;
   return (
     <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl shadow-violet-500/10 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-violet-900/20">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Pre-session checklist</span>
-        <span className="text-xs font-medium text-violet-600 dark:text-violet-400">3 / 4</span>
+        <span className="text-xs font-medium text-violet-600 dark:text-violet-400">{`${done} / ${items.length}`}</span>
       </div>
       <div className="space-y-2">
         {items.map((item, i) => (
           <div key={item} className="flex items-center gap-3 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/80">
-            <div className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${i < 3 ? 'border-violet-500 bg-violet-500 text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-900'}`}>
-              {i < 3 && (
+            <div className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${i < done ? 'border-violet-500 bg-violet-500 text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-900'}`}>
+              {i < done && (
                 <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               )}
             </div>
-            <span className={`text-sm ${i < 3 ? 'text-zinc-500 line-through dark:text-zinc-500' : 'font-medium text-zinc-800 dark:text-zinc-200'}`}>{item}</span>
+            <span className={`text-sm ${i < done ? 'text-zinc-500 line-through dark:text-zinc-500' : 'font-medium text-zinc-800 dark:text-zinc-200'}`}>{item}</span>
           </div>
         ))}
       </div>
@@ -364,7 +242,7 @@ export default function LandingPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const TICKER_ITEMS = ['MT5 auto-sync', 'SIAC Cambodia', 'Pre-trade checklist', 'Equity analytics', 'Multi-account', 'CSV export'];
+  const ctas = landingCtas({ isAuthenticated, isAdmin });
 
   return (
     <div className={pageShell}>
@@ -377,14 +255,9 @@ export default function LandingPage() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            {isAuthenticated ? (
-              <Link to={appPath(isAdmin ? '/admin' : '/dashboard')} className={btnPrimary}>{isAdmin ? 'Open Admin' : 'Open Journal'}</Link>
-            ) : (
-              <>
-                <Link to={appPath('/login')} className={`${btnOutline} hidden sm:inline-flex`}>Sign in</Link>
-                <Link to={appPath('/login?mode=signup')} className={btnPrimary}>Get started</Link>
-              </>
-            )}
+            {ctas.header.map((c) => (
+              <Link key={c.label} to={appPath(c.path)} className={c.secondary ? `${btnOutline} hidden sm:inline-flex` : btnPrimary}>{c.label}</Link>
+            ))}
           </div>
         </div>
       </header>
@@ -403,14 +276,9 @@ export default function LandingPage() {
               Stop guessing. Start improving with data.
             </p>
             <div className="landing-hero-in landing-hero-in-d2 mt-8 flex flex-wrap gap-3">
-              {isAuthenticated ? (
-                <Link to={appPath(isAdmin ? '/admin' : '/dashboard')} className={btnPrimaryLg}>{isAdmin ? 'Open Admin' : 'Go to Journal'}</Link>
-              ) : (
-                <>
-                  <Link to={appPath('/login?mode=signup')} className={btnPrimaryLg}>Start for free</Link>
-                  <Link to={appPath('/login')} className={`${btnOutline} px-8 py-3.5 text-[15px]`}>Sign in</Link>
-                </>
-              )}
+              {ctas.hero.map((c) => (
+                <Link key={c.label} to={appPath(c.path)} className={c.secondary ? `${btnOutline} px-8 py-3.5 text-[15px]` : btnPrimaryLg}>{c.label}</Link>
+              ))}
             </div>
             <p className="landing-hero-in landing-hero-in-d3 mt-4 text-sm text-zinc-400 dark:text-zinc-500">No credit card. Private by default.</p>
           </div>
@@ -607,18 +475,9 @@ export default function LandingPage() {
           </div>
 
           <ScrollReveal delay={80} className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            {isAuthenticated ? (
-              <Link
-                to={appPath(isAdmin ? '/admin' : '/dashboard/accounts?add=1')}
-                className={btnPrimaryLg}
-              >
-                {isAdmin ? 'Open Admin' : 'Connect MetaTrader'}
-              </Link>
-            ) : (
-              <Link to={appPath('/login?mode=signup')} className={btnPrimaryLg}>
-                Sign up free
-              </Link>
-            )}
+            <Link to={appPath(ctas.install.path)} className={btnPrimaryLg}>
+              {ctas.install.label}
+            </Link>
             <a href="#faq" className={`${btnOutline} px-8 py-3.5 text-[15px]`}>
               Read FAQ
             </a>
@@ -639,12 +498,7 @@ export default function LandingPage() {
                   Get the insights you need to refine strategy and stay disciplined.
                 </p>
                 <div className="mt-8 grid grid-cols-2 gap-4">
-                  {[
-                    { v: '58%', l: 'Avg win rate tracked' },
-                    { v: '1.7x', l: 'Profit factor visibility' },
-                    { v: 'R', l: 'Multiples on every trade' },
-                    { v: '24/7', l: 'Sync across devices' },
-                  ].map((s, i) => (
+                  {STAT_TILES.map((s, i) => (
                     <ScrollReveal key={s.l} delay={i * 80} direction="scale">
                       <div className="rounded-xl border border-zinc-700 bg-zinc-800/50 p-4 transition duration-300 hover:border-violet-500/40 hover:bg-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/80">
                         <div className="text-2xl font-bold text-violet-400">{s.v}</div>
@@ -685,16 +539,9 @@ export default function LandingPage() {
           <p className="mx-auto mt-4 max-w-xl text-lg text-violet-100">
             The one journal that brings logging, analytics, and discipline together. Get started today.
           </p>
-          {!isAuthenticated && (
-            <Link to={appPath('/login?mode=signup')} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
-              Get started free
-            </Link>
-          )}
-          {isAuthenticated && (
-            <Link to={appPath(isAdmin ? '/admin' : '/dashboard')} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
-              {isAdmin ? 'Open Admin Panel' : 'Open your journal'}
-            </Link>
-          )}
+          <Link to={appPath(ctas.final.path)} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
+            {ctas.final.label}
+          </Link>
           </div>
         </ScrollReveal>
       </section>
