@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { AUTH_PERKS, signedInAfterSignUp, validateReset, validateSignIn, validateSignUp } from './authView.js';
+
+describe('AUTH_PERKS', () => {
+  it('lists the three welcome-panel perks', () => {
+    expect(AUTH_PERKS).toEqual([
+      'Log trades with R-multiples and notes',
+      'Review equity curve and win rate stats',
+      'Sync closed trades from MetaTrader automatically',
+    ]);
+  });
+});
+
+describe('validateSignIn', () => {
+  it('needs both fields, then a configured backend', () => {
+    expect(validateSignIn({ email: '', password: 'x', configured: true })).toBe('Please fill in all fields.');
+    expect(validateSignIn({ email: 'a@b.c', password: '', configured: true })).toBe('Please fill in all fields.');
+    expect(validateSignIn({ email: 'a@b.c', password: 'x', configured: false })).toBe('Add your Supabase keys first.');
+    expect(validateSignIn({ email: 'a@b.c', password: 'x', configured: true })).toBeNull();
+  });
+});
+
+describe('validateSignUp', () => {
+  const ok = { name: 'Dara', email: 'a@b.c', password: 'secret1', confirm: 'secret1', configured: true };
+
+  it('checks in classic order', () => {
+    expect(validateSignUp({ ...ok, name: '  ' })).toBe('Please fill in all fields.');
+    expect(validateSignUp({ ...ok, confirm: '' })).toBe('Please fill in all fields.');
+    expect(validateSignUp({ ...ok, name: 'x'.repeat(41) })).toBe('Keep your name under 40 characters.');
+    expect(validateSignUp({ ...ok, confirm: 'other' })).toBe('Passwords do not match.');
+    expect(validateSignUp({ ...ok, password: '12345', confirm: '12345' })).toBe('Password must be at least 6 characters.');
+    expect(validateSignUp({ ...ok, configured: false })).toBe('Add your Supabase keys first.');
+    expect(validateSignUp(ok)).toBeNull();
+  });
+
+  it('allows exactly 40 characters', () => {
+    expect(validateSignUp({ ...ok, name: 'x'.repeat(40) })).toBeNull();
+  });
+});
+
+describe('validateReset', () => {
+  it('needs an email', () => {
+    expect(validateReset({ email: '' })).toBe('Please enter your email.');
+    expect(validateReset({ email: 'a@b.c' })).toBeNull();
+  });
+});
+
+describe('signedInAfterSignUp', () => {
+  it('is true when sign-up returned a session', () => {
+    expect(signedInAfterSignUp({ access_token: 't' })).toBe(true);
+    expect(signedInAfterSignUp({ session: { access_token: 't' } })).toBe(true);
+    expect(signedInAfterSignUp({ user: {} })).toBe(false);
+    expect(signedInAfterSignUp(null)).toBe(false);
+  });
+});
