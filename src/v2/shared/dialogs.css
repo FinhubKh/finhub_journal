@@ -1,0 +1,26 @@
+/* Glass alert / confirm (prefix dlg-). Above other v2 modals: it is always the newest. */
+.v2-modal.dlg { z-index: 80; }
+.v2-modal.dlg .v2-modal__panel { width: min(440px, 100%); }
+
+.dlg-body { display: flex; align-items: flex-start; gap: 12px; }
+
+.dlg-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--bad) 16%, transparent);
+  color: var(--bad);
+}
+
+.dlg-icon svg { width: 18px; height: 18px; }
+
+.dlg-msg {
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.55;
+}

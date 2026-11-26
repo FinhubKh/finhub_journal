@@ -5,6 +5,7 @@ import './theme/widgets.css';
 import './theme/fallback.css';
 import Backdrop from './shell/Backdrop';
 import { V2PrefsProvider, useV2Prefs } from './V2Prefs';
+import { V2DialogProvider } from './shared/V2Dialogs';
 import { V2PortalContext } from './ui/portal';
 import Spinner from './ui/Spinner';
 
@@ -29,7 +30,9 @@ function V2Frame({ children }) {
     <div className="v2" ref={setRootEl} data-solid={solid || undefined}>
       <Backdrop />
       <V2PortalContext.Provider value={rootEl}>
-        <Suspense fallback={<Spinner />}>{children}</Suspense>
+        <V2DialogProvider>
+          <Suspense fallback={<Spinner />}>{children}</Suspense>
+        </V2DialogProvider>
       </V2PortalContext.Provider>
     </div>
   );
