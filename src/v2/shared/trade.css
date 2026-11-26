@@ -1,0 +1,135 @@
+/* Trade detail, screenshots and the manual-trade form (prefix tr-). */
+.tr-detail,
+.tr-form { display: flex; flex-direction: column; gap: 14px; }
+
+.tr-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-date { color: var(--faint); font-size: var(--fs-xs); }
+
+.tr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+}
+
+.tr-eyebrow {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tr-hint { color: var(--faint); font-size: var(--fs-xs); }
+.tr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tr-span { grid-column: 1 / -1; }
+.tr-error { color: var(--bad); font-size: var(--fs-sm); }
+
+.tr-msg { font-size: var(--fs-sm); }
+/* Out of the flow while empty, but still rendered so the live region keeps announcing. */
+.tr-msg:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.tr-msg[data-tone="good"] { color: var(--good); }
+.tr-msg[data-tone="bad"] { color: var(--bad); }
+
+.tr-foot-del { margin-right: auto; }
+
+/* ── Screenshots ─────────────────────────────────────── */
+.tr-shots {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.tr-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tr-thumb {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--well);
+}
+
+.tr-thumb__open {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  font: 500 var(--fs-xs) var(--font);
+  cursor: zoom-in;
+}
+
+.tr-thumb__open:disabled { cursor: default; }
+
+.tr-thumb__pic {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.tr-thumb__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tr-thumb__bar--stack { flex-direction: column; align-items: stretch; }
+
+.tr-thumb__label {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tr-thumb__del { height: 26px; padding: 0 8px; border-radius: 8px; font-size: var(--fs-2xs); }
+
+.tr-uploader {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-inner);
+}
+
+.tr-uploader__head,
+.tr-uploader__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr-uploader__head { justify-content: space-between; }
+
+.tr-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin: 0 auto;
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+@media (max-width: 639px) {
+  .tr-grid { grid-template-columns: minmax(0, 1fr); }
+  .tr-thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

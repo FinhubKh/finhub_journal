@@ -1,12 +1,12 @@
 import { lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import TradeModal from '../components/modals/TradeModal';
 import { TradeModalProvider } from '../context/TradeModalContext';
 import ClassicInGlass from './ClassicInGlass';
 import V2ErrorBoundary from './ErrorBoundary';
 import V2Page from './V2Page';
 import V2Shell from './shell/V2Shell';
 import { DASHBOARD_ROUTES, V2_DASHBOARD, legacyTabToV2Path, toClassicTarget } from './shell/nav';
+import TradeDetailModal from './shared/TradeDetailModal';
 
 const V2Leaderboard = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
 
@@ -67,7 +67,7 @@ export default function V2Dashboard() {
           </Routes>
         </V2Shell>
       </V2ErrorBoundary>
-      <TradeModal />
+      <TradeDetailModal />
     </TradeModalProvider>
   );
 }

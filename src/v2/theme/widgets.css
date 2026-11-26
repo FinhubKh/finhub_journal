@@ -387,3 +387,13 @@
   .v2-switch__thumb { forced-color-adjust: none; background: CanvasText; }
   .v2-switch[aria-checked="true"] .v2-switch__thumb { background: Highlight; }
 }
+
+/* ── Textarea ─────────────────────────────────────────── */
+.v2-textarea,
+.v2-input.v2-textarea {
+  height: auto;
+  min-height: 84px;
+  padding: 9px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
