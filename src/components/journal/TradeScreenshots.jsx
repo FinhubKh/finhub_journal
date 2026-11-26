@@ -1,104 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  MAX_IMAGES,
-  deleteTradeImage,
-  fetchTradeImagesWithUrls,
-  uploadTradeImage,
-  validateTradeImageFile,
-} from '../../api/tradeImages';
+import { useEffect, useRef, useState } from 'react';
+import { MAX_IMAGES } from '../../api/tradeImages';
+import { useTradeScreenshots } from '../../hooks/useTradeScreenshots';
+import { SCREENSHOT_LABEL_OPTIONS } from '../../lib/tradeDetail';
 import { btnGhost, btnOutline, label, msgError } from '../../lib/ui';
 import CustomDropdown from '../common/CustomDropdown';
 
-const LABELS = [
-  { value: 'Entry', label: 'Entry' },
-  { value: 'HTF', label: 'HTF' },
-  { value: 'Exit', label: 'Exit' },
-  { value: 'Other', label: 'Other' },
-];
-
 export default function TradeScreenshots({ tradeId, enabled }) {
   const inputRef = useRef(null);
-  const [images, setImages] = useState([]);
-  const [labelValue, setLabelValue] = useState('Entry');
-  const [loading, setLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState(null);
+  const {
+    images, labelValue, setLabelValue, loading, uploading, busyId, error,
+    upload, handlePaste, remove: handleDelete, showUploader, atLimit,
+  } = useTradeScreenshots(tradeId, enabled);
   const [previewUrl, setPreviewUrl] = useState(null);
-
-  const load = useCallback(async () => {
-    if (!enabled || !tradeId) {
-      setImages([]);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      setImages(await fetchTradeImagesWithUrls(tradeId));
-    } catch (err) {
-      setError(err.message || 'Could not load screenshots.');
-      setImages([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [enabled, tradeId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   useEffect(() => {
     if (!previewUrl) return;
+    // Capture phase + stopPropagation: Escape closes the preview only, not the trade modal behind it.
     function onKey(e) {
-      if (e.key === 'Escape') setPreviewUrl(null);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPreviewUrl(null);
+      }
     }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [previewUrl]);
 
   if (!enabled) return null;
 
   async function handleFiles(fileList) {
-    const file = fileList?.[0];
-    if (!file) return;
-    setError(null);
-    try {
-      validateTradeImageFile(file);
-      setUploading(true);
-      const row = await uploadTradeImage(tradeId, file, labelValue);
-      setImages((prev) => [...prev, row]);
-    } catch (err) {
-      setError(err.message || 'Upload failed.');
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
+    await upload(fileList?.[0]);
+    if (inputRef.current) inputRef.current.value = '';
   }
-
-  async function handlePaste(e) {
-    if (images.length >= MAX_IMAGES || uploading) return;
-    const items = Array.from(e.clipboardData?.items || []);
-    const imageItem = items.find((item) => item.type.startsWith('image/'));
-    if (!imageItem) return;
-    e.preventDefault();
-    const file = imageItem.getAsFile();
-    if (file) await handleFiles([file]);
-  }
-
-  async function handleDelete(image) {
-    setBusyId(image.id);
-    setError(null);
-    try {
-      await deleteTradeImage(image);
-      setImages((prev) => prev.filter((img) => img.id !== image.id));
-    } catch (err) {
-      setError(err.message || 'Could not delete image.');
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  const canUpload = images.length < MAX_IMAGES && !uploading && !loading;
 
   return (
     <div className="space-y-3" onPaste={handlePaste}>
@@ -154,7 +87,7 @@ export default function TradeScreenshots({ tradeId, enabled }) {
         </div>
       )}
 
-      {canUpload && (
+      {showUploader && (
         <div className="space-y-2 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/60 p-3">
           <div>
             <label className={label}>Label</label>
@@ -163,7 +96,7 @@ export default function TradeScreenshots({ tradeId, enabled }) {
               menuClassName="w-full"
               value={labelValue}
               onChange={setLabelValue}
-              options={LABELS}
+              options={SCREENSHOT_LABEL_OPTIONS}
             />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -187,7 +120,7 @@ export default function TradeScreenshots({ tradeId, enabled }) {
         </div>
       )}
 
-      {!canUpload && images.length >= MAX_IMAGES && (
+      {atLimit && (
         <p className="text-xs text-zinc-400 dark:text-zinc-500">Screenshot limit reached ({MAX_IMAGES}).</p>
       )}
 

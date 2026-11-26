@@ -86,6 +86,11 @@ export function resultTone(result) {
 
 const SYNCED_SOURCES = new Set(['api', 'investor_bridge']);
 
+/** Synced from MetaTrader (API or investor bridge) rather than logged by hand. */
+export function isSyncedTrade(t) {
+  return SYNCED_SOURCES.has(t?.source);
+}
+
 /** Display model for one trade-log row (trade or cashflow). */
 export function tradeRowView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
   const isCashflow = Boolean(t.isCashflow);
@@ -98,7 +103,7 @@ export function tradeRowView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
     id: t.id,
     isCashflow,
     clickable: !isCashflow,
-    deletable: !isCashflow && !SYNCED_SOURCES.has(t.source),
+    deletable: !isCashflow && !isSyncedTrade(t),
     date: fmtDateShort(t.date),
     symbol: t.symbol || '—',
     side: t.direction ? String(t.direction).toUpperCase() : '—',

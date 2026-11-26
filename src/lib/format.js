@@ -13,6 +13,11 @@ export function moneySymbol(denomination = 'usd') {
   return normalizeDenom(denomination) === 'cent' ? '¢' : '$';
 }
 
+/** Form label for a PnL amount: "PnL (¢)" on cent accounts, otherwise "PnL (USD)". */
+export function pnlFieldLabel(denomination = 'usd') {
+  return moneySymbol(denomination) === '¢' ? 'PnL (¢)' : 'PnL (USD)';
+}
+
 /**
  * Display value for a single account view.
  * Stored values are already in account units (dollars or cents) — no magnitude heuristics.
