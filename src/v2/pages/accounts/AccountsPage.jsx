@@ -12,6 +12,7 @@ import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
 import AccountCard from './AccountCard';
 import AccountFormModal from './AccountFormModal';
+import InvestorGuide from './InvestorGuide';
 import './accounts.css';
 
 export default function AccountsPage() {
@@ -93,6 +94,9 @@ export default function AccountsPage() {
       </header>
 
       {body}
+
+      {/* Mounted once the list is known, so it starts open only for a user without accounts. */}
+      {dataLoading && count === 0 ? null : <InvestorGuide defaultOpen={count === 0} />}
 
       {form ? (
         <AccountFormModal

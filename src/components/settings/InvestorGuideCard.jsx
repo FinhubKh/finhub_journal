@@ -1,48 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { btnGhost, btnPrimary, card } from '../../lib/ui';
 import { useAppPath } from '../../context/BasePathContext';
-
-const STEPS = [
-  {
-    n: 1,
-    title: 'Create or pick an account',
-    desc: 'In Finhub open Accounts. Add a trading account (choose MetaTrader 4 or 5), or use one you already have.',
-    tip: 'Choose Investor password when creating the account, or connect it later on the account card.',
-    action: 'accounts',
-  },
-  {
-    n: 2,
-    title: 'Find your investor password',
-    desc: 'In MetaTrader 4 or 5, open your account details and copy the investor (read-only) password — not the master password.',
-    tip: 'Investor access can view history but cannot place trades. That is what we need for sync.',
-    action: null,
-  },
-  {
-    n: 3,
-    title: 'Connect credentials in Finhub',
-    desc: 'On the account card, open Investor password sync. Choose your broker, pick the MT4/MT5 server, then enter login and investor password.',
-    tip: 'Use the exact server name from the MetaTrader login box (e.g. Exness-MT5Real36 or ICMarkets-Demo).',
-    action: 'accounts',
-  },
-  {
-    n: 4,
-    title: 'Sync your closed trades',
-    desc: 'Save credentials and your first sync imports your full history. After that, closed trades sync automatically — nothing to install.',
-    tip: 'You’re done when trades appear in the journal. Sync again anytime for a fresh pull.',
-    action: 'done',
-  },
-];
+import { useInvestorGuide } from '../../hooks/useInvestorGuide';
+import { stepProgress } from '../../lib/stepProgress';
 
 function ProgressTrack({ current, total, onJump }) {
-  const pct = ((current + 1) / total) * 100;
+  const progress = stepProgress(current, total);
   return (
     <div className="shrink-0 space-y-3">
       <div className="flex items-center justify-between gap-3 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-        <span>
-          Step {current + 1} of {total}
-        </span>
-        <span>{Math.round(pct)}%</span>
+        <span>{progress.label}</span>
+        <span>{progress.percent}</span>
       </div>
       <div className="flex flex-wrap gap-2">
         {Array.from({ length: total }, (_, i) => {
@@ -94,35 +63,8 @@ export default function InvestorGuideCard({ defaultOpen = true, standalone = fal
   const navigate = useNavigate();
   const appPath = useAppPath();
   const [open, setOpen] = useState(standalone || defaultOpen);
-  const [index, setIndex] = useState(0);
-  const [direction, setDirection] = useState(1);
-  const [animKey, setAnimKey] = useState(0);
-
-  const step = STEPS[index];
-  const isFirst = index === 0;
-  const isLast = index === STEPS.length - 1;
-
-  useEffect(() => {
-    if (!standalone) return undefined;
-    function onKey(e) {
-      if (e.key === 'ArrowRight' || e.key === 'Enter') {
-        if (index < STEPS.length - 1) goTo(index + 1, 1);
-      }
-      if (e.key === 'ArrowLeft') {
-        if (index > 0) goTo(index - 1, -1);
-      }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [standalone, index]);
-
-  function goTo(next, dir) {
-    if (next < 0 || next >= STEPS.length || next === index) return;
-    setDirection(dir);
-    setIndex(next);
-    setAnimKey((k) => k + 1);
-  }
+  const guide = useInvestorGuide({ keyboard: standalone });
+  const { step, index, isFirst, isLast, direction, animKey, goTo } = guide;
 
   function goAccounts() {
     navigate(appPath('/dashboard/accounts'));
@@ -166,8 +108,8 @@ export default function InvestorGuideCard({ defaultOpen = true, standalone = fal
         <div className={`flex flex-col gap-6 px-5 py-5 ${standalone ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>
           <ProgressTrack
             current={index}
-            total={STEPS.length}
-            onJump={(i) => goTo(i, i > index ? 1 : -1)}
+            total={guide.total}
+            onJump={goTo}
           />
 
           <div
@@ -207,24 +149,20 @@ export default function InvestorGuideCard({ defaultOpen = true, standalone = fal
               className={btnGhost}
               type="button"
               disabled={isFirst}
-              onClick={() => goTo(index - 1, -1)}
+              onClick={() => goTo(index - 1)}
             >
               Back
             </button>
             <div className="flex flex-wrap gap-2">
               {!isLast ? (
-                <button className={btnPrimary} type="button" onClick={() => goTo(index + 1, 1)}>
+                <button className={btnPrimary} type="button" onClick={() => goTo(index + 1)}>
                   Next step
                 </button>
               ) : (
                 <button
                   className={btnPrimary}
                   type="button"
-                  onClick={() => {
-                    setDirection(1);
-                    setIndex(0);
-                    setAnimKey((k) => k + 1);
-                  }}
+                  onClick={guide.startOver}
                 >
                   Start over
                 </button>

@@ -1,0 +1,80 @@
+/* Investor-password setup guide on the Accounts page (prefix ig-). */
+.ig-card { display: flex; flex-direction: column; gap: 16px; }
+.ig-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ig-head__main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ig-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ig-body { display: flex; flex-direction: column; gap: 16px; }
+
+.ig-progress { display: flex; flex-direction: column; gap: 8px; }
+.ig-progress__meta { display: flex; justify-content: space-between; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; }
+.ig-progress__track { display: flex; gap: 8px; }
+
+.ig-dot {
+  flex: 1;
+  min-width: 32px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--well-2);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease), transform 0.2s var(--spring);
+}
+
+.ig-dot:hover { background: var(--line-2); }
+.ig-dot[data-state="done"] { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+.ig-dot[data-state="active"] { background: var(--accent); transform: scaleY(1.25); }
+.v2 .ig-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.ig-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  animation: ig-in-next 0.28s var(--ease);
+}
+
+.ig-step[data-dir="back"] { animation-name: ig-in-back; }
+
+.ig-step__n {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.ig-step__main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ig-step__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
+.ig-step__desc { color: var(--muted); font-size: var(--fs-md); line-height: 1.55; }
+
+.ig-step__tip,
+.ig-step__done {
+  padding: 8px 12px;
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.ig-step__done { font-weight: 600; }
+
+.ig-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+@keyframes ig-in-next { from { opacity: 0; transform: translateX(16px); } }
+@keyframes ig-in-back { from { opacity: 0; transform: translateX(-16px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ig-step { animation: none; }
+  .ig-dot { transition: none; }
+}
