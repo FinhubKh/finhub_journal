@@ -31,6 +31,7 @@ import {
   leaderboardLoadingLabel,
   leaderboardSubtitle,
 } from '../lib/leaderboardView';
+import { publishedTeamAccounts } from '../lib/teams';
 
 function RankBadge({ rank }) {
   let podium = 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300 border-zinc-200/80 dark:border-zinc-700/60';
@@ -275,7 +276,7 @@ export default function LeaderboardPage({ embedded = false }) {
 
   const handleAccountChange = (e) => lb.changeTeamAccount(e.target.value);
 
-  const publishedAccounts = (tradingAccounts || []).filter((a) => a.is_public);
+  const publishedAccounts = publishedTeamAccounts(tradingAccounts);
 
   const body = (
     <>

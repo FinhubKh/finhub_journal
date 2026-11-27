@@ -1,42 +1,16 @@
-import { useState } from 'react';
 import { LuTriangleAlert, LuX } from 'react-icons/lu';
-import { createTeam } from '../../api/teams';
-import { btnOutline, btnPrimary } from '../../lib/ui';
+import { useCreateTeamForm } from '../../hooks/useTeamForms';
 import { ACCOUNT_COLORS } from '../../lib/accounts';
+import { teamAccountOptions } from '../../lib/teams';
+import { btnOutline, btnPrimary } from '../../lib/ui';
 
 export default function CreateTeamModal({ isOpen, onClose, onSuccess, tradingAccounts = [] }) {
-  const [name, setName] = useState('');
-  const [tag, setTag] = useState('');
-  const [description, setDescription] = useState('');
-  const [color, setColor] = useState('#7c3aed');
-  const [accountId, setAccountId] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const {
+    name, setName, tag, setTag, description, setDescription, color, setColor, accountId, setAccountId,
+    loading, error, publishedAccounts, handleSubmit,
+  } = useCreateTeamForm({ open: isOpen, tradingAccounts, onClose, onSuccess });
 
   if (!isOpen) return null;
-
-  const publishedAccounts = tradingAccounts.filter((a) => a.is_public);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-    try {
-      const result = await createTeam({
-        name: name.trim(),
-        tag: tag.trim().toUpperCase(),
-        description: description.trim(),
-        color,
-        accountId: accountId || null,
-      });
-      onSuccess?.(result);
-      onClose();
-    } catch (err) {
-      setError(err?.message || 'Failed to create team.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/60 p-4 backdrop-blur-xs">
@@ -90,7 +64,7 @@ export default function CreateTeamModal({ isOpen, onClose, onSuccess, tradingAcc
                 maxLength={5}
                 placeholder="BULL"
                 value={tag}
-                onChange={(e) => setTag(e.target.value.toUpperCase())}
+                onChange={(e) => setTag(e.target.value)}
                 className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm font-bold uppercase tracking-wider text-zinc-900 focus:border-violet-500 focus:outline-none"
               />
             </div>
@@ -142,11 +116,8 @@ export default function CreateTeamModal({ isOpen, onClose, onSuccess, tradingAcc
                 onChange={(e) => setAccountId(e.target.value)}
                 className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-900 focus:border-violet-500 focus:outline-none"
               >
-                <option value="">-- Select Published Account --</option>
-                {publishedAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.account_type})
-                  </option>
+                {teamAccountOptions(publishedAccounts).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
             )}
