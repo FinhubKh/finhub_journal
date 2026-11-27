@@ -6,7 +6,6 @@ import { getAccountShareUrl } from '../../../api';
 import SiacLogo from '../../../components/common/SiacLogo';
 import InvestorSyncPanel from '../../../components/settings/InvestorSyncPanel';
 import RiskEligibilityPanel from '../../../components/settings/RiskEligibilityPanel';
-import { AccountFormModal } from '../../../components/settings/TradingAccountsManager';
 import { useAppData } from '../../../context/AppDataContext';
 import { useAccountActions } from '../../../hooks/useAccountActions';
 import { useInvestorStatus } from '../../../hooks/useInvestorStatus';
@@ -26,6 +25,7 @@ import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
+import AccountFormModal from './AccountFormModal';
 import AccountPanel from './AccountPanel';
 import './accounts.css';
 
@@ -202,15 +202,13 @@ export default function AccountDetailPage() {
       </div>
 
       {editOpen ? (
-        <div className="v2-reskin">
-          <AccountFormModal
-            mode="edit"
-            account={account}
-            tradingAccounts={tradingAccounts}
-            onClose={() => setEditOpen(false)}
-            onSaved={refreshAll}
-          />
-        </div>
+        <AccountFormModal
+          mode="edit"
+          account={account}
+          tradingAccounts={tradingAccounts}
+          onClose={() => setEditOpen(false)}
+          onSaved={refreshAll}
+        />
       ) : null}
 
       <ConfirmModal

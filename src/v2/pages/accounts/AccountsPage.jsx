@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LuPlus, LuUsers } from 'react-icons/lu';
 import { toast } from 'react-toastify';
-import { AccountFormModal } from '../../../components/settings/TradingAccountsManager';
 import { useAppData } from '../../../context/AppDataContext';
 import { useAccountActions } from '../../../hooks/useAccountActions';
 import { accountLimitPrompt, removeAccountPrompt } from '../../../lib/accountView';
@@ -12,6 +11,7 @@ import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
 import AccountCard from './AccountCard';
+import AccountFormModal from './AccountFormModal';
 import './accounts.css';
 
 export default function AccountsPage() {
@@ -95,18 +95,16 @@ export default function AccountsPage() {
       {body}
 
       {form ? (
-        <div className="v2-reskin">
-          <AccountFormModal
-            mode={form.mode}
-            account={form.account}
-            tradingAccounts={tradingAccounts}
-            onClose={() => setForm(null)}
-            onSaved={async () => {
-              await refreshTradingAccounts();
-              await refreshTrades();
-            }}
-          />
-        </div>
+        <AccountFormModal
+          mode={form.mode}
+          account={form.account}
+          tradingAccounts={tradingAccounts}
+          onClose={() => setForm(null)}
+          onSaved={async () => {
+            await refreshTradingAccounts();
+            await refreshTrades();
+          }}
+        />
       ) : null}
 
       <ConfirmModal
