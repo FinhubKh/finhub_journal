@@ -43,3 +43,10 @@ describe('formatMoneyTick', () => {
     expect(formatMoneyTick('x')).toBe('x');
   });
 });
+
+describe('formatMoney with a non-finite value', () => {
+  it('shows a dash', () => {
+    expect(formatMoney(Infinity)).toBe('—');
+    expect(formatMoney(NaN, { compact: true })).toBe('—');
+  });
+});

@@ -53,6 +53,8 @@
 }
 
 @layer components {
+  /* Classic paints every dark-mode input #1c1c1c; the slider stays on the glass. */
+  [data-theme="dark"] .v2 .gs-range { background-color: transparent !important; border: 0 !important; }
   [data-theme="dark"] .v2 .v2-input.gs-cell[data-overridden] {
     border-color: color-mix(in oklab, var(--warn) 60%, transparent) !important;
     background-color: color-mix(in oklab, var(--warn) 12%, transparent) !important;

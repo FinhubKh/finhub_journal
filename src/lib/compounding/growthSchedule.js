@@ -214,11 +214,14 @@ const pctFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, 
 
 /** "12.50" (two decimals, grouped). */
 export function formatPct(value) {
+  // A long, aggressive run can overflow to Infinity (and Infinity / Infinity is NaN).
+  if (!Number.isFinite(value)) return '—';
   return pctFormatter.format(value);
 }
 
 /** The risk input's text: 4 decimals under $1, else 2. */
 export function formatRiskInput(value) {
+  if (!Number.isFinite(value)) return ''; // a number input rejects "Infinity"
   return value < 1 ? value.toFixed(4) : value.toFixed(2);
 }
 
@@ -241,7 +244,7 @@ export function scheduleLabels(simulation, frequency) {
   return {
     finalBalance: `Final Balance (${unit.short} ${simulation.totalPeriods})`,
     periods: `${simulation.totalPeriods} ${unit.plural}`,
-    totalReturn: `+${formatPct(simulation.totalReturnPct)}%`,
+    totalReturn: Number.isFinite(simulation.totalReturnPct) ? `+${formatPct(simulation.totalReturnPct)}%` : '—',
   };
 }
 

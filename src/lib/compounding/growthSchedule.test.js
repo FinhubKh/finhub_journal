@@ -185,3 +185,12 @@ describe('planFromSimulation', () => {
     });
   });
 });
+
+describe('overflowing runs', () => {
+  it('shows a dash instead of Infinity or NaN', () => {
+    expect(formatPct(Infinity)).toBe('—');
+    expect(formatPct(NaN)).toBe('—');
+    expect(formatRiskInput(Infinity)).toBe('');
+    expect(scheduleLabels({ totalPeriods: 520, totalReturnPct: NaN }, 'weekly').totalReturn).toBe('—');
+  });
+});

@@ -1,4 +1,5 @@
 export function formatMoney(value, options) {
+  if (!Number.isFinite(value)) return '—';
   const abs = Math.abs(value);
   if (options?.compact) {
     if (abs >= 1000) {
