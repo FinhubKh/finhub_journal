@@ -4,7 +4,6 @@ import { LuArrowLeft } from 'react-icons/lu';
 import { toast } from 'react-toastify';
 import { getAccountShareUrl } from '../../../api';
 import SiacLogo from '../../../components/common/SiacLogo';
-import InvestorSyncPanel from '../../../components/settings/InvestorSyncPanel';
 import RiskEligibilityPanel from '../../../components/settings/RiskEligibilityPanel';
 import { useAppData } from '../../../context/AppDataContext';
 import { useAccountActions } from '../../../hooks/useAccountActions';
@@ -27,6 +26,7 @@ import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
 import AccountFormModal from './AccountFormModal';
 import AccountPanel from './AccountPanel';
+import InvestorPanel from './InvestorPanel';
 import './accounts.css';
 
 const DANGER = new Set(['regenerate', 'remove']);
@@ -144,14 +144,12 @@ export default function AccountDetailPage() {
       <AccountPanel
         eyebrow="Sync"
         title="Investor password"
-        badge={<Badge tone={sync.status ? 'good' : 'neutral'}>{sync.status ? 'Connected' : 'Not connected'}</Badge>}
+        badge={<Badge tone={sync.status ? 'accent' : 'neutral'}>{sync.status ? 'Connected' : 'Not connected'}</Badge>}
       >
         <p className="ac-panel__text">
           Read-only {platformLabel(account.platform)} login. We pull closed trades for you — nothing to install on your PC.
         </p>
-        <div className="ac-panel__embed v2-reskin">
-          <InvestorSyncPanel account={account} status={sync.status} onChanged={sync.reload} compact />
-        </div>
+        <InvestorPanel account={account} status={sync.status} onChanged={sync.reload} />
       </AccountPanel>
 
       <AccountPanel eyebrow="SIAC eligibility" title="Master / EA eligibility" icon={<SiacLogo size={36} />}>
@@ -170,7 +168,7 @@ export default function AccountDetailPage() {
         <AccountPanel
           eyebrow="Sharing"
           title="Public link"
-          badge={<Badge tone={account.is_public ? 'good' : 'neutral'}>{account.is_public ? 'Public' : 'Private'}</Badge>}
+          badge={<Badge tone={account.is_public ? 'accent' : 'neutral'}>{account.is_public ? 'Public' : 'Private'}</Badge>}
         >
           <p className="ac-panel__text">{sharingText(account.is_public)}</p>
           <div className="ac-panel__actions">
