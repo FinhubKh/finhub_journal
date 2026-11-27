@@ -10,7 +10,8 @@ import {
 /**
  * Auto-saving plan settings. `form` starts from `config` and follows it when the saved settings
  * change from elsewhere; edits are sent through `onUpdate` SETTINGS_SAVE_DELAY ms after the last one.
- * A failed save toasts and is forgotten, so the next edit sends the settings again.
+ * A failed save toasts and is forgotten, so the next edit sends the settings again. An edit still
+ * waiting when the settings unmount (tab switch, Back) is sent right away.
  */
 export function usePlanSettings({ account, config, onUpdate }) {
   const [form, setForm] = useState(config);
@@ -28,11 +29,17 @@ export function usePlanSettings({ account, config, onUpdate }) {
     lastSavedRef.current = snap;
   }, [config]);
 
+  // The save waiting for its timer; leaving the tab sends it instead of dropping the edit.
+  const pendingRef = useRef(null);
+  useEffect(() => () => pendingRef.current?.(), []);
+
   useEffect(() => {
+    pendingRef.current = null;
     if (!form) return undefined;
     if (settingsSnapshot(form) === lastSavedRef.current) return undefined;
 
-    const timer = setTimeout(() => {
+    const save = () => {
+      pendingRef.current = null;
       const payload = settingsPayload(form, account);
       const nextSnap = settingsSnapshot(payload);
       if (nextSnap === lastSavedRef.current) return;
@@ -48,7 +55,9 @@ export function usePlanSettings({ account, config, onUpdate }) {
           });
           toast.error(e?.message || 'Failed to save settings');
         });
-    }, SETTINGS_SAVE_DELAY);
+    };
+    pendingRef.current = save;
+    const timer = setTimeout(save, SETTINGS_SAVE_DELAY);
 
     return () => clearTimeout(timer);
   }, [form, account]);

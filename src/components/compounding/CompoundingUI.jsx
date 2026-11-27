@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Chart from 'chart.js/auto';
+import { formatMoneyTick } from '../../lib/compounding/formatMoney';
 import { pnlSign } from '../../lib/compounding/planView';
 import {
   btnGhost,
@@ -143,14 +144,6 @@ export function ModalActions({ onCancel, onConfirm, busy, confirmLabel, cancelLa
 }
 
 const CHART_FONT = 'ui-sans-serif, system-ui, sans-serif';
-
-function formatMoneyTick(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return String(v);
-  const abs = Math.abs(n);
-  const formatted = abs.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return n < 0 ? `-$${formatted}` : `$${formatted}`;
-}
 
 /** Stable Chart.js line card — updates in place instead of destroy/recreate when possible */
 export function LineChartCard({ title, labels, values, color, emptyMessage }) {

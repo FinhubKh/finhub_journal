@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import Chart from 'chart.js/auto';
-import { formatMoney } from '../../../lib/compounding/formatMoney';
+import { formatMoney, formatMoneyTick } from '../../../lib/compounding/formatMoney';
 import { lineChartConfig } from '../../lib/lineChart';
 import GlassCard from '../../ui/GlassCard';
 
 const money = (v) => formatMoney(Number(v));
-const compact = (v) => formatMoney(Number(v), { compact: true });
+// Compact only from $1k up: below that, whole dollars would turn small ticks (0.1, 0.2...) into "$0".
+const tick = (v) => (Math.abs(Number(v)) >= 1000 ? formatMoney(Number(v), { compact: true }) : formatMoneyTick(v));
 
 /** One analytics line chart. `tokens` come from useChartTokens in the parent. */
 export default function PlanLineChart({ title, labels, values, tokens, colorKey = 'accent', emptyMessage }) {
@@ -20,7 +21,7 @@ export default function PlanLineChart({ title, labels, values, tokens, colorKey 
       tokens,
       colorKey,
       formatValue: money,
-      formatTick: compact,
+      formatTick: tick,
     }));
     return () => chart.destroy();
   }, [empty, labels, values, tokens, colorKey]);

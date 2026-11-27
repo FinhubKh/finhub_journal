@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accountToConfig } from './account.js';
-import { formatMoney } from './formatMoney.js';
+import { formatMoney, formatMoneyTick } from './formatMoney.js';
 
 describe('formatMoney', () => {
   it('shows dollars with cents and a leading minus', () => {
@@ -32,5 +32,14 @@ describe('accountToConfig', () => {
     });
     expect(accountToConfig({ name: 'Run', timeHorizon: 12 }).timeHorizon).toBe(12);
     expect(accountToConfig({ name: 'Run' }).timeHorizon).toBeUndefined();
+  });
+});
+
+describe('formatMoneyTick', () => {
+  it('keeps up to two decimals and passes non-numbers through', () => {
+    expect(formatMoneyTick(0.1)).toBe('$0.1');
+    expect(formatMoneyTick(-0.25)).toBe('-$0.25');
+    expect(formatMoneyTick(12345)).toBe('$12,345');
+    expect(formatMoneyTick('x')).toBe('x');
   });
 });

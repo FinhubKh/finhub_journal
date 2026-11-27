@@ -50,7 +50,7 @@ export default function PlanView({ accountId, onBack }) {
     <div className="pv">
       <div className="pv-bar">
         <BackButton onClick={onBack} />
-        {p.isSaving ? <span className="pv-saving" role="status">Saving…</span> : null}
+        <span className="pv-saving" role="status">{p.isSaving ? 'Saving…' : ''}</span>
         <Button variant="danger" className="pv-bar__clear" onClick={() => void p.clearTrades()}>
           <LuTrash2 aria-hidden="true" />
           Clear trades

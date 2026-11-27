@@ -7,6 +7,10 @@
 .pv-accent { color: var(--accent); }
 .pv-faint { color: var(--faint); }
 .pv-strong { color: var(--text); font-weight: 600; }
+/* .v2-table td sets a muted colour; these sheet columns keep their tone. */
+.pv-sheet td.pv-accent { color: var(--accent); }
+.pv-sheet td.pv-strong { color: var(--text); }
+.pv > .v2-seg { align-self: flex-start; max-width: 100%; }
 
 .pv-eyebrow,
 .pv-section {
@@ -47,7 +51,7 @@
 .pv-progress__of span + span { color: var(--faint); }
 .pv-bar-track { position: relative; height: 10px; overflow: hidden; border-radius: var(--r-pill); background: var(--well-2); }
 .pv-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); transition: width 0.5s var(--ease); }
-.pv-progress__ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--faint); font-size: var(--fs-xs); }
+.pv-progress__ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--faint); font-size: var(--fs-xs); }
 
 .pv-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 
@@ -225,6 +229,8 @@
   .pv-form,
   .pv-preview { grid-template-columns: minmax(0, 1fr); }
   .pv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Long values such as "$12.40 (43.1%)" wrap instead of being cut off. */
+  .pv-kpis .v2-kpi__value { white-space: normal; overflow-wrap: anywhere; }
   .pv-sheet__tools,
   .pv-sheet__date { width: 100%; }
   .pv-day { min-height: 52px; }
