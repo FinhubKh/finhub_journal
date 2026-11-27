@@ -1,0 +1,17 @@
+/* Calendar day editor (prefix dp-). */
+.dp-form { display: flex; flex-direction: column; gap: 14px; }
+.dp-date { color: var(--faint); font-size: var(--fs-xs); }
+
+.dp-note {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.dp-note strong { color: var(--text); font-weight: 600; }
+.dp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dp-error { color: var(--bad); font-size: var(--fs-sm); }
+.dp-reset { margin-right: auto; }

@@ -1,8 +1,8 @@
 import AccountViewDropdown from '../../../components/layout/AccountViewDropdown';
-import DailyPnlModal from '../../../components/modals/DailyPnlModal';
 import { useAppData } from '../../../context/AppDataContext';
 import { useCalendarData } from '../../../hooks/useCalendarData';
 import { MONTHS } from '../../../lib/calendarCells';
+import DailyPnlModal from '../../shared/DailyPnlModal';
 import Legend from './Legend';
 import MonthDetail from './MonthDetail';
 import YearGrid from './YearGrid';
@@ -32,17 +32,15 @@ export default function CalendarPage() {
       <Legend showManual={cal.useOverrides} />
 
       {cal.editDay ? (
-        <div className="v2-reskin">
-          <DailyPnlModal
-            date={cal.editDay.date}
-            tradesSum={cal.editDay.tradesSum}
-            tradeCount={cal.editDay.tradeCount}
-            override={cal.editDay.override}
-            denomination={cal.denomination}
-            onClose={cal.closeDayEditor}
-            onSaved={cal.handleDailySaved}
-          />
-        </div>
+        <DailyPnlModal
+          date={cal.editDay.date}
+          tradesSum={cal.editDay.tradesSum}
+          tradeCount={cal.editDay.tradeCount}
+          override={cal.editDay.override}
+          denomination={cal.denomination}
+          onClose={cal.closeDayEditor}
+          onSaved={cal.handleDailySaved}
+        />
       ) : null}
     </>
   );
