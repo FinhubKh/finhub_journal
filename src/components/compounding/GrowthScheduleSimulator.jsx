@@ -1,204 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Chart from 'chart.js/auto';
+import { useGrowthSchedule } from '../../hooks/useGrowthSchedule';
 import { formatMoney } from '../../lib/compounding/formatMoney';
+import {
+  balanceTooltip,
+  compactMoneyTick,
+  formatPct,
+  formatRiskInput,
+  periodUnit,
+  scheduleLabels,
+  tierRates,
+} from '../../lib/compounding/growthSchedule';
 import { btnDanger, btnGhost, btnPrimary, btnSecondary, card, cardBody, input, label, select } from '../../lib/ui';
 
-const PRESETS = {
-  spreadsheet: {
-    name: 'Spreadsheet Loss-Buffer Plan (10 → 40 Losses Buffer)',
-    capital: '100',
-    timeHorizon: '20',
-    tiers: [
-      { id: '1', from: 1, to: 4, lossCushion: 10, rr: 6 },
-      { id: '2', from: 5, to: 8, lossCushion: 20, rr: 6 },
-      { id: '3', from: 9, to: 12, lossCushion: 30, rr: 6 },
-      { id: '4', from: 13, to: 20, lossCushion: 40, rr: 6 },
-    ],
-  },
-  conservativeBuffer: {
-    name: 'Conservative Buffer (20 → 50 Losses Buffer)',
-    capital: '1000',
-    timeHorizon: '52',
-    tiers: [
-      { id: '1', from: 1, to: 12, lossCushion: 20, rr: 3 },
-      { id: '2', from: 13, to: 26, lossCushion: 30, rr: 3 },
-      { id: '3', from: 27, to: 52, lossCushion: 50, rr: 3 },
-    ],
-  },
-  ultraConservative: {
-    name: 'Ultra Conservative (50 → 100 Losses Buffer)',
-    capital: '10000',
-    timeHorizon: '52',
-    tiers: [
-      { id: '1', from: 1, to: 12, lossCushion: 50, rr: 2.5 },
-      { id: '2', from: 13, to: 26, lossCushion: 75, rr: 2.5 },
-      { id: '3', from: 27, to: 52, lossCushion: 100, rr: 2.5 },
-    ],
-  },
-};
-
-const pctFormatter = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) {
-  // --- Inputs State ---
-  const [capital, setCapital] = useState(PRESETS.spreadsheet.capital);
-  const [timeHorizon, setTimeHorizon] = useState(PRESETS.spreadsheet.timeHorizon);
-  const [frequency, setFrequency] = useState('week'); // 'week' | 'month'
-
-  // Risk Tiers Array (lossCushion = max consecutive losses to blow account)
-  const [tiers, setTiers] = useState(PRESETS.spreadsheet.tiers);
-
-  // Custom risk overrides: key = period number, value = number
-  const [customRiskOverrides, setCustomRiskOverrides] = useState({});
+  const {
+    capital,
+    setCapital,
+    timeHorizon,
+    setTimeHorizon,
+    stepTimeHorizon,
+    frequency,
+    setFrequency,
+    tiers,
+    addTier,
+    updateTier,
+    removeTier,
+    hasOverrides,
+    setRisk,
+    clearOverrides,
+    applyPreset,
+    simulation,
+    planData,
+  } = useGrowthSchedule();
+  const unit = periodUnit(frequency);
+  const labels = scheduleLabels(simulation, frequency);
 
   const canvasRef = useRef(null);
   const chartRef = useRef(null);
-
-  // Load Preset
-  const applyPreset = (presetKey) => {
-    const p = PRESETS[presetKey];
-    if (!p) return;
-    setCapital(p.capital);
-    setTimeHorizon(p.timeHorizon);
-    setTiers(p.tiers.map((t) => ({ ...t })));
-    setCustomRiskOverrides({});
-  };
-
-  // Tier Management
-  const updateTier = (id, field, value) => {
-    setTiers((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, [field]: Number(value) } : t))
-    );
-  };
-
-  const addTier = () => {
-    setTiers((prev) => {
-      const last = prev[prev.length - 1];
-      const newFrom = last ? last.to + 1 : 1;
-      const newTo = newFrom + 3;
-      return [
-        ...prev,
-        {
-          id: String(Date.now()),
-          from: newFrom,
-          to: newTo,
-          lossCushion: last ? last.lossCushion + 10 : 20,
-          rr: last ? last.rr : 3,
-        },
-      ];
-    });
-  };
-
-  const removeTier = (id) => {
-    if (tiers.length <= 1) return;
-    setTiers((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  // --- Core Simulation Calculations ---
-  const simulation = useMemo(() => {
-    const principal = Math.max(0, Number(capital) || 0);
-    const totalPeriods = Math.max(1, Number(timeHorizon) || 1);
-
-    let currentBalance = principal;
-    const rows = [];
-    const chartLabels = [];
-    const chartData = [];
-
-    const sortedTiers = [...tiers].sort((a, b) => a.from - b.from);
-
-    for (let period = 1; period <= totalPeriods; period++) {
-      const startCap = currentBalance;
-
-      // Find active tier
-      let activeTier = sortedTiers.find((t) => period >= t.from && period <= t.to);
-      if (!activeTier && sortedTiers.length > 0) {
-        if (period < sortedTiers[0].from) activeTier = sortedTiers[0];
-        else activeTier = sortedTiers[sortedTiers.length - 1];
-      }
-
-      const lossCushion = Math.max(1, activeTier ? activeTier.lossCushion : 10);
-      const rrRatio = Math.max(0.1, activeTier ? activeTier.rr : 2.5);
-
-      // Risk per trade = Start Cap / Loss Cushion (e.g. $100 / 10 = $10 per trade)
-      let riskPerTrade = startCap / lossCushion;
-
-      const isOverridden = customRiskOverrides[period] !== undefined;
-      if (isOverridden) {
-        riskPerTrade = customRiskOverrides[period];
-      }
-
-      // Profit per win trade = Risk per trade * RR
-      const targetProfit = riskPerTrade * rrRatio;
-      const riskPercent = startCap > 0 ? (riskPerTrade / startCap) * 100 : 0;
-      const targetReturnPct = startCap > 0 ? (targetProfit / startCap) * 100 : 0;
-
-      currentBalance += targetProfit;
-
-      const labelPrefix = frequency === 'week' ? 'Wk' : 'Mo';
-      chartLabels.push(`${labelPrefix} ${period}`);
-      chartData.push(currentBalance);
-
-      if (period <= 500) {
-        rows.push({
-          period,
-          startCap,
-          activeTier,
-          lossCushion,
-          rrRatio,
-          riskPerTrade,
-          riskPercent,
-          targetProfit,
-          targetReturnPct,
-          endBalance: currentBalance,
-          isOverridden,
-        });
-      }
-    }
-
-    const finalBalance = currentBalance;
-    const totalReturnPct = principal > 0 ? ((finalBalance - principal) / principal) * 100 : 0;
-
-    return {
-      principal,
-      totalPeriods,
-      rows,
-      chartLabels,
-      chartData,
-      finalBalance,
-      totalReturnPct,
-    };
-  }, [
-    capital,
-    timeHorizon,
-    frequency,
-    tiers,
-    customRiskOverrides,
-  ]);
-
-  // --- 10-Period Risk Override Cascade ---
-  const handleRiskChange = (period, rawVal) => {
-    const blockEnd = Math.ceil(period / 10) * 10;
-    const parsed = parseFloat(rawVal);
-
-    setCustomRiskOverrides((prev) => {
-      const next = { ...prev };
-      if (isNaN(parsed) || rawVal === '') {
-        for (let i = period; i <= blockEnd; i++) {
-          delete next[i];
-        }
-      } else {
-        for (let i = period; i <= blockEnd; i++) {
-          next[i] = Math.max(0, parsed);
-        }
-      }
-      return next;
-    });
-  };
-
-  const clearOverrides = () => setCustomRiskOverrides({});
 
   // --- Chart Effect ---
   useEffect(() => {
@@ -262,7 +101,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
             borderWidth: 1,
             padding: 10,
             callbacks: {
-              label: (context) => `Balance: ${formatMoney(context.parsed.y)}`,
+              label: (context) => balanceTooltip(context.parsed.y),
             },
           },
         },
@@ -275,12 +114,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
             grid: { color: gridColor },
             ticks: {
               color: textColor,
-              callback: (val) => {
-                if (val >= 1_000_000_000) return `$${(val / 1_000_000_000).toFixed(1)}B`;
-                if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(1)}M`;
-                if (val >= 1_000) return `$${(val / 1_000).toFixed(0)}k`;
-                return `$${val}`;
-              },
+              callback: (val) => compactMoneyTick(val),
             },
           },
         },
@@ -294,8 +128,6 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
       }
     };
   }, [simulation]);
-
-  const hasOverrides = Object.keys(customRiskOverrides).length > 0;
 
   return (
     <div className="space-y-6">
@@ -315,14 +147,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
             <button
               type="button"
               className={btnPrimary}
-              onClick={() =>
-                onCreatePlanFromSimulation({
-                  startingBalance: simulation.principal,
-                  targetBalance: Math.min(999999999999, simulation.finalBalance),
-                  targetProfitPercent: simulation.rows[0]?.targetReturnPct || 60,
-                  riskPercent: simulation.rows[0]?.riskPercent || 10,
-                })
-              }
+              onClick={() => onCreatePlanFromSimulation(planData())}
             >
               Save as plan
             </button>
@@ -407,7 +232,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                   onChange={(e) => setTimeHorizon(e.target.value)}
                 />
                 <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                  {frequency === 'week' ? 'weeks' : 'months'}
+                  {unit.plural}
                 </span>
               </div>
             </div>
@@ -427,14 +252,14 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                 <button
                   type="button"
                   className={`${btnGhost} !px-2 !py-1 !text-xs font-mono`}
-                  onClick={() => setTimeHorizon(String(Math.max(1, (Number(timeHorizon) || 1) - 10)))}
+                  onClick={() => stepTimeHorizon(-10)}
                 >
                   -10
                 </button>
                 <button
                   type="button"
                   className={`${btnGhost} !px-2 !py-1 !text-xs font-mono`}
-                  onClick={() => setTimeHorizon(String(Math.max(1, (Number(timeHorizon) || 1) - 1)))}
+                  onClick={() => stepTimeHorizon(-1)}
                 >
                   -1
                 </button>
@@ -443,14 +268,14 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                 <button
                   type="button"
                   className={`${btnGhost} !px-2 !py-1 !text-xs font-mono`}
-                  onClick={() => setTimeHorizon(String(Math.min(520, (Number(timeHorizon) || 1) + 1)))}
+                  onClick={() => stepTimeHorizon(1)}
                 >
                   +1
                 </button>
                 <button
                   type="button"
                   className={`${btnGhost} !px-2 !py-1 !text-xs font-mono`}
-                  onClick={() => setTimeHorizon(String(Math.min(520, (Number(timeHorizon) || 1) + 10)))}
+                  onClick={() => stepTimeHorizon(10)}
                 >
                   +10
                 </button>
@@ -465,7 +290,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
           <div className="grid grid-cols-2 gap-4">
             <div className={`${card} ${cardBody} text-center`}>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Final Balance (Wk {timeHorizon})
+                {labels.finalBalance}
               </p>
               <p className="mt-1 font-mono text-2xl font-bold text-zinc-900 dark:text-zinc-100">
                 {formatMoney(simulation.finalBalance)}
@@ -476,7 +301,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                 Total Return
               </p>
               <p className="mt-1 font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                +{pctFormatter.format(simulation.totalReturnPct)}%
+                {labels.totalReturn}
               </p>
             </div>
           </div>
@@ -488,7 +313,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                 Loss-Buffer Growth Trajectory
               </h3>
               <span className="rounded-full bg-blue-500/10 px-2.5 py-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                {simulation.totalPeriods} weeks
+                {labels.periods}
               </span>
             </div>
             <div className="relative w-full flex-1 min-h-[240px]">
@@ -526,8 +351,8 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
             <thead className="text-xs uppercase tracking-wider text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800">
               <tr>
                 <th className="pb-2 font-semibold">Stage</th>
-                <th className="pb-2 font-semibold">From {frequency === 'week' ? 'Wk' : 'Mo'}</th>
-                <th className="pb-2 font-semibold">To {frequency === 'week' ? 'Wk' : 'Mo'}</th>
+                <th className="pb-2 font-semibold">From {unit.short}</th>
+                <th className="pb-2 font-semibold">To {unit.short}</th>
                 <th className="pb-2 font-semibold text-right">Loss Cushion (Losses to Blow)</th>
                 <th className="pb-2 font-semibold text-right">Risk % / Trade</th>
                 <th className="pb-2 font-semibold text-right">RR Ratio</th>
@@ -537,8 +362,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 font-mono">
               {tiers.map((t, idx) => {
-                const calculatedRiskPct = t.lossCushion > 0 ? 100 / t.lossCushion : 0;
-                const calculatedReturnPct = calculatedRiskPct * t.rr;
+                const { riskPct: calculatedRiskPct, returnPct: calculatedReturnPct } = tierRates(t);
 
                 return (
                   <tr key={t.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40">
@@ -636,7 +460,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
           <table className="w-full text-left text-sm border-collapse">
             <thead className="sticky top-0 bg-zinc-100 dark:bg-zinc-900 shadow-sm z-10 text-xs text-zinc-500 dark:text-zinc-400 uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-800">
               <tr>
-                <th className="px-6 py-3.5 font-semibold">{frequency === 'week' ? 'Week' : 'Month'}</th>
+                <th className="px-6 py-3.5 font-semibold">{unit.long}</th>
                 <th className="px-6 py-3.5 font-semibold">Start Cap</th>
                 <th className="px-6 py-3.5 font-semibold text-center">Loss Cushion</th>
                 <th className="px-6 py-3.5 font-semibold text-center">Risk / Trade ($)</th>
@@ -667,8 +491,8 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                             ? 'border-amber-500/80 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold'
                             : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                           }`}
-                        value={row.riskPerTrade < 1 ? row.riskPerTrade.toFixed(4) : row.riskPerTrade.toFixed(2)}
-                        onChange={(e) => handleRiskChange(row.period, e.target.value)}
+                        value={formatRiskInput(row.riskPerTrade)}
+                        onChange={(e) => setRisk(row.period, e.target.value)}
                       />
                     </div>
                   </td>
@@ -679,7 +503,7 @@ export default function GrowthScheduleSimulator({ onCreatePlanFromSimulation }) 
                     +{formatMoney(row.targetProfit)}
                   </td>
                   <td className="px-6 py-3 text-right text-zinc-500 dark:text-zinc-400">
-                    {pctFormatter.format(row.targetReturnPct)}%
+                    {formatPct(row.targetReturnPct)}%
                   </td>
                   <td className="px-6 py-3 text-right font-bold text-zinc-900 dark:text-zinc-100">
                     {formatMoney(row.endBalance)}
