@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
 import { LuX } from 'react-icons/lu';
-import { fetchTeamDetails } from '../../api/teams';
-import { fmtPnlStrict, toUsdPnl } from '../../lib/format';
-import { accountTypeLabel } from '../../lib/accounts';
+import { useTeamDetails } from '../../hooks/useTeamDetails';
+import { TEAM_DETAILS_COPY } from '../../lib/teams';
 import { btnOutline, emptyState, tableTd, tableTh } from '../../lib/ui';
 
 function MemberRankBadge({ rank }) {
@@ -22,49 +20,9 @@ function MemberRankBadge({ rank }) {
 }
 
 export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen || !teamId) return;
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    fetchTeamDetails(teamId)
-      .then((res) => {
-        if (!cancelled) setData(res);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err?.message || 'Could not load team details.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [teamId, isOpen]);
+  const { loading, error, team, summary, rows, copyLabel, copyInviteCode } = useTeamDetails({ teamId, open: isOpen });
 
   if (!isOpen) return null;
-
-  const team = data?.team;
-  const members = data?.members || [];
-  const totalPnlUsd = members.reduce(
-    (sum, m) => sum + toUsdPnl(m.totalPnl || 0, m.pnlDenomination),
-    0,
-  );
-  const totalTrades = members.reduce((sum, m) => sum + (m.tradeCount || 0), 0);
-  const totalWins = members.reduce((sum, m) => sum + (m.wins || 0), 0);
-  const avgWinRate = totalTrades > 0 ? Math.round((totalWins / totalTrades) * 100) : 0;
-
-  const handleCopyCode = () => {
-    if (!team?.inviteCode) return;
-    navigator.clipboard.writeText(team.inviteCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/60 p-4 backdrop-blur-xs">
@@ -110,10 +68,10 @@ export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
                   </code>
                   <button
                     type="button"
-                    onClick={handleCopyCode}
+                    onClick={copyInviteCode}
                     className="text-[11px] font-semibold text-white underline hover:text-amber-200"
                   >
-                    {copied ? 'Copied!' : 'Copy'}
+                    {copyLabel}
                   </button>
                 </div>
               )}
@@ -126,21 +84,21 @@ export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
           <div className="grid grid-cols-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950/80 text-center text-xs">
             <div className="border-r border-zinc-200 dark:border-zinc-800 p-3">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Total PnL</div>
-              <div className={`mt-0.5 text-sm font-black tabular-nums ${totalPnlUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                {fmtPnlStrict(totalPnlUsd)}
+              <div className={`mt-0.5 text-sm font-black tabular-nums ${summary.pnlTone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                {summary.pnlLabel}
               </div>
             </div>
             <div className="border-r border-zinc-200 dark:border-zinc-800 p-3">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Members</div>
-              <div className="mt-0.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">{members.length}</div>
+              <div className="mt-0.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">{summary.memberCount}</div>
             </div>
             <div className="border-r border-zinc-200 dark:border-zinc-800 p-3">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Avg Win Rate</div>
-              <div className="mt-0.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">{avgWinRate}%</div>
+              <div className="mt-0.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">{summary.avgWinRate}%</div>
             </div>
             <div className="p-3">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Total Trades</div>
-              <div className="mt-0.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">{totalTrades}</div>
+              <div className="mt-0.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">{summary.totalTrades}</div>
             </div>
           </div>
         )}
@@ -152,12 +110,12 @@ export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
           </h3>
 
           {loading ? (
-            <p className="py-8 text-center text-xs text-zinc-400">Loading member data…</p>
+            <p className="py-8 text-center text-xs text-zinc-400">{TEAM_DETAILS_COPY.loading}</p>
           ) : error ? (
             <p className="py-8 text-center text-xs text-rose-500">{error}</p>
-          ) : members.length === 0 ? (
+          ) : rows.length === 0 ? (
             <div className={emptyState}>
-              <p className="text-xs text-zinc-400">No members in this team yet.</p>
+              <p className="text-xs text-zinc-400">{TEAM_DETAILS_COPY.empty}</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs">
@@ -173,15 +131,15 @@ export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-xs">
-                  {members.map((m) => (
-                    <tr key={m.memberId} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50 transition">
+                  {rows.map((m) => (
+                    <tr key={m.key} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50 transition">
                       <td className={tableTd}>
                         <MemberRankBadge rank={m.rank} />
                       </td>
                       <td className={tableTd}>
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-zinc-900 dark:text-zinc-100">{m.displayName}</span>
-                          {m.role === 'leader' && (
+                          {m.isLeader && (
                             <span className="rounded bg-amber-100 dark:bg-amber-950/80 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-800 dark:text-amber-300 border border-amber-300/40 dark:border-amber-500/40">
                               Leader
                             </span>
@@ -192,10 +150,10 @@ export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
                         {m.accountName ? (
                           <div>
                             <span className="font-medium text-zinc-700 dark:text-zinc-300">{m.accountName}</span>
-                            <span className="ml-1 text-[10px] text-zinc-400">({accountTypeLabel(m.accountType)})</span>
+                            <span className="ml-1 text-[10px] text-zinc-400">({m.accountType})</span>
                           </div>
                         ) : (
-                          <span className="italic text-zinc-400">No account linked</span>
+                          <span className="italic text-zinc-400">{TEAM_DETAILS_COPY.noAccount}</span>
                         )}
                       </td>
                       <td className={`${tableTd} text-right tabular-nums font-medium text-zinc-700 dark:text-zinc-300`}>
@@ -206,10 +164,10 @@ export default function TeamDetailsModal({ teamId, isOpen, onClose }) {
                       </td>
                       <td
                         className={`${tableTd} text-right tabular-nums font-bold ${
-                          m.totalPnl >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                          m.pnlTone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {fmtPnlStrict(m.totalPnl, m.pnlDenomination)}
+                        {m.pnlLabel}
                       </td>
                     </tr>
                   ))}
