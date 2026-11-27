@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LuLogOut, LuMoon, LuPlus, LuSettings, LuSun } from 'react-icons/lu';
-import ManualTradeModal from '../../components/modals/ManualTradeModal';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { V2_BASE } from '../../lib/basePath';
 import { userInitials } from '../lib/userInitials';
+import ManualTradeModal from '../shared/ManualTradeModal';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
@@ -52,8 +52,7 @@ export default function Topbar() {
           </MenuItem>
         </Menu>
       </header>
-      {/* Outside the header: .v2-glass uses backdrop-filter, which would trap this fixed modal. */}
-      <ManualTradeModal isOpen={addOpen} onClose={() => setAddOpen(false)} />
+      <ManualTradeModal open={addOpen} onClose={() => setAddOpen(false)} />
     </>
   );
 }
