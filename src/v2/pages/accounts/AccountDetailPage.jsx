@@ -4,7 +4,6 @@ import { LuArrowLeft } from 'react-icons/lu';
 import { toast } from 'react-toastify';
 import { getAccountShareUrl } from '../../../api';
 import SiacLogo from '../../../components/common/SiacLogo';
-import RiskEligibilityPanel from '../../../components/settings/RiskEligibilityPanel';
 import { useAppData } from '../../../context/AppDataContext';
 import { useAccountActions } from '../../../hooks/useAccountActions';
 import { useInvestorStatus } from '../../../hooks/useInvestorStatus';
@@ -18,6 +17,7 @@ import {
   removeAccountPrompt,
   sharingText,
 } from '../../../lib/accountView';
+import SiacEligibility from '../../shared/SiacEligibility';
 import { V2_DASHBOARD } from '../../shell/nav';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -153,15 +153,12 @@ export default function AccountDetailPage() {
       </AccountPanel>
 
       <AccountPanel eyebrow="SIAC eligibility" title="Master / EA eligibility" icon={<SiacLogo size={36} />}>
-        <div className="v2-reskin">
-          <RiskEligibilityPanel
-            account={account}
-            trades={[]}
-            daily={isActive ? journalDaily : undefined}
-            maxDd={isActive ? (journalStats?.maxDD || 0) : 0}
-            onChanged={refreshAll}
-          />
-        </div>
+        <SiacEligibility
+          account={account}
+          daily={isActive ? journalDaily : undefined}
+          maxDd={isActive ? (journalStats?.maxDD || 0) : 0}
+          onChanged={refreshAll}
+        />
       </AccountPanel>
 
       <div className="ac-row2">
