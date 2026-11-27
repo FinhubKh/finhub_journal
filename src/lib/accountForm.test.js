@@ -16,6 +16,7 @@ import {
   firstInvalidStep,
   validateAccountStep,
   wizardCredentials,
+  splitAccountUpdate,
 } from './accountForm.js';
 
 const filled = {
@@ -156,5 +157,15 @@ describe('copy', () => {
     ]);
     expect(rows[7]).toMatchObject({ title: 'Exness-Real7', truncate: true });
     expect(accountReviewRows(EMPTY_ACCOUNT_FORM).find((r) => r.label === 'Server')).toMatchObject({ value: '—', title: '' });
+  });
+});
+
+describe('splitAccountUpdate', () => {
+  it('separates the currency from the other details', () => {
+    const form = { name: ' Gold ', accountType: 'live', platform: 'mt4', pnlDenomination: 'cent', riskTrack: 'master' };
+    const { details, currency } = splitAccountUpdate(form);
+    expect(currency).toEqual({ pnl_denomination: 'cent' });
+    expect(details).not.toHaveProperty('pnl_denomination');
+    expect(details).toMatchObject({ name: 'Gold', slug: 'gold', account_type: 'live', platform: 'mt4', risk_track: 'master' });
   });
 });

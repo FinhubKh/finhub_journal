@@ -87,7 +87,6 @@ export function serverForPlatform(current, platform) {
       : null;
   }
   if (serverChoice && serverChoice !== CUSTOM_SERVER_VALUE && values.includes(serverChoice)) return null;
-  if (values[0] === serverChoice) return null;
   return brokerFields(current, { serverChoice: values[0], customServer: '' });
 }
 

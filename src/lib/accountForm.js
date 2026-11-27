@@ -117,6 +117,17 @@ export function accountUpdateBody(form) {
   };
 }
 
+/**
+ * The edit update in two parts. `details` (name, slug, type, platform, track) is saved first:
+ * it is the part that can fail on its own (e.g. a duplicate name's slug), so it fails before
+ * any trades are rescaled. `currency` is saved last, right after the rescale, so nothing
+ * likely to fail sits between rescaling the trades and recording the new currency.
+ */
+export function splitAccountUpdate(form) {
+  const { pnl_denomination: currency, ...details } = accountUpdateBody(form);
+  return { details, currency: { pnl_denomination: currency } };
+}
+
 /** connectAndVerifyInvestorCredentials params for the wizard's login step. */
 export function wizardCredentials(form, tradingAccountId) {
   return {

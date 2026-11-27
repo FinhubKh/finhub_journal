@@ -42,7 +42,10 @@ export function useInvestorConnect({ account, onChanged }) {
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
 
-  useEffect(() => () => syncAbortRef.current?.abort(), []);
+  useEffect(() => () => {
+    syncAbortRef.current?.abort();
+    verifyAbortRef.current?.abort();
+  }, []);
 
   const setField = useCallback((key, value) => {
     setForm((f) => (key === 'platform' ? withPlatform(f, value) : { ...f, [key]: value }));
@@ -120,6 +123,8 @@ export function useInvestorConnect({ account, onChanged }) {
           void onChangedRef.current();
         },
       });
+      // Left the page while the last poll was in flight: report nothing (finally still cleans up).
+      if (abort.signal.aborted) return;
       await onChanged();
       if (result.ok) {
         toast.success(SYNC_COPY.success);

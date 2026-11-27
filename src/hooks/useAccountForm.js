@@ -17,12 +17,12 @@ import {
   accountSaveError,
   accountSubmitError,
   accountToForm,
-  accountUpdateBody,
   adjustedTradesNotice,
   createWizardSteps,
   currencyChangePrompt,
   denominationChange,
   firstInvalidStep,
+  splitAccountUpdate,
   validateAccountStep,
   wizardCredentials,
 } from '../lib/accountForm';
@@ -45,6 +45,7 @@ export function useAccountForm({ mode, account, tradingAccounts, onClose, onSave
   // The currency the stored trades are in. It moves as soon as a rescale succeeds, so a retry
   // after a failed account update does not rescale them a second time.
   const tradesDenomRef = useRef(isEdit ? account?.pnl_denomination : null);
+  const adjustedRef = useRef(0);
 
   const steps = isEdit ? [] : createWizardSteps(form.platform);
   const step = steps[stepIndex] || null;
@@ -76,17 +77,24 @@ export function useAccountForm({ mode, account, tradingAccounts, onClose, onSave
   async function saveEdit() {
     const change = denominationChange(tradesDenomRef.current, form.pnlDenomination);
     if (change.changed && !(await confirm(currencyChangePrompt(change.to)))) return;
+    const { details, currency } = splitAccountUpdate(form);
+    // Details first: a likely failure (duplicate name → slug conflict) happens before any rescale,
+    // so closing and reopening the form can never rescale the same trades twice.
+    await updateTradingAccount(account.id, details);
     const adjusted = await recalculateTradesForDenomination(
       { id: account.id, name: form.name.trim() },
       change.from,
       change.to,
     );
     tradesDenomRef.current = change.to;
-    await updateTradingAccount(account.id, accountUpdateBody(form));
+    adjustedRef.current += adjusted || 0;
+    if (change.changed) await updateTradingAccount(account.id, currency);
     await refreshAccountRiskEligibility([account.id]).catch(() => {});
     await onSaved();
     onClose();
-    const notice = adjustedTradesNotice(adjusted);
+    // A retry rescales nothing, so report the trades adjusted across attempts.
+    const notice = adjustedTradesNotice(adjustedRef.current);
+    adjustedRef.current = 0;
     if (notice) await alert(notice);
   }
 
