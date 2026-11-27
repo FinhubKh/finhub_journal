@@ -1,5 +1,6 @@
 import { accountTypeLabel, platformLabel, pnlDenominationLabel } from './accounts.js';
-import { SIAC_STATUS_LABELS, resolveSiacStatus } from './siacEligibilityUi.js';
+import { resolveSiacStatus } from './siacEligibilityUi.js';
+import { siacStatusBadge } from './siacView.js';
 
 export const ACCOUNT_FALLBACK_COLOR = '#7c3aed';
 
@@ -20,14 +21,10 @@ export function accountSummary(account, { platform = false } = {}) {
   return parts.join(' · ');
 }
 
-/** SIAC status for a list badge. Only "Eligible" carries a (good) tone. */
+/** SIAC status for a list badge. Only "Eligible" carries a tone: the accent. */
 export function siacBadge(account) {
   const status = resolveSiacStatus(account);
-  return {
-    status,
-    label: SIAC_STATUS_LABELS[status] || SIAC_STATUS_LABELS.unconfigured,
-    tone: status === 'eligible' ? 'good' : 'neutral',
-  };
+  return { status, ...siacStatusBadge(status) };
 }
 
 export function accountLimitPrompt(max) {

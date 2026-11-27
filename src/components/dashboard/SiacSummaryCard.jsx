@@ -1,14 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { refreshAccountRiskEligibility } from '../../api';
-import { fetchSiacRuleConfig } from '../../api/siac';
-import { normalizeRiskTrack, riskTrackLabel } from '../../lib/accounts';
-import { DEFAULT_SIAC_CONFIG, mergeSiacConfig } from '../../lib/riskEligibility';
-import {
-  hasPersistedRiskSnapshot,
-  needsRiskRefresh,
-  resolveSiacStatus,
-  rulesFromPersisted,
-} from '../../lib/siacEligibilityUi';
+import { useSiacSummary } from '../../hooks/useSiacSummary';
 import { card } from '../../lib/ui';
 import SiacChecklist, { SiacStatusPill } from '../settings/SiacChecklist';
 import SiacLogo from '../common/SiacLogo';
@@ -26,81 +16,9 @@ export default function SiacSummaryCard({
   onChanged,
   fill = false,
 }) {
-  const [refreshing, setRefreshing] = useState(false);
-  const [siacConfig, setSiacConfig] = useState(() => mergeSiacConfig(DEFAULT_SIAC_CONFIG));
-  const isPortfolio = Array.isArray(accounts);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchSiacRuleConfig()
-      .then((cfg) => { if (!cancelled) setSiacConfig(cfg); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
-  const refreshKey = isPortfolio
-    ? (accounts || []).map((a) => `${a.id}:${a.risk_track || ''}:${a.risk_checked_at || ''}`).join('|')
-    : `${account?.id || ''}:${account?.risk_track || ''}:${account?.risk_checked_at || ''}`;
-
-  useEffect(() => {
-    const targets = isPortfolio
-      ? (accounts || []).filter((a) => needsRiskRefresh(a))
-      : account && needsRiskRefresh(account)
-        ? [account]
-        : [];
-
-    if (!targets.length) return undefined;
-
-    let cancelled = false;
-    setRefreshing(true);
-
-    (async () => {
-      try {
-        await refreshAccountRiskEligibility(targets.map((a) => a.id));
-        if (!cancelled) await onChanged?.();
-      } catch {
-        // Summary stays read-only; full SIAC tab / account detail surfaces errors.
-      } finally {
-        if (!cancelled) setRefreshing(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-    // refreshKey captures id/track/checked_at for the account(s) in view.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional snapshot key
-  }, [refreshKey]);
-
-  const { status, rules, awaitingMetrics } = useMemo(() => {
-    if (isPortfolio || !account) {
-      return { status: 'unconfigured', rules: [], awaitingMetrics: false };
-    }
-    const track = normalizeRiskTrack(account.risk_track);
-    if (!track) {
-      return { status: 'unconfigured', rules: [], awaitingMetrics: false };
-    }
-    const nextStatus = resolveSiacStatus(account);
-    if (hasPersistedRiskSnapshot(account)) {
-      return {
-        status: nextStatus,
-        rules: rulesFromPersisted(account, track, siacConfig),
-        awaitingMetrics: false,
-      };
-    }
-    return { status: nextStatus, rules: [], awaitingMetrics: true };
-  }, [account, isPortfolio, siacConfig]);
-
-  const portfolioRows = useMemo(() => {
-    if (!isPortfolio) return [];
-    return [...accounts]
-      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
-      .map((row) => ({
-        account: row,
-        status: resolveSiacStatus(row),
-        track: riskTrackLabel(row.risk_track),
-      }));
-  }, [accounts, isPortfolio]);
+  const {
+    isPortfolio, status, rules, awaitingMetrics, labels, refreshing, portfolioRows,
+  } = useSiacSummary({ account, accounts, onChanged });
 
   return (
     <section
@@ -165,7 +83,7 @@ export default function SiacSummaryCard({
             Refreshing…
           </p>
         ) : (
-          <SiacChecklist rules={rules} labels={siacConfig.rule_labels} />
+          <SiacChecklist rules={rules} labels={labels} />
         )}
       </div>
     </section>

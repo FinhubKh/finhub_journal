@@ -46,7 +46,7 @@ describe('siacBadge', () => {
     expect(siacBadge({ risk_track: 'master', risk_eligible: true })).toEqual({
       status: 'eligible',
       label: 'Eligible',
-      tone: 'good',
+      tone: 'accent',
     });
   });
 });
