@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeStats, rebuildTradeChain } from './calculations.js';
+import { buildSpreadsheetRows } from './projection.js';
 import {
   ANALYTICS_CHARTS,
   CLEAR_TRADES_PROMPT,
@@ -50,6 +51,19 @@ describe('nextTradePreview', () => {
     expect(nextTradePreview(TIERED, four)).toMatchObject({ riskPercent: 5, targetProfitPercent: 30 });
     expect(nextTradePreview(TIERED, four).riskAmount).toBe(Math.round(balance * 5) / 100);
     expect(nextTradePreview(TIERED, [])).toMatchObject({ riskAmount: 10, targetProfit: 60 });
+  });
+
+  it('matches the sheet\'s Next row and the trade it becomes', () => {
+    for (const n of [0, 4, 6]) {
+      const raw = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, result: i % 3 ? 'loss' : 'win', date: '2026-11-02' }));
+      const trades = rebuildTradeChain(TIERED, raw);
+      const preview = nextTradePreview(TIERED, trades);
+      const current = buildSpreadsheetRows(TIERED, trades).find((r) => r.status === 'current');
+      expect(preview.targetProfit).toBe(current.profitNeeded);
+      expect(preview.riskAmount).toBe(current.riskAmount);
+      const logged = rebuildTradeChain(TIERED, [...raw, { id: 'next', result: 'win', date: '2026-11-03' }]);
+      expect(logged.at(-1).actualPL).toBe(preview.targetProfit);
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import {
   exportFileName,
   settingsPayload,
   settingsSnapshot,
+  snapshotAfterFailedSave,
 } from './planSettings.js';
 
 const CONFIG = {
@@ -76,5 +77,26 @@ describe('exportFileName', () => {
   it('names the CSV after the plan', () => {
     expect(exportFileName({ name: 'Gold run' })).toBe('Gold run-trades.csv');
     expect(exportFileName({ name: '' })).toBe('compounding-trades.csv');
+  });
+});
+
+describe('snapshotAfterFailedSave', () => {
+  // O is stored; A and B are two saves sent in that order.
+  it('falls back to the stored settings, never to an unsaved earlier save', () => {
+    // B failed after A had already failed: A was never stored, so O is what is saved.
+    expect(snapshotAfterFailedSave({ current: 'B', sent: 'B', stored: 'O' })).toBe('O');
+    // A succeeded (stored is A), then B failed.
+    expect(snapshotAfterFailedSave({ current: 'B', sent: 'B', stored: 'A' })).toBe('A');
+  });
+
+  it('keeps a newer save that went out meanwhile', () => {
+    // A failed while B was in flight.
+    expect(snapshotAfterFailedSave({ current: 'B', sent: 'A', stored: 'O' })).toBe('B');
+  });
+});
+
+describe('settingsPayload with unparseable stop loss', () => {
+  it('sends null for a stop loss that is not a number', () => {
+    expect(settingsPayload({ ...CONFIG, stopLossPips: 'abc' }, CONFIG).stopLossPips).toBeNull();
   });
 });

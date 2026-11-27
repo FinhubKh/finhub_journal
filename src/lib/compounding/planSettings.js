@@ -70,6 +70,15 @@ export function settingsPayload(form, account) {
   };
 }
 
+/**
+ * The snapshot to treat as saved after the save of `sent` failed. If no newer save went out
+ * (`current` is still `sent`), it is what is actually stored: a failed save leaves the stored
+ * settings, `stored`, unchanged. Otherwise the newer save's snapshot stays.
+ */
+export function snapshotAfterFailedSave({ current, sent, stored }) {
+  return current === sent ? stored : current;
+}
+
 /** The CSV download name. */
 export function exportFileName(account) {
   return `${account.name || 'compounding'}-trades.csv`;
