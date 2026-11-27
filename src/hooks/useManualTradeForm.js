@@ -41,6 +41,9 @@ export function useManualTradeForm({ isOpen, onClose }) {
   const pendingRef = useRef(pendingFiles);
   pendingRef.current = pendingFiles;
 
+  // Release preview URLs if the form goes away with images still pending (sign out, leaving /v2).
+  useEffect(() => () => revokePreviews(pendingRef.current), []);
+
   useEffect(() => {
     if (!isOpen) return;
     const d = manualTradeDefaults({ activeAccount, tradingAccounts });

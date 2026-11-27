@@ -103,6 +103,8 @@ export function useSyncNow() {
         signal: abort.signal,
         onStatus: setInvestorStatus,
       });
+      // The button may have unmounted (or a newer sync replaced this one) during the last poll.
+      if (abort.signal.aborted) return;
       await refreshTrades();
       if (result.ok) {
         toast.success(SYNC_COPY.success);
@@ -121,7 +123,7 @@ export function useSyncNow() {
       if (syncAbortRef.current === abort) syncAbortRef.current = null;
       setModalOpen(false);
       setBusy(false);
-      if (mountedRef.current) await reloadStatus();
+      if (mountedRef.current) await reloadStatus(() => mountedRef.current);
     }
   }
 

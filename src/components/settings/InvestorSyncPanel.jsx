@@ -134,6 +134,8 @@ export default function InvestorSyncPanel({ account, status, onChanged, compact 
       if (result.ok) {
         toast.success('Trades updated');
       } else {
+        // Close the z-300 sync overlay first, or the failure dialog opens underneath it.
+        setSyncModalOpen(false);
         await alert({
           title: 'Sync failed',
           message: result.error || 'Sync did not finish.',
@@ -141,6 +143,7 @@ export default function InvestorSyncPanel({ account, status, onChanged, compact 
       }
     } catch (err) {
       await onChanged();
+      setSyncModalOpen(false);
       await alert({
         title: 'Sync failed',
         message: err.message || 'Could not sync.',
