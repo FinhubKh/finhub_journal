@@ -1,37 +1,5 @@
-import { useNavigate } from 'react-router-dom';
-import { useAppData } from '../../context/AppDataContext';
-import { normalizeRiskTrack } from '../../lib/accounts';
-import { RISK_RULE_IDS } from '../../lib/riskEligibility';
+import { useRiskPill } from '../../hooks/useRiskPill';
 import SiacLogo from './SiacLogo';
-import { useAppPath } from '../../context/BasePathContext';
-
-function asFailedList(value) {
-  if (Array.isArray(value)) return value.map(String);
-  return [];
-}
-
-function trackPrefix(track) {
-  return track === 'ea' ? 'EA' : 'Master';
-}
-
-export function riskStatusPillLabel(account) {
-  const track = normalizeRiskTrack(account?.risk_track);
-  if (!track) return { tone: 'unconfigured', text: 'Set track' };
-  if (account?.risk_eligible === true) {
-    return { tone: 'eligible', text: `${trackPrefix(track)} · Eligible` };
-  }
-  const failed = asFailedList(account?.risk_failed_rules);
-  if (failed.includes(RISK_RULE_IDS.HISTORY)) {
-    return { tone: 'needs_history', text: 'Building history' };
-  }
-  const n = failed.length;
-  return {
-    tone: 'not_eligible',
-    text: n === 1
-      ? `${trackPrefix(track)} · 1 open`
-      : `${trackPrefix(track)} · ${n} open`,
-  };
-}
 
 const TONE_DOT = {
   eligible: 'bg-emerald-500',
@@ -48,20 +16,11 @@ const TOOLBAR_PILL =
  * Hidden in portfolio view.
  */
 export default function RiskStatusPill({ className = '', onClick, variant = 'default' }) {
-  const navigate = useNavigate();
-  const appPath = useAppPath();
-  const { viewMode, activeAccount } = useAppData();
+  const pill = useRiskPill(onClick);
+  if (!pill) return null;
 
-  if (viewMode !== 'account' || !activeAccount) return null;
-
-  const { tone, text } = riskStatusPillLabel(activeAccount);
+  const { tone, text, primary, secondary, open } = pill;
   const toolbar = variant === 'toolbar';
-
-  const [primary, secondary] = (() => {
-    const parts = text.split(' · ');
-    if (parts.length < 2) return [text, null];
-    return [parts[0], parts.slice(1).join(' · ')];
-  })();
 
   return (
     <button
@@ -72,13 +31,7 @@ export default function RiskStatusPill({ className = '', onClick, variant = 'def
           : `inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-zinc-600 ring-1 ring-inset ring-zinc-200 transition hover:bg-zinc-100 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-800 ${className}`.trim()
       }
       title="View SIAC eligibility"
-      onClick={() => {
-        if (typeof onClick === 'function') {
-          onClick();
-          return;
-        }
-        navigate(appPath(`/dashboard/accounts/${activeAccount.id}`));
-      }}
+      onClick={open}
     >
       {toolbar ? (
         <>
