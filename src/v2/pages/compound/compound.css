@@ -1,7 +1,3 @@
-/* Embedded classic plan view: fill the page (it scrolls internally, like a fill page). */
-.cp-plan { display: flex; flex: 1; flex-direction: column; min-height: 560px; }
-.cp-plan > * { flex: 1; min-height: 0; }
-
 .cp-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
 .cp-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; }
 .cp-head__sub { max-width: 640px; margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }

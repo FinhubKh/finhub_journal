@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { LuCirclePlus, LuPlus } from 'react-icons/lu';
-import CompoundingAccountView from '../../../components/compounding/CompoundingAccountView';
 import GrowthScheduleSimulator from '../../../components/compounding/GrowthScheduleSimulator';
 import { useCompoundingPlans } from '../../../hooks/useCompoundingPlans';
 import { deletePlanPrompt } from '../../../lib/compounding/planForm';
@@ -12,6 +11,7 @@ import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import CreatePlanModal from './CreatePlanModal';
 import PlanCard from './PlanCard';
+import PlanView from './PlanView';
 import './compound.css';
 
 export default function CompoundPage() {
@@ -31,9 +31,8 @@ export default function CompoundPage() {
 
   if (selectedId) {
     return (
-      // .cp-plan gives the classic view (built for an h-full parent) a real height to fill.
-      <div ref={rootRef} className="v2-reskin cp-plan">
-        <CompoundingAccountView
+      <div ref={rootRef}>
+        <PlanView
           accountId={selectedId}
           onBack={() => {
             setSelectedId(null);
