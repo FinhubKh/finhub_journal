@@ -113,7 +113,7 @@ export function publishedTeamAccounts(tradingAccounts) {
 export function teamAccountOptions(accounts, emptyLabel = '-- Select Published Account --') {
   return [
     { value: '', label: emptyLabel },
-    ...(accounts || []).map((a) => ({ value: a.id, label: `${a.name} (${accountTypeLabel(a.account_type)})` })),
+    ...(accounts || []).map((a) => ({ value: a.id, label: a.account_type ? `${a.name} (${accountTypeLabel(a.account_type)})` : a.name })),
   ];
 }
 

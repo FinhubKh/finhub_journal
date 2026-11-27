@@ -109,6 +109,7 @@ describe('accounts', () => {
       { value: 'a', label: 'Main (Prop / Challenge)' },
     ]);
     expect(teamAccountOptions([], 'Select published account')).toEqual([{ value: '', label: 'Select published account' }]);
+    expect(teamAccountOptions([{ id: 'c', name: 'Untyped', account_type: null }])[1]).toEqual({ value: 'c', label: 'Untyped' });
   });
 });
 

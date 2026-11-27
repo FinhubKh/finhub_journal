@@ -29,7 +29,7 @@ export default function InvestorGuide({ defaultOpen = true }) {
           <h2 id={titleId} className="v2-card__title">{INVESTOR_GUIDE_COPY.title}</h2>
           <p className="v2-dim">{INVESTOR_GUIDE_COPY.lead}</p>
         </div>
-        <Button aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
+        <Button aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => setOpen((v) => !v)}>
           {open ? 'Hide' : 'Show'}
         </Button>
       </header>

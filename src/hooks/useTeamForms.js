@@ -56,6 +56,7 @@ export function useCreateTeamForm({ open, tradingAccounts, onClose, onSuccess })
     setAccountId: (v) => setField('accountId', v),
     loading,
     error,
+    clearError: () => setError(null),
     publishedAccounts: publishedTeamAccounts(tradingAccounts),
     handleSubmit,
   };

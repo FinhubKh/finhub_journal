@@ -20,7 +20,12 @@ export default function JoinTeamModal({ open, onClose, onSuccess, teams = [], tr
   const safeClose = () => {
     if (!f.loading) onClose();
   };
-  const invalid = f.error ? { 'aria-invalid': true, 'aria-describedby': ERROR_ID } : {};
+  const invalid = f.error && f.tab === 'code' ? { 'aria-invalid': true, 'aria-describedby': ERROR_ID } : {};
+  // An error is about the tab it came from, so switching tabs clears it.
+  const setTab = (v) => {
+    f.clearError();
+    f.setTab(v);
+  };
 
   return (
     <Modal
@@ -39,11 +44,11 @@ export default function JoinTeamModal({ open, onClose, onSuccess, teams = [], tr
       {/* noValidate: the classic messages, not the browser's, explain a missing team or code. */}
       <form id={FORM_ID} className="tm-form" onSubmit={f.handleSubmit} noValidate>
         <p className="v2-dim">Join an existing team to combine your trading stats with teammates.</p>
-        <Seg label="Join by" options={JOIN_TEAM_TABS} value={f.tab} onChange={f.setTab} />
+        <Seg label="Join by" options={JOIN_TEAM_TABS} value={f.tab} onChange={setTab} />
         {f.error ? <p id={ERROR_ID} className="tm-error" role="alert">{f.error}</p> : null}
 
         {f.tab === 'browse' ? (
-          <fieldset className="tm-fieldset">
+          <fieldset className="tm-fieldset" aria-describedby={f.error ? ERROR_ID : undefined}>
             <legend className="v2-field__label">Select team</legend>
             {teams.length === 0 ? (
               <p className="tm-empty">No public teams available. You can create one or use an invite code!</p>
