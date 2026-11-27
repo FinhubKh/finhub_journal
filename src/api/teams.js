@@ -1,4 +1,11 @@
+import { rpcErrorMessage } from '../lib/teams';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, authHeaders, getToken, authFetch } from './auth';
+
+/** Error for a failed RPC. The body is read once (as text), so a non-JSON body keeps its message. */
+async function rpcError(res) {
+  const text = await res.text().catch(() => '');
+  return new Error(rpcErrorMessage(text));
+}
 
 /**
  * Fetch ranked team leaderboard (anon-safe).
@@ -17,7 +24,7 @@ export async function fetchTeamsLeaderboard(opts = {}) {
     },
     body: JSON.stringify({ p_limit: limit, p_min_trades: minTrades }),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await rpcError(res);
   const data = await res.json();
   const entries = Array.isArray(data?.entries) ? data.entries : [];
 
@@ -59,7 +66,7 @@ export async function fetchTeamDetails(teamId) {
     },
     body: JSON.stringify({ p_team_id: teamId }),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await rpcError(res);
   const data = await res.json();
   if (!data || !data.team) return null;
 
@@ -140,10 +147,7 @@ export async function createTeam({ name, tag, description = '', color = '#7c3aed
       p_account_id: accountId || null,
     }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.message || await res.text());
-  }
+  if (!res.ok) throw await rpcError(res);
   return res.json();
 }
 
@@ -160,10 +164,7 @@ export async function joinTeam({ teamId = null, inviteCode = null, accountId = n
       p_account_id: accountId || null,
     }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.message || await res.text());
-  }
+  if (!res.ok) throw await rpcError(res);
   return res.json();
 }
 
@@ -175,10 +176,7 @@ export async function leaveTeam() {
     method: 'POST',
     headers: { ...authHeaders(getToken()) },
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.message || await res.text());
-  }
+  if (!res.ok) throw await rpcError(res);
   return res.json();
 }
 
@@ -191,9 +189,6 @@ export async function updateTeamAccount(accountId) {
     headers: { ...authHeaders(getToken()) },
     body: JSON.stringify({ p_account_id: accountId || null }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.message || await res.text());
-  }
+  if (!res.ok) throw await rpcError(res);
   return res.json();
 }
