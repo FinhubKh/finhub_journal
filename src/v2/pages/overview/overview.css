@@ -37,9 +37,6 @@
 .ov-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ov-row--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-/* Classic cards in a 2-up row stretch to the row height (their wrapper is the grid item). */
-.ov-row--even > .v2-reskin > * { height: 100%; }
-
 /* ── Equity ───────────────────────────────────────────── */
 .ov-equity { display: flex; flex-direction: column; min-height: 340px; }
 .ov-equity__canvas { position: relative; flex: 1; min-height: 240px; }
@@ -155,6 +152,49 @@
 .ov-empty .v2-btn { margin-top: 10px; }
 
 .ov-siac__head { display: flex; align-items: flex-start; gap: 12px; }
+
+/* ── SIAC accounts + By account (portfolio) ───────────── */
+.ov-siaccard,
+.ov-pb { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ov-siaccard__head { align-items: center; }
+.ov-pb__head .v2-dim { margin-top: 2px; font-size: var(--fs-xs); }
+
+.ov-acctlist { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
+.ov-pb__list { max-height: 280px; overflow-y: auto; }
+.ov-acctlist > li + li { border-top: 1px solid var(--line); }
+
+.ov-acct {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease);
+}
+
+.ov-acct:hover { background: var(--well); }
+.v2 .ov-acct:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.ov-acct__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ov-acct__name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.ov-acct__label { min-width: 0; overflow: hidden; font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ov-acct__sub { padding-left: 16px; color: var(--faint); font-size: var(--fs-xs); }
+.ov-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--ov-dot, var(--faint)); }
+
+.ov-pb__stats { display: flex; flex-shrink: 0; align-items: center; gap: 12px; font-size: var(--fs-xs); }
+.ov-pb__wr { padding: 2px 6px; border-radius: 6px; background: var(--well-2); color: var(--muted); font-weight: 600; }
+.ov-pb__pnl { font-weight: 700; }
+.ov-pb__pnl[data-tone="good"] { color: var(--good); }
+.ov-pb__pnl[data-tone="bad"] { color: var(--bad); }
+.ov-pb__count { color: var(--faint); }
 
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 1279px) {
