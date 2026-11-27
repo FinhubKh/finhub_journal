@@ -61,7 +61,7 @@ export default function GlobalTable({ entries, sort, siacMode, embedded }) {
                       <span className="lb-acct__name">{e.accountName}</span>
                       <span className="lb-acct__meta">
                         {accountTypeLabel(e.accountType)}
-                        {siacMode && track !== 'Not set' ? <Badge tone="good">{track}</Badge> : null}
+                        {siacMode && track !== 'Not set' ? <Badge tone="accent">{track}</Badge> : null}
                       </span>
                     </span>
                   </span>

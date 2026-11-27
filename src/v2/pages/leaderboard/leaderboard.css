@@ -5,9 +5,6 @@
 .lb-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .lb-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-card); }
 
-/* The classic team modals mount here; the wrapper must not add a box (or a flex gap) to the page. */
-.lb-modals { display: contents; }
-
 .lb-rank {
   display: inline-grid;
   place-items: center;

@@ -1,8 +1,5 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import CreateTeamModal from '../../../components/leaderboard/CreateTeamModal';
-import JoinTeamModal from '../../../components/leaderboard/JoinTeamModal';
-import TeamDetailsModal from '../../../components/leaderboard/TeamDetailsModal';
 import { useOptionalAppData } from '../../../context/AppDataContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useLeaderboard } from '../../../hooks/useLeaderboard';
@@ -12,12 +9,16 @@ import {
   leaderboardLoadingLabel,
   leaderboardSubtitle,
 } from '../../../lib/leaderboardView';
+import { publishedTeamAccounts } from '../../../lib/teams';
 import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
+import CreateTeamModal from './CreateTeamModal';
 import GlobalTable from './GlobalTable';
+import JoinTeamModal from './JoinTeamModal';
 import TeamBar from './TeamBar';
+import TeamDetailsModal from './TeamDetailsModal';
 import TeamTable from './TeamTable';
 import './leaderboard.css';
 
@@ -26,6 +27,8 @@ export default function LeaderboardPage({ embedded = false }) {
   const { isAuthenticated } = useAuth();
   const appData = useOptionalAppData();
   const tradingAccounts = appData?.tradingAccounts || [];
+  // The public route has no AppDataProvider, so no account list to pick from.
+  const canPickAccount = Boolean(appData);
   const lb = useLeaderboard({ onError: (message) => toast.error(message) });
   const [teamId, setTeamId] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -77,8 +80,8 @@ export default function LeaderboardPage({ embedded = false }) {
         <TeamBar
           isAuthenticated={isAuthenticated}
           userTeam={lb.userTeam}
-          publishedAccounts={tradingAccounts.filter((a) => a.is_public)}
-          canChangeAccount={Boolean(appData)}
+          publishedAccounts={publishedTeamAccounts(tradingAccounts)}
+          canChangeAccount={canPickAccount}
           leaving={lb.leaving}
           onChangeAccount={lb.changeTeamAccount}
           onViewTeam={() => setTeamId(lb.userTeam.teamId)}
@@ -90,29 +93,28 @@ export default function LeaderboardPage({ embedded = false }) {
 
       {body}
 
-      {/* Classic team modals, re-skinned; at page level so no .v2-glass ancestor traps them. */}
-      <div className="v2-reskin lb-modals">
-        <TeamDetailsModal teamId={teamId} isOpen={Boolean(teamId)} onClose={() => setTeamId(null)} />
-        <CreateTeamModal
-          isOpen={createOpen}
-          onClose={() => setCreateOpen(false)}
-          onSuccess={() => {
-            setCreateOpen(false);
-            lb.reloadTeams();
-          }}
-          tradingAccounts={tradingAccounts}
-        />
-        <JoinTeamModal
-          isOpen={joinOpen}
-          onClose={() => setJoinOpen(false)}
-          onSuccess={() => {
-            setJoinOpen(false);
-            lb.reloadTeams();
-          }}
-          teams={lb.teams}
-          tradingAccounts={tradingAccounts}
-        />
-      </div>
+      <TeamDetailsModal teamId={teamId} open={Boolean(teamId)} onClose={() => setTeamId(null)} />
+      <CreateTeamModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSuccess={() => {
+          setCreateOpen(false);
+          lb.reloadTeams();
+        }}
+        tradingAccounts={tradingAccounts}
+        canPickAccount={canPickAccount}
+      />
+      <JoinTeamModal
+        open={joinOpen}
+        onClose={() => setJoinOpen(false)}
+        onSuccess={() => {
+          setJoinOpen(false);
+          lb.reloadTeams();
+        }}
+        teams={lb.teams}
+        tradingAccounts={tradingAccounts}
+        canPickAccount={canPickAccount}
+      />
 
       <ConfirmModal
         open={confirmLeave}
