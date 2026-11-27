@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
 import { useAppData } from '../../context/AppDataContext';
-import {
-  accountTypeLabel,
-  normalizePnlDenomination,
-} from '../../lib/accounts';
+import { accountTypeLabel } from '../../lib/accounts';
 import { fmtPnlStrict } from '../../lib/format';
+import { portfolioBreakdownRows } from '../../lib/portfolioBreakdown';
 import { resolveSiacStatus } from '../../lib/siacEligibilityUi';
 import { card, cardBody, cardHd, cardTitle } from '../../lib/ui';
 import { SiacStatusPill } from '../settings/SiacChecklist';
@@ -12,26 +10,10 @@ import { SiacStatusPill } from '../settings/SiacChecklist';
 export default function PortfolioBreakdown({ fill = false }) {
   const { journalAccounts, tradingAccounts, setActiveAccountId } = useAppData();
 
-  const rows = useMemo(() => {
-    const byId = Object.fromEntries(tradingAccounts.map((a) => [a.id, a]));
-    return (journalAccounts || [])
-      .map((row) => {
-        const account = byId[row.account_id];
-        if (!account) return null;
-        const tradeCount = Number(row.trade_count) || 0;
-        if (tradeCount <= 0) return null;
-        const wins = Number(row.wins) || 0;
-        const wr = tradeCount > 0 ? Math.round((wins / tradeCount) * 100) : 0;
-        return {
-          account,
-          tradeCount,
-          wr,
-          pnl: Number(row.total_pnl) || 0,
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.pnl - a.pnl);
-  }, [journalAccounts, tradingAccounts]);
+  const rows = useMemo(
+    () => portfolioBreakdownRows(journalAccounts, tradingAccounts),
+    [journalAccounts, tradingAccounts],
+  );
 
   if (rows.length <= 1) return null;
 
@@ -48,9 +30,7 @@ export default function PortfolioBreakdown({ fill = false }) {
           fill ? 'min-h-0 flex-1 overflow-y-auto' : 'max-h-[280px] overflow-y-auto'
         }`}
       >
-        {rows.map(({ account, tradeCount, wr, pnl }) => {
-          const denomination = normalizePnlDenomination(account.pnl_denomination);
-
+        {rows.map(({ account, tradeCount, wr, pnl, denomination }) => {
           return (
             <button
               key={account.id}
