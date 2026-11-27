@@ -16,6 +16,7 @@ import {
   firstInvalidStep,
   validateAccountStep,
   wizardCredentials,
+  currencySaveNeeded,
   splitAccountUpdate,
 } from './accountForm.js';
 
@@ -167,5 +168,15 @@ describe('splitAccountUpdate', () => {
     expect(currency).toEqual({ pnl_denomination: 'cent' });
     expect(details).not.toHaveProperty('pnl_denomination');
     expect(details).toMatchObject({ name: 'Gold', slug: 'gold', account_type: 'live', platform: 'mt4', risk_track: 'master' });
+  });
+});
+
+describe('currencySaveNeeded', () => {
+  it('compares the stored currency with the form, so a retry after a failed currency save still saves it', () => {
+    // Attempt 1 rescaled the trades to cent, then the currency save failed: the row still says usd.
+    expect(currencySaveNeeded('usd', 'cent')).toBe(true);
+    expect(currencySaveNeeded('cent', 'cent')).toBe(false);
+    expect(currencySaveNeeded(null, 'usd')).toBe(false);
+    expect(currencySaveNeeded('USC', 'cent')).toBe(false);
   });
 });

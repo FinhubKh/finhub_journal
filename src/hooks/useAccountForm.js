@@ -21,6 +21,7 @@ import {
   createWizardSteps,
   currencyChangePrompt,
   denominationChange,
+  currencySaveNeeded,
   firstInvalidStep,
   splitAccountUpdate,
   validateAccountStep,
@@ -45,6 +46,8 @@ export function useAccountForm({ mode, account, tradingAccounts, onClose, onSave
   // The currency the stored trades are in. It moves as soon as a rescale succeeds, so a retry
   // after a failed account update does not rescale them a second time.
   const tradesDenomRef = useRef(isEdit ? account?.pnl_denomination : null);
+  // What the account row has stored; moves only after the currency save succeeds.
+  const rowDenomRef = useRef(isEdit ? account?.pnl_denomination : null);
   const adjustedRef = useRef(0);
 
   const steps = isEdit ? [] : createWizardSteps(form.platform);
@@ -88,7 +91,10 @@ export function useAccountForm({ mode, account, tradingAccounts, onClose, onSave
     );
     tradesDenomRef.current = change.to;
     adjustedRef.current += adjusted || 0;
-    if (change.changed) await updateTradingAccount(account.id, currency);
+    if (currencySaveNeeded(rowDenomRef.current, currency.pnl_denomination)) {
+      await updateTradingAccount(account.id, currency);
+      rowDenomRef.current = currency.pnl_denomination;
+    }
     await refreshAccountRiskEligibility([account.id]).catch(() => {});
     await onSaved();
     onClose();

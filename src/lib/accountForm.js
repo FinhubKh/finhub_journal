@@ -128,6 +128,15 @@ export function splitAccountUpdate(form) {
   return { details, currency: { pnl_denomination: currency } };
 }
 
+/**
+ * Whether the edit still has to save the account's currency: compared with what the row has
+ * stored, not with the trades' rescale. After a rescale whose currency save failed, a retry
+ * rescales nothing but must still save the currency.
+ */
+export function currencySaveNeeded(storedDenom, formDenom) {
+  return normalizePnlDenomination(storedDenom) !== normalizePnlDenomination(formDenom);
+}
+
 /** connectAndVerifyInvestorCredentials params for the wizard's login step. */
 export function wizardCredentials(form, tradingAccountId) {
   return {
