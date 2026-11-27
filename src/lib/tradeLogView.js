@@ -23,11 +23,16 @@ export const RESULT_OPTIONS = [
   { value: 'withdrawal', label: 'Withdrawal' },
 ];
 
+export const SESSION_LABELS = Object.freeze({ asian: 'Asian', london: 'London', ny: 'New York' });
+
+/** Display label for a session value ('ny' → 'New York'); unknown values are capitalized. */
+export function sessionLabel(value) {
+  return SESSION_LABELS[value] || capitalize(value);
+}
+
 export const SESSION_OPTIONS = [
   { value: '', label: 'All sessions' },
-  { value: 'asian', label: 'Asian' },
-  { value: 'london', label: 'London' },
-  { value: 'ny', label: 'New York' },
+  ...Object.entries(SESSION_LABELS).map(([value, label]) => ({ value, label })),
 ];
 
 /** Page bookkeeping; `page` is clamped into [1, totalPages]. */
@@ -119,7 +124,7 @@ export function tradeRowView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
     rTone,
     pnl: fmtPnlStrict(t.pnl_usd, tradePnlDenomination(t, resolveTradeAccount)),
     pnlTone: (Number(t.pnl_usd) || 0) >= 0 ? 'good' : 'bad',
-    session: t.session ? capitalize(t.session) : '—',
+    session: t.session ? sessionLabel(t.session) : '—',
     notes: t.notes || '—',
   };
 }

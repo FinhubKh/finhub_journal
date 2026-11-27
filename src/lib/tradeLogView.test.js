@@ -195,3 +195,13 @@ describe('tradeRowView', () => {
     expect(tradeRowView({ ...trade, account: 'Legacy' }, { resolveTradeAccount: () => null }).account).toBe('Legacy');
   });
 });
+
+describe('sessionLabel', () => {
+  it('uses the full session name, capitalizing unknown values', async () => {
+    const { sessionLabel, SESSION_OPTIONS } = await import('./tradeLogView.js');
+    expect(sessionLabel('ny')).toBe('New York');
+    expect(sessionLabel('london')).toBe('London');
+    expect(sessionLabel('sydney')).toBe('Sydney');
+    expect(SESSION_OPTIONS.map((o) => o.label)).toEqual(['All sessions', 'Asian', 'London', 'New York']);
+  });
+});

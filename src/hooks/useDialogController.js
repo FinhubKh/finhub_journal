@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createDialogSlot } from '../lib/dialogs';
 
 /**
@@ -10,5 +10,7 @@ export function useDialogController() {
   const [dialog, setDialog] = useState(null);
   const [slot] = useState(() => createDialogSlot(setDialog));
   const api = useMemo(() => ({ alert: slot.alert, confirm: slot.confirm }), [slot]);
+  // A caller awaiting confirm()/alert() must not hang when the provider goes away (e.g. leaving /v2).
+  useEffect(() => () => slot.dismiss(), [slot]);
   return { dialog, close: slot.close, api };
 }

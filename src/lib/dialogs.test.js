@@ -95,3 +95,19 @@ describe('createDialogSlot', () => {
     expect(changes).toEqual([null]);
   });
 });
+
+describe('dialog slot edge cases', () => {
+  it('resolves a confirm closed without a result as false, and dismiss() settles a pending dialog', async () => {
+    const { createDialogSlot } = await import('./dialogs.js');
+    const slot = createDialogSlot(() => {});
+    const a = slot.confirm({ message: 'x' });
+    slot.close();
+    await expect(a).resolves.toBe(false);
+    const b = slot.confirm({ message: 'y' });
+    slot.dismiss();
+    await expect(b).resolves.toBe(false);
+    const c = slot.alert({ message: 'z' });
+    slot.dismiss();
+    await expect(c).resolves.toBeUndefined();
+  });
+});

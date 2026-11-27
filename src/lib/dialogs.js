@@ -65,12 +65,20 @@ export function createDialogSlot(onChange) {
     const current = pending;
     pending = null;
     onChange(null);
-    if (current) current.resolve(current.type === 'confirm' ? result : undefined);
+    if (current) current.resolve(current.type === 'confirm' ? result === true : undefined);
+  }
+
+  /** Settle a pending dialog as dismissed without re-rendering (the provider is unmounting). */
+  function dismiss() {
+    const current = pending;
+    pending = null;
+    if (current) current.resolve(dismissResult(current.type));
   }
 
   return {
     alert: (options) => open(alertRequest(options)),
     confirm: (options) => open(confirmRequest(options)),
     close,
+    dismiss,
   };
 }
