@@ -1,7 +1,7 @@
-import AccountViewDropdown from '../../../components/layout/AccountViewDropdown';
 import { useAppData } from '../../../context/AppDataContext';
 import { useCalendarData } from '../../../hooks/useCalendarData';
 import { MONTHS } from '../../../lib/calendarCells';
+import AccountSwitcher from '../../shared/AccountSwitcher';
 import DailyPnlModal from '../../shared/DailyPnlModal';
 import Legend from './Legend';
 import MonthDetail from './MonthDetail';
@@ -21,9 +21,9 @@ export default function CalendarPage() {
             {cal.useOverrides ? 'All accounts' : activeAccount?.name || 'Account'}
           </p>
         </div>
-        {/* Classic switcher, re-skinned (the sidebar one is hidden in dock mode). */}
-        <div className="cal-head__acct v2-reskin">
-          <AccountViewDropdown variant="toolbar" />
+        {/* The sidebar switcher is hidden in dock mode, so the page has its own. */}
+        <div className="cal-head__acct">
+          <AccountSwitcher variant="toolbar" />
         </div>
       </header>
 

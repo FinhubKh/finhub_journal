@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
-/** Popover menu. Closes on outside click, Escape, or choosing an item. Arrow keys move focus. */
-export function Menu({ trigger, label, align = 'end', children }) {
+const ITEM = '[role="menuitem"], [role="menuitemradio"]';
+
+/**
+ * Popover menu. Closes on outside click, Escape, or choosing an item; focus then returns to the
+ * trigger. Arrow keys move focus. Items are MenuItem, or any element with role "menuitem" or
+ * "menuitemradio" (the checked radio gets the initial focus). className goes on the root.
+ */
+export function Menu({ trigger, label, align = 'end', className = '', children }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const popRef = useRef(null);
@@ -10,8 +16,8 @@ export function Menu({ trigger, label, align = 'end', children }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const items = () => [...(popRef.current?.querySelectorAll('[role="menuitem"]') ?? [])];
-    items()[0]?.focus();
+    const items = () => [...(popRef.current?.querySelectorAll(ITEM) ?? [])];
+    (popRef.current?.querySelector('[role="menuitemradio"][aria-checked="true"]') || items()[0])?.focus();
 
     function onPointerDown(e) {
       if (!rootRef.current?.contains(e.target)) setOpen(false);
@@ -40,7 +46,7 @@ export function Menu({ trigger, label, align = 'end', children }) {
   }, [open]);
 
   return (
-    <div className="v2-menu" ref={rootRef}>
+    <div className={`v2-menu ${className}`.trim()} ref={rootRef}>
       <button
         ref={triggerRef}
         type="button"
@@ -61,7 +67,9 @@ export function Menu({ trigger, label, align = 'end', children }) {
           aria-label={label}
           className={`v2-menu__pop${align === 'start' ? ' v2-menu__pop--start' : ''}`}
           onClick={(e) => {
-            if (e.target.closest('[role="menuitem"]')) setOpen(false);
+            if (!e.target.closest(ITEM)) return;
+            setOpen(false);
+            triggerRef.current?.focus();
           }}
         >
           {children}

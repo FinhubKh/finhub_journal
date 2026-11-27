@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { LuPanelLeftClose } from 'react-icons/lu';
 import { BrandLogo } from '../../components/BrandLogo';
-import AccountViewDropdown from '../../components/layout/AccountViewDropdown';
 import { useAuth } from '../../context/AuthContext';
+import AccountSwitcher from '../shared/AccountSwitcher';
 import { IconButton } from '../ui/IconButton';
 import { PRIMARY_NAV, TRAILING_NAV, V2_DASHBOARD } from './nav';
 import { NavIcon } from './navIcons';
@@ -26,10 +26,7 @@ export default function Sidebar({ onFold }) {
       <div className="v2-side__brand">
         <BrandLogo size="md" to={`${V2_DASHBOARD}/overview`} />
       </div>
-      {/* Classic component, re-skinned until the native switcher ships. */}
-      <div className="v2-reskin">
-        <AccountViewDropdown variant="sidebar" />
-      </div>
+      <AccountSwitcher variant="sidebar" />
       <nav className="v2-side__nav" aria-label="Main navigation">
         {PRIMARY_NAV.map((item) => <SideLink key={item.id} item={item} />)}
         <div className="v2-side__sep" role="separator" />

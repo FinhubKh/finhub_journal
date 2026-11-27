@@ -1,7 +1,7 @@
-import RiskStatusPill from '../../../components/common/RiskStatusPill';
-import SyncNowButton from '../../../components/common/SyncNowButton';
-import AccountViewDropdown from '../../../components/layout/AccountViewDropdown';
 import { platformShort } from '../../../lib/accounts';
+import AccountSwitcher from '../../shared/AccountSwitcher';
+import RiskPill from '../../shared/RiskPill';
+import SyncButton from '../../shared/SyncButton';
 
 export default function OverviewHeader({ isAccountView, activeAccount, denomination, onOpenSiac }) {
   const subtitle = isAccountView
@@ -21,13 +21,12 @@ export default function OverviewHeader({ isAccountView, activeAccount, denominat
         </div>
         <p className="ov-head__sub">{subtitle}</p>
       </div>
-      {/* Classic controls, re-skinned until their native versions ship. */}
-      <div className="ov-head__actions v2-reskin" role="toolbar" aria-label="Overview actions">
+      <div className="ov-head__actions" role="toolbar" aria-label="Overview actions">
         <div className="ov-head__acct">
-          <AccountViewDropdown variant="toolbar" />
+          <AccountSwitcher variant="toolbar" />
         </div>
-        {isAccountView ? <RiskStatusPill variant="toolbar" onClick={onOpenSiac} /> : null}
-        <SyncNowButton variant="toolbar" />
+        {isAccountView ? <RiskPill onClick={onOpenSiac} /> : null}
+        <SyncButton variant="toolbar" />
       </div>
     </header>
   );
