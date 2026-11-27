@@ -1,9 +1,6 @@
-import { useMemo } from 'react';
-import { toast } from 'react-toastify';
-import { buildSpreadsheetRows } from '../../lib/compounding/projection';
-import { computeTradePreview, getCurrentBalance } from '../../lib/compounding/calculations';
-import { aggregateTradesByDate } from '../../lib/compounding/calendarPnL';
+import { usePlanLog } from '../../hooks/usePlanLog';
 import { formatMoney } from '../../lib/compounding/formatMoney';
+import { sheetRowView, tradesLoggedLabel } from '../../lib/compounding/planSheet';
 import {
   btnGhost,
   btnSm,
@@ -18,6 +15,15 @@ import {
 } from '../../lib/ui';
 import { pnlToneClass, StatusBadge } from './CompoundingUI';
 
+/** Row background per sheetRowView tone. */
+const ROW_BG = {
+  current: 'bg-emerald-100/60 dark:bg-emerald-950/40',
+  win: 'bg-violet-50/40 dark:bg-violet-950/20',
+  loss: 'bg-rose-50/50 dark:bg-rose-950/20',
+  projection: 'bg-zinc-50/80 dark:bg-zinc-900/30 text-zinc-400 dark:text-zinc-500',
+  none: '',
+};
+
 export default function CompoundingSpreadsheet({
   config,
   trades,
@@ -30,21 +36,13 @@ export default function CompoundingSpreadsheet({
   title = 'Trading plan',
 }) {
   const pct = config.targetProfitPercent;
-  const rows = useMemo(() => buildSpreadsheetRows(config, trades, 500), [config, trades]);
-  const currentBalance = getCurrentBalance(config, trades);
-  const planPreview = computeTradePreview(currentBalance, config);
-  const dayByDate = useMemo(() => aggregateTradesByDate(trades), [trades]);
-
-  const logResult = async (result) => {
-    await addTrade({ date: selectedLogDate, result });
-    const pl =
-      result === 'win' ? planPreview.targetProfit : result === 'loss' ? -planPreview.riskAmount : 0;
-    toast.success(`${selectedLogDate}: ${result} · ${formatMoney(pl)}`);
-  };
-
-  const setResult = async (tradeId, result) => {
-    await updateTrade(tradeId, { result, useManualPL: false });
-  };
+  const { rows, dayByDate, currentBalance, logResult, setResult } = usePlanLog({
+    config,
+    trades,
+    selectedLogDate,
+    addTrade,
+    updateTrade,
+  });
 
   return (
     <div className={`${card} overflow-hidden`}>
@@ -86,41 +84,24 @@ export default function CompoundingSpreadsheet({
           </thead>
           <tbody className="pb-10">
             {rows.map((row) => {
+              const v = sheetRowView(row, selectedLogDate, dayByDate);
               const isWin = row.result === 'win';
               const isLoss = row.result === 'loss';
-              const balanceAfter =
-                row.status === 'completed' && row.balanceAfterActual !== undefined
-                  ? row.balanceAfterActual
-                  : row.balanceAfterWin;
-              const rowDate = row.date ?? selectedLogDate;
-              const dayPnL = rowDate ? dayByDate[rowDate] : null;
-              const rowBg =
-                row.status === 'current'
-                  ? 'bg-emerald-100/60 dark:bg-emerald-950/40'
-                  : row.status === 'completed' && isWin
-                    ? 'bg-violet-50/40 dark:bg-violet-950/20'
-                    : row.status === 'completed' && isLoss
-                      ? 'bg-rose-50/50 dark:bg-rose-950/20'
-                      : row.isProjection
-                        ? 'bg-zinc-50/80 dark:bg-zinc-900/30 text-zinc-400 dark:text-zinc-500'
-                        : '';
+              const dayPnL = v.dayPnl;
+              const rowBg = ROW_BG[v.tone];
 
               return (
-                <tr key={`${row.tradeNumber}-${row.tradeId ?? 'proj'}`} className={`border-b border-zinc-50 dark:border-zinc-800/50 ${rowBg}`}>
+                <tr key={v.key} className={`border-b border-zinc-50 dark:border-zinc-800/50 ${rowBg}`}>
                   <td className={`${tableTd} tabular-nums font-medium`}>{row.tradeNumber}</td>
                   <td className={`${tableTd} tabular-nums text-xs text-zinc-500`}>
-                    {row.status === 'completed' && row.date
-                      ? row.date
-                      : row.status === 'current'
-                        ? selectedLogDate
-                        : '—'}
+                    {v.dateText}
                   </td>
                   <td className={tableTdRight}>{formatMoney(row.balanceBefore)}</td>
                   <td className={`${tableTdRight} text-violet-600`}>{formatMoney(row.profitNeeded)}</td>
                   <td className={`${tableTdRight} text-rose-600`}>{formatMoney(-row.riskAmount)}</td>
                   <td className={`${tableTdRight} font-medium`}>
-                    <span className={pnlToneClass(row.status === 'completed' ? balanceAfter - row.balanceBefore : 0)}>
-                      {formatMoney(balanceAfter)}
+                    <span className={pnlToneClass(v.afterChange)}>
+                      {formatMoney(v.balanceAfter)}
                     </span>
                   </td>
                   <td className={tableTdRight}>{row.lotSize.toFixed(2)}</td>
@@ -128,7 +109,7 @@ export default function CompoundingSpreadsheet({
                     <StatusBadge status={row.status} />
                   </td>
                   <td className={tableTd}>
-                    {row.status === 'current' ? (
+                    {v.actions === 'log' ? (
                       <div className="flex flex-col items-center gap-1">
                         <div className="flex gap-1">
                           <button
@@ -157,7 +138,7 @@ export default function CompoundingSpreadsheet({
                           Breakeven
                         </button>
                       </div>
-                    ) : row.status === 'completed' && row.tradeId ? (
+                    ) : v.actions === 'edit' ? (
                       <div className="flex items-center justify-center gap-1">
                         <button
                           type="button"
@@ -181,7 +162,7 @@ export default function CompoundingSpreadsheet({
                     )}
                   </td>
                   <td className={`${tableTd} text-center text-[10px] tabular-nums text-zinc-500`}>
-                    {dayPnL && dayPnL.trades > 0 ? (
+                    {dayPnL ? (
                       <div className="leading-tight">
                         <div>
                           {dayPnL.winTrades}W / {dayPnL.lossTrades}L
@@ -213,7 +194,7 @@ export default function CompoundingSpreadsheet({
           Target: <strong className="tabular-nums text-violet-700">{formatMoney(config.targetBalance)}</strong>
         </span>
         <span>
-          {trades.length} trade{trades.length === 1 ? '' : 's'} logged
+          {tradesLoggedLabel(trades.length)}
         </span>
       </div>
     </div>

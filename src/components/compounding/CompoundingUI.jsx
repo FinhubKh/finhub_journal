@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Chart from 'chart.js/auto';
+import { pnlSign } from '../../lib/compounding/planView';
 import {
   btnGhost,
   btnPrimary,
@@ -18,11 +19,10 @@ export function toneValueClass(tone) {
   return 'text-zinc-900';
 }
 
+const PNL_TONE_CLASS = { positive: 'text-violet-600', negative: 'text-rose-600', neutral: 'text-zinc-500' };
+
 export function pnlToneClass(amount) {
-  if (amount == null || Number.isNaN(Number(amount))) return 'text-zinc-500';
-  if (Number(amount) > 0) return 'text-violet-600';
-  if (Number(amount) < 0) return 'text-rose-600';
-  return 'text-zinc-500';
+  return PNL_TONE_CLASS[pnlSign(amount)];
 }
 
 export function MetricCard({ label, value, hint, tone = 'neutral', size = 'md', className = '' }) {
