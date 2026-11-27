@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { LuCirclePlus, LuPlus } from 'react-icons/lu';
-import GrowthScheduleSimulator from '../../../components/compounding/GrowthScheduleSimulator';
 import { useCompoundingPlans } from '../../../hooks/useCompoundingPlans';
 import { deletePlanPrompt } from '../../../lib/compounding/planForm';
 import Badge from '../../ui/Badge';
@@ -10,6 +9,7 @@ import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import CreatePlanModal from './CreatePlanModal';
+import GrowthSimulator from './GrowthSimulator';
 import PlanCard from './PlanCard';
 import PlanView from './PlanView';
 import './compound.css';
@@ -45,11 +45,7 @@ export default function CompoundPage() {
 
   let body;
   if (tab === 'simulator') {
-    body = (
-      <div className="v2-reskin">
-        <GrowthScheduleSimulator onCreatePlanFromSimulation={(simData) => openCreate(simData)} />
-      </div>
-    );
+    body = <GrowthSimulator onCreatePlanFromSimulation={(simData) => openCreate(simData)} />;
   } else if (plans.loading) {
     body = (
       <div className="cp-grid" aria-busy="true" aria-live="polite">
