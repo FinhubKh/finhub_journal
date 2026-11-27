@@ -1,6 +1,6 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { LuCircleCheck, LuEye, LuEyeOff, LuMoon, LuSun } from 'react-icons/lu';
+import { LuCircleCheck, LuMoon, LuSun } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
 import { useTheme } from '../../../context/ThemeContext';
 import { useAuthForms } from '../../../hooks/useAuthForms';
@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button';
 import Field from '../../ui/Field';
 import { IconButton } from '../../ui/IconButton';
 import Input from '../../ui/Input';
+import PasswordField from '../../ui/PasswordField';
 import Seg from '../../ui/Seg';
 import './auth.css';
 
@@ -26,26 +27,6 @@ const GOOGLE = (
     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
   </svg>
 );
-
-/** Field can't be used here: it labels a single child, and this one has the input plus a toggle. */
-function PasswordField({ label, value, onChange, autoComplete }) {
-  const [visible, setVisible] = useState(false);
-  const id = useId();
-  return (
-    <div className="v2-field au-pass">
-      <label className="v2-field__label" htmlFor={id}>{label}</label>
-      <Input id={id} type={visible ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} />
-      <IconButton
-        // Fixed name; aria-pressed carries the state (a changing name + pressed reads as a double toggle).
-        label="Show password"
-        aria-pressed={visible}
-        onClick={() => setVisible((v) => !v)}
-      >
-        {visible ? <LuEyeOff aria-hidden="true" /> : <LuEye aria-hidden="true" />}
-      </IconButton>
-    </div>
-  );
-}
 
 function GoogleButton({ onClick }) {
   return (

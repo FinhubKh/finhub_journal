@@ -311,6 +311,13 @@
 .v2-badge[data-tone="good"] { background: color-mix(in oklab, var(--good) 18%, transparent); color: var(--good); }
 .v2-badge[data-tone="bad"] { background: color-mix(in oklab, var(--bad) 18%, transparent); color: var(--bad); }
 .v2-badge[data-tone="warn"] { background: color-mix(in oklab, var(--warn) 20%, transparent); color: var(--warn); }
+.v2-badge[data-tone="accent"] { background: color-mix(in oklab, var(--accent) 18%, transparent); color: var(--accent); }
+
+/* ── Password field (input + show toggle) ──────────────── */
+.v2-pass { position: relative; }
+.v2-pass .v2-input { padding-right: 44px; }
+.v2-pass .v2-iconbtn { position: absolute; right: 0; bottom: 0; border-radius: 10px; }
+.v2 .v2-pass .v2-iconbtn:focus-visible { outline-offset: -2px; }
 
 /* ── Table ─────────────────────────────────────────────── */
 /* Only contain sideways overscroll: vertical wheel/touch must still reach the page on mobile. */

@@ -43,10 +43,6 @@
 .au-title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .au-sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); }
 .au-form { display: flex; flex-direction: column; gap: 14px; }
-.au-pass { position: relative; }
-.au-pass .v2-input { padding-right: 44px; }
-.au-pass .v2-iconbtn { position: absolute; right: 0; bottom: 0; border-radius: 10px; }
-.v2 .au-pass .v2-iconbtn:focus-visible { outline-offset: -2px; }
 .au-check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
 .au-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .au-submit { width: 100%; }

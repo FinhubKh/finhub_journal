@@ -98,7 +98,7 @@
 
 /* ── SIAC pill ────────────────────────────────────────── */
 .hc-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
-.hc-dot[data-tone="eligible"] { background: var(--good); }
+.hc-dot[data-tone="eligible"] { background: var(--accent); }
 .hc-dot[data-tone="unconfigured"] { background: var(--line-2); }
 
 /* ── Sync progress dialog ─────────────────────────────── */
