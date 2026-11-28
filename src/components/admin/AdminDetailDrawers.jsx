@@ -1,29 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { LuArrowLeft, LuX } from 'react-icons/lu';
-import { adminGetAccountDetail, adminGetUserDetail } from '../../api/admin';
+import { useAdminAccountDetail, useAdminUserDetail } from '../../hooks/useAdminDetail';
+import { useUserLimitsForm } from '../../hooks/useAdminLimits';
+import { LIMITS_COPY, MAX_LIMIT, defaultLimitPlaceholder } from '../../lib/adminLimits';
+import { DETAIL_COPY } from '../../lib/adminView';
 import {
   btnDanger, btnGhost, btnOutline, btnSm, card, emptyState, input, label, msgError, msgSuccess, tableTd, tableTh,
 } from '../../lib/ui';
-
-function fmtMoney(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '—';
-  return n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
-}
-
-function fmtDate(value) {
-  if (!value) return '—';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString();
-}
-
-function fmtPct(wins, total) {
-  const t = Number(total) || 0;
-  if (!t) return '—';
-  return `${(((Number(wins) || 0) / t) * 100).toFixed(1)}%`;
-}
 
 function DetailShell({ title, subtitle, onClose, children, footer }) {
   useEffect(() => {
@@ -102,60 +86,10 @@ function Section({ title, children, action }) {
   );
 }
 
-function limitFieldValue(value) {
-  return value == null ? '' : String(value);
-}
-
-/** Blank → null (use platform default); otherwise a whole number 0–1000. */
-function parseOverride(value, name) {
-  if (String(value).trim() === '') return null;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 0 || n > 1000) {
-    throw new Error(`${name} must be blank or a whole number between 0 and 1000.`);
-  }
-  return n;
-}
-
 function UserLimitsSection({ userId, limitRow, defaultLimits, onSaveLimits }) {
-  const [form, setForm] = useState({ maxTradingAccounts: '', maxBacktests: '' });
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
-
-  const accountOverride = limitRow?.max_trading_accounts_override;
-  const backtestOverride = limitRow?.max_backtests_override;
-  const hasOverride = accountOverride != null || backtestOverride != null;
-
-  useEffect(() => {
-    setForm({
-      maxTradingAccounts: limitFieldValue(accountOverride),
-      maxBacktests: limitFieldValue(backtestOverride),
-    });
-  }, [userId, accountOverride, backtestOverride]);
-
-  async function save(next) {
-    setMsg(null);
-    setBusy(true);
-    try {
-      await onSaveLimits(userId, next);
-      setMsg({ type: 'success', text: 'Limits saved.' });
-    } catch (e) {
-      setMsg({ type: 'error', text: e.message || 'Could not save limits.' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSave(e) {
-    e.preventDefault();
-    try {
-      await save({
-        maxTradingAccounts: parseOverride(form.maxTradingAccounts, 'Trading accounts'),
-        maxBacktests: parseOverride(form.maxBacktests, 'Backtesting strategies'),
-      });
-    } catch (err) {
-      setMsg({ type: 'error', text: err.message });
-    }
-  }
+  const {
+    form, setField, busy, msg, hasOverride, handleSave, resetToDefault,
+  } = useUserLimitsForm({ userId, limitRow, onSaveLimits });
 
   if (!onSaveLimits) return null;
 
@@ -163,7 +97,7 @@ function UserLimitsSection({ userId, limitRow, defaultLimits, onSaveLimits }) {
     <Section title="Limits">
       <form className={`${card} space-y-4 p-4`} onSubmit={handleSave}>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Leave blank to use the platform default.
+          {LIMITS_COPY.userHint}
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
@@ -175,11 +109,11 @@ function UserLimitsSection({ userId, limitRow, defaultLimits, onSaveLimits }) {
               className={input}
               type="number"
               min={0}
-              max={1000}
+              max={MAX_LIMIT}
               step={1}
-              placeholder={defaultLimits ? `Default (${defaultLimits.maxTradingAccounts})` : 'Default'}
+              placeholder={defaultLimitPlaceholder(defaultLimits, 'maxTradingAccounts')}
               value={form.maxTradingAccounts}
-              onChange={(e) => setForm((f) => ({ ...f, maxTradingAccounts: e.target.value }))}
+              onChange={(e) => setField('maxTradingAccounts', e.target.value)}
             />
           </div>
           <div>
@@ -191,11 +125,11 @@ function UserLimitsSection({ userId, limitRow, defaultLimits, onSaveLimits }) {
               className={input}
               type="number"
               min={0}
-              max={1000}
+              max={MAX_LIMIT}
               step={1}
-              placeholder={defaultLimits ? `Default (${defaultLimits.maxBacktests})` : 'Default'}
+              placeholder={defaultLimitPlaceholder(defaultLimits, 'maxBacktests')}
               value={form.maxBacktests}
-              onChange={(e) => setForm((f) => ({ ...f, maxBacktests: e.target.value }))}
+              onChange={(e) => setField('maxBacktests', e.target.value)}
             />
           </div>
         </div>
@@ -206,7 +140,7 @@ function UserLimitsSection({ userId, limitRow, defaultLimits, onSaveLimits }) {
               className={btnGhost}
               type="button"
               disabled={busy}
-              onClick={() => void save({ maxTradingAccounts: null, maxBacktests: null })}
+              onClick={() => void resetToDefault()}
             >
               Reset to default
             </button>
@@ -230,37 +164,13 @@ export function AdminUserDetailDrawer({
   defaultLimits,
   onSaveLimits,
 }) {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [data, setData] = useState(null);
-
-  useEffect(() => {
-    if (!userId) return undefined;
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const detail = await adminGetUserDetail(userId);
-        if (!cancelled) setData(detail);
-      } catch (e) {
-        if (!cancelled) setError(e.message || 'Could not load user detail.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [userId]);
-
-  const profile = data?.profile;
-  const summary = data?.summary || {};
-  const accounts = data?.accounts || [];
-  const teams = data?.teams || [];
+  const { loading, error, view } = useAdminUserDetail(userId);
+  const { profile } = view;
 
   return (
     <DetailShell
-      title={profile?.display_name || profile?.email || 'User detail'}
-      subtitle={profile?.email}
+      title={view.title}
+      subtitle={view.subtitle}
       onClose={onClose}
       footer={(
         <div className="flex flex-wrap justify-end gap-2">
@@ -278,20 +188,12 @@ export function AdminUserDetailDrawer({
         </div>
       )}
     >
-      {loading ? <div className={emptyState}>Loading user…</div> : null}
+      {loading ? <div className={emptyState}>{DETAIL_COPY.loadingUser}</div> : null}
       {error ? <p className={msgError}>{error}</p> : null}
 
       {!loading && profile ? (
         <div className="space-y-6">
-          <StatGrid
-            items={[
-              { label: 'Role', value: profile.role || '—' },
-              { label: 'Joined', value: fmtDate(profile.created_at) },
-              { label: 'Accounts', value: summary.account_count ?? accounts.length },
-              { label: 'Trades', value: summary.trade_count ?? 0 },
-              { label: 'Total PnL', value: fmtMoney(summary.total_pnl) },
-            ]}
-          />
+          <StatGrid items={view.stats} />
 
           <UserLimitsSection
             userId={profile.id}
@@ -300,9 +202,9 @@ export function AdminUserDetailDrawer({
             onSaveLimits={onSaveLimits}
           />
 
-          <Section title={`Accounts (${accounts.length})`}>
-            {accounts.length === 0 ? (
-              <p className="text-sm text-zinc-500">No trading accounts.</p>
+          <Section title={`Accounts (${view.accounts.length})`}>
+            {view.accounts.length === 0 ? (
+              <p className="text-sm text-zinc-500">{DETAIL_COPY.noAccounts}</p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                 <table className="w-full min-w-[640px] border-collapse text-left">
@@ -316,21 +218,15 @@ export function AdminUserDetailDrawer({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {accounts.map((account) => (
+                    {view.accounts.map((account) => (
                       <tr key={account.id}>
                         <td className={tableTd}>
                           <div className="font-semibold text-zinc-900 dark:text-zinc-100">{account.name}</div>
-                          <div className="text-xs text-zinc-500">
-                            {[account.account_type, account.broker].filter(Boolean).join(' · ') || '—'}
-                          </div>
+                          <div className="text-xs text-zinc-500">{account.meta}</div>
                         </td>
-                        <td className={tableTd}>
-                          {account.risk_track
-                            ? `${account.risk_track}${account.risk_eligible ? ' · eligible' : ' · open'}`
-                            : 'Not set'}
-                        </td>
-                        <td className={tableTd}>{account.trade_count ?? 0}</td>
-                        <td className={tableTd}>{fmtMoney(account.total_pnl)}</td>
+                        <td className={tableTd}>{account.siac}</td>
+                        <td className={tableTd}>{account.trades}</td>
+                        <td className={tableTd}>{account.pnl}</td>
                         <td className={`${tableTd} text-right`}>
                           <button
                             type="button"
@@ -348,18 +244,18 @@ export function AdminUserDetailDrawer({
             )}
           </Section>
 
-          <Section title={`Teams (${teams.length})`}>
-            {teams.length === 0 ? (
-              <p className="text-sm text-zinc-500">Not on any team.</p>
+          <Section title={`Teams (${view.teams.length})`}>
+            {view.teams.length === 0 ? (
+              <p className="text-sm text-zinc-500">{DETAIL_COPY.noTeams}</p>
             ) : (
               <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
-                {teams.map((team) => (
+                {view.teams.map((team) => (
                   <li key={team.id} className="flex items-center justify-between gap-3 px-3.5 py-3 text-sm">
                     <div>
                       <div className="font-medium text-zinc-900 dark:text-zinc-100">{team.name}</div>
-                      <div className="text-xs text-zinc-500">[{team.tag}] · {team.role || 'member'}</div>
+                      <div className="text-xs text-zinc-500">{team.meta}</div>
                     </div>
-                    <div className="text-xs text-zinc-500">{fmtDate(team.joined_at)}</div>
+                    <div className="text-xs text-zinc-500">{team.joined}</div>
                   </li>
                 ))}
               </ul>
@@ -378,37 +274,13 @@ export function AdminAccountDetailDrawer({
   onDeleteAccount,
   busyId,
 }) {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [data, setData] = useState(null);
-
-  useEffect(() => {
-    if (!accountId) return undefined;
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const detail = await adminGetAccountDetail(accountId);
-        if (!cancelled) setData(detail);
-      } catch (e) {
-        if (!cancelled) setError(e.message || 'Could not load account detail.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [accountId]);
-
-  const account = data?.account;
-  const owner = data?.owner;
-  const stats = data?.stats || {};
-  const trades = data?.trades || data?.recent_trades || [];
+  const { loading, error, view } = useAdminAccountDetail(accountId);
+  const { account, owner } = view;
 
   return (
     <DetailShell
-      title={account?.name || 'Account detail'}
-      subtitle={owner?.email ? `Owner · ${owner.email}` : undefined}
+      title={view.title}
+      subtitle={view.subtitle}
       onClose={onClose}
       footer={(
         <div className="flex flex-wrap justify-between gap-2">
@@ -435,58 +307,24 @@ export function AdminAccountDetailDrawer({
         </div>
       )}
     >
-      {loading ? <div className={emptyState}>Loading account…</div> : null}
+      {loading ? <div className={emptyState}>{DETAIL_COPY.loadingAccount}</div> : null}
       {error ? <p className={msgError}>{error}</p> : null}
 
       {!loading && account ? (
         <div className="space-y-6">
-          <StatGrid
-            items={[
-              { label: 'Type', value: account.account_type || '—' },
-              { label: 'Broker', value: account.broker || '—' },
-              { label: 'PnL mode', value: account.pnl_denomination || '—' },
-              { label: 'Starting balance', value: fmtMoney(account.starting_balance) },
-              { label: 'Connection', value: account.connection_status || '—' },
-              { label: 'Public', value: account.is_public ? 'Yes' : 'No' },
-              { label: 'Default', value: account.is_default ? 'Yes' : 'No' },
-              { label: 'Created', value: fmtDate(account.created_at) },
-            ]}
-          />
+          <StatGrid items={view.info} />
 
           <Section title="Performance">
-            <StatGrid
-              items={[
-                { label: 'Trades', value: stats.trade_count ?? 0 },
-                { label: 'Win rate', value: fmtPct(stats.wins, stats.trade_count) },
-                { label: 'Wins / Losses', value: `${stats.wins ?? 0} / ${stats.losses ?? 0}` },
-                { label: 'Total PnL', value: fmtMoney(stats.total_pnl) },
-                { label: 'Gross win', value: fmtMoney(stats.gross_win) },
-                { label: 'Gross loss', value: fmtMoney(stats.gross_loss) },
-                { label: 'Max drawdown', value: fmtMoney(stats.max_dd) },
-                { label: 'Stats updated', value: fmtDate(stats.updated_at) },
-              ]}
-            />
+            <StatGrid items={view.performance} />
           </Section>
 
           <Section title="SIAC eligibility">
-            <StatGrid
-              items={[
-                { label: 'Track', value: account.risk_track || 'Not set' },
-                { label: 'Eligible', value: account.risk_track ? (account.risk_eligible ? 'Yes' : 'No') : '—' },
-                {
-                  label: 'Failed rules',
-                  value: Array.isArray(account.risk_failed_rules) && account.risk_failed_rules.length
-                    ? account.risk_failed_rules.join(', ')
-                    : 'None',
-                },
-                { label: 'Checked', value: fmtDate(account.risk_checked_at) },
-              ]}
-            />
+            <StatGrid items={view.siac} />
           </Section>
 
-          <Section title={`All trades (${trades.length})`}>
-            {trades.length === 0 ? (
-              <p className="text-sm text-zinc-500">No trades yet.</p>
+          <Section title={`All trades (${view.trades.length})`}>
+            {view.trades.length === 0 ? (
+              <p className="text-sm text-zinc-500">{DETAIL_COPY.noTrades}</p>
             ) : (
               <div className="max-h-[28rem] overflow-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                 <table className="w-full min-w-[720px] border-collapse text-left">
@@ -502,15 +340,15 @@ export function AdminAccountDetailDrawer({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {trades.map((trade) => (
+                    {view.trades.map((trade) => (
                       <tr key={trade.id}>
-                        <td className={tableTd}>{trade.date || fmtDate(trade.close_time)}</td>
-                        <td className={tableTd}>{trade.symbol || '—'}</td>
-                        <td className={tableTd}>{trade.direction || '—'}</td>
-                        <td className={tableTd}>{trade.result || '—'}</td>
-                        <td className={tableTd}>{fmtMoney(trade.pnl_usd)}</td>
-                        <td className={tableTd}>{trade.r_value ?? '—'}</td>
-                        <td className={tableTd}>{trade.ticket ?? '—'}</td>
+                        <td className={tableTd}>{trade.date}</td>
+                        <td className={tableTd}>{trade.symbol}</td>
+                        <td className={tableTd}>{trade.side}</td>
+                        <td className={tableTd}>{trade.result}</td>
+                        <td className={tableTd}>{trade.pnl}</td>
+                        <td className={tableTd}>{trade.r}</td>
+                        <td className={tableTd}>{trade.ticket}</td>
                       </tr>
                     ))}
                   </tbody>
