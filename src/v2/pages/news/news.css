@@ -1,0 +1,195 @@
+/* ── News (economic calendar), prefix nw- ─────────────── */
+.nw-head { display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 0; }
+
+.nw-eyebrow {
+  color: var(--accent);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.nw-head__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.nw-week { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.nw-week__label { min-width: 0; font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; }
+.nw-week__today { margin-left: 8px; }
+.nw-sub { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: var(--fs-md); }
+.nw-stale { color: var(--warn); font-weight: 600; }
+.nw-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Currencies dropdown: the Menu trigger looks like a field. */
+.nw-cur > .v2-menu__trigger { padding: 0; border-radius: 12px; }
+
+.nw-cur__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--well);
+  color: var(--text);
+  font: 600 var(--fs-md) var(--font);
+  white-space: nowrap;
+}
+
+.nw-cur__btn svg { width: 16px; height: 16px; color: var(--faint); transition: transform 0.2s var(--ease); }
+.nw-cur > .v2-menu__trigger:hover .nw-cur__btn { border-color: var(--line-2); }
+.nw-cur > .v2-menu__trigger[aria-expanded="true"] .nw-cur__btn { border-color: var(--accent); }
+.nw-cur > .v2-menu__trigger[aria-expanded="true"] .nw-cur__btn svg { transform: rotate(180deg); }
+.nw-cur .v2-menu__pop { min-width: 200px; max-height: min(440px, 70dvh); overflow-y: auto; }
+
+/* Impact toggles. */
+.nw-impacts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--well);
+}
+
+.nw-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--faint);
+  font: 600 var(--fs-sm) var(--font);
+  cursor: pointer;
+}
+
+.nw-toggle:hover { color: var(--text); }
+.nw-toggle[aria-pressed="true"] { background: var(--glass-3); box-shadow: var(--rim), 0 1px 2px #0000001f; color: var(--text); }
+.nw-toggle[aria-pressed="false"] .nw-swatch { opacity: 0.4; }
+.v2 .nw-toggle:focus-visible { outline-offset: -2px; }
+
+/* Impact: violet shades plus the text label (never colour alone). */
+.nw-swatch { display: inline-block; flex-shrink: 0; width: 10px; height: 10px; border-radius: 3px; }
+.nw-swatch[data-impact="high"] { background: var(--accent); }
+.nw-swatch[data-impact="medium"] { background: color-mix(in oklab, var(--accent) 55%, transparent); }
+.nw-swatch[data-impact="low"] { background: color-mix(in oklab, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent); }
+.nw-swatch[data-impact="holiday"] { border: 1px dashed var(--faint); }
+
+/* ── Table ── */
+.nw-card { overflow: hidden; border-radius: var(--r-card); }
+.nw-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-md); }
+
+.nw-table thead th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--solid);
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.nw-table thead th.nw-num { text-align: right; }
+
+.nw-day th {
+  padding: 14px 14px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-align: left;
+}
+
+.nw-row td { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: top; }
+.nw-table tbody:last-child .nw-row:last-child td { border-bottom: 0; }
+.nw-time { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nw-impact { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); white-space: nowrap; }
+.nw-cur-cell { color: var(--text); font-weight: 600; }
+.nw-event { width: 100%; color: var(--text); overflow-wrap: anywhere; }
+.nw-num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.nw-num--actual { color: var(--text); font-weight: 700; }
+
+.nw-next {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The next upcoming event is outlined (box-shadow: outlines on table rows are unreliable). */
+.nw-row[data-next="true"] td { background: color-mix(in oklab, var(--accent) 7%, transparent); box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.nw-row[data-next="true"] td:first-child { box-shadow: inset 2px 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.nw-row[data-next="true"] td:last-child { box-shadow: inset -2px 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+
+/* ── States, attribution ── */
+.nw-empty { text-align: center; }
+.nw-empty__title { margin-bottom: 6px; font-weight: 600; }
+.nw-retry { margin-top: 12px; }
+.nw-attrib { padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
+
+/* ── Tablet: the event column needs the room ── */
+@media (max-width: 1023px) {
+  .nw-row td,
+  .nw-table thead th { padding-right: 10px; padding-left: 10px; }
+}
+
+/* ── Phone: each event is a block; time / impact / currency on top, event and numbers below ── */
+@media (max-width: 639px) {
+  .nw-week__label { font-size: var(--fs-2xl); }
+  .nw-controls,
+  .nw-impacts { width: 100%; }
+  .nw-cur,
+  .nw-cur > .v2-menu__trigger,
+  .nw-cur__btn { width: 100%; }
+  .nw-cur__btn { justify-content: space-between; }
+  .nw-toggle { flex: 1 0 auto; justify-content: center; }
+
+  .nw-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .nw-table,
+  .nw-table tbody,
+  .nw-day,
+  .nw-day th { display: block; }
+
+  .nw-row { display: block; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .nw-table tbody:last-child .nw-row:last-child { border-bottom: 0; }
+  .nw-row td { display: inline; padding: 0; border: 0; margin-right: 10px; }
+  .nw-row td:last-child { margin-right: 0; }
+  .nw-cur-cell::after { content: ""; display: block; height: 4px; }
+  .nw-event { width: auto; }
+
+  .nw-num::before {
+    content: attr(data-label) " ";
+    color: var(--faint);
+    font-family: var(--font);
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .nw-row[data-next="true"] { background: color-mix(in oklab, var(--accent) 7%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+  .nw-row[data-next="true"] td,
+  .nw-row[data-next="true"] td:first-child,
+  .nw-row[data-next="true"] td:last-child { background: none; box-shadow: none; }
+}

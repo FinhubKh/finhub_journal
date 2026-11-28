@@ -13,6 +13,7 @@ export const PRIMARY_NAV = [
   { id: 'overview', label: 'Overview', path: `${V2_DASHBOARD}/overview` },
   { id: 'log', label: 'Log', path: `${V2_DASHBOARD}/log` },
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
+  { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'backtests', label: 'Backtests', path: `${V2_DASHBOARD}/backtests` },
   { id: 'checklist', label: 'Checklist', path: `${V2_DASHBOARD}/checklist` },
   { id: 'compound', label: 'Compound', path: `${V2_DASHBOARD}/compound` },
@@ -34,6 +35,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'overview', page: 'overview', fill: true },
   { path: 'log', page: 'log', fill: true },
   { path: 'calendar', page: 'calendar', fill: false },
+  { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'checklist', page: 'checklist', fill: true },
   { path: 'compound', page: 'compound', fill: true },
   { path: 'leaderboard', page: 'leaderboard', fill: false },
@@ -48,10 +50,10 @@ export function navItemForPath(pathname) {
   return ALL_NAV.find((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)) || null;
 }
 
-/** Classic tab aliases (kept in sync with DashboardPage.jsx). */
+/** Classic tab aliases (DashboardPage.jsx; classic has no economic calendar any more, v2 does). */
 const TAB_ALIASES = {
   news: 'overview',
-  'economic-calendar': 'overview',
+  'economic-calendar': 'news',
   'world-news': 'overview',
   'ai-advisor': 'overview',
   setup: 'accounts',
@@ -71,6 +73,9 @@ export function legacyTabToV2Path(tab, section = null) {
 /** Tabs classic renders from router state rather than the URL. */
 const CLASSIC_STATE_TABS = new Set(['overview', 'log', 'calendar', 'checklist', 'compound', 'leaderboard', 'settings']);
 
+/** v2-only pages: classic has no version, so they open the classic Overview. */
+const V2_ONLY_PAGES = new Set(['economic-calendar', 'macro']);
+
 /** Where "Open in classic" and "Back to classic" go for a v2 pathname. */
 export function toClassicTarget(pathname) {
   const classic = stripBase(V2_BASE, pathname);
@@ -78,6 +83,7 @@ export function toClassicTarget(pathname) {
   if (/^\/admin(\/|$)/.test(classic)) return { to: '/admin', state: undefined };
   const match = classic.match(/^\/dashboard\/([a-z-]+)\/?$/);
   if (match && CLASSIC_STATE_TABS.has(match[1])) return { to: '/dashboard', state: { tab: match[1] } };
+  if (match && V2_ONLY_PAGES.has(match[1])) return { to: '/dashboard', state: { tab: 'overview' } };
   return { to: classic, state: undefined };
 }
 
