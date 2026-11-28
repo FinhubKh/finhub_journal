@@ -1,3 +1,5 @@
+import { dateInZone } from './dates.js';
+
 /**
  * Forex Factory weekly feed → the payload of public.replace_economic_week.
  * Pure ES module (no Deno or Node globals) so the Edge Function and Vitest share it.
@@ -9,9 +11,23 @@
  *   "Day 2") are still read when present.
  * - Holidays (impact "Holiday") carry an arbitrary time; they are all-day events.
  * - Values are free text: "0.3%", "250M", "<0.1%", "3.37|1.1" (bond auctions); kept as given.
+ * - The week is the Sunday-to-Saturday week in US Eastern time. It is taken from each
+ *   instant's Eastern date, not from the date as written, so any offset works: a feed written
+ *   entirely in UTC ("…Z") lands in the same week (decision: accepted, not rejected).
+ *
+ * Tolerance: one bad event must not freeze the calendar. Malformed events and events outside
+ * the main week (the week holding a strict majority of the valid events) are dropped and
+ * reported; the run is rejected only when the feed is empty, has no main week, or more than
+ * MAX_BAD_EVENT_SHARE of its events are bad.
  */
 
 export const FF_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+
+/** More than this share of bad (dropped) events rejects the whole run. */
+export const MAX_BAD_EVENT_SHARE = 0.05;
+
+const FEED_ZONE = 'America/New_York';
+const LISTED_REASONS = 3;
 
 const IMPACTS = new Map([
   ['high', 'high'],
@@ -46,12 +62,12 @@ export function weekStartOf(ymd) {
   return day.toISOString().slice(0, 10);
 }
 
-/** Feed date → { startsAt: ISO UTC, localDate: the feed's own (US Eastern) calendar date }. */
+/** Feed date → { startsAt: ISO UTC, localDate: the instant's US Eastern calendar date }. */
 export function parseFeedDate(raw) {
   const match = FEED_DATE.exec(String(raw ?? '').trim());
   const time = match ? Date.parse(match[0]) : NaN;
   if (!match || Number.isNaN(time)) throw new Error(`bad date "${raw}"`);
-  return { startsAt: new Date(time).toISOString(), localDate: `${match[1]}-${match[2]}-${match[3]}` };
+  return { startsAt: new Date(time).toISOString(), localDate: dateInZone(time, FEED_ZONE) };
 }
 
 function parseEvent(item) {
@@ -76,33 +92,73 @@ function parseEvent(item) {
     forecast: feedValue(item.forecast),
     previous: feedValue(item.previous),
   };
-  return { event, weekStart: weekStartOf(localDate) };
+  return { event, localDate, weekStart: weekStartOf(localDate) };
+}
+
+/** "event 3: bad date …; event 9: …; and 2 more" (feed positions are 1-based). */
+function listReasons(dropped) {
+  const listed = dropped.slice(0, LISTED_REASONS).map((d) => `event ${d.index}: ${d.reason}`);
+  const more = dropped.length - LISTED_REASONS;
+  return more > 0 ? `${listed.join('; ')}; and ${more} more` : listed.join('; ');
+}
+
+/** The market_sync_status note of a run that dropped events, or null when none were. */
+export function droppedSummary(dropped, total) {
+  if (!dropped.length) return null;
+  return `Dropped ${dropped.length} of ${total} feed events: ${listReasons(dropped)}`;
+}
+
+/** The week holding a strict majority of the parsed events; throws when there is none. */
+function mainWeekOf(parsed) {
+  const counts = new Map();
+  for (const { weekStart } of parsed) counts.set(weekStart, (counts.get(weekStart) ?? 0) + 1);
+  const [week, count] = [...counts].sort(([, a], [, b]) => b - a)[0];
+  if (count * 2 > parsed.length) return week;
+  const spread = [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([w, n]) => `${w}: ${n} events`);
+  throw new Error(`Feed has no main week (${spread.join(', ')})`);
 }
 
 /**
- * Raw feed JSON → { weekStart, events } for replace_economic_week. Throws (and the sync then
- * changes nothing) when the feed is not a non-empty list, any event is malformed, or the
- * events span more than one Forex Factory week.
- * Ids: `currency|title|starts_at|n`, n counting duplicates of the same key in feed order.
+ * Raw feed JSON → { weekStart, events, dropped, total } for replace_economic_week.
+ *   dropped: [{ index (1-based feed position), reason }], malformed or outside the main week.
+ *   total:   the number of feed items.
+ * Throws (and the sync then changes nothing) when the feed is not a non-empty list, has no
+ * valid events or no main week, or more than MAX_BAD_EVENT_SHARE of its events are bad.
+ * Ids: `currency|title|starts_at|n`, n counting duplicates of the same key among the kept
+ * events in feed order.
  */
 export function parseForexFactoryFeed(raw) {
   if (!Array.isArray(raw)) throw new Error('Feed is not a list of events');
   if (raw.length === 0) throw new Error('Feed has no events');
-  const parsed = raw.map((item, i) => {
+  const dropped = [];
+  const parsed = [];
+  raw.forEach((item, i) => {
     try {
-      return parseEvent(item);
+      parsed.push({ index: i + 1, ...parseEvent(item) });
     } catch (e) {
-      throw new Error(`Feed event ${i + 1}: ${e.message}`);
+      dropped.push({ index: i + 1, reason: e.message });
     }
   });
-  const weeks = [...new Set(parsed.map((e) => e.weekStart))];
-  if (weeks.length !== 1) throw new Error(`Feed spans more than one week (${weeks.sort().join(', ')})`);
+  if (parsed.length === 0) throw new Error(`Feed has no valid events: ${listReasons(dropped)}`);
+  const weekStart = mainWeekOf(parsed);
+  const kept = parsed.filter((p) => {
+    if (p.weekStart === weekStart) return true;
+    dropped.push({ index: p.index, reason: `outside the week of ${weekStart} (${p.localDate} Eastern)` });
+    return false;
+  });
+  dropped.sort((a, b) => a.index - b.index);
+  if (dropped.length > raw.length * MAX_BAD_EVENT_SHARE) {
+    throw new Error(
+      `Feed rejected: ${dropped.length} of ${raw.length} events are bad `
+      + `(more than ${MAX_BAD_EVENT_SHARE * 100}%): ${listReasons(dropped)}`,
+    );
+  }
   const counts = new Map();
-  const events = parsed.map(({ event }) => {
+  const events = kept.map(({ event }) => {
     const key = `${event.currency}|${event.title}|${event.starts_at}`;
     const n = counts.get(key) ?? 0;
     counts.set(key, n + 1);
     return { id: `${key}|${n}`, ...event };
   });
-  return { weekStart: weeks[0], events };
+  return { weekStart, events, dropped, total: raw.length };
 }

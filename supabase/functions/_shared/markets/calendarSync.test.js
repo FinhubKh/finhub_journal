@@ -3,6 +3,7 @@ import { runCalendarSync } from './calendarSync.js';
 import { secretMatches } from './secret.js';
 import { errorText, failurePatch, redactSecrets, successPatch } from './status.js';
 import edgeCases from './fixtures/ff-edge-cases.json';
+import dstWeek from './fixtures/ff-week-2026-11-01-dst.json';
 
 const NOW = new Date('2026-11-28T06:15:00.000Z');
 
@@ -20,7 +21,7 @@ describe('runCalendarSync', () => {
   it('replaces the feed week and records success', async () => {
     const d = deps();
     const res = await runCalendarSync(d);
-    expect(res).toEqual({ ok: true, weekStart: '2026-11-22', events: 12, result: { upserted: 12, deleted: 0 } });
+    expect(res).toEqual({ ok: true, weekStart: '2026-11-22', events: 12, dropped: 0, result: { upserted: 12, deleted: 0 } });
     expect(d.replaceWeek).toHaveBeenCalledTimes(1);
     const [weekStart, events] = d.replaceWeek.mock.calls[0];
     expect(weekStart).toBe('2026-11-22');
@@ -31,6 +32,31 @@ describe('runCalendarSync', () => {
       last_error: null,
       last_error_at: null,
     });
+  });
+
+  it('drops and reports a bad event instead of freezing the week', async () => {
+    const d = deps({ fetchFeed: vi.fn(async () => dstWeek) });
+    const res = await runCalendarSync(d);
+    expect(res).toMatchObject({ ok: true, weekStart: '2026-11-01', events: 23, dropped: 1 });
+    const [weekStart, events] = d.replaceWeek.mock.calls[0];
+    expect(weekStart).toBe('2026-11-01');
+    expect(events).toHaveLength(23);
+    expect(events.map((e) => e.title)).not.toContain('OPEC Meetings');
+    expect(d.recordStatus).toHaveBeenCalledWith({
+      last_success_at: '2026-11-28T06:15:00.000Z',
+      last_error: 'Dropped 1 of 24 feed events: event 1: outside the week of 2026-11-01 (2026-10-31 Eastern)',
+      last_error_at: '2026-11-28T06:15:00.000Z',
+    });
+  });
+
+  it('changes nothing when too many events are bad', async () => {
+    const broken = dstWeek.map((e, i) => (i < 3 ? { ...e, impact: 'Severe' } : e));
+    const d = deps({ fetchFeed: vi.fn(async () => broken) });
+    const res = await runCalendarSync(d);
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/^Feed rejected: 3 of 24 events are bad \(more than 5%\): event 1: unknown impact "Severe"; /);
+    expect(d.replaceWeek).not.toHaveBeenCalled();
+    expect(d.recordStatus).toHaveBeenCalledWith({ last_error: res.error, last_error_at: '2026-11-28T06:15:00.000Z' });
   });
 
   it('changes nothing when the fetch fails', async () => {

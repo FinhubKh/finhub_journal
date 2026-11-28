@@ -1,8 +1,9 @@
 // ============================================================
 // FinhubKH Journal — economic-calendar-sync Edge Function
 // Every 15 minutes (pg_cron + pg_net): fetch the Forex Factory weekly feed and replace that
-// week in public.economic_events (public.replace_economic_week). On any fetch or parse
-// failure nothing changes; the error goes to public.market_sync_status.
+// week in public.economic_events (public.replace_economic_week). A few bad events are
+// dropped and noted in public.market_sync_status; on a fetch failure or a broken feed
+// nothing changes and the error goes there instead.
 // The logic is in ../_shared/markets/*.js (unit tested in Vitest); this file only wires I/O.
 // Called by the cron job only, with the x-sync-secret header (MARKETS_SYNC_SECRET).
 // ============================================================
