@@ -1,3 +1,4 @@
+import { requestError } from './status.js';
 import { indicatorRows } from './transforms.js';
 
 /**
@@ -15,6 +16,20 @@ export const BIS_DATA_URL = 'https://stats.bis.org/api/v1/data/WS_CBPOL';
 export function bisDataUrl(key, startPeriod) {
   return `${BIS_DATA_URL}/${encodeURIComponent(key)}/all?startPeriod=${encodeURIComponent(startPeriod)}`
     + '&format=csv&detail=dataonly';
+}
+
+/**
+ * fetchBisCsv for runMacroSync: getText(url) does the request (edge.ts fetchText). Errors are
+ * rethrown as "BIS request failed for <key> (…)", without the URL, as for FRED.
+ */
+export function bisCsvFetcher(getText) {
+  return async (key, startPeriod) => {
+    try {
+      return await getText(bisDataUrl(key, startPeriod));
+    } catch (e) {
+      throw requestError('BIS', key, e);
+    }
+  };
 }
 
 /** One CSV line → fields ("a,""b"",c" style quoting). */

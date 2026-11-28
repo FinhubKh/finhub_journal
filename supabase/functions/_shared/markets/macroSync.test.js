@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NO_FRED_KEY, runMacroSync } from './macroSync.js';
+import { NO_FRED_KEY, postgrestInList, runMacroSync } from './macroSync.js';
 
 const NOW = new Date('2026-11-28T06:00:00.000Z');
 
@@ -27,6 +27,7 @@ function deps(overrides = {}) {
     fetchObservations: vi.fn(async () => fredJson()),
     loadCalendarEvents: vi.fn(async () => calendarEvents),
     upsertRows: vi.fn(async () => {}),
+    deleteOtherSources: vi.fn(async () => {}),
     recordStatus: vi.fn(async () => {}),
     now: () => NOW,
     ...overrides,
@@ -43,7 +44,7 @@ describe('runMacroSync', () => {
     expect(d.fetchObservations).toHaveBeenCalledWith('UNRATE', '2015-01-01');
     expect(d.loadCalendarEvents).toHaveBeenCalledWith({
       currencies: ['EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'NZD'],
-      titles: ['Unemployment Rate', 'CPI y/y', 'National CPI y/y', 'National Core CPI y/y', 'Median CPI y/y'],
+      titles: ['Unemployment Rate', 'CPI y/y', 'National Core CPI y/y', 'Median CPI y/y'],
     });
     // 8 BIS + 18 FRED series + the one calendar pair with a value.
     expect(d.upsertRows).toHaveBeenCalledTimes(27);
@@ -58,6 +59,41 @@ describe('runMacroSync', () => {
     expect(res.failures).toEqual([]);
     expect(res.unavailable).toEqual(['EUR unemployment', 'JPY cpi_yoy', 'AUD cpi_yoy', 'CAD cpi_yoy', 'NZD cpi_yoy']);
     expect(d.recordStatus).toHaveBeenCalledWith({ last_success_at: NOW.toISOString(), last_error: null, last_error_at: null });
+  });
+
+  it('removes rows of other sources after writing a pair, so a history never mixes sources', async () => {
+    const d = deps();
+    await runMacroSync(d);
+    // Once per written pair: 8 BIS + 18 FRED + 1 calendar.
+    expect(d.deleteOtherSources).toHaveBeenCalledTimes(27);
+    expect(d.deleteOtherSources).toHaveBeenCalledWith({ currency: 'USD', indicator: 'policy_rate', sources: ['bis:D.US'] });
+    expect(d.deleteOtherSources).toHaveBeenCalledWith({ currency: 'USD', indicator: 'unemployment', sources: ['fred:UNRATE'] });
+    expect(d.deleteOtherSources).toHaveBeenCalledWith({ currency: 'GBP', indicator: 'cpi_yoy', sources: ['calendar:CPI y/y'] });
+    // Each delete follows its own upsert.
+    const upsertOrder = d.upsertRows.mock.invocationCallOrder;
+    const deleteOrder = d.deleteOtherSources.mock.invocationCallOrder;
+    expect(Math.min(...deleteOrder)).toBeGreaterThan(Math.min(...upsertOrder));
+    // Pairs without values are left alone.
+    expect(d.deleteOtherSources).not.toHaveBeenCalledWith(expect.objectContaining({ currency: 'NZD', indicator: 'cpi_yoy' }));
+  });
+
+  it('does not remove anything when the upsert failed', async () => {
+    const d = deps({ upsertRows: vi.fn(async (rows) => { if (rows[0].source === 'fred:UNRATE') throw new Error('upsert failed'); }) });
+    const res = await runMacroSync(d);
+    expect(d.deleteOtherSources).not.toHaveBeenCalledWith(expect.objectContaining({ currency: 'USD', indicator: 'unemployment' }));
+    expect(res.failures).toEqual(['USD unemployment (UNRATE): upsert failed']);
+  });
+
+  it('keeps the written rows and reports it when the clean-up fails', async () => {
+    const d = deps({
+      deleteOtherSources: vi.fn(async ({ currency, indicator }) => {
+        if (currency === 'GBP' && indicator === 'cpi_yoy') throw new Error('permission denied');
+      }),
+    });
+    const res = await runMacroSync(d);
+    expect(res.ok).toBe(true);
+    expect(res.written).toBe((await runMacroSync(deps())).written);
+    expect(res.failures).toEqual(['GBP cpi_yoy (calendar): other sources not removed: permission denied']);
   });
 
   it('skips and reports one failing series, keeping the others', async () => {
@@ -123,5 +159,13 @@ describe('runMacroSync', () => {
     const d = deps({ recordStatus: vi.fn(async () => { throw new Error('status down'); }) });
     const res = await runMacroSync(d);
     expect(res.failures).toEqual(['status: status down']);
+  });
+});
+
+describe('postgrestInList', () => {
+  it('quotes each value for a PostgREST in.(…) filter', () => {
+    expect(postgrestInList(['fred:UNRATE'])).toBe('("fred:UNRATE")');
+    expect(postgrestInList(['calendar:CPI y/y', 'bis:D.US'])).toBe('("calendar:CPI y/y","bis:D.US")');
+    expect(postgrestInList(['a "b", (c)\\d'])).toBe('("a \\"b\\", (c)\\\\d")');
   });
 });

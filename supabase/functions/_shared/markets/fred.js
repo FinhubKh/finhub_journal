@@ -1,3 +1,4 @@
+import { requestError } from './status.js';
 import { indicatorRows } from './transforms.js';
 
 /**
@@ -15,6 +16,20 @@ export function fredObservationsUrl(seriesId, apiKey, observationStart) {
     ['observation_start', observationStart],
   ].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   return `${FRED_OBSERVATIONS_URL}?${query}`;
+}
+
+/**
+ * fetchObservations for runMacroSync: getJson(url) does the request (edge.ts fetchJson). Any
+ * fetch or HTTP error is rethrown as "FRED request failed for <id> (…)", without the URL.
+ */
+export function fredObservationsFetcher(getJson, apiKey) {
+  return async (seriesId, observationStart) => {
+    try {
+      return await getJson(fredObservationsUrl(seriesId, apiKey, observationStart));
+    } catch (e) {
+      throw requestError('FRED', seriesId, e);
+    }
+  };
 }
 
 /** FRED JSON → [{ date, value }] ascending; missing values ('.') are dropped. */

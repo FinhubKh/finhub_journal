@@ -47,6 +47,30 @@ describe('seriesFor', () => {
       { period: '2026-10-01', value: 3.1, source: 'fred:X' },
     ]);
   });
+
+  it('skips rows without a value instead of reading them as 0', () => {
+    const rows = [
+      row('USD', 'cpi_yoy', '2026-08-01', null),
+      row('USD', 'cpi_yoy', '2026-09-01', ''),
+      row('USD', 'cpi_yoy', '2026-10-01', 0),
+      row('USD', 'cpi_yoy', '2026-11-01', undefined),
+    ];
+    expect(seriesFor(rows, 'USD', 'cpi_yoy')).toEqual([{ period: '2026-10-01', value: 0, source: 'fred:X' }]);
+  });
+
+  it('keeps one point per period (the last row), so a duplicate never reads as "unchanged"', () => {
+    const rows = [
+      row('USD', 'cpi_yoy', '2026-09-01', 2.9),
+      row('USD', 'cpi_yoy', '2026-10-01T00:00:00', 3.0, 'fred:OLD'),
+      row('USD', 'cpi_yoy', '2026-10-01', 3.1),
+    ];
+    const s = seriesFor(rows, 'USD', 'cpi_yoy');
+    expect(s).toEqual([
+      { period: '2026-09-01', value: 2.9, source: 'fred:X' },
+      { period: '2026-10-01', value: 3.1, source: 'fred:X' },
+    ]);
+    expect(summariseIndicator(s, 'USD', 'cpi_yoy')).toMatchObject({ trend: 'up', previousText: '2.9%' });
+  });
 });
 
 describe('trend', () => {
@@ -54,9 +78,16 @@ describe('trend', () => {
     expect(trendOf(4, 3.75)).toBe('up');
     expect(trendOf(3.5, 3.75)).toBe('down');
     expect(trendOf(3.75, 3.75)).toBe('flat');
-    expect(trendOf(3.75, null)).toBe('flat');
     expect(trendText('flat')).toBe('unchanged');
     expect(trendText('up')).toBe('up');
+  });
+
+  it('has no trend when there is nothing to compare with', () => {
+    expect(trendOf(3.75, null)).toBeNull();
+    expect(trendOf(3.75, undefined)).toBeNull();
+    expect(trendText(null)).toBeNull();
+    const single = summariseIndicator([{ period: '2026-10-01', value: 4.1, source: 'fred:UNRATE' }], 'USD', 'unemployment');
+    expect(single).toMatchObject({ trend: null, previousText: null, latestText: '4.1%' });
   });
 
   it('compares a policy rate with its last different level', () => {
@@ -108,10 +139,18 @@ describe('summariseIndicator', () => {
     });
   });
 
-  it('keeps the last 24 points for the sparkline and flags calendar values', () => {
-    const rows = Array.from({ length: 30 }, (_, i) => row('GBP', 'cpi_yoy', `2024-${String((i % 12) + 1).padStart(2, '0')}-${String(Math.floor(i / 12) + 10)}`, i, 'calendar:CPI y/y'));
-    const summary = summariseIndicator(seriesFor(rows, 'GBP', 'cpi_yoy'), 'GBP', 'cpi_yoy');
-    expect(summary.spark).toHaveLength(24);
+  it('keeps the newest 24 points, in period order, for the sparkline and flags calendar values', () => {
+    // 30 monthly releases, Jan 2024 to Jun 2026; value = month number (0..29). Rows arrive
+    // newest first with odd and even months interleaved, i.e. not in period order.
+    const monthly = Array.from({ length: 30 }, (_, i) => {
+      const period = `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-15`;
+      return row('GBP', 'cpi_yoy', period, i, 'calendar:CPI y/y');
+    });
+    const shuffled = [...monthly.filter((_, i) => i % 2 === 1).reverse(), ...monthly.filter((_, i) => i % 2 === 0)];
+    expect(shuffled.map((r) => r.value).slice(0, 3)).toEqual([29, 27, 25]);
+    const summary = summariseIndicator(seriesFor(shuffled, 'GBP', 'cpi_yoy'), 'GBP', 'cpi_yoy');
+    expect(summary.spark).toEqual(Array.from({ length: 24 }, (_, i) => i + 6));
+    expect(summary.latest).toBe(29);
     expect(summary.fromCalendar).toBe(true);
   });
 

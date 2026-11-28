@@ -55,6 +55,22 @@ describe('macro series config', () => {
     expect(macroSeriesFor('CHF', 'unemployment').note).toBe('ILO rate, quarterly');
   });
 
+  it('takes CAD and JPY CPI from the one calendar title it is, and says it is not headline CPI', () => {
+    expect(macroSeriesFor('CAD', 'cpi_yoy')).toMatchObject({
+      kind: 'calendar',
+      titles: ['Median CPI y/y'],
+      note: 'CPI-median (a Bank of Canada core measure), not headline CPI',
+    });
+    expect(macroSeriesFor('JPY', 'cpi_yoy')).toMatchObject({
+      kind: 'calendar',
+      titles: ['National Core CPI y/y'],
+      note: 'national core CPI (excludes fresh food), not headline CPI',
+    });
+    for (const entry of macroSeriesList().filter((e) => e.kind === 'calendar')) {
+      expect(entry.titles).toHaveLength(1);
+    }
+  });
+
   it('looks up one pair', () => {
     expect(macroSeriesFor('JPY', 'policy_rate')).toEqual({
       kind: 'bis', bisKey: 'D.JP', transform: 'monthly_last', period: 'month',

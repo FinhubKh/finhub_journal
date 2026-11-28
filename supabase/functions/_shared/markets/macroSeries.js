@@ -5,8 +5,9 @@
  *   kind 'bis'      BIS WS_CBPOL policy rates (no key), checked 2026-11-28; daily, stored as the
  *                   last value of each month.
  *   kind 'fred'     FRED series, checked 2026-11-28 (needs FRED_API_KEY).
- *   kind 'calendar' no current series: derived from saved economic_events actuals (titles in
- *                   order of preference), labelled by release date.
+ *   kind 'calendar' no current series: derived from saved economic_events actuals, labelled by
+ *                   release date. One title per pair, so the note always describes what is
+ *                   shown (fallback.js still takes several, in order of preference).
  *   transform       see transforms.js. period 'month' | 'quarter' | 'release'.
  *   label / note    optional row label and source note shown on the card.
  */
@@ -17,7 +18,7 @@ export const MACRO_TRANSFORMS = ['level', 'yoy', 'qoq', 'monthly_last'];
 
 const bis = (area, extra = {}) => ({ kind: 'bis', bisKey: `D.${area}`, transform: 'monthly_last', period: 'month', ...extra });
 const fred = (seriesId, transform, period, extra = {}) => ({ kind: 'fred', seriesId, transform, period, ...extra });
-const calendar = (...titles) => ({ kind: 'calendar', titles, period: 'release' });
+const calendar = (title, extra = {}) => ({ kind: 'calendar', titles: [title], period: 'release', ...extra });
 
 export const MACRO_SERIES = {
   USD: {
@@ -40,7 +41,8 @@ export const MACRO_SERIES = {
   },
   JPY: {
     policy_rate: bis('JP'),
-    cpi_yoy: calendar('National CPI y/y', 'National Core CPI y/y'),
+    // The calendar carries no headline national CPI y/y for Japan.
+    cpi_yoy: calendar('National Core CPI y/y', { note: 'national core CPI (excludes fresh food), not headline CPI' }),
     gdp_qoq: fred('NAEXKP01JPQ657S', 'level', 'quarter'),
     unemployment: fred('LRHUTTTTJPM156S', 'level', 'month'),
   },
@@ -52,7 +54,9 @@ export const MACRO_SERIES = {
   },
   CAD: {
     policy_rate: bis('CA'),
-    cpi_yoy: calendar('CPI y/y', 'Median CPI y/y'),
+    // The calendar carries CPI m/m and the Bank of Canada core measures (Median / Trimmed /
+    // Common CPI y/y), not headline CPI y/y.
+    cpi_yoy: calendar('Median CPI y/y', { note: 'CPI-median (a Bank of Canada core measure), not headline CPI' }),
     gdp_qoq: fred('NAEXKP01CAQ657S', 'level', 'quarter'),
     unemployment: fred('LRHUTTTTCAM156S', 'level', 'month'),
   },

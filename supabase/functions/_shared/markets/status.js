@@ -15,6 +15,30 @@ export function errorText(error) {
   return text.length > 500 ? `${text.slice(0, 497)}...` : text;
 }
 
+/** Text from a response body for an error message: no URLs, no keys, short. */
+function cleanDetail(text) {
+  const clean = redactSecrets(String(text)).replace(/https?:\/\/\S+/gi, '<url>').replace(/\s+/g, ' ').trim();
+  return clean.length > 200 ? `${clean.slice(0, 197)}...` : clean;
+}
+
+/**
+ * A failed request to a data provider, reworded without the request URL (FRED's carries the
+ * API key): "FRED request failed for UNRATE (HTTP 400: <provider message>)" for HTTP errors
+ * (edge.ts sets `status` and `detail`), "(TypeError)" / "(TimeoutError)" for network errors.
+ * The error's own message is never used; errorText's redaction stays as a second layer.
+ */
+export function requestError(provider, id, error) {
+  let kind;
+  if (Number.isInteger(error?.status)) {
+    const detail = typeof error.detail === 'string' && error.detail.trim() ? cleanDetail(error.detail) : '';
+    kind = detail ? `HTTP ${error.status}: ${detail}` : `HTTP ${error.status}`;
+  } else {
+    const name = typeof error?.name === 'string' ? error.name : '';
+    kind = name && name !== 'Error' ? name : 'network error';
+  }
+  return new Error(`${provider} request failed for ${id} (${kind})`);
+}
+
 /** A successful run; `warning` keeps partial failures visible (macro: series that failed). */
 export function successPatch(at, warning = null) {
   return {

@@ -43,23 +43,36 @@ export function formatIndicatorValue(indicator, value) {
   return `${/^-0(\.0+)?$/.test(text) ? text.slice(1) : text}%`;
 }
 
-/** One currency × indicator, oldest first: [{ period, value, source }]. */
+const hasValue = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+
+/**
+ * One currency × indicator, oldest first: [{ period, value, source }]. Rows without a value
+ * are skipped (Number(null) would read as 0), and each period appears once: the last row
+ * given for it wins, so a duplicate never makes "previous" equal "latest".
+ */
 export function seriesFor(rows, currency, indicator) {
-  return rows
-    .filter((r) => r.currency === currency && r.indicator === indicator && Number.isFinite(Number(r.value)))
-    .map((r) => ({ period: String(r.period).slice(0, 10), value: Number(r.value), source: r.source }))
-    .sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
+  const byPeriod = new Map();
+  for (const r of rows) {
+    if (r.currency !== currency || r.indicator !== indicator || !hasValue(r.value)) continue;
+    const period = String(r.period).slice(0, 10);
+    byPeriod.delete(period);
+    byPeriod.set(period, { period, value: Number(r.value), source: r.source });
+  }
+  return [...byPeriod.values()].sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
 }
 
+/** 'up' | 'down' | 'flat', or null when there is no previous value to compare with. */
 export function trendOf(latest, previous) {
-  if (previous === null || previous === undefined) return 'flat';
+  if (previous === null || previous === undefined) return null;
   const diff = latest - previous;
   if (diff > EPSILON) return 'up';
   if (diff < -EPSILON) return 'down';
   return 'flat';
 }
 
+/** Screen-reader text of a trend; null for no trend. */
 export function trendText(trend) {
+  if (trend === null || trend === undefined) return null;
   return trend === 'up' ? 'up' : trend === 'down' ? 'down' : 'unchanged';
 }
 

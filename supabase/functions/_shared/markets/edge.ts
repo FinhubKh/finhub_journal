@@ -2,7 +2,16 @@
 // modules next to this file.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-/** GET a JSON document with a timeout (one attempt). FRED error bodies keep their message. */
+/** An HTTP error: `status`, and `detail` (FRED's error_message) for status.js requestError. */
+function httpError(status: number, detail = ''): Error {
+  return Object.assign(new Error(detail || `HTTP ${status}`), { status, detail });
+}
+
+/**
+ * GET a JSON document with a timeout (one attempt). FRED error bodies keep their message.
+ * Network errors (TypeError, TimeoutError) are thrown as fetch throws them, URL included:
+ * callers that use a key reword them (fred.js fredObservationsFetcher).
+ */
 export async function fetchJson(url: string, timeoutMs: number): Promise<unknown> {
   const res = await fetch(url, {
     headers: { Accept: 'application/json' },
@@ -11,7 +20,7 @@ export async function fetchJson(url: string, timeoutMs: number): Promise<unknown
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const message = body && typeof body === 'object' && 'error_message' in body ? String(body.error_message) : '';
-    throw new Error(message || `HTTP ${res.status}`);
+    throw httpError(res.status, message);
   }
   return body;
 }
@@ -22,7 +31,7 @@ export async function fetchText(url: string, timeoutMs: number): Promise<string>
     headers: { Accept: 'text/csv' },
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw httpError(res.status);
   return res.text();
 }
 

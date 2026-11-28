@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { bisDataUrl, bisRows, parseBisCsv, splitCsvLine } from './bis.js';
+import { describe, expect, it, vi } from 'vitest';
+import { bisCsvFetcher, bisDataUrl, bisRows, parseBisCsv, splitCsvLine } from './bis.js';
 import auFull from './fixtures/bis-cbpol-au-full.csv?raw';
 import jpDataOnly from './fixtures/bis-cbpol-jp-dataonly.csv?raw';
 
@@ -43,6 +43,26 @@ describe('parseBisCsv', () => {
   it('rejects responses that are not the expected CSV', () => {
     expect(() => parseBisCsv('<html>NoResultsFound</html>')).toThrow('BIS response has no TIME_PERIOD / OBS_VALUE columns');
     expect(() => parseBisCsv('')).toThrow('BIS response has no TIME_PERIOD / OBS_VALUE columns');
+  });
+});
+
+describe('bisCsvFetcher', () => {
+  it('requests the series and passes the CSV through', async () => {
+    const getText = vi.fn(async () => 'csv');
+    await expect(bisCsvFetcher(getText)('D.US', '2015-01-01')).resolves.toBe('csv');
+    expect(getText).toHaveBeenCalledWith(bisDataUrl('D.US', '2015-01-01'));
+  });
+
+  it('rethrows fetch and HTTP errors without the URL', async () => {
+    const url = bisDataUrl('D.US', '2015-01-01');
+    const cases = [
+      [new TypeError(`error sending request for url (${url})`), 'BIS request failed for D.US (TypeError)'],
+      [Object.assign(new Error('HTTP 404'), { status: 404 }), 'BIS request failed for D.US (HTTP 404)'],
+    ];
+    for (const [error, expected] of cases) {
+      const message = await bisCsvFetcher(async () => { throw error; })('D.US', '2015-01-01').catch((e) => e.message);
+      expect(message).toBe(expected);
+    }
   });
 });
 

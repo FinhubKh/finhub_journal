@@ -1,13 +1,36 @@
+import { dateInZone } from './dates.js';
+
 /**
  * Macro values from saved calendar events, for the currency × indicator pairs with no current
  * FRED or BIS series (macroSeries.js `kind: 'calendar'`).
  *
  * replace_economic_week fills an event's `actual` from the next release of the same currency
  * and title, so every saved occurrence with a plain-percent actual is one value, dated by its
- * release (UTC date). Values that are not plain percents ("250M", "<0.1%") are ignored.
+ * release in the releasing country's own time zone (JPY CPI at 08:30 JST is 23:30 UTC the
+ * day before, but was released on the Tokyo date). Values that are not plain percents
+ * ("250M", "<0.1%") are ignored.
  */
 
 const PERCENT = /^(-?\d+(?:\.\d+)?)%$/;
+
+/** Where each macro currency's releases are dated. Other currencies use UTC. */
+export const RELEASE_ZONES = {
+  USD: 'America/New_York',
+  EUR: 'Europe/Berlin',
+  GBP: 'Europe/London',
+  JPY: 'Asia/Tokyo',
+  AUD: 'Australia/Sydney',
+  CAD: 'America/Toronto',
+  CHF: 'Europe/Zurich',
+  NZD: 'Pacific/Auckland',
+};
+
+/** 'YYYY-MM-DD' of a release instant in its currency's zone; null for a bad timestamp. */
+export function releaseDate(startsAt, currency) {
+  const at = Date.parse(startsAt);
+  if (Number.isNaN(at)) return null;
+  return dateInZone(at, RELEASE_ZONES[currency] ?? 'UTC');
+}
 
 /** '4.3%' → 4.3; anything else → null. */
 export function parsePercent(text) {
@@ -19,10 +42,9 @@ function rowsForTitle(events, currency, indicator, title) {
   const values = new Map();
   for (const event of events) {
     if (event.currency !== currency || event.title !== title) continue;
-    const at = Date.parse(event.starts_at);
+    const period = releaseDate(event.starts_at, currency);
     const value = parsePercent(event.actual);
-    if (Number.isNaN(at) || value === null) continue;
-    const period = new Date(at).toISOString().slice(0, 10);
+    if (period === null || value === null) continue;
     if (!values.has(period)) values.set(period, value);
   }
   return [...values]
