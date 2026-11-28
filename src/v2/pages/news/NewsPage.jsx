@@ -28,7 +28,7 @@ export default function NewsPage() {
   const cal = useEconomicCalendar(weekStart);
   const visible = useMemo(() => filterEvents(cal.events, filter), [cal.events, filter]);
   const days = useMemo(() => groupEventsByDay(visible, TIME_ZONE), [visible]);
-  const nextId = nextUpcomingEvent(visible, now)?.id ?? null;
+  const nextAt = nextUpcomingEvent(visible, now)?.starts_at ?? null;
   const zone = zoneLabel(TIME_ZONE, now);
   const stale = staleNote(cal.status, now);
 
@@ -62,7 +62,7 @@ export default function NewsPage() {
       </GlassCard>
     );
   } else {
-    body = <EventsTable days={days} nextId={nextId} timeZone={TIME_ZONE} zone={zone} />;
+    body = <EventsTable days={days} nextAt={nextAt} timeZone={TIME_ZONE} zone={zone} />;
   }
 
   return (

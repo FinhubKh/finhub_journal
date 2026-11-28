@@ -4,6 +4,7 @@ import { useAppData } from '../../../context/AppDataContext';
 import { useTradeExtremes } from '../../../hooks/useTradeExtremes';
 import { viewPnlDenomination } from '../../../lib/accounts';
 import { computeOverviewMetrics } from '../../../lib/overviewMetrics';
+import V2ErrorBoundary from '../../ErrorBoundary';
 import { V2_DASHBOARD } from '../../shell/nav';
 import BreakdownCard from './BreakdownCard';
 import EquityCard from './EquityCard';
@@ -49,6 +50,13 @@ export default function OverviewPage() {
 
   const hasActivity = m.trades > 0 || m.deposits > 0 || m.withdrawals > 0;
   const go = (path) => navigate(`${V2_DASHBOARD}${path}`);
+  // Below the first block (KPIs or Getting started) so it doesn't push the page down when it
+  // loads, and in its own boundary so a failure hides only the card.
+  const newsCard = (
+    <V2ErrorBoundary fallback={null}>
+      <NextEventsCard />
+    </V2ErrorBoundary>
+  );
 
   return (
     <>
@@ -58,8 +66,6 @@ export default function OverviewPage() {
         denomination={denomination}
         onOpenSiac={() => siacRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
       />
-
-      <NextEventsCard />
 
       {dataLoading ? (
         <OverviewSkeleton />
@@ -80,6 +86,7 @@ export default function OverviewPage() {
           ) : (
             <>
               <KpiRow m={m} denomination={denomination} />
+              {newsCard}
               <div className="ov-row">
                 <EquityCard daily={daily} denomination={denomination} />
                 <WinRateCard rate={m.trades > 0 ? Math.round(m.wr) : 0} wins={m.wins} losses={m.losses} />
@@ -91,6 +98,7 @@ export default function OverviewPage() {
               </div>
             </>
           )}
+          {!hasActivity ? newsCard : null}
 
           {hasActivity || tradingAccounts.length > 0 ? (
             <SiacSection

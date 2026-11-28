@@ -193,3 +193,6 @@
   .nw-row[data-next="true"] td:first-child,
   .nw-row[data-next="true"] td:last-child { background: none; box-shadow: none; }
 }
+
+/* "*" after an actual filled from the next release (text alternative is sr-only). */
+.nw-filled { margin-left: 2px; color: var(--faint); font-weight: 400; }
