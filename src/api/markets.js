@@ -57,13 +57,16 @@ export function fetchHighImpactEvents(fromIso, toIso) {
 /** Every macro_indicators row, in pages of PAGE_SIZE. */
 export async function fetchMacroIndicators() {
   const rows = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
+  // Advance by what came back and stop on an empty page: a server row cap below PAGE_SIZE
+  // then pages correctly instead of ending after the first (short) page.
+  for (let offset = 0; ; ) {
     const page = await getRows(
       `macro_indicators?select=${MACRO_SELECT}&order=currency.asc,indicator.asc,period.asc`
         + `&limit=${PAGE_SIZE}&offset=${offset}`,
     );
+    if (page.length === 0) return rows;
     rows.push(...page);
-    if (page.length < PAGE_SIZE) return rows;
+    offset += page.length;
   }
 }
 

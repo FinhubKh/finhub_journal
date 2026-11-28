@@ -183,6 +183,7 @@ describe('upcoming events', () => {
 
   it('counts down', () => {
     expect(countdownText('2026-11-25T12:00:00Z', now)).toBe('now');
+    expect(countdownText('not a date', now)).toBe('');
     expect(countdownText('2026-11-25T12:00:30Z', now)).toBe('in under a minute');
     expect(countdownText('2026-11-25T12:12:00Z', now)).toBe('in 12 min');
     expect(countdownText('2026-11-25T15:12:59Z', now)).toBe('in 3 h 12 min');

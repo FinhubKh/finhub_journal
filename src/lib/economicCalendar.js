@@ -171,6 +171,7 @@ export function upcomingHighImpact(events, now, { currencies = [], limit = 3, da
 /** "in 2 d 3 h", "in 3 h 12 min", "in 12 min", "in under a minute", "now". */
 export function countdownText(startsAt, now) {
   const ms = Date.parse(startsAt) - now.getTime();
+  if (Number.isNaN(ms)) return '';
   if (ms <= 0) return 'now';
   if (ms < MINUTE) return 'in under a minute';
   const d = Math.floor(ms / DAY);

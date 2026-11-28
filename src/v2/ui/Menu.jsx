@@ -93,16 +93,18 @@ export function MenuItem({ icon, danger = false, children, ...rest }) {
 }
 
 /** A multi-select item: role "menuitemcheckbox", a check box, and onChange(nextChecked). */
-export function MenuCheckboxItem({ checked, onChange, children }) {
+export function MenuCheckboxItem({ checked, onChange, children, ...rest }) {
+  const on = Boolean(checked);
   return (
     <button
       type="button"
+      {...rest}
       role="menuitemcheckbox"
-      aria-checked={checked}
+      aria-checked={on}
       className="v2-menu__item v2-menu__item--check"
-      onClick={() => onChange(!checked)}
+      onClick={() => onChange(!on)}
     >
-      <span className="v2-menu__check" aria-hidden="true">{checked ? <LuCheck /> : null}</span>
+      <span className="v2-menu__check" aria-hidden="true">{on ? <LuCheck /> : null}</span>
       <span>{children}</span>
     </button>
   );
