@@ -32,6 +32,24 @@ export function impactLabel(impact) {
   return CALENDAR_IMPACTS.find((i) => i.id === impact)?.label ?? String(impact ?? '');
 }
 
+const BIAS_META = Object.freeze({
+  bullish: { label: 'Bullish', symbol: '↑' },
+  bearish: { label: 'Bearish', symbol: '↓' },
+  neutral: { label: 'Neutral', symbol: '•' },
+});
+
+/** Display label + arrow for a Finhub Intelligent currency impact bias ('bullish' | 'bearish' | 'neutral'). */
+export function predictionBiasInfo(bias) {
+  return BIAS_META[bias] ?? BIAS_META.neutral;
+}
+
+const CONFIDENCE_LABELS = Object.freeze({ high: 'High', medium: 'Medium', low: 'Low' });
+
+/** Human-readable confidence label for a Finhub Intelligent calendar prediction. */
+export function predictionConfidenceLabel(confidence) {
+  return CONFIDENCE_LABELS[confidence] ?? '';
+}
+
 const ymdParts = (ymd) => ymd.split('-').map(Number);
 
 /** The viewer's IANA time zone ('UTC' when the runtime cannot tell). */

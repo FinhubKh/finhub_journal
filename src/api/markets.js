@@ -6,7 +6,7 @@ import { responseError } from '../lib/rpcError';
  * Edge Functions). Signed-out callers use the anon key, signed-in ones their token.
  */
 
-const EVENT_SELECT = [
+const BASE_EVENT_SELECT = [
   'id',
   'currency',
   'title',
@@ -21,10 +21,20 @@ const EVENT_SELECT = [
   'week_start',
 ].join(',');
 
+const EVENT_SELECT = [
+  BASE_EVENT_SELECT,
+  'prediction',
+  'prediction_bias',
+  'prediction_confidence',
+  'prediction_rationale',
+  'predicted_at',
+].join(',');
+
 const MACRO_SELECT = 'currency,indicator,period,value,source';
 const STATUS_SELECT = 'job,last_success_at,last_error,last_error_at';
 /** PostgREST returns at most this many rows per request (Supabase max_rows). */
 const PAGE_SIZE = 1000;
+let eventSelectMode = 'full';
 
 async function getRows(pathWithQuery) {
   const res = await authFetch(`${SUPABASE_URL}/rest/v1/${pathWithQuery}`, { headers: authHeaders(getToken()) });
@@ -32,11 +42,28 @@ async function getRows(pathWithQuery) {
   return res.json();
 }
 
+async function getEventRows(querySuffix) {
+  const select = eventSelectMode === 'full' ? EVENT_SELECT : BASE_EVENT_SELECT;
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/economic_events?select=${select}&${querySuffix}`, {
+    headers: authHeaders(getToken()),
+  });
+  if (res.ok) return res.json();
+  const err = await responseError(res);
+  // Fall back gracefully if the prediction migration hasn't been applied on Supabase yet.
+  if (
+    eventSelectMode === 'full'
+    && res.status === 400
+    && /prediction|does not exist|schema cache/i.test(err.message)
+  ) {
+    eventSelectMode = 'base';
+    return getRows(`economic_events?select=${BASE_EVENT_SELECT}&${querySuffix}`);
+  }
+  throw err;
+}
+
 /** Events of one Forex Factory week ('YYYY-MM-DD' Sunday), oldest first. */
 export function fetchEconomicWeek(weekStart) {
-  return getRows(
-    `economic_events?select=${EVENT_SELECT}&week_start=eq.${encodeURIComponent(weekStart)}&order=starts_at.asc,id.asc`,
-  );
+  return getEventRows(`week_start=eq.${encodeURIComponent(weekStart)}&order=starts_at.asc,id.asc`);
 }
 
 /** The first stored week ('YYYY-MM-DD'), or null before the first sync. */
@@ -47,9 +74,8 @@ export async function fetchFirstEconomicWeek() {
 
 /** High-impact events with from ≤ starts_at < to (ISO strings), oldest first. */
 export function fetchHighImpactEvents(fromIso, toIso) {
-  return getRows(
-    `economic_events?select=${EVENT_SELECT}&impact=eq.high`
-      + `&starts_at=gte.${encodeURIComponent(fromIso)}&starts_at=lt.${encodeURIComponent(toIso)}`
+  return getEventRows(
+    `impact=eq.high&starts_at=gte.${encodeURIComponent(fromIso)}&starts_at=lt.${encodeURIComponent(toIso)}`
       + '&order=starts_at.asc,id.asc',
   );
 }

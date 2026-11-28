@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LuTriangleAlert } from 'react-icons/lu';
 import { useCalendarFilter } from '../../../hooks/useCalendarFilter';
 import { useEconomicCalendar } from '../../../hooks/useEconomicCalendar';
 import { useNow } from '../../../hooks/useNow';
@@ -85,9 +86,16 @@ export default function NewsPage() {
         </p>
       </header>
 
+      <div className="nw-notice" role="note">
+        <LuTriangleAlert className="nw-notice__icon" aria-hidden="true" />
+        <p className="nw-notice__text">
+          <strong>Prediction notice:</strong> Finhub Intelligent estimates are based only on currently available sources and macro data. Actual releases can differ sharply and trading carries risk — use for informational reference only, not financial advice.
+        </p>
+      </div>
+
       {body}
 
-      <p className="nw-attrib">Data: Forex Factory</p>
+      <p className="nw-attrib">Data: Forex Factory · Predictions: Finhub Intelligent</p>
     </>
   );
 }

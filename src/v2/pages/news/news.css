@@ -1,5 +1,30 @@
 /* ── News (economic calendar), prefix nw- ─────────────── */
-.nw-head { display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 0; }
+.nw-head { display: flex; flex: 0 0 auto; flex-direction: column; gap: 8px; padding: 4px 4px 0; }
+
+.nw-notice {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.nw-notice__icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.nw-notice__text { margin: 0; }
+.nw-notice__text strong { color: var(--text); font-weight: 600; }
 
 .nw-eyebrow {
   color: var(--accent);
@@ -78,7 +103,10 @@
 .nw-swatch[data-impact="holiday"] { border: 1px dashed var(--faint); }
 
 /* ── Table ── */
-.nw-card { overflow: hidden; border-radius: var(--r-card); }
+/* Prevent .v2-page's column flex layout from shrinking the card and clipping vertical scroll. */
+.nw-card { flex: 0 0 auto; overflow: hidden; overflow: clip; border-radius: var(--r-card); }
+.nw-table-wrap { max-inline-size: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.v2 .nw-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nw-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-md); }
 
 .nw-table thead th {
@@ -111,7 +139,7 @@
 .nw-time { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nw-impact { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); white-space: nowrap; }
 .nw-cur-cell { color: var(--text); font-weight: 600; }
-.nw-event { width: 100%; color: var(--text); overflow-wrap: anywhere; }
+.nw-event { width: 100%; min-inline-size: 180px; color: var(--text); overflow-wrap: anywhere; }
 .nw-num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .nw-num--actual { color: var(--text); font-weight: 700; }
 
@@ -135,10 +163,10 @@
 .nw-row[data-next="true"] td:last-child { box-shadow: inset -2px 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
 
 /* ── States, attribution ── */
-.nw-empty { text-align: center; }
+.nw-empty { flex-shrink: 0; text-align: center; }
 .nw-empty__title { margin-bottom: 6px; font-weight: 600; }
 .nw-retry { margin-top: 12px; }
-.nw-attrib { padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
+.nw-attrib { flex-shrink: 0; padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
 
 /* ── Tablet: the event column needs the room ── */
 @media (max-width: 1023px) {
@@ -166,6 +194,7 @@
     white-space: nowrap;
   }
 
+  .nw-table-wrap { overflow-x: clip; }
   .nw-table,
   .nw-table tbody,
   .nw-day,
@@ -176,7 +205,7 @@
   .nw-row td { display: inline; padding: 0; border: 0; margin-right: 10px; }
   .nw-row td:last-child { margin-right: 0; }
   .nw-cur-cell::after { content: ""; display: block; height: 4px; }
-  .nw-event { width: auto; }
+  .nw-event { width: auto; min-inline-size: 0; }
 
   .nw-num::before {
     content: attr(data-label) " ";
@@ -196,3 +225,135 @@
 
 /* "*" after an actual filled from the next release (text alternative is sr-only). */
 .nw-filled { margin-left: 2px; color: var(--faint); font-weight: 400; }
+
+/* ── AI prediction pill + modal ── */
+.nw-pred-empty { color: var(--faint); }
+
+.nw-pred {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nw-pred[data-bias="bullish"] {
+  border-color: color-mix(in oklab, var(--accent) 42%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+
+.nw-pred__val { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-pred__bias { font-family: var(--font); font-weight: 700; color: var(--faint); }
+.nw-pred[data-bias="bullish"] .nw-pred__bias { color: var(--accent); }
+
+.nw-pred-modal { display: flex; flex-direction: column; gap: 14px; }
+.nw-pred-modal__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nw-pred-modal__when { color: var(--muted); font-size: var(--fs-sm); }
+
+.nw-pred-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.nw-pred-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+}
+
+.nw-pred-stat--ai {
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  background: color-mix(in oklab, var(--accent) 10%, var(--well));
+}
+
+.nw-pred-stat dt {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nw-pred-stat dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.nw-pred-tag {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--well-2);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nw-pred-tag[data-bias="bullish"] {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.nw-pred-rationale {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+}
+
+.nw-pred-rationale__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nw-pred-rationale__text { color: var(--text); font-size: var(--fs-md); line-height: 1.5; }
+.nw-pred-modal__foot { color: var(--faint); font-size: var(--fs-xs); }
+
+@media (hover: hover) {
+  .nw-pred:hover { border-color: var(--line-2); background: var(--well-2); }
+  .nw-pred[data-bias="bullish"]:hover {
+    border-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nw-pred { transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease); }
+}
+
+@media (pointer: coarse) {
+  .nw-pred { min-block-size: 36px; padding: 4px 10px; }
+}
+
+@media (forced-colors: active) {
+  .nw-pred[data-bias="bullish"] { border-color: Highlight; }
+}

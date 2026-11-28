@@ -30,3 +30,6 @@ verify_jwt = false
 
 [functions.macro-sync]
 verify_jwt = false
+
+[functions.economic-calendar-predict]
+verify_jwt = false

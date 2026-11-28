@@ -35,7 +35,7 @@ if (!projectRef) {
 
 console.log(`Deploying to project: ${projectRef}\n`);
 
-const functions = ['embed', 'economic-calendar-sync', 'macro-sync'];
+const functions = ['embed', 'economic-calendar-sync', 'macro-sync', 'economic-calendar-predict'];
 
 for (const fn of functions) {
   console.log(`Deploying ${fn}...`);
