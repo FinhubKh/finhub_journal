@@ -24,9 +24,10 @@ import RiskStatusPill from '../components/common/RiskStatusPill';
 import YearDropdown from '../components/common/YearDropdown';
 import RiskEligibilityPanel from '../components/settings/RiskEligibilityPanel';
 import SiacLogo from '../components/common/SiacLogo';
-import { startingEquityFromStats } from '../lib/equityChart';
+import { computeOverviewMetrics, formatProfitFactor } from '../lib/overviewMetrics';
 import { bucketDailyByMonth, EMPTY_YEAR_BUCKETS, yearsFromDates } from '../lib/calendarCells';
-import { fetchTradeExtremes } from '../api/journal';
+import { useTradeExtremes } from '../hooks/useTradeExtremes';
+import { useAppPath } from '../context/BasePathContext';
 
 function StatTile({ label, value, hint, tone = 'neutral' }) {
   const valueCls =
@@ -54,13 +55,6 @@ function StatTile({ label, value, hint, tone = 'neutral' }) {
       ) : null}
     </div>
   );
-}
-
-function formatPf(value, infinite) {
-  if (infinite || value === '∞') return '∞';
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return '—';
-  return n.toFixed(2);
 }
 
 function OverviewHeader({ activeAccount, viewMode, denomination, onOpenEligibility }) {
@@ -519,49 +513,36 @@ function StrategyOverviewSection({
   onSiacChanged,
 }) {
   const isAccountView = viewMode === 'account' && Boolean(activeAccount);
-  const totalPnl = Number(stats?.totalPnl) || 0;
-  const deposits = Number(stats?.deposits) || 0;
-  const withdrawals = Number(stats?.withdrawals) || 0;
-  // Capital base for DD% / risk tiles: money put in — never negative net cashflow.
-  const capitalBase = (isAccountView ? Number(activeAccount?.starting_balance) || 0 : 0)
-    || deposits
-    || startingEquityFromStats(stats);
+  const m = computeOverviewMetrics({
+    stats,
+    daily,
+    tradeExtremes,
+    isAccountView,
+    startingBalance: isAccountView ? activeAccount?.starting_balance : 0,
+  });
+  const {
+    totalPnl,
+    deposits,
+    withdrawals,
+    capitalBase,
+    currentBalance,
+    trades,
+    wins,
+    losses,
+    wr,
+    pf,
+    pfInfinite,
+    pfPositive,
+    expectancy,
+    avgR,
+    maxDd: trueMaxDd,
+    maxDdPercent: trueMaxDdPercent,
+    recovery,
+    sharpe,
+  } = m;
   // Equity curve starts at 0 so it shows cumulative trade PnL.
   // Using net cashflow (balance − totalPnl) as Start warps the chart to −$hundreds of k after withdrawals.
   const equityStart = 0;
-  const currentBalance = stats?.balance != null
-    ? Number(stats.balance)
-    : capitalBase + totalPnl;
-  const trades = Number(stats?.total) || 0;
-  const wins = Number(stats?.wins) || 0;
-  const losses = Number(stats?.losses) || 0;
-  const wr = Number(stats?.wr) || 0;
-  const pf = stats?.pf;
-  const pfInfinite = pf === '∞';
-  const pfNum = parseFloat(pf);
-  const pfPositive = !Number.isNaN(pfNum) && (pfNum >= 1 || pfInfinite);
-
-  const expectancy = Number(stats?.expectancy) || 0;
-  const avgR = Number(stats?.avgR) || 0;
-  const trueMaxDd = Number(stats?.maxDD) || 0;
-  const trueMaxDdPercent = capitalBase > 0 && trueMaxDd > 0
-    ? Number(((trueMaxDd / capitalBase) * 100).toFixed(1))
-    : 0;
-  const recovery = totalPnl > 0 && trueMaxDd > 0
-    ? Number((totalPnl / trueMaxDd).toFixed(2))
-    : 0;
-
-  // Annualized Sharpe from daily PnL (only when we have enough trading days).
-  let sharpe = null;
-  if (daily && daily.length > 1) {
-    const pnls = daily.map((d) => Number(d.pnl) || 0);
-    const mean = pnls.reduce((a, b) => a + b, 0) / pnls.length;
-    const variance = pnls.reduce((sum, val) => sum + (val - mean) ** 2, 0) / (pnls.length - 1);
-    const stdDev = Math.sqrt(variance);
-    if (stdDev > 0) {
-      sharpe = Number(((mean / stdDev) * Math.sqrt(252)).toFixed(2));
-    }
-  }
 
   const overview = useMemo(() => ({
     name: isAccountView ? activeAccount.name : 'Portfolio',
@@ -653,7 +634,7 @@ function StrategyOverviewSection({
         />
         <StatTile
           label="Profit factor"
-          value={formatPf(pf, pfInfinite)}
+          value={formatProfitFactor(pf)}
           hint="Gross wins ÷ gross losses"
           tone={pfPositive ? 'positive' : 'negative'}
         />
@@ -718,6 +699,7 @@ function StrategyOverviewSection({
 
 export default function OverviewPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const {
     journalStats: stats,
     journalDaily,
@@ -741,24 +723,9 @@ export default function OverviewPage() {
   const showEligibility = viewMode === 'account' && Boolean(activeAccount);
 
   const [activeSection, setActiveSection] = useState('overview');
-  const [tradeExtremes, setTradeExtremes] = useState({ bestTrade: 0, worstTrade: 0 });
 
   const scopedAccountId = viewMode === 'account' && activeAccountId ? activeAccountId : null;
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const extremes = await fetchTradeExtremes(scopedAccountId, { accounts: tradingAccounts });
-        if (!cancelled) setTradeExtremes(extremes);
-      } catch {
-        if (!cancelled) setTradeExtremes({ bestTrade: 0, worstTrade: 0 });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [scopedAccountId, tradesEpoch, tradingAccounts]);
+  const tradeExtremes = useTradeExtremes(scopedAccountId, tradingAccounts, tradesEpoch);
 
   const tabs = useMemo(() => {
     const next = [
@@ -798,12 +765,12 @@ export default function OverviewPage() {
               {viewMode === 'portfolio' || tradingAccounts.length === 0 ? (
                 <GettingStarted
                   firstAccount={tradingAccounts[0] || null}
-                  onAddAccount={() => navigate('/dashboard/accounts?add=1')}
-                  onOpenAccount={(id) => navigate(`/dashboard/accounts/${id}`)}
-                  onOpenTab={(tab) => navigate('/dashboard', { state: { tab } })}
+                  onAddAccount={() => navigate(appPath('/dashboard/accounts?add=1'))}
+                  onOpenAccount={(id) => navigate(appPath(`/dashboard/accounts/${id}`))}
+                  onOpenTab={(tab) => navigate(appPath('/dashboard'), { state: { tab } })}
                 />
               ) : (
-                <EmptyOverview onOpenAccounts={() => navigate('/dashboard/accounts')} />
+                <EmptyOverview onOpenAccounts={() => navigate(appPath('/dashboard/accounts'))} />
               )}
             </div>
           )}

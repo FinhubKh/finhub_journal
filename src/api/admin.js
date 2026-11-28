@@ -1,4 +1,5 @@
 import { SUPABASE_URL, authFetch, authHeaders, getToken } from './auth';
+import { responseError } from '../lib/rpcError';
 
 async function rpc(name, body = {}) {
   const res = await authFetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
@@ -6,7 +7,7 @@ async function rpc(name, body = {}) {
     headers: { ...authHeaders(getToken()), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
@@ -26,7 +27,7 @@ async function restGetAll(pathWithQuery) {
         Prefer: 'count=exact',
       },
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw await responseError(res);
     const chunk = await res.json();
     if (!Array.isArray(chunk) || chunk.length === 0) break;
     out.push(...chunk);
@@ -60,7 +61,7 @@ export async function adminDeleteTradingAccount(id) {
     method: 'DELETE',
     headers: authHeaders(getToken()),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
 }
 
 export async function adminFetchTeams() {
@@ -74,7 +75,7 @@ export async function adminDeleteTeam(id) {
     method: 'DELETE',
     headers: { ...authHeaders(getToken()), Prefer: 'return=representation' },
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
   const data = await res.json();
   if (data.length === 0) {
     throw new Error('Team could not be deleted (RLS blocked it). Please run the updated SQL policies in Supabase.');

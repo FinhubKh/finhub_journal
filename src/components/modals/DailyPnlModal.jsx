@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { deleteDailyPnl, upsertDailyPnl } from '../../api';
-import { fmtPnlStrict, fromDisplayPnl, moneySymbol, toDisplayPnl } from '../../lib/format';
-import { normalizePnlDenomination } from '../../lib/accounts';
+import { useEffect } from 'react';
+import { useDailyPnlForm } from '../../hooks/useDailyPnlForm';
+import { fmtPnlStrict } from '../../lib/format';
 import { btnDanger, btnGhost, btnPrimary, card, input } from '../../lib/ui';
 
 export default function DailyPnlModal({
@@ -13,32 +12,11 @@ export default function DailyPnlModal({
   onClose,
   onSaved,
 }) {
-  const [pnlInput, setPnlInput] = useState('');
-  const [countInput, setCountInput] = useState('');
-  const [notes, setNotes] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const hasOverride = Boolean(override);
-  const syncedCount = tradeCount;
-  const denom = normalizePnlDenomination(denomination);
-  const pnlFieldLabel = moneySymbol(denom) === '¢' ? 'PnL (¢)' : 'PnL (USD)';
-  const pnlPlaceholder = denom === 'cent' ? 'e.g. 12500' : 'e.g. 125.50';
-
-  useEffect(() => {
-    const initialUsd = hasOverride ? override.pnl_usd : tradesSum;
-    const display = toDisplayPnl(initialUsd, denom);
-    const roundedPnl = Number(display.toFixed(2));
-    setPnlInput(roundedPnl === 0 && !hasOverride && syncedCount === 0 ? '' : String(roundedPnl));
-
-    const initialCount = hasOverride
-      ? (override.trade_count != null ? override.trade_count : syncedCount)
-      : syncedCount;
-    setCountInput(hasOverride || syncedCount > 0 ? String(initialCount) : '');
-
-    setNotes(override?.notes || '');
-    setError('');
-  }, [date, override, tradesSum, hasOverride, syncedCount, denom]);
+  const {
+    pnlInput, setPnlInput, countInput, setCountInput, notes, setNotes, busy, error,
+    hasOverride, syncedCount, denom, pnlFieldLabel, pnlPlaceholder, dayLabel: label,
+    handleSave, handleReset,
+  } = useDailyPnlForm({ date, tradesSum, tradeCount, override, denomination, onClose, onSaved });
 
   useEffect(() => {
     document.body.style.overflow = 'hidden';
@@ -51,71 +29,6 @@ export default function DailyPnlModal({
       document.removeEventListener('keydown', onKey);
     };
   }, [busy, onClose]);
-
-  async function handleSave(e) {
-    e.preventDefault();
-    const rawPnl = pnlInput.trim();
-    const rawCount = countInput.trim();
-
-    if (rawPnl === '') {
-      setError('Enter a PnL amount.');
-      return;
-    }
-    if (rawCount === '') {
-      setError('Enter the number of trades.');
-      return;
-    }
-
-    const displayPnl = parseFloat(rawPnl);
-    const trade_count = parseInt(rawCount, 10);
-    if (Number.isNaN(displayPnl)) {
-      setError('Enter a valid PnL number.');
-      return;
-    }
-    if (Number.isNaN(trade_count) || trade_count < 0) {
-      setError('Trade count must be 0 or greater.');
-      return;
-    }
-
-    setBusy(true);
-    setError('');
-    try {
-      await upsertDailyPnl({
-        date,
-        pnl_usd: fromDisplayPnl(displayPnl, denom),
-        trade_count,
-        notes,
-      });
-      await onSaved();
-      onClose();
-    } catch (err) {
-      setError(err.message || 'Could not save daily entry.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleReset() {
-    if (!hasOverride) return;
-    setBusy(true);
-    setError('');
-    try {
-      await deleteDailyPnl(date);
-      await onSaved();
-      onClose();
-    } catch (err) {
-      setError(err.message || 'Could not reset daily entry.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const label = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
 
   return (
     <div

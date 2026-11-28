@@ -1,0 +1,260 @@
+import { LuArrowLeft } from 'react-icons/lu';
+import { useAdminAccountDetail, useAdminUserDetail } from '../../../hooks/useAdminDetail';
+import { useUserLimitsForm } from '../../../hooks/useAdminLimits';
+import { LIMITS_COPY, MAX_LIMIT, defaultLimitPlaceholder } from '../../../lib/adminLimits';
+import { DETAIL_COPY } from '../../../lib/adminView';
+import { Button } from '../../ui/Button';
+import Field from '../../ui/Field';
+import Input from '../../ui/Input';
+import Modal from '../../ui/Modal';
+import Skeleton from '../../ui/Skeleton';
+import StatGrid from '../../ui/StatGrid';
+import Table from '../../ui/Table';
+
+function Loading({ label }) {
+  return (
+    <div className="ad-loading" aria-busy="true" aria-live="polite">
+      <span className="sr-only">{label}</span>
+      <Skeleton height={120} />
+      <Skeleton height={160} />
+    </div>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <section className="ad-section">
+      <h3 className="ad-section__title">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function UserLimits({ userId, limitRow, defaultLimits, onSaveLimits }) {
+  const f = useUserLimitsForm({ userId, limitRow, onSaveLimits });
+  const fields = [
+    { key: 'maxTradingAccounts', label: 'Trading accounts', used: limitRow?.account_count ?? 0 },
+    { key: 'maxBacktests', label: 'Backtesting strategies', used: limitRow?.backtest_count ?? 0 },
+  ];
+  return (
+    <Section title="Limits">
+      <form className="ad-form ad-well" onSubmit={f.handleSave} noValidate>
+        <p className="ad-hint">{LIMITS_COPY.userHint}</p>
+        <div className="ad-form__grid">
+          {fields.map((field) => (
+            <Field key={field.key} label={`${field.label} (${field.used} used)`}>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_LIMIT}
+                step={1}
+                placeholder={defaultLimitPlaceholder(defaultLimits, field.key)}
+                value={f.form[field.key]}
+                onChange={(e) => f.setField(field.key, e.target.value)}
+              />
+            </Field>
+          ))}
+        </div>
+        <p className="ad-msg" role="status" data-tone={f.msg?.type === 'error' ? 'bad' : 'accent'}>{f.msg?.text || ''}</p>
+        <div className="ad-form__actions">
+          {f.hasOverride ? (
+            <Button disabled={f.busy} onClick={() => void f.resetToDefault()}>Reset to default</Button>
+          ) : null}
+          <Button variant="primary" type="submit" disabled={f.busy}>{f.busy ? 'Saving…' : 'Save limits'}</Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+/** One user: totals, custom limits, accounts (each opens its detail) and teams. */
+export function UserDetailModal({
+  userId,
+  limitRow,
+  defaultLimits,
+  busyId,
+  onClose,
+  onOpenAccount,
+  onDeleteUser,
+  onSaveLimits,
+}) {
+  const { loading, error, view } = useAdminUserDetail(userId);
+  const { profile } = view;
+
+  return (
+    <Modal
+      open={Boolean(userId)}
+      onClose={onClose}
+      title={view.title}
+      size="lg"
+      footer={(
+        <>
+          <Button onClick={onClose}>Close</Button>
+          {profile ? (
+            <Button variant="danger" disabled={busyId === profile.id} onClick={() => void onDeleteUser(profile)}>
+              Delete user
+            </Button>
+          ) : null}
+        </>
+      )}
+    >
+      {view.subtitle ? <p className="ad-detail__sub">{view.subtitle}</p> : null}
+      {loading ? <Loading label={DETAIL_COPY.loadingUser} /> : null}
+      {error ? <p className="ad-error" role="alert">{error}</p> : null}
+
+      {!loading && profile ? (
+        <div className="ad-detail">
+          <div className="ad-well">
+            <StatGrid items={view.stats} />
+          </div>
+
+          <UserLimits userId={profile.id} limitRow={limitRow} defaultLimits={defaultLimits} onSaveLimits={onSaveLimits} />
+
+          <Section title={`Accounts (${view.accounts.length})`}>
+            {view.accounts.length === 0 ? (
+              <p className="ad-none">{DETAIL_COPY.noAccounts}</p>
+            ) : (
+              <div className="ad-inset">
+                <Table label="Accounts" minWidth={640}>
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>SIAC</th>
+                      <th className="is-num">Trades</th>
+                      <th className="is-num">PnL</th>
+                      <th className="is-num" aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.accounts.map((a) => (
+                      <tr key={a.id}>
+                        <td>
+                          <div className="ad-strong">{a.name}</div>
+                          <div className="ad-sub">{a.meta}</div>
+                        </td>
+                        <td>{a.siac}</td>
+                        <td className="is-num">{a.trades}</td>
+                        <td className="is-num"><span className="ad-pnl" data-tone={a.pnlTone}>{a.pnl}</span></td>
+                        <td className="is-num">
+                          <Button onClick={() => onOpenAccount(a.id)} aria-label={`View ${a.name}`}>View</Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            )}
+          </Section>
+
+          <Section title={`Teams (${view.teams.length})`}>
+            {view.teams.length === 0 ? (
+              <p className="ad-none">{DETAIL_COPY.noTeams}</p>
+            ) : (
+              <ul className="ad-list ad-inset">
+                {view.teams.map((t) => (
+                  <li key={t.id} className="ad-list__row">
+                    <div>
+                      <div className="ad-strong">{t.name}</div>
+                      <div className="ad-sub">{t.meta}</div>
+                    </div>
+                    <span className="ad-sub">{t.joined}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+/** One trading account: settings, performance, SIAC eligibility and every trade. */
+export function AccountDetailModal({ accountId, busyId, onClose, onOpenOwner, onDeleteAccount }) {
+  const { loading, error, view } = useAdminAccountDetail(accountId);
+  const { account, owner } = view;
+
+  return (
+    <Modal
+      open={Boolean(accountId)}
+      onClose={onClose}
+      title={view.title}
+      size="lg"
+      footer={(
+        <>
+          {owner?.id ? (
+            <Button onClick={() => onOpenOwner(owner.id)}>
+              <LuArrowLeft aria-hidden="true" />
+              Owner
+            </Button>
+          ) : (
+            <Button onClick={onClose}>Close</Button>
+          )}
+          <span className="ad-foot-gap" />
+          {account ? (
+            <Button variant="danger" disabled={busyId === account.id} onClick={() => void onDeleteAccount(account)}>
+              Delete account
+            </Button>
+          ) : null}
+        </>
+      )}
+    >
+      {view.subtitle ? <p className="ad-detail__sub">{view.subtitle}</p> : null}
+      {loading ? <Loading label={DETAIL_COPY.loadingAccount} /> : null}
+      {error ? <p className="ad-error" role="alert">{error}</p> : null}
+
+      {!loading && account ? (
+        <div className="ad-detail">
+          <div className="ad-well">
+            <StatGrid items={view.info} />
+          </div>
+          <Section title="Performance">
+            <div className="ad-well">
+              <StatGrid items={view.performance} />
+            </div>
+          </Section>
+          <Section title="SIAC eligibility">
+            <div className="ad-well">
+              <StatGrid items={view.siac} />
+            </div>
+          </Section>
+          <Section title={`All trades (${view.trades.length})`}>
+            {view.trades.length === 0 ? (
+              <p className="ad-none">{DETAIL_COPY.noTrades}</p>
+            ) : (
+              <div className="ad-inset ad-trades">
+                <Table label="All trades" minWidth={720}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Symbol</th>
+                      <th>Side</th>
+                      <th>Result</th>
+                      <th className="is-num">PnL</th>
+                      <th className="is-num">R</th>
+                      <th className="is-num">Ticket</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.trades.map((t) => (
+                      <tr key={t.id}>
+                        <td>{t.date}</td>
+                        <td>{t.symbol}</td>
+                        <td>{t.side}</td>
+                        <td>{t.result}</td>
+                        <td className="is-num"><span className="ad-pnl" data-tone={t.pnlTone}>{t.pnl}</span></td>
+                        <td className="is-num">{t.r}</td>
+                        <td className="is-num">{t.ticket}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            )}
+          </Section>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}

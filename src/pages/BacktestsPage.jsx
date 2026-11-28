@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { createBacktest, deleteBacktest, listBacktests } from '../api/backtests';
-import { useAppData } from '../context/AppDataContext';
+import { createBacktest } from '../api/backtests';
 import DeleteConfirmModal from '../components/modals/DeleteConfirmModal';
 import { useDialog } from '../context/DialogContext';
+import { useBacktests } from '../hooks/useBacktests';
+import { backtestRowView } from '../lib/backtestView';
 import { fmtPnlStrict } from '../lib/format';
 import {
   btnGhost,
@@ -15,6 +16,14 @@ import {
   input,
   msgError,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
+
+const PF_TONE_CLASS = {
+  good: 'text-emerald-600 dark:text-emerald-400',
+  warn: 'text-amber-600 dark:text-amber-400',
+  bad: 'text-rose-600 dark:text-rose-400',
+  neutral: 'text-zinc-400',
+};
 
 function CreateStrategyModal({ onClose, onCreated }) {
   const [name, setName] = useState('');
@@ -108,10 +117,8 @@ function CreateStrategyModal({ onClose, onCreated }) {
 }
 
 function StrategyCard({ row, onOpen, onDelete }) {
-  const hasUpload = row.range_from && row.range_to && (Number(row.trade_count) || 0) > 0;
-  const curr = row.currency === 'cent' ? 'cent' : 'usd';
-  const pnl = Number(row.total_pnl) || 0;
-  const isProfitable = pnl >= 0;
+  const { hasUpload, currency: curr, pnl, pnlTone } = backtestRowView(row);
+  const isProfitable = pnlTone === 'good';
 
   return (
     <div className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-200/50 bg-white/60 p-5 min-h-[280px] shadow-sm backdrop-blur-xl transition-all duration-500 hover:-translate-y-1 hover:border-violet-500/50 hover:bg-white/80 hover:shadow-xl hover:shadow-violet-500/10 dark:border-zinc-800/50 dark:bg-zinc-900/60 dark:hover:border-violet-500/40 dark:hover:bg-zinc-900/80">
@@ -212,17 +219,21 @@ function StrategyCard({ row, onOpen, onDelete }) {
 
 export default function BacktestsPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert } = useDialog();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const {
+    rows,
+    newest: sorted,
+    ranked: leaderboardSorted,
+    loading,
+    error,
+    remove,
+    max: maxBacktests,
+    atLimit: atBacktestLimit,
+  } = useBacktests();
   const [showCreate, setShowCreate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
-
-  const { limits } = useAppData();
-  const maxBacktests = limits.maxBacktests;
-  const atBacktestLimit = rows.length >= maxBacktests;
 
   async function handleAddStrategy() {
     if (atBacktestLimit) {
@@ -235,46 +246,6 @@ export default function BacktestsPage() {
       return;
     }
     setShowCreate(true);
-  }
-
-  async function loadList() {
-    setLoading(true);
-    setError('');
-    try {
-      const list = await listBacktests();
-      setRows(list || []);
-    } catch (err) {
-      setError(err?.message || 'Could not load strategies.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadList();
-  }, []);
-
-  const sorted = useMemo(
-    () => [...rows].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))),
-    [rows],
-  );
-
-  const leaderboardSorted = useMemo(() => {
-    return [...rows].sort((a, b) => {
-      const pnlA = Number(a.total_pnl) || 0;
-      const pnlB = Number(b.total_pnl) || 0;
-      return pnlB - pnlA;
-    });
-  }, [rows]);
-
-  async function remove(id) {
-    try {
-      await deleteBacktest(id);
-      setRows((prev) => prev.filter((r) => r.id !== id));
-      toast.success('Strategy deleted');
-    } catch (err) {
-      toast.error(err?.message || 'Could not delete strategy.');
-    }
   }
 
   return (
@@ -384,27 +355,23 @@ export default function BacktestsPage() {
             </thead>
             <tbody className="divide-y divide-zinc-200/50 dark:divide-zinc-800/50">
               {leaderboardSorted.map((r, i) => {
-                const hasUpload = r.range_from && r.range_to && (Number(r.trade_count) || 0) > 0;
-                const curr = r.currency === 'cent' ? 'cent' : 'usd';
-                const pnl = Number(r.total_pnl) || 0;
-                const isProfitable = pnl >= 0;
-                const totalCompleted = (Number(r.wins) || 0) + (Number(r.losses) || 0) + (Number(r.be_count) || 0);
-                const winRate = totalCompleted > 0 ? ((Number(r.wins) || 0) / totalCompleted) * 100 : 0;
-                const pf = r.profit_factor !== null ? Number(r.profit_factor).toFixed(2) : null;
+                const v = backtestRowView(r);
+                const toneClass = v.pnlTone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+                const winRateClass = v.winRateTone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
 
                 return (
                   <tr key={r.id} className="group transition-colors hover:bg-white dark:hover:bg-zinc-800/40">
                     <td className="px-6 py-4 font-medium text-zinc-400 dark:text-zinc-500">#{i + 1}</td>
                     <td className="px-6 py-4">
-                      <button type="button" onClick={() => navigate(`/dashboard/backtests/${r.id}`)} className="text-left font-bold text-zinc-900 transition-colors hover:text-violet-600 dark:text-zinc-100 dark:hover:text-violet-400">
+                      <button type="button" onClick={() => navigate(appPath(`/dashboard/backtests/${r.id}`))} className="text-left font-bold text-zinc-900 transition-colors hover:text-violet-600 dark:text-zinc-100 dark:hover:text-violet-400">
                         {r.name}
                       </button>
                     </td>
                     <td className="px-6 py-4 text-xs">
-                      {hasUpload ? (
+                      {v.hasUpload ? (
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-md">{r.report_symbol}</span>
-                          <span className="text-zinc-500 dark:text-zinc-400">{r.range_from} &rarr; {r.range_to}</span>
+                          <span className="text-zinc-500 dark:text-zinc-400">{v.range}</span>
                         </div>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-amber-600/80 dark:text-amber-400/80">
@@ -414,31 +381,27 @@ export default function BacktestsPage() {
                       )}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      {hasUpload ? (
+                      {v.hasUpload ? (
                         <div className="flex flex-col items-end gap-1">
-                          <span className={`font-bold ${winRate >= 50 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                            {winRate.toFixed(1)}%
-                          </span>
-                          <span className="text-[10px] text-zinc-400">{r.wins}W / {r.losses}L</span>
+                          <span className={`font-bold ${winRateClass}`}>{v.winRate}%</span>
+                          <span className="text-[10px] text-zinc-400">{v.record}</span>
                         </div>
                       ) : (
                         <span className="text-zinc-400">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      {hasUpload ? (
-                        <span className={`font-bold tabular-nums ${pf === null ? 'text-zinc-400' : pf >= 1.5 ? 'text-emerald-600 dark:text-emerald-400' : pf >= 1.0 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                          {pf !== null ? pf : 'N/A'}
-                        </span>
+                      {v.hasUpload ? (
+                        <span className={`font-bold tabular-nums ${PF_TONE_CLASS[v.pfTone]}`}>{v.pf}</span>
                       ) : (
                         <span className="text-zinc-400">-</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-right font-medium text-zinc-900 dark:text-zinc-100">
-                      {hasUpload ? r.trade_count : '-'}
+                      {v.hasUpload ? v.trades : '-'}
                     </td>
-                    <td className={`px-6 py-4 text-right font-bold tabular-nums ${hasUpload ? (isProfitable ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400') : 'text-zinc-400'}`}>
-                      {hasUpload ? fmtPnlStrict(pnl, curr) : '-'}
+                    <td className={`px-6 py-4 text-right font-bold tabular-nums ${v.hasUpload ? toneClass : 'text-zinc-400'}`}>
+                      {v.hasUpload ? fmtPnlStrict(v.pnl, v.currency) : '-'}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <button
@@ -465,7 +428,7 @@ export default function BacktestsPage() {
               <StrategyCard
                 key={r.id}
                 row={r}
-                onOpen={() => navigate(`/dashboard/backtests/${r.id}`)}
+                onOpen={() => navigate(appPath(`/dashboard/backtests/${r.id}`))}
                 onDelete={() => setDeleteTarget(r)}
               />
             ))}
@@ -478,7 +441,7 @@ export default function BacktestsPage() {
           onClose={() => setShowCreate(false)}
           onCreated={(created) => {
             setShowCreate(false);
-            navigate(`/dashboard/backtests/${created.id}`);
+            navigate(appPath(`/dashboard/backtests/${created.id}`));
           }}
         />
       ) : null}

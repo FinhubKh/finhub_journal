@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useAppPath } from '../context/BasePathContext';
 
 const LOGO_SRC = '/image/logo.png';
 
@@ -18,12 +19,14 @@ export function BrandLogo({
   showWordmark = true,
   wordmark = 'FinhubKH',
   tagline = 'Journal',
-  to = '/',
+  to,
   className = '',
   imgClassName = '',
   tone = 'default',
   as = 'link',
 }) {
+  const appPath = useAppPath();
+  const href = to === undefined ? appPath('/') : to; // null/'' still means "no link"
   const onDark = tone === 'onDark';
   const img = (
     <img
@@ -64,10 +67,10 @@ export function BrandLogo({
     </span>
   );
 
-  if (as === 'div' || !to) return content;
+  if (as === 'div' || !href) return content;
 
   return (
-    <Link to={to} className="inline-flex min-w-0 overflow-hidden no-underline" aria-label="FinhubKH Journal home">
+    <Link to={href} className="inline-flex min-w-0 overflow-hidden no-underline" aria-label="FinhubKH Journal home">
       {content}
     </Link>
   );

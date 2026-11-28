@@ -1,12 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import {
-  dailyRowsForCalendar,
-  decodeMt5ReportText,
-  parseBacktestStoredPayload,
-} from '../lib/mt5BacktestParse';
-import { bucketDailyByMonth, EMPTY_YEAR_BUCKETS, yearsFromDates } from '../lib/calendarCells';
+import { useBacktestCalendar } from '../hooks/useBacktestCalendar';
+import { useBacktestDetail } from '../hooks/useBacktestDetail';
+import { useMt5Upload } from '../hooks/useMt5Upload';
+import { formatBacktestPf, tradesForDay } from '../lib/backtestView';
 import { fmtDateShort, fmtPnlStrict } from '../lib/format';
 import BackButton from '../components/common/BackButton';
 import YearDropdown from '../components/common/YearDropdown';
@@ -36,15 +33,7 @@ import {
   pillBtn,
   pillToggle,
 } from '../lib/ui';
-import {
-  fetchBacktest,
-  fetchBacktestDaily,
-  saveBacktestUpload,
-  getBacktestShareUrl,
-  regenerateBacktestShareToken,
-  setBacktestPublic,
-} from '../api/backtests';
-import Mt5Worker from '../workers/mt5Worker?worker';
+import { useAppPath } from '../context/BasePathContext';
 
 const EMPTY_OVERRIDE = {};
 
@@ -81,219 +70,26 @@ function StatTile({ label, value, hint, tone = 'neutral' }) {
   );
 }
 
-function formatPf(value, infinite) {
-  if (infinite) return '∞';
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return '—';
-  return n.toFixed(2);
-}
-
-function metaFromBacktest(row) {
-  if (!row) return null;
-  const trades = Number(row.trade_count) || 0;
-  const wins = Number(row.wins) || 0;
-  const losses = Number(row.losses) || 0;
-  const profitFactorInfinite = row.profit_factor == null && trades > 0 && losses === 0 && wins > 0;
-  const stored = parseBacktestStoredPayload(row.source_html);
-  return {
-    name: row.name,
-    symbol: row.report_symbol,
-    currency: row.currency === 'cent' ? 'cent' : 'usd',
-    rangeFrom: row.range_from,
-    rangeTo: row.range_to,
-    totalPnl: Number(row.total_pnl) || 0,
-    tradeCount: trades,
-    wins,
-    losses,
-    beCount: Number(row.be_count) || 0,
-    wr: trades > 0 ? Math.round((wins / trades) * 100) : 0,
-    profitFactor: row.profit_factor,
-    profitFactorInfinite,
-    breakdown: stored.breakdown || { symbol: [], session: [] },
-    trades: stored.trades,
-  };
-}
-
 export default function BacktestDetailPage() {
   const { backtestId } = useParams();
   const navigate = useNavigate();
+  const appPath = useAppPath();
 
-  const [backtestRow, setBacktestRow] = useState(null);
-  const [daily, setDaily] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const [parsing, setParsing] = useState(false);
-  const [parseError, setParseError] = useState('');
-  const [fileLabel, setFileLabel] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [preview, setPreview] = useState(null);
-  const [sourceHtml, setSourceHtml] = useState(null);
+  const bt = useBacktestDetail(backtestId);
+  const upload = useMt5Upload(backtestId, bt.reload);
+  const { meta: overview, calendarDaily, loading, error, hasUpload, busy, currency: uiCurrency } = bt;
+  const { parsing, parseError, fileLabel, preview, saving } = upload;
 
   const [view, setView] = useState('overview');
-  const [screen, setScreen] = useState('year');
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [selectedDay, setSelectedDay] = useState(null);
-
-  const calendarDaily = useMemo(() => dailyRowsForCalendar(daily), [daily]);
-  const overview = useMemo(() => metaFromBacktest(backtestRow), [backtestRow]);
-  const hasUpload = overview && overview.tradeCount > 0;
-  const uiCurrency = overview?.currency === 'cent' ? 'cent' : 'usd';
-
-  const availableYears = useMemo(
-    () => yearsFromDates(calendarDaily, new Date().getFullYear()),
-    [calendarDaily],
-  );
-  const minYear = availableYears[0];
-  const maxYear = availableYears[availableYears.length - 1];
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!backtestId) return;
-      setLoading(true);
-      setError('');
-      try {
-        const row = await fetchBacktest(backtestId);
-        if (!cancelled) setBacktestRow(row);
-        const days = await fetchBacktestDaily(backtestId);
-        if (!cancelled) setDaily(days || []);
-      } catch (err) {
-        if (!cancelled) setError(err?.message || 'Could not load backtest.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [backtestId]);
-
-  useEffect(() => {
-    if (!availableYears.includes(year)) {
-      setYear(maxYear || new Date().getFullYear());
-      setScreen('year');
-    }
-  }, [availableYears, year, maxYear]);
-
-  const yearDays = useMemo(
-    () => (loading ? EMPTY_YEAR_BUCKETS : bucketDailyByMonth(calendarDaily, year)),
-    [calendarDaily, year, loading],
-  );
-  const monthDays = yearDays[month] || [];
-
-  async function onFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setParseError('');
-    setPreview(null);
-    setSourceHtml(null);
-    setParsing(true);
-    setFileLabel(file.name);
-    try {
-      const buf = await file.arrayBuffer();
-      setSourceHtml(decodeMt5ReportText(buf));
-      
-      const worker = new Mt5Worker();
-      worker.postMessage({ buffer: buf });
-      worker.onmessage = (msgEvent) => {
-        const data = msgEvent.data;
-        if (data.success) {
-          setPreview(data.parsed);
-        } else {
-          setPreview(null);
-          setParseError(data.error || 'Could not parse this HTML report.');
-        }
-        setParsing(false);
-        worker.terminate();
-      };
-      worker.onerror = (err) => {
-        setPreview(null);
-        setParseError('A worker error occurred during parsing.');
-        setParsing(false);
-        worker.terminate();
-      };
-    } catch (err) {
-      setPreview(null);
-      setParseError(err?.message || 'Could not read this file.');
-      setParsing(false);
-    }
-  }
-
-  async function save() {
-    if (!backtestId || !preview) return;
-    setSaving(true);
-    try {
-      await saveBacktestUpload(backtestId, {
-        currency: preview.currency,
-        reportMeta: {
-          symbol: preview.symbol,
-          rangeFrom: preview.rangeFrom,
-          rangeTo: preview.rangeTo,
-          totalPnl: preview.totalPnl,
-          tradeCount: preview.tradeCount,
-          wins: preview.wins,
-          losses: preview.losses,
-          beCount: preview.beCount,
-          profitFactor: preview.profitFactor,
-          profitFactorInfinite: preview.profitFactorInfinite,
-          breakdown: preview.breakdown || { symbol: [], session: [] },
-          trades: preview.trades || [],
-        },
-        dailyRows: preview.daily,
-        sourceHtml,
-      });
-      const row = await fetchBacktest(backtestId);
-      setBacktestRow(row);
-      const days = await fetchBacktestDaily(backtestId);
-      setDaily(days || []);
-      setPreview(null);
-      setSourceHtml(null);
-      setFileLabel('');
-      toast.success('Report saved successfully');
-    } catch (err) {
-      toast.error(err?.message || 'Could not save report.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handlePublishToggle() {
-    setBusy(true);
-    try {
-      const updated = await setBacktestPublic(backtestId, !backtestRow.is_public);
-      setBacktestRow(updated);
-      toast.success(updated.is_public ? 'Backtest published' : 'Backtest is now private');
-    } catch (e) {
-      toast.error(e.message || 'Could not change public visibility.');
-    } finally {
-      setBusy(false);
-    }
-  }
+  const openDay = useCallback((date, row) => setSelectedDay({ date, pnl: Number(row?.pnl) || 0 }), []);
+  const cal = useBacktestCalendar({ daily: calendarDaily, loading, denomination: uiCurrency, onOpenDay: openDay });
+  const minYear = cal.years[0];
+  const maxYear = cal.years[cal.years.length - 1];
 
   async function handleRegenerateLink() {
     if (!window.confirm('This will break the old link. Are you sure?')) return;
-    setBusy(true);
-    try {
-      const updated = await regenerateBacktestShareToken(backtestId);
-      setBacktestRow(updated);
-      toast.success('Share link regenerated');
-    } catch (e) {
-      toast.error(e.message || 'Could not regenerate share link.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleCopyLink() {
-    const shareUrl = getBacktestShareUrl(backtestRow);
-    if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-    } catch {
-      window.prompt('Copy this link:', shareUrl);
-    }
+    await bt.regenerateLink();
   }
 
   const tabs = [
@@ -302,16 +98,16 @@ export default function BacktestDetailPage() {
     { id: 'calendar', label: 'Calendar' },
   ];
 
-  if (!loading && !backtestRow && !error) {
+  if (bt.notFound) {
     return (
       <div className={dashboardPageWideFull}>
         <div className="mb-4 shrink-0">
-          <BackButton onClick={() => navigate('/dashboard/backtests')} />
+          <BackButton onClick={() => navigate(appPath('/dashboard/backtests'))} />
         </div>
         <div className={`${card} ${emptyState} flex min-h-0 flex-1 flex-col items-center justify-center py-14`}>
           <p className="font-semibold text-zinc-800 dark:text-zinc-200">Strategy not found</p>
           <p className="mt-2 text-sm text-zinc-500">It may have been deleted.</p>
-          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate('/dashboard/backtests')}>
+          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate(appPath('/dashboard/backtests'))}>
             Back to strategies
           </button>
         </div>
@@ -323,7 +119,7 @@ export default function BacktestDetailPage() {
     <div className={dashboardPageWideFull}>
       <header className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <BackButton onClick={() => navigate('/dashboard/backtests')} />
+          <BackButton onClick={() => navigate(appPath('/dashboard/backtests'))} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
@@ -331,7 +127,7 @@ export default function BacktestDetailPage() {
               </h1>
               {hasUpload ? (
                 <StatusBadge
-                  ok={Boolean(backtestRow?.is_public)}
+                  ok={bt.isPublic}
                   okLabel="Public"
                   idleLabel="Private"
                 />
@@ -353,26 +149,26 @@ export default function BacktestDetailPage() {
                 type="file"
                 accept=".html,.htm,text/html"
                 className="sr-only"
-                onChange={onFile}
+                onChange={upload.onFile}
               />
               {parsing ? 'Parsing…' : 'Re-upload'}
             </label>
-            <button className={btnSm} type="button" disabled={busy} onClick={() => void handlePublishToggle()}>
-              {backtestRow?.is_public ? 'Unpublish' : 'Publish'}
+            <button className={btnSm} type="button" disabled={busy} onClick={() => void bt.togglePublic()}>
+              {bt.isPublic ? 'Unpublish' : 'Publish'}
             </button>
-            {backtestRow?.is_public && getBacktestShareUrl(backtestRow) ? (
+            {bt.isPublic && bt.shareUrl ? (
               <div className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50/50 p-1 dark:border-zinc-800 dark:bg-zinc-900/50">
                 <input
                   type="text"
                   readOnly
-                  value={getBacktestShareUrl(backtestRow)}
+                  value={bt.shareUrl}
                   className="w-48 bg-transparent px-2 py-1 text-xs text-zinc-600 outline-none dark:text-zinc-400 sm:w-64"
                   onClick={(e) => e.target.select()}
                 />
                 <button
                   type="button"
                   className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 shadow-sm border border-zinc-200 hover:bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-700"
-                  onClick={() => void handleCopyLink()}
+                  onClick={() => void bt.copyLink()}
                 >
                   Copy
                 </button>
@@ -440,10 +236,10 @@ export default function BacktestDetailPage() {
               </p>
             ) : null}
             <div className="mt-auto flex shrink-0 gap-2">
-              <button className={btnPrimary} type="button" disabled={saving} onClick={save}>
+              <button className={btnPrimary} type="button" disabled={saving} onClick={() => void upload.save()}>
                 {saving ? 'Saving…' : 'Save report'}
               </button>
-              <button className={btnGhost} type="button" disabled={saving} onClick={() => { setPreview(null); setSourceHtml(null); setFileLabel(''); }}>
+              <button className={btnGhost} type="button" disabled={saving} onClick={upload.cancel}>
                 Cancel
               </button>
             </div>
@@ -465,7 +261,7 @@ export default function BacktestDetailPage() {
               type="file"
               accept=".html,.htm,text/html"
               className="sr-only"
-              onChange={onFile}
+              onChange={upload.onFile}
             />
             {parsing ? 'Parsing…' : 'Upload MT5 Report'}
           </label>
@@ -490,18 +286,18 @@ export default function BacktestDetailPage() {
                   ))}
                 </div>
               </nav>
-              {view === 'calendar' && screen === 'year' && (
+              {view === 'calendar' && cal.screen === 'year' && (
                 <div className="flex items-center gap-2">
-                  <YearDropdown value={year} onChange={setYear} minYear={minYear} maxYear={maxYear} />
-                  {year !== new Date().getFullYear() && (
-                    <button className={btnGhost} type="button" onClick={() => setYear(new Date().getFullYear())}>
+                  <YearDropdown value={cal.year} onChange={cal.setYear} minYear={minYear} maxYear={maxYear} />
+                  {cal.year !== new Date().getFullYear() && cal.years.includes(new Date().getFullYear()) && (
+                    <button className={btnGhost} type="button" onClick={() => cal.setYear(new Date().getFullYear())}>
                       Go to {new Date().getFullYear()}
                     </button>
                   )}
                 </div>
               )}
             </div>
-            {view === 'calendar' && screen === 'year' && (
+            {view === 'calendar' && cal.screen === 'year' && (
               <p className="hidden text-xs text-zinc-400 xl:block">Select a month to view daily backtest PnL</p>
             )}
           </div>
@@ -532,9 +328,9 @@ export default function BacktestDetailPage() {
                   />
                   <StatTile
                     label="Profit factor"
-                    value={formatPf(overview.profitFactor, overview.profitFactorInfinite)}
+                    value={formatBacktestPf(overview.profitFactor, overview.profitFactorInfinite)}
                     hint="Gross wins ÷ gross losses"
-                    tone={overview.profitFactorInfinite || Number(overview.profitFactor) >= 1 ? 'positive' : 'negative'}
+                    tone={overview.profitFactorInfinite || Number(Number(overview.profitFactor).toFixed(2)) >= 1 ? 'positive' : 'negative'}
                   />
                   <StatTile
                     label="Win rate"
@@ -557,11 +353,11 @@ export default function BacktestDetailPage() {
                 <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:overflow-hidden">
                   <div className="flex min-h-0 flex-1 flex-col gap-3 lg:min-h-0">
                     <div className="min-h-[240px] flex-1 lg:min-h-0">
-                      <EquityChart 
-                        daily={calendarDaily} 
-                        denomination={uiCurrency} 
-                        initialDeposit={overview?.breakdown?.initialDeposit || 0} 
-                        fill 
+                      <EquityChart
+                        daily={calendarDaily}
+                        denomination={uiCurrency}
+                        initialDeposit={overview?.breakdown?.initialDeposit || 0}
+                        fill
                       />
                     </div>
                     <div className="grid shrink-0 grid-cols-1 gap-3 lg:grid-cols-2">
@@ -593,16 +389,16 @@ export default function BacktestDetailPage() {
 
             {view === 'calendar' && (
               <section aria-label="Calendar" role="tabpanel" className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-                {screen === 'year' ? (
+                {cal.screen === 'year' ? (
                   <YearView
-                    year={year}
-                    yearDays={loading ? EMPTY_YEAR_BUCKETS : yearDays}
+                    year={cal.year}
+                    yearDays={cal.yearDays}
                     overrideMap={EMPTY_OVERRIDE}
                     useOverrides={false}
                     denomination={uiCurrency}
                     loading={loading}
-                    onYearChange={setYear}
-                    onSelectMonth={(m) => { setMonth(m); setScreen('detail'); }}
+                    onYearChange={cal.setYear}
+                    onSelectMonth={cal.openMonth}
                     hint="Select a month to view daily backtest PnL"
                     showManualLegend={false}
                     minYear={minYear}
@@ -612,31 +408,17 @@ export default function BacktestDetailPage() {
                   />
                 ) : (
                   <MonthDetailView
-                    year={year}
-                    month={month}
-                    monthDays={monthDays}
+                    year={cal.year}
+                    month={cal.month}
+                    monthDays={cal.monthDays}
                     overrideMap={EMPTY_OVERRIDE}
                     useOverrides={false}
                     denomination={uiCurrency}
                     loading={loading}
-                    onBack={() => setScreen('year')}
-                    onPrevMonth={() => {
-                      setMonth((m) => {
-                        if (m === 1) { setYear((y) => y - 1); return 12; }
-                        return m - 1;
-                      });
-                    }}
-                    onNextMonth={() => {
-                      setMonth((m) => {
-                        if (m === 12) { setYear((y) => y + 1); return 1; }
-                        return m + 1;
-                      });
-                    }}
-                    onSelectDay={(date, row) => setSelectedDay({
-                      date,
-                      pnl: Number(row?.pnl) || 0,
-                      trades: (overview?.trades || []).filter((t) => t.date === date),
-                    })}
+                    onBack={cal.backToYear}
+                    onPrevMonth={cal.prevMonth}
+                    onNextMonth={cal.nextMonth}
+                    onSelectDay={openDay}
                     showManualLegend={false}
                     fill
                   />
@@ -650,7 +432,7 @@ export default function BacktestDetailPage() {
       {selectedDay ? (
         <BacktestDayTradesModal
           date={selectedDay.date}
-          trades={selectedDay.trades}
+          trades={tradesForDay(overview?.trades, selectedDay.date)}
           dayPnl={selectedDay.pnl}
           denomination={uiCurrency}
           onClose={() => setSelectedDay(null)}

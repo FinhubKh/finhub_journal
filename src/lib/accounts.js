@@ -23,6 +23,9 @@ export const RISK_TRACKS = [
   { value: 'ea', label: 'EA / ATS' },
 ];
 
+/** Picker options for the optional risk track ('' = not set). */
+export const RISK_TRACK_OPTIONS = [{ value: '', label: 'Not set' }, ...RISK_TRACKS];
+
 /** Fallback cap; the effective per-user limit is admin-configurable (see api/limits). */
 export const MAX_TRADING_ACCOUNTS = 2;
 

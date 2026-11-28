@@ -1,0 +1,98 @@
+/* SIAC eligibility panel and rule checklist (prefix sc-). */
+.sc-panel { display: flex; flex-direction: column; gap: 14px; }
+.sc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sc-field { max-width: 360px; }
+
+.sc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sc-head__main { flex: 1; min-width: 0; }
+.sc-head__side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sc-picker { width: 176px; }
+
+.sc-eyebrow {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sc-text { color: var(--muted); font-size: var(--fs-md); line-height: 1.55; }
+.sc-error { color: var(--bad); font-size: var(--fs-sm); }
+.sc-foot { padding-top: 12px; border-top: 1px solid var(--line); color: var(--faint); font-size: var(--fs-xs); line-height: 1.5; }
+
+/* ── Checklist ────────────────────────────────────────── */
+.sc-check { display: flex; flex-direction: column; gap: 10px; }
+.sc-check__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sc-counts { display: flex; gap: 6px; }
+
+.sc-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.sc-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sc-rule:first-child { border-top: 0; padding-top: 0; }
+.sc-rule:last-child { padding-bottom: 0; }
+
+.sc-mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--well-2);
+  color: var(--faint);
+}
+
+.sc-mark svg { width: 14px; height: 14px; }
+.sc-rule[data-met] .sc-mark { background: color-mix(in oklab, var(--accent) 22%, transparent); color: var(--accent); }
+
+.sc-rule__main { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.sc-rule__title { min-width: 0; color: var(--muted); font-size: var(--fs-md); font-weight: 500; }
+.sc-rule[data-met] .sc-rule__title { color: var(--text); }
+
+.sc-pair { flex-shrink: 0; color: var(--faint); font-size: var(--fs-xs); }
+.sc-pair__sep { margin: 0 4px; color: var(--line-2); }
+
+/* Detailed: bordered list with labelled Actual / Limit columns. */
+.sc-list--detailed { border: 1px solid var(--line); border-radius: var(--r-inner); overflow: hidden; }
+.sc-list--detailed .sc-rule,
+.sc-list--detailed .sc-rule:first-child,
+.sc-list--detailed .sc-rule:last-child { padding: 12px 14px; }
+.sc-list--detailed .sc-rule:not([data-met]) { background: var(--well); }
+
+.sc-values { display: flex; flex-shrink: 0; gap: 20px; text-align: right; }
+.sc-value { display: flex; flex-direction: column; min-width: 7rem; }
+
+.sc-value__label {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sc-value__num { margin-top: 2px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.sc-value__num--limit { color: var(--muted); font-weight: 500; }
+
+@media (max-width: 639px) {
+  .sc-picker { width: 100%; }
+  .sc-head__side { width: 100%; }
+  .sc-list--detailed .sc-rule { flex-wrap: wrap; }
+  .sc-values { width: 100%; justify-content: flex-start; gap: 16px; padding-left: 34px; text-align: left; }
+  .sc-value { min-width: 0; }
+}

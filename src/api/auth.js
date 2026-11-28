@@ -131,11 +131,18 @@ export async function updateUserDisplayName(name) {
   return updated;
 }
 
-export async function signUp(email, password) {
+/**
+ * `displayName` goes into auth metadata (`display_name`, read by
+ * getUserDisplayName). When the account is signed in straight away the
+ * `profiles` row gets it too; with email confirmation on, only the metadata
+ * is set here.
+ */
+export async function signUp(email, password, displayName = '') {
+  const name = String(displayName || '').trim();
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(name ? { email, password, data: { display_name: name } } : { email, password }),
   });
   const data = await res.json();
   if (!res.ok || data.error || data.error_code || data.msg) {
@@ -147,6 +154,13 @@ export async function signUp(email, password) {
     _session = normalizeSession(data);
     persistSession();
     notify();
+    if (name) {
+      try {
+        await updateUserDisplayName(name);
+      } catch (e) {
+        console.warn('Could not save display name after sign up:', e);
+      }
+    }
   }
   return data;
 }

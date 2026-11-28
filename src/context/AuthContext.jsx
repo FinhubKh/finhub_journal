@@ -64,7 +64,7 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback((email, pass, remember) => apiSignIn(email, pass, remember), []);
   const quickSignIn = useCallback(() => apiQuickSignIn(), []);
-  const signUp = useCallback((email, pass) => apiSignUp(email, pass), []);
+  const signUp = useCallback((email, pass, displayName) => apiSignUp(email, pass, displayName), []);
   const signOut = useCallback(() => apiSignOut(), []);
   const setDisplayName = useCallback((name) => updateUserDisplayName(name), []);
   const resetPassword = useCallback((email) => requestPasswordReset(email), []);

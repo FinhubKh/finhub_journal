@@ -1,48 +1,15 @@
-import { useState } from 'react';
 import { LuTriangleAlert, LuX } from 'react-icons/lu';
-import { joinTeam } from '../../api/teams';
+import { useJoinTeamForm } from '../../hooks/useTeamForms';
+import { teamAccountOptions, teamMemberCountLabel } from '../../lib/teams';
 import { btnOutline, btnPrimary } from '../../lib/ui';
 
 export default function JoinTeamModal({ isOpen, onClose, onSuccess, teams = [], tradingAccounts = [] }) {
-  const [tab, setTab] = useState('browse'); // 'browse' | 'code'
-  const [selectedTeamId, setSelectedTeamId] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [accountId, setAccountId] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const {
+    tab, setTab, teamId: selectedTeamId, setTeamId: setSelectedTeamId, inviteCode, setInviteCode,
+    accountId, setAccountId, loading, error, publishedAccounts, handleSubmit,
+  } = useJoinTeamForm({ open: isOpen, tradingAccounts, onClose, onSuccess });
 
   if (!isOpen) return null;
-
-  const publishedAccounts = tradingAccounts.filter((a) => a.is_public);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError(null);
-
-    if (tab === 'browse' && !selectedTeamId) {
-      setError('Please select a team to join.');
-      return;
-    }
-    if (tab === 'code' && !inviteCode.trim()) {
-      setError('Please enter a team invite code.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const result = await joinTeam({
-        teamId: tab === 'browse' ? selectedTeamId : null,
-        inviteCode: tab === 'code' ? inviteCode.trim() : null,
-        accountId: accountId || null,
-      });
-      onSuccess?.(result);
-      onClose();
-    } catch (err) {
-      setError(err?.message || 'Failed to join team.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/60 p-4 backdrop-blur-xs">
@@ -139,7 +106,7 @@ export default function JoinTeamModal({ isOpen, onClose, onSuccess, teams = [], 
                         </div>
                       </div>
                       <div className="text-right text-[11px]">
-                        <span className="font-semibold text-zinc-700">{t.memberCount} members</span>
+                        <span className="font-semibold text-zinc-700">{teamMemberCountLabel(t.memberCount)}</span>
                       </div>
                     </label>
                   ))}
@@ -154,7 +121,7 @@ export default function JoinTeamModal({ isOpen, onClose, onSuccess, teams = [], 
                 required={tab === 'code'}
                 placeholder="e.g. A1B2C3D4"
                 value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                onChange={(e) => setInviteCode(e.target.value)}
                 className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm font-mono font-bold tracking-widest text-zinc-900 focus:border-violet-500 focus:outline-none"
               />
             </div>
@@ -177,11 +144,8 @@ export default function JoinTeamModal({ isOpen, onClose, onSuccess, teams = [], 
                 onChange={(e) => setAccountId(e.target.value)}
                 className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-900 focus:border-violet-500 focus:outline-none"
               >
-                <option value="">-- Select Published Account --</option>
-                {publishedAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.account_type})
-                  </option>
+                {teamAccountOptions(publishedAccounts).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
             )}

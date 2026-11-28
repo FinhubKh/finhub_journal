@@ -1,0 +1,28 @@
+/* Glass alert / confirm (prefix dlg-). Always the newest modal, so it sits above other v2 modals
+   (70) and above classic modals still embedded in v2 (fixed, z 200 / 220, same .v2 stacking
+   context). Sync's z-300 overlay portals to <body> and stays above. */
+.v2-modal.dlg { z-index: 250; }
+.v2-modal.dlg .v2-modal__panel { width: min(440px, 100%); }
+
+.dlg-body { display: flex; align-items: flex-start; gap: 12px; }
+
+.dlg-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--bad) 16%, transparent);
+  color: var(--bad);
+}
+
+.dlg-icon svg { width: 18px; height: 18px; }
+
+.dlg-msg {
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.55;
+}

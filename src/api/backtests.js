@@ -53,6 +53,10 @@ async function restError(res, fallback) {
   return new Error(msg);
 }
 
+// Strategy ids are UUIDs. Anything else (a mistyped URL) can't exist, and PostgREST would
+// answer with a raw "invalid input syntax for type uuid" error, so treat it as "not found".
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function listBacktests() {
   const uid = getUserId();
   const res = await authFetch(
@@ -67,6 +71,7 @@ export async function listBacktests() {
 }
 
 export async function fetchBacktestDaily(backtestId) {
+  if (!UUID_RE.test(String(backtestId))) return [];
   const uid = getUserId();
   const out = [];
   let from = 0;
@@ -167,6 +172,7 @@ export async function createBacktest({ name, currency, reportMeta, dailyRows }) 
 }
 
 export async function fetchBacktest(backtestId) {
+  if (!UUID_RE.test(String(backtestId))) return null;
   const uid = getUserId();
   const res = await authFetch(
     `${SUPABASE_URL}/rest/v1/strategy_backtests?select=${BACKTEST_SELECT}&user_id=eq.${uid}&id=eq.${backtestId}&limit=1`,

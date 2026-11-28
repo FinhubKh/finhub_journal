@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import {
-  deleteCompoundingAccount,
-  fetchCompoundingAccounts,
-  insertCompoundingAccount,
-} from '../api/compounding';
-import { fetchTradingAccounts } from '../api';
 import { useDialog } from '../context/DialogContext';
-import { DEFAULT_CONFIG } from '../lib/compounding/types';
+import { useCompoundingPlans } from '../hooks/useCompoundingPlans';
 import { formatMoney } from '../lib/compounding/formatMoney';
-import { tradesNeededToTarget } from '../lib/compounding/projection';
-import { accountToConfig } from '../lib/compounding/account';
+import {
+  deletePlanPrompt,
+  initialPlanForm,
+  linkAccountToForm,
+  planCardView,
+  validatePlanForm,
+} from '../lib/compounding/planForm';
 import {
   btnPrimary,
   btnSecondary,
@@ -26,11 +25,10 @@ import { ModalActions, PlanModalShell } from '../components/compounding/Compound
 import GrowthScheduleSimulator from '../components/compounding/GrowthScheduleSimulator';
 
 function PlanCard({ account, linkedName, onOpen, onDelete }) {
-  const config = accountToConfig(account);
-  const winsNeeded = tradesNeededToTarget(config);
-
-  const startVal = Number(account.startingBalance) || 100;
-  const targetVal = Number(account.targetBalance) || 1000;
+  const view = planCardView(account);
+  const startVal = view.start;
+  const targetVal = view.target;
+  const winsNeeded = view.winsNeeded;
 
   return (
     <div className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-xs transition-all duration-300 hover:border-violet-500/50 hover:shadow-xl dark:border-zinc-800/80 dark:bg-zinc-900/90 dark:hover:border-violet-500/40">
@@ -42,7 +40,7 @@ function PlanCard({ account, linkedName, onOpen, onDelete }) {
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-600 dark:text-violet-400">
             <span className="h-1.5 w-1.5 rounded-full bg-violet-500 animate-pulse" />
-            {config.timeHorizon ? `${config.timeHorizon} Weeks Plan` : 'Compounding Plan'}
+            {view.horizonLabel}
           </span>
 
           {account.tradingAccountId ? (
@@ -118,26 +116,8 @@ function PlanCard({ account, linkedName, onOpen, onDelete }) {
   );
 }
 
-function CreatePlanModal({ tradingAccounts, initialData, onClose, onCreated }) {
-  const [form, setForm] = useState(() => {
-    const rawTarget = initialData?.targetBalance;
-    const clampedTarget =
-      rawTarget != null && Number.isFinite(Number(rawTarget))
-        ? Math.min(999999999999, Math.max(0, Number(rawTarget)))
-        : DEFAULT_CONFIG.targetBalance;
-    const targetStr = Number.isFinite(clampedTarget)
-      ? clampedTarget.toFixed(2)
-      : String(DEFAULT_CONFIG.targetBalance);
-
-    return {
-      name: initialData?.name || '',
-      startingBalance: initialData?.startingBalance ? String(initialData.startingBalance) : String(DEFAULT_CONFIG.startingBalance),
-      targetBalance: targetStr,
-      targetProfitPercent: initialData?.targetProfitPercent ? String(initialData.targetProfitPercent) : String(DEFAULT_CONFIG.targetProfitPercent),
-      riskPercent: initialData?.riskPercent ? String(initialData.riskPercent) : String(DEFAULT_CONFIG.riskPercent),
-      tradingAccountId: '',
-    };
-  });
+function CreatePlanModal({ tradingAccounts, initialData, onClose, onCreated, onCreate }) {
+  const [form, setForm] = useState(() => initialPlanForm(initialData));
   const [saving, setSaving] = useState(false);
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -150,56 +130,15 @@ function CreatePlanModal({ tradingAccounts, initialData, onClose, onCreated }) {
   );
 
   const handleCreate = async () => {
-    const name = form.name.trim();
-    if (!name) {
-      toast.error('Enter a plan name');
+    const result = validatePlanForm(form);
+    if (result.error) {
+      toast.error(result.error);
       return;
     }
-    const startingBalance = Number(form.startingBalance);
-    const targetBalance = Number(form.targetBalance);
-    const targetProfitPercent = Number(form.targetProfitPercent);
-    const riskPercent = Number(form.riskPercent);
-    if (!Number.isFinite(startingBalance) || startingBalance <= 0) {
-      toast.error('Enter a valid starting capital');
-      return;
-    }
-    if (!Number.isFinite(targetBalance) || targetBalance <= startingBalance) {
-      toast.error('Target must be greater than starting capital');
-      return;
-    }
-    if (targetBalance > 999999999999) {
-      toast.error('Target balance exceeds maximum database limit ($999.9B)');
-      return;
-    }
-    if (!Number.isFinite(targetProfitPercent) || targetProfitPercent <= 0 || targetProfitPercent > 100) {
-      toast.error('Profit % must be between 0 and 100');
-      return;
-    }
-    if (!Number.isFinite(riskPercent) || riskPercent <= 0 || riskPercent > 100) {
-      toast.error('Risk % must be between 0 and 100');
-      return;
-    }
-
     setSaving(true);
     try {
-      const created = await insertCompoundingAccount({
-        name,
-        startingBalance,
-        targetBalance,
-        targetProfitPercent,
-        riskPercent,
-        riskRewardRatio: DEFAULT_CONFIG.riskRewardRatio,
-        stopLossPips: DEFAULT_CONFIG.stopLossPips,
-        lotSizeMethod: DEFAULT_CONFIG.lotSizeMethod,
-        pipValuePerLot: DEFAULT_CONFIG.pipValuePerLot,
-        pointValuePerLot: DEFAULT_CONFIG.pointValuePerLot,
-        plSource: 'calculated',
-        tradingAccountId: form.tradingAccountId || null,
-      });
-      toast.success('Compounding plan created');
-      onCreated(created);
-    } catch (e) {
-      toast.error(e?.message || 'Failed to create plan');
+      const created = await onCreate(result.values);
+      if (created) onCreated(created);
     } finally {
       setSaving(false);
     }
@@ -278,17 +217,7 @@ function CreatePlanModal({ tradingAccounts, initialData, onClose, onCreated }) {
           className="w-full"
           menuClassName="w-full"
           value={form.tradingAccountId}
-          onChange={(v) => {
-            const linked = tradingAccounts.find((a) => a.id === v);
-            setForm((prev) => ({
-              ...prev,
-              tradingAccountId: v,
-              startingBalance:
-                linked?.starting_balance != null && Number(linked.starting_balance) > 0
-                  ? String(linked.starting_balance)
-                  : prev.startingBalance,
-            }));
-          }}
+          onChange={(v) => setForm((prev) => linkAccountToForm(prev, tradingAccounts, v))}
           options={accountOptions}
         />
       </div>
@@ -298,40 +227,11 @@ function CreatePlanModal({ tradingAccounts, initialData, onClose, onCreated }) {
 
 export default function CompoundingPage() {
   const { confirm } = useDialog();
-  const [accounts, setAccounts] = useState([]);
-  const [tradingAccounts, setTradingAccounts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { plans: accounts, tradingAccounts, linkedNames: tradingNameById, loading, reload, create, remove } = useCompoundingPlans();
   const [showCreate, setShowCreate] = useState(false);
   const [createInitialData, setCreateInitialData] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [activeMainTab, setActiveMainTab] = useState('plans'); // 'plans' | 'simulator'
-
-  const tradingNameById = useMemo(() => {
-    const map = new Map();
-    for (const a of tradingAccounts) map.set(a.id, a.name);
-    return map;
-  }, [tradingAccounts]);
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [list, trading] = await Promise.all([
-        fetchCompoundingAccounts(),
-        fetchTradingAccounts().catch(() => []),
-      ]);
-      setAccounts(list);
-      setTradingAccounts(trading);
-    } catch (e) {
-      toast.error(e?.message || 'Failed to load compounding plans');
-      setAccounts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   if (selectedId) {
     return (
@@ -437,20 +337,9 @@ export default function CompoundingPage() {
                   linkedName={tradingNameById.get(account.tradingAccountId)}
                   onOpen={() => setSelectedId(account.id)}
                   onDelete={async () => {
-                    const ok = await confirm({
-                      title: 'Delete plan?',
-                      message: `Delete “${account.name}” and all of its compounding trades?`,
-                      confirmLabel: 'Delete',
-                      destructive: true,
-                    });
+                    const ok = await confirm({ ...deletePlanPrompt(account), destructive: true });
                     if (!ok) return;
-                    try {
-                      await deleteCompoundingAccount(account.id);
-                      toast.success('Plan deleted');
-                      await reload();
-                    } catch (e) {
-                      toast.error(e?.message || 'Delete failed');
-                    }
+                    await remove(account);
                   }}
                 />
               ))}
@@ -501,6 +390,7 @@ export default function CompoundingPage() {
           <CreatePlanModal
             tradingAccounts={tradingAccounts}
             initialData={createInitialData}
+            onCreate={create}
             onClose={() => setShowCreate(false)}
             onCreated={(created) => {
               setShowCreate(false);

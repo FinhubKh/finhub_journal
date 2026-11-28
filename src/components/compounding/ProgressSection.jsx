@@ -1,9 +1,9 @@
-import { generateMilestones, getNextMilestone } from '../../lib/compounding/milestones';
 import { formatMoney } from '../../lib/compounding/formatMoney';
+import { nextMilestoneFor } from '../../lib/compounding/planView';
 import { PanelCard } from './CompoundingUI';
 
 export default function ProgressSection({ startingBalance, currentBalance, targetBalance, progressPercent }) {
-  const nextMilestone = getNextMilestone(generateMilestones(startingBalance, targetBalance), currentBalance);
+  const nextMilestone = nextMilestoneFor(startingBalance, targetBalance, currentBalance);
 
   return (
     <PanelCard>

@@ -1,0 +1,81 @@
+/* ── Growth schedule simulator (GrowthSimulator) ──────── */
+.gs { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.gs :is(td, span)[data-tone="good"] { color: var(--good); }
+.gs-faint { color: var(--faint); }
+.gs-strong { color: var(--text); font-weight: 700; }
+.gs-c { text-align: center; }
+.v2-table th.gs-c { text-align: center; }
+
+.gs-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.gs-head__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.gs-head .v2-dim { margin-top: 2px; }
+
+.gs-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 4px; }
+.gs-presets__label { margin-right: 4px; color: var(--faint); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* ── Parameters + HUD + chart ─────────────────────────── */
+.gs-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.gs-params { display: flex; flex-direction: column; gap: 14px; }
+.gs-params .v2-card__head { margin-bottom: 0; }
+
+.gs-horizon { display: flex; flex-direction: column; gap: 10px; }
+.gs-horizon__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gs-horizon__num { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.gs-range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.gs-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.v2-btn.gs-step { padding: 0 6px; font-family: var(--mono); font-size: var(--fs-xs); }
+
+.gs-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.gs-hud { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gs-hud .v2-kpi { text-align: center; }
+.gs-chart { display: flex; flex: 1; flex-direction: column; min-height: 320px; }
+.gs-chart__canvas { position: relative; flex: 1; min-height: 240px; }
+
+/* ── Tier and schedule tables ─────────────────────────── */
+.gs-card { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+.gs-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.gs-card .v2-table-wrap { margin: 0 -18px; border-top: 1px solid var(--line); }
+.gs-schedule .v2-table-wrap { max-height: 550px; }
+.gs-card .v2-table td { padding: 8px 14px; }
+
+.gs-stage { color: var(--accent); font-weight: 600; }
+.v2-input.gs-cell { width: 84px; height: 32px; padding: 0 8px; text-align: right; }
+.v2-input.gs-cell--risk { width: 116px; }
+.gs-rr,
+.gs-risk { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--faint); font-size: var(--fs-xs); }
+.gs-risk { justify-content: center; }
+
+.v2-input.gs-cell[data-overridden] {
+  border-color: color-mix(in oklab, var(--warn) 60%, transparent);
+  background: color-mix(in oklab, var(--warn) 12%, transparent);
+  color: var(--warn);
+  font-weight: 700;
+}
+
+@layer components {
+  /* Classic paints every dark-mode input #1c1c1c; the slider stays on the glass. */
+  [data-theme="dark"] .v2 .gs-range { background-color: transparent !important; border: 0 !important; }
+  [data-theme="dark"] .v2 .v2-input.gs-cell[data-overridden] {
+    border-color: color-mix(in oklab, var(--warn) 60%, transparent) !important;
+    background-color: color-mix(in oklab, var(--warn) 12%, transparent) !important;
+    color: var(--warn) !important;
+  }
+}
+
+.v2-btn.gs-remove { height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
+.v2-btn.gs-reset { color: var(--warn); }
+.gs-end td { padding: 24px 14px; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
+
+@media (pointer: coarse) {
+  .v2-input.gs-cell { height: 44px; }
+}
+
+/* ── Responsive ───────────────────────────────────────── */
+@media (max-width: 1023px) {
+  .gs-top { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 639px) {
+  .gs-hud { grid-template-columns: minmax(0, 1fr); }
+  .gs-presets .v2-btn { flex: 1 1 100%; }
+}

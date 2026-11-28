@@ -1,0 +1,91 @@
+/* Finhub v2 "smoked glass" design tokens.
+   Scoped to .v2 (plus v2-styled toasts, which render outside it) so classic is untouched.
+   Light values first; dark overrides follow. data-theme is set on <html> by ThemeContext. */
+
+.v2,
+html.v2-active .Toastify {
+  color-scheme: light;
+
+  --bg: #eceef3;
+  --wash: linear-gradient(180deg, #f3f4f8b3, #f3f4f8a3 45%, #eef0f5bd);
+  --blob-a: #7c3aed;
+  --blob-b: #4f46e5;
+  --blob-c: #0d9488;
+  --blob-opacity: 0.32;
+
+  --glass: #ffffff94;
+  --glass-2: #ffffffb3;
+  --glass-3: #ffffffeb;
+  --solid: #f6f7fa;
+  --float: #fdfdfe;
+  --well: #1216240d;
+  --well-2: #1216241a;
+  --line: #1216241a;
+  --line-2: #1216242e;
+  --rim: inset 0 1px 0 #ffffffcc;
+  --shadow: 0 24px 50px -32px #14141e66;
+  --shadow-pop: 0 24px 60px -18px #14142859, 0 2px 6px #14142814;
+
+  --text: #13141a;
+  --muted: #3a3d48;
+  --faint: #5a5f6e;
+  --accent: #7c3aed;
+  --on-accent: #ffffff;
+  --good: #1f8a4c;
+  --bad: #c2412d;
+  --warn: #a16207;
+  --scrim: #0c0e1661;
+
+  --blur: blur(26px) saturate(150%);
+  --r-card: 22px;
+  --r-inner: 14px;
+  --r-pill: 999px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.32, 1.24, 0.5, 1);
+
+  --font: "Urbanist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-base: 14px;
+  --fs-lg: 15px;
+  --fs-xl: 17px;
+  --fs-2xl: 20px;
+  --fs-3xl: 22px;
+  --fs-4xl: 26px;
+  --fs-display: 34px;
+}
+
+[data-theme="dark"] .v2,
+html[data-theme="dark"].v2-active .Toastify {
+  color-scheme: dark;
+
+  --bg: #0d0e13;
+  --wash: linear-gradient(180deg, #08090d8c, #08090d7a 45%, #08090d99);
+  --blob-opacity: 0.45;
+
+  --glass: #16161e8f;
+  --glass-2: #ffffff17;
+  --glass-3: #ffffff24;
+  --solid: #17181f;
+  --float: #1c1d25;
+  --well: #ffffff0f;
+  --well-2: #ffffff1f;
+  --line: #ffffff1a;
+  --line-2: #ffffff2e;
+  --rim: inset 0 1px 0 #ffffff1a;
+  --shadow: 0 30px 60px -30px #00000099;
+  --shadow-pop: 0 24px 60px -18px #000000b3, 0 0 0 1px #ffffff1a;
+
+  --text: #f2f3f7;
+  --muted: #c3c6d1;
+  --faint: #9aa0b0;
+  --accent: #a78bfa;
+  --on-accent: #14101f;
+  --good: #7ee0a1;
+  --bad: #ff8a7a;
+  --warn: #f2c46d;
+  --scrim: #00000080;
+}

@@ -1,33 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import ChecklistCard from '../components/journal/ChecklistCard';
 import ChecklistStepModal from '../components/modals/ChecklistStepModal';
 import MarketChartFrame from '../components/checklist/MarketChartFrame';
+import { useStoredFlag } from '../hooks/useStoredFlag';
 import { dashboardPageWideFull, btnPrimary, btnOutline } from '../lib/ui';
-
-const MARKET_VISIBLE_KEY = 'finhub_checklist_market_visible';
-
-function readMarketVisible() {
-  try {
-    const saved = localStorage.getItem(MARKET_VISIBLE_KEY);
-    if (saved === '0') return false;
-    if (saved === '1') return true;
-  } catch {
-    /* ignore */
-  }
-  return true;
-}
 
 export default function ChecklistPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [marketVisible, setMarketVisible] = useState(readMarketVisible);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(MARKET_VISIBLE_KEY, marketVisible ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
-  }, [marketVisible]);
+  const [marketVisible, setMarketVisible] = useStoredFlag('finhub_checklist_market_visible', true);
 
   return (
     <div className={dashboardPageWideFull}>

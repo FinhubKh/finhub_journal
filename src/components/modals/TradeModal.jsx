@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useTradeModal } from '../../context/TradeModalContext';
 import { useAppData } from '../../context/AppDataContext';
-import { useDialog } from '../../context/DialogContext';
-import { deleteTrade, updateTradeAnnotation } from '../../api';
-import { fmtPnlStrict, fmtDateLong, fmtTradeR, tradeRValue, fmtPrice, fmtDateTimeShort } from '../../lib/format';
+import { useTradeDetail } from '../../hooks/useTradeDetail';
+import { fmtPnlStrict, fmtDateLong, fmtTradeR, tradeRValue, fmtPrice, fmtDateTimeShort, pnlFieldLabel } from '../../lib/format';
 import { tradePnlDenomination } from '../../lib/accounts';
+import { TRADE_SESSION_OPTIONS } from '../../lib/tradeDetail';
+import { isSyncedTrade } from '../../lib/tradeLogView';
 import CustomDropdown from '../common/CustomDropdown';
 import TradeScreenshots from '../journal/TradeScreenshots';
 import {
@@ -13,23 +14,10 @@ import {
 
 export default function TradeModal() {
   const { trade, close } = useTradeModal();
-  const { refreshTrades, resolveTradeAccount, journalStats } = useAppData();
-  const { alert, confirm } = useDialog();
-
-  const [session, setSession] = useState('');
-  const [rVal, setRVal] = useState('');
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [annMsg, setAnnMsg] = useState(null);
-
-  useEffect(() => {
-    if (trade) {
-      setSession(trade.session || '');
-      setRVal(trade.r_value ?? '');
-      setNotes(trade.notes || '');
-      setAnnMsg(null);
-    }
-  }, [trade]);
+  const { resolveTradeAccount, journalStats } = useAppData();
+  const {
+    session, setSession, rVal, setRVal, notes, setNotes, saving, annMsg, saveAnnotation, handleDelete,
+  } = useTradeDetail(trade, { onDeleted: close });
 
   useEffect(() => {
     document.body.style.overflow = trade ? 'hidden' : '';
@@ -45,7 +33,7 @@ export default function TradeModal() {
   if (!trade) return null;
 
   const t = trade;
-  const isApi = t.source === 'api' || t.source === 'investor_bridge';
+  const isApi = isSyncedTrade(t);
   const isManual = !isApi;
   const denomination = tradePnlDenomination(t, resolveTradeAccount);
   const r = tradeRValue(t, journalStats?.avgLoss);
@@ -54,40 +42,6 @@ export default function TradeModal() {
   const pnlClass = (t.pnl_usd || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
   const rClass = (r || 0) > 0 ? 'text-emerald-600 dark:text-emerald-400' : (r || 0) < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-900 dark:text-zinc-100';
   const hasPriceOrTime = t.entry_price != null || t.exit_price != null || t.open_time || t.close_time;
-
-  async function handleDelete() {
-    const ok = await confirm({
-      title: 'Delete trade?',
-      message: 'This trade and its screenshots will be removed permanently.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await deleteTrade(t.id);
-      close();
-      await refreshTrades();
-    } catch {
-      await alert({ title: 'Error', message: 'Could not delete trade.' });
-    }
-  }
-
-  async function saveAnnotation() {
-    setSaving(true); setAnnMsg(null);
-    try {
-      await updateTradeAnnotation(t.id, {
-        r_value: rVal !== '' ? parseFloat(rVal) : null,
-        session: session || null,
-        notes: notes || null,
-      });
-      setAnnMsg({ text: 'Saved!', type: 'success' });
-      await refreshTrades();
-    } catch {
-      setAnnMsg({ text: 'Could not save.', type: 'error' });
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <div
@@ -118,7 +72,7 @@ export default function TradeModal() {
               <div className={`mt-1 text-lg font-bold ${rClass}`}>{rDisplay}</div>
             </div>
             <div className="rounded-xl border border-zinc-200/60 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 p-3">
-              <div className="text-xs text-zinc-500 dark:text-zinc-400">PnL (USD)</div>
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">{pnlFieldLabel(denomination)}</div>
               <div className={`mt-1 text-lg font-bold ${pnlClass}`}>{pnlDisplay}</div>
             </div>
           </div>
@@ -154,12 +108,7 @@ export default function TradeModal() {
                     menuClassName="w-full"
                     value={session}
                     onChange={setSession}
-                    options={[
-                      { value: '', label: 'Select...' },
-                      { value: 'asian', label: 'Asian' },
-                      { value: 'london', label: 'London' },
-                      { value: 'ny', label: 'New York' },
-                    ]}
+                    options={TRADE_SESSION_OPTIONS}
                   />
                 </div>
                 <div>

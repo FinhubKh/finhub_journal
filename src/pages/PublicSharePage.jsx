@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { fetchPublishedTradingAccount } from '../api/share';
-import { getSession, subscribeAuth } from '../api/auth';
-import { accountTypeLabel, pnlDenominationLabel, normalizePnlDenomination, normalizeRiskTrack } from '../lib/accounts';
+import { accountTypeLabel, pnlDenominationLabel, normalizePnlDenomination } from '../lib/accounts';
 import { fmtPnlStrict, fmtLot, fmtTradeR } from '../lib/format';
 import {
   btnOutline,
@@ -24,14 +22,13 @@ import EquityChart from '../components/dashboard/EquityChart';
 import { BrandLogo } from '../components/BrandLogo';
 import PublicCalendar from '../components/share/PublicCalendar';
 import { startingEquityFromStats } from '../lib/equityChart';
-
-const PAGE_SIZE = 20;
+import { useAppPath } from '../context/BasePathContext';
+import { useSharedAccount } from '../hooks/useSharedAccount';
+import { SHARE_PAGE_SIZE as PAGE_SIZE, gateHeadline, riskBadgeLabel } from '../lib/shareView';
 
 function PublicRiskBadge({ account }) {
-  if (!account?.risk_eligible) return null;
-  const track = normalizeRiskTrack(account.risk_track);
-  if (!track) return null;
-  const label = track === 'ea' ? 'EA Safe' : 'Master';
+  const label = riskBadgeLabel(account);
+  if (!label) return null;
   return (
     <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
       {label}
@@ -91,11 +88,8 @@ function TabBar({ active, onSelect }) {
  * Compact horizontal glass banner bar.
  */
 function GateBanner({ feature = 'trade log', tradeCount, ownerName }) {
-  const headline = tradeCount
-    ? `Viewing 3 of ${tradeCount} Trades`
-    : ownerName
-    ? `Unlock ${ownerName}'s Full Journal`
-    : `Unlock the Full ${feature === 'calendar' ? 'Calendar' : 'Trade Log'}`;
+  const appPath = useAppPath();
+  const headline = gateHeadline({ feature, tradeCount, ownerName });
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4 sm:px-6">
@@ -129,13 +123,13 @@ function GateBanner({ feature = 'trade log', tradeCount, ownerName }) {
         {/* Right Side: CTAs */}
         <div className="flex shrink-0 items-center gap-2.5 w-full sm:w-auto">
           <Link
-            to="/login"
+            to={appPath('/login')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/80 px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 transition hover:bg-zinc-100 dark:hover:bg-zinc-700 active:scale-[0.98]"
           >
             Sign In
           </Link>
           <Link
-            to="/login?mode=signup"
+            to={appPath('/login?mode=signup')}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center rounded-xl bg-violet-600 px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-violet-500 active:scale-[0.98]"
           >
             Create Free Account →
@@ -169,14 +163,7 @@ function GatedCalendarSection({ children, ownerName }) {
 }
 
 /* --- Trade Log View Component -------------------------------------- */
-function avgLossOf(trades) {
-  const losses = (trades || []).filter((t) => t.result === 'loss');
-  if (!losses.length) return 0;
-  return Math.abs(losses.reduce((s, t) => s + (Number(t.pnl_usd) || 0), 0)) / losses.length;
-}
-
-/* --- Trade Log View Component -------------------------------------- */
-function TradeLogView({ trades, denomination, isLoggedIn, page, setPage, totalPages, pageSafe, pageStart, pageTrades, tradeCount, tradesCapped, avgLoss = 0 }) {
+function TradeLogView({ trades, denomination, isLoggedIn, setPage, totalPages, pageSafe, pageStart, pageTrades, tradeCount, tradesCapped, avgLoss = 0 }) {
   if (isLoggedIn) {
     return (
       <section>
@@ -315,48 +302,14 @@ function TradeLogView({ trades, denomination, isLoggedIn, page, setPage, totalPa
 
 /* --- Main page ----------------------------------------------------- */
 export default function PublicSharePage() {
+  const appPath = useAppPath();
   const { token } = useParams();
-  const [data, setData]         = useState(null);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState(null);
-  const [page, setPage]         = useState(1);
+  const share = useSharedAccount(token);
+  const {
+    data, loading, error, isLoggedIn, trades, daily, tradeCount, tradesCapped, stats, avgLoss,
+    totalPages, pageSafe, pageStart, pageTrades, setPage,
+  } = share;
   const [activeTab, setActiveTab] = useState('overview');
-
-  /* Auth — synchronous, no flicker */
-  const [isLoggedIn, setIsLoggedIn] = useState(() => !!getSession());
-  useEffect(() => subscribeAuth(() => setIsLoggedIn(!!getSession())), []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setPage(1);
-    // Guests only get a teaser; signed-in users get the capped full payload.
-    const limit = isLoggedIn ? 500 : 3;
-    fetchPublishedTradingAccount(token, { limit })
-      .then((payload) => {
-        if (cancelled) return;
-        if (!payload) { setData(null); setError('This share link is invalid or the account is no longer public.'); return; }
-        setData(payload);
-      })
-      .catch((e) => { if (!cancelled) setError(e?.message || 'Could not load this shared account.'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [token, isLoggedIn]);
-
-  const trades      = data?.trades ?? [];
-  const daily       = data?.daily ?? [];
-  const tradeCount  = data?.tradeCount ?? trades.length;
-  const tradesCapped = Boolean(data?.tradesCapped);
-  const stats       = data?.stats ?? null;
-  const avgLoss     = Number(stats?.avgLoss) || avgLossOf(trades);
-
-  const totalPages  = Math.max(1, Math.ceil(trades.length / PAGE_SIZE));
-  const pageSafe    = Math.min(page, totalPages);
-  const pageStart   = (pageSafe - 1) * PAGE_SIZE;
-  const pageTrades  = trades.slice(pageStart, pageStart + PAGE_SIZE);
-
-  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
   function handleTabSelect(tabId) {
     setActiveTab(tabId);
@@ -379,7 +332,7 @@ export default function PublicSharePage() {
           <div className={`${card} ${cardBody} max-w-lg`}>
             <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Link unavailable</h1>
             <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{error || 'Not found.'}</p>
-            <Link to="/" className={`${btnOutline} mt-5 inline-flex`}>Back to FinHub Journal</Link>
+            <Link to={appPath('/')} className={`${btnOutline} mt-5 inline-flex`}>Back to FinHub Journal</Link>
           </div>
         </div>
       </div>
@@ -397,10 +350,10 @@ export default function PublicSharePage() {
         <div className={`${dashboardPageWide} flex flex-wrap items-center justify-between gap-3 !pb-4 !pt-4`}>
           <BrandLogo size="sm" />
           <div className="flex items-center gap-2">
-            <Link to="/leaderboard" className={`${btnOutline} !px-4 !py-2 text-xs`}>Leaderboard</Link>
+            <Link to={appPath('/leaderboard')} className={`${btnOutline} !px-4 !py-2 text-xs`}>Leaderboard</Link>
             {isLoggedIn
-              ? <Link to="/dashboard" className={`${btnPrimary} !px-4 !py-2 text-xs`}>My Journal</Link>
-              : <Link to="/login"     className={`${btnPrimary} !px-4 !py-2 text-xs`}>Open your journal</Link>
+              ? <Link to={appPath('/dashboard')} className={`${btnPrimary} !px-4 !py-2 text-xs`}>My Journal</Link>
+              : <Link to={appPath('/login')}     className={`${btnPrimary} !px-4 !py-2 text-xs`}>Open your journal</Link>
             }
           </div>
         </div>
@@ -560,7 +513,6 @@ export default function PublicSharePage() {
                   trades={trades}
                   denomination={denomination}
                   isLoggedIn={isLoggedIn}
-                  page={page}
                   setPage={setPage}
                   totalPages={totalPages}
                   pageSafe={pageSafe}

@@ -13,6 +13,11 @@ export function moneySymbol(denomination = 'usd') {
   return normalizeDenom(denomination) === 'cent' ? '¢' : '$';
 }
 
+/** Form label for a PnL amount: "PnL (¢)" on cent accounts, otherwise "PnL (USD)". */
+export function pnlFieldLabel(denomination = 'usd') {
+  return moneySymbol(denomination) === '¢' ? 'PnL (¢)' : 'PnL (USD)';
+}
+
 /**
  * Display value for a single account view.
  * Stored values are already in account units (dollars or cents) — no magnitude heuristics.
@@ -151,7 +156,9 @@ export function capitalize(s) {
 /** Escape a CSV field (quotes, commas, newlines, formula injection). */
 export function escapeCsvField(value) {
   let s = value == null ? '' : String(value);
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
+  // Formula-injection guard, but a plain number such as -50 is data, not a formula.
+  const plainNumber = /^-?\d+(\.\d+)?$/.test(s);
+  if (!plainNumber && /^[=+\-@]/.test(s)) s = `'${s}`;
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

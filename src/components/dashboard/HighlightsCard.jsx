@@ -1,83 +1,16 @@
 import { useMemo } from 'react';
 import { card, cardBody, cardHd, cardTitle } from '../../lib/ui';
 import { fmtPnlStrict } from '../../lib/format';
-
-const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+import { computeHighlights } from '../../lib/highlights';
 
 export default function HighlightsCard({ overview, daily, denomination = 'usd', fill = false }) {
-  const { bestDay, bestSession, bestTrade, worstTrade, winStreak, lossStreak, bestYear, bestMonth } = useMemo(() => {
-    let maxTrade = overview?.breakdown?.maxTradeProfit || Number(overview?.bestTrade) || 0;
-    
-    // Best session
-    let bSessionName = '—';
-    let bSessionPnl = 0;
-    const sessions = overview?.breakdown?.session || [];
-    for (const s of sessions) {
-      if (s.pnl > bSessionPnl) {
-        bSessionPnl = s.pnl;
-        bSessionName = s.name.charAt(0).toUpperCase() + s.name.slice(1);
-      }
-    }
-
-    // Best day of week, best year, best month
-    const daysPnl = new Array(7).fill(0);
-    const yearPnl = {};
-    const monthPnl = {};
-    
-    for (const d of (daily || [])) {
-      if (!d.date) continue;
-      
-      const pnl = Number(d.pnl) || 0;
-      const dIndex = new Date(`${d.date}T12:00:00Z`).getDay();
-      daysPnl[dIndex] += pnl;
-      
-      const year = d.date.substring(0, 4);
-      const month = d.date.substring(0, 7);
-      
-      yearPnl[year] = (yearPnl[year] || 0) + pnl;
-      monthPnl[month] = (monthPnl[month] || 0) + pnl;
-    }
-    
-    let bDayName = '—';
-    let bDayPnl = 0;
-    for (let i = 0; i < 7; i++) {
-      if (daysPnl[i] > bDayPnl) {
-        bDayPnl = daysPnl[i];
-        bDayName = DAYS_OF_WEEK[i];
-      }
-    }
-
-    let bYearName = '—';
-    let bYearPnl = 0;
-    for (const [y, pnl] of Object.entries(yearPnl)) {
-      if (pnl > bYearPnl) {
-        bYearPnl = pnl;
-        bYearName = y;
-      }
-    }
-    
-    let bMonthName = '—';
-    let bMonthPnl = 0;
-    for (const [m, pnl] of Object.entries(monthPnl)) {
-      if (pnl > bMonthPnl) {
-        bMonthPnl = pnl;
-        const [yy, mm] = m.split('-');
-        const dateObj = new Date(parseInt(yy, 10), parseInt(mm, 10) - 1, 1);
-        bMonthName = dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-      }
-    }
-
-    return { 
-      bestDay: bDayName,
-      bestSession: bSessionName,
-      bestTrade: maxTrade,
-      worstTrade: overview?.breakdown?.largestLoss || Number(overview?.worstTrade) || 0,
-      winStreak: overview?.breakdown?.maxConsWins || Number(overview?.bestStreak) || 0,
-      lossStreak: overview?.breakdown?.maxConsLosses || Number(overview?.worstStreak) || 0,
-      bestYear: bYearName,
-      bestMonth: bMonthName,
-    };
-  }, [overview, daily]);
+  const { bestDay, bestSession, bestTrade, worstTrade, winStreak, lossStreak, bestYear, bestMonth } = useMemo(() => ({
+    ...computeHighlights({ daily, sessions: overview?.breakdown?.session }),
+    bestTrade: overview?.breakdown?.maxTradeProfit || Number(overview?.bestTrade) || 0,
+    worstTrade: overview?.breakdown?.largestLoss || Number(overview?.worstTrade) || 0,
+    winStreak: overview?.breakdown?.maxConsWins || Number(overview?.bestStreak) || 0,
+    lossStreak: overview?.breakdown?.maxConsLosses || Number(overview?.worstStreak) || 0,
+  }), [overview, daily]);
 
   return (
     <div className={`${card} overflow-hidden ${fill ? 'flex h-full min-h-0 flex-col' : ''}`}>

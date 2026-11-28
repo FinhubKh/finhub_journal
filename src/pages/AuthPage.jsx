@@ -1,16 +1,10 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { useAuth } from '../context/AuthContext';
-import { getRemembered, clearRemembered } from '../api/auth';
 import { btnAuthGoogle, btnAuthSubmit, btnAuthTab, btnText } from '../lib/ui';
+import { AUTH_PERKS } from '../lib/authView';
 import { BrandLogo } from '../components/BrandLogo';
-
-const PERKS = [
-  'Log trades with R-multiples and notes',
-  'Review equity curve and win rate stats',
-  'Sync closed trades from MetaTrader automatically',
-];
+import { useAppPath } from '../context/BasePathContext';
+import { useAuthForms } from '../hooks/useAuthForms';
 
 function FieldIcon({ children }) {
   return <span className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-zinc-300">{children}</span>;
@@ -64,6 +58,12 @@ const iconMail = (
     <path d="M3 7l9 6 9-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
+const iconUser = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="8" r="4" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
 const iconEye = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" stroke="currentColor" strokeWidth="1.6" />
@@ -97,80 +97,15 @@ function AuthDivider() {
 }
 
 export default function AuthPage() {
-  const { signIn, signUp, resetPassword, quickSignIn, configured } = useAuth();
+  const appPath = useAppPath();
   const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState(() => (searchParams.get('mode') === 'signup' ? 'signup' : 'signin'));
-  const [showReset, setShowReset] = useState(false);
-  const [remembered, setRemembered] = useState(getRemembered());
-  const [quickLoading, setQuickLoading] = useState(false);
-
-  const [siEmail, setSiEmail] = useState(() => getRemembered()?.email || '');
-  const [siPass, setSiPass] = useState('');
-  const [siLoading, setSiLoading] = useState(false);
-  const [siRemember, setSiRemember] = useState(true);
-
-  const [suEmail, setSuEmail] = useState('');
-  const [suPass, setSuPass] = useState('');
-  const [suPass2, setSuPass2] = useState('');
-  const [suLoading, setSuLoading] = useState(false);
-
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetLoading, setResetLoading] = useState(false);
-
-  async function handleQuickSignIn() {
-    setQuickLoading(true);
-    try { await quickSignIn(); }
-    catch (e) { toast.error(e.message); setRemembered(null); }
-    finally { setQuickLoading(false); }
-  }
-
-  function forgetMe() {
-    clearRemembered();
-    setRemembered(null);
-  }
-
-  async function handleSignIn() {
-    if (!siEmail || !siPass) return toast.error('Please fill in all fields.');
-    if (!configured) return toast.error('Add your Supabase keys first.');
-    setSiLoading(true);
-    try { await signIn(siEmail.trim(), siPass, siRemember); }
-    catch (e) { toast.error(e.message); }
-    finally { setSiLoading(false); }
-  }
-
-  async function handleSignUp() {
-    if (!suEmail || !suPass || !suPass2) return toast.error('Please fill in all fields.');
-    if (suPass !== suPass2) return toast.error('Passwords do not match.');
-    if (suPass.length < 6) return toast.error('Password must be at least 6 characters.');
-    if (!configured) return toast.error('Add your Supabase keys first.');
-    setSuLoading(true);
-    try {
-      const data = await signUp(suEmail.trim(), suPass);
-      setSuEmail(''); setSuPass(''); setSuPass2('');
-      if (data?.access_token || data?.session?.access_token) {
-        toast.success('Account created. Welcome!');
-      } else {
-        setShowReset(false);
-        setMode('signin');
-        toast.success('Account created. Please sign in.');
-      }
-    } catch (e) { toast.error(e.message); }
-    finally { setSuLoading(false); }
-  }
-
-  async function handleReset() {
-    if (!resetEmail) return toast.error('Please enter your email.');
-    setResetLoading(true);
-    try {
-      await resetPassword(resetEmail.trim());
-      toast.success('Reset link sent! Check your inbox.');
-    } catch (e) { toast.error(e.message); }
-    finally { setResetLoading(false); }
-  }
-
-  function handleGoogleSignIn() {
-    toast.info('Google login/register: Coming soon.');
-  }
+  const {
+    mode, setMode, showReset, setShowReset, remembered, quickLoading,
+    siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
+    suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
+    resetEmail, setResetEmail, resetLoading,
+    handleQuickSignIn, forgetMe, handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
+  } = useAuthForms({ initialMode: searchParams.get('mode') === 'signup' ? 'signup' : 'signin' });
 
   const tabBtn = btnAuthTab;
 
@@ -181,7 +116,7 @@ export default function AuthPage() {
   return (
     <div className="fixed inset-0 z-10 overflow-y-auto bg-white px-4 py-10 sm:px-6">
       <div className="relative mx-auto flex min-h-[calc(100dvh-5rem)] max-w-4xl flex-col items-center justify-center">
-        <Link to="/" className="mb-6 self-start text-xs font-semibold uppercase tracking-widest text-zinc-400 transition hover:text-violet-600 sm:self-center">
+        <Link to={appPath('/')} className="mb-6 self-start text-xs font-semibold uppercase tracking-widest text-zinc-400 transition hover:text-violet-600 sm:self-center">
           Back to home
         </Link>
 
@@ -207,7 +142,7 @@ export default function AuthPage() {
             </div>
 
             <ul className="relative space-y-4 text-sm text-violet-50">
-              {PERKS.map((item) => (
+              {AUTH_PERKS.map((item) => (
                 <li key={item} className="flex items-start gap-3">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/40 text-[10px]">&#10003;</span>
                   <span>{item}</span>
@@ -291,6 +226,13 @@ export default function AuthPage() {
                       Coming soon
                     </button>
                     <AuthDivider />
+                    <AuthField
+                      placeholder="Display name"
+                      autoComplete="name"
+                      value={suName}
+                      onChange={(e) => setSuName(e.target.value)}
+                      icon={iconUser}
+                    />
                     <AuthField
                       placeholder="Email"
                       type="email"

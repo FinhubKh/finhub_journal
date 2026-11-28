@@ -1,7 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useDialogController } from '../hooks/useDialogController';
+import { acceptResult, dialogLabels, dismissResult, isDangerDialog } from '../lib/dialogs';
 import { btnDanger, btnGhost, btnPrimary, card } from '../lib/ui';
 
-const DialogContext = createContext(null);
+/** `{ alert, confirm }`. Classic provides it below; /v2 provides its own (src/v2/shared/V2Dialogs.jsx). */
+export const DialogContext = createContext(null);
 
 function WarningIcon() {
   return (
@@ -25,30 +29,34 @@ function AppDialog({ dialog, onClose }) {
     const focusEl = dialog.type === 'confirm' ? cancelRef : confirmRef;
     focusEl.current?.focus();
 
+    // Capture phase + stopPropagation: Escape closes this dialog only, not the modal under it.
     function onKey(e) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose(dialog.type === 'confirm' ? false : undefined);
+        e.stopPropagation();
+        onClose(dismissResult(dialog.type));
       }
     }
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.body.style.overflow = '';
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
   }, [dialog, onClose]);
 
   if (!dialog) return null;
 
   const isConfirm = dialog.type === 'confirm';
-  const destructive = Boolean(dialog.destructive);
-  const isDanger = dialog.tone === 'danger' || destructive;
+  const isDanger = isDangerDialog(dialog);
+  const labels = dialogLabels(dialog);
 
-  return (
+  // Portaled to <body> and one level above the z-200 drawers, so a confirm opened from a drawer
+  // (Delete user / account) paints on top of it instead of under its overlay.
+  return createPortal(
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[210] flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-[2px]"
       role="presentation"
-      onClick={() => onClose(isConfirm ? false : undefined)}
+      onClick={() => onClose(dismissResult(dialog.type))}
     >
       <div
         className={`${card} w-full max-w-md overflow-hidden shadow-xl ${
@@ -103,58 +111,28 @@ function AppDialog({ dialog, onClose }) {
               className={btnGhost}
               onClick={() => onClose(false)}
             >
-              {dialog.cancelLabel || 'Cancel'}
+              {labels.cancel}
             </button>
           )}
           <button
             ref={confirmRef}
             type="button"
             className={isDanger ? btnDanger : btnPrimary}
-            onClick={() => onClose(isConfirm ? true : undefined)}
+            onClick={() => onClose(acceptResult(dialog.type))}
           >
-            {dialog.confirmLabel || (isConfirm ? 'Confirm' : 'OK')}
+            {labels.confirm}
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 export function DialogProvider({ children }) {
-  const [dialog, setDialog] = useState(null);
-  const resolverRef = useRef(null);
-
-  const close = useCallback((result) => {
-    setDialog(null);
-    const resolve = resolverRef.current;
-    resolverRef.current = null;
-    if (resolve) resolve(result);
-  }, []);
-
-  const alert = useCallback(({ title = 'Notice', message, confirmLabel = 'OK', tone } = {}) => {
-    return new Promise((resolve) => {
-      resolverRef.current = () => resolve();
-      setDialog({ type: 'alert', title, message, confirmLabel, tone });
-    });
-  }, []);
-
-  const confirm = useCallback(({
-    title = 'Are you sure?',
-    message,
-    confirmLabel = 'Confirm',
-    cancelLabel = 'Cancel',
-    destructive = false,
-  }) => {
-    return new Promise((resolve) => {
-      resolverRef.current = resolve;
-      setDialog({ type: 'confirm', title, message, confirmLabel, cancelLabel, destructive });
-    });
-  }, []);
-
-  const value = { alert, confirm };
-
+  const { dialog, close, api } = useDialogController();
   return (
-    <DialogContext.Provider value={value}>
+    <DialogContext.Provider value={api}>
       {children}
       <AppDialog dialog={dialog} onClose={close} />
     </DialogContext.Provider>

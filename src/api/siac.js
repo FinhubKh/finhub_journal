@@ -1,4 +1,5 @@
 import { SUPABASE_URL, authFetch, authHeaders, getToken } from './auth';
+import { responseError } from '../lib/rpcError';
 import { mergeSiacConfig } from '../lib/riskEligibility';
 
 export async function fetchSiacRuleConfig() {
@@ -7,7 +8,7 @@ export async function fetchSiacRuleConfig() {
     headers: { ...authHeaders(getToken()), 'Content-Type': 'application/json' },
     body: '{}',
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
   const text = await res.text();
   return mergeSiacConfig(text ? JSON.parse(text) : null);
 }
@@ -18,7 +19,7 @@ export async function adminUpdateSiacRuleConfig(config) {
     headers: { ...authHeaders(getToken()), 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_config: config }),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
   const text = await res.text();
   return mergeSiacConfig(text ? JSON.parse(text) : null);
 }

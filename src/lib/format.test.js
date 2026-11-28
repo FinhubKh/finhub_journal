@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtR, fmtTradeR, fmtPnlStrict, tradeRValue, toUsdPnl } from './format.js';
+import { fmtR, fmtTradeR, fmtPnlStrict, pnlFieldLabel, tradeRValue, toUsdPnl } from './format.js';
 
 describe('tradeRValue', () => {
   it('uses stored R when it is set', () => {
@@ -48,5 +48,14 @@ describe('toUsdPnl', () => {
     expect(toUsdPnl(1234, 'cent')).toBe(12.34);
     expect(toUsdPnl(1234, 'usc')).toBe(12.34);
     expect(toUsdPnl(1234, 'usd')).toBe(1234);
+  });
+});
+
+describe('pnlFieldLabel', () => {
+  it('names the unit of a PnL field', () => {
+    expect(pnlFieldLabel('usd')).toBe('PnL (USD)');
+    expect(pnlFieldLabel('cent')).toBe('PnL (¢)');
+    expect(pnlFieldLabel('USC')).toBe('PnL (¢)');
+    expect(pnlFieldLabel()).toBe('PnL (USD)');
   });
 });

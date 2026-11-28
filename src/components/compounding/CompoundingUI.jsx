@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import Chart from 'chart.js/auto';
+import { formatMoneyTick } from '../../lib/compounding/formatMoney';
+import { pnlSign } from '../../lib/compounding/planView';
 import {
   btnGhost,
   btnPrimary,
@@ -18,11 +20,10 @@ export function toneValueClass(tone) {
   return 'text-zinc-900';
 }
 
+const PNL_TONE_CLASS = { positive: 'text-violet-600', negative: 'text-rose-600', neutral: 'text-zinc-500' };
+
 export function pnlToneClass(amount) {
-  if (amount == null || Number.isNaN(Number(amount))) return 'text-zinc-500';
-  if (Number(amount) > 0) return 'text-violet-600';
-  if (Number(amount) < 0) return 'text-rose-600';
-  return 'text-zinc-500';
+  return PNL_TONE_CLASS[pnlSign(amount)];
 }
 
 export function MetricCard({ label, value, hint, tone = 'neutral', size = 'md', className = '' }) {
@@ -143,14 +144,6 @@ export function ModalActions({ onCancel, onConfirm, busy, confirmLabel, cancelLa
 }
 
 const CHART_FONT = 'ui-sans-serif, system-ui, sans-serif';
-
-function formatMoneyTick(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return String(v);
-  const abs = Math.abs(n);
-  const formatted = abs.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return n < 0 ? `-$${formatted}` : `$${formatted}`;
-}
 
 /** Stable Chart.js line card — updates in place instead of destroy/recreate when possible */
 export function LineChartCard({ title, labels, values, color, emptyMessage }) {

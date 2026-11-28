@@ -1,49 +1,18 @@
 import { useMemo } from 'react';
-import {
-  buildDailyProfit,
-  buildDrawdownSeries,
-  buildEquityCurve,
-  buildMonthlyProfit,
-  buildWinLossDistribution,
-} from '../../lib/compounding/analytics';
-import { formatMoney } from '../../lib/compounding/formatMoney';
+import { analyticsSeries, keyMetrics } from '../../lib/compounding/planView';
 import { card, cardBody, cardTitle } from '../../lib/ui';
 import { DistributionChip, LineChartCard, MetricCard, SectionBlock } from './CompoundingUI';
 
-function seriesFrom(points, labelKey, valueKey) {
-  return {
-    labels: points.map((p) => p[labelKey]),
-    values: points.map((p) => p[valueKey]),
-  };
-}
-
 export default function AnalyticsPanel({ config, trades, stats }) {
-  const charts = useMemo(() => {
-    const equity = buildEquityCurve(config.startingBalance, trades);
-    const drawdown = buildDrawdownSeries(config.startingBalance, trades);
-    const daily = buildDailyProfit(trades);
-    const monthly = buildMonthlyProfit(trades);
-    return {
-      equity: seriesFrom(equity, 'label', 'balance'),
-      drawdown: seriesFrom(drawdown, 'label', 'drawdown'),
-      daily: seriesFrom(daily, 'period', 'profit'),
-      monthly: seriesFrom(monthly, 'period', 'profit'),
-      distribution: buildWinLossDistribution(trades),
-    };
-  }, [config.startingBalance, trades]);
+  const charts = useMemo(() => analyticsSeries(config.startingBalance, trades), [config.startingBalance, trades]);
 
   return (
     <div className="space-y-6">
       <SectionBlock title="Key metrics">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <MetricCard label="Avg win" value={formatMoney(stats.averageWin)} tone="positive" size="sm" />
-          <MetricCard label="Avg loss" value={formatMoney(stats.averageLoss)} tone="negative" size="sm" />
-          <MetricCard
-            label="Profit factor"
-            value={stats.profitFactor === Infinity ? '∞' : stats.profitFactor.toFixed(2)}
-            size="sm"
-          />
-          <MetricCard label="Expected value" value={formatMoney(stats.expectedValue)} size="sm" />
+          {keyMetrics(stats).map((m) => (
+            <MetricCard key={m.label} label={m.label} value={m.value} tone={m.tone} size="sm" />
+          ))}
         </div>
       </SectionBlock>
 

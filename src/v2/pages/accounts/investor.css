@@ -1,0 +1,10 @@
+/* Investor-password panel of the account page (prefix iv-). Shares af- hint / message styles. */
+.iv-panel { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.iv-line { color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.iv-line[data-tone="synced"] { color: var(--text); font-weight: 500; }
+.iv-line[data-tone="never"] { color: var(--faint); }
+.iv-line[data-tone="retry"] { color: var(--warn); font-weight: 500; }
+.iv-line[data-tone="failed"] { color: var(--bad); font-weight: 500; }
+.iv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.iv-form { display: flex; flex-direction: column; gap: 14px; }
+.iv-stack { display: flex; flex-direction: column; gap: 6px; }

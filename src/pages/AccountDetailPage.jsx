@@ -1,14 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import {
-  deleteTradingAccount,
-  getAccountShareUrl,
-  listInvestorCredentialsStatus,
-  regenerateTradingAccountShareToken,
-  setTradingAccountPublic,
-  updateTradingAccount,
-} from '../api';
+import { getAccountShareUrl } from '../api';
 import BackButton from '../components/common/BackButton';
 import InvestorSyncPanel from '../components/settings/InvestorSyncPanel';
 import RiskEligibilityPanel from '../components/settings/RiskEligibilityPanel';
@@ -16,12 +8,15 @@ import SiacLogo from '../components/common/SiacLogo';
 import { AccountFormModal } from '../components/settings/TradingAccountsManager';
 import { useAppData } from '../context/AppDataContext';
 import { useDialog } from '../context/DialogContext';
+import { useAccountActions } from '../hooks/useAccountActions';
+import { useInvestorStatus } from '../hooks/useInvestorStatus';
 import { accountTypeLabel, pnlDenominationLabel, platformLabel, platformShort } from '../lib/accounts';
-import { invalidateLeaderboardCache } from '../lib/leaderboardCache';
+import { REGENERATE_PROMPT, publishPrompt, removeAccountPrompt, sharingText } from '../lib/accountView';
 import {
   btnDanger, btnGhost, btnOutline, btnSm, card, cardBody, cardHd, cardTitle,
   dashboardPageWideFull, emptyState, sectionLabel,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
 
 function Panel({ eyebrow, title, badge, children, danger = false, icon = null }) {
   return (
@@ -62,6 +57,7 @@ function StatusBadge({ ok, okLabel, idleLabel }) {
 export default function AccountDetailPage() {
   const { accountId } = useParams();
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { alert, confirm } = useDialog();
   const {
     tradingAccounts,
@@ -74,24 +70,10 @@ export default function AccountDetailPage() {
 
   const account = tradingAccounts.find((a) => a.id === accountId) || null;
 
-  const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [investorStatus, setInvestorStatus] = useState(null);
-
-  const reloadSyncState = useCallback(async () => {
-    if (!accountId) return;
-    try {
-      const investors = await listInvestorCredentialsStatus();
-      setInvestorStatus(investors.find((r) => r.trading_account_id === accountId) || null);
-    } catch {
-      setInvestorStatus(null);
-      toast.error('Could not load sync status — check your connection and try again.', { toastId: 'sync-status-error' });
-    }
-  }, [accountId]);
-
-  useEffect(() => {
-    void reloadSyncState();
-  }, [reloadSyncState, tradingAccounts.length]);
+  const actions = useAccountActions({ onError: (message) => alert({ title: 'Error', message }) });
+  const { status: investorStatus, reload: reloadSyncState } = useInvestorStatus(accountId, tradingAccounts.length);
+  const busy = actions.busyId !== '';
 
   async function refreshAll() {
     await refreshTradingAccounts();
@@ -101,121 +83,43 @@ export default function AccountDetailPage() {
 
   async function handleSetDefault() {
     if (!account) return;
-    setBusy(true);
-    try {
-      await Promise.all(
-        tradingAccounts.map((a) => updateTradingAccount(a.id, { is_default: a.id === account.id })),
-      );
-      await refreshTradingAccounts();
-      toast.success('Default account updated');
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not update default account.' });
-    } finally {
-      setBusy(false);
-    }
+    await actions.setDefault(account);
   }
 
   async function handlePublishToggle() {
     if (!account) return;
     const next = !account.is_public;
-    const ok = await confirm({
-      title: next ? `Publish "${account.name}"?` : `Unpublish "${account.name}"?`,
-      message: next
-        ? 'Anyone with the link can view stats and trade history (notes stay private).'
-        : 'The public link and leaderboard listing will stop working until you publish again.',
-      confirmLabel: next ? 'Publish' : 'Unpublish',
-    });
+    const ok = await confirm(publishPrompt(account, next));
     if (!ok) return;
-    setBusy(true);
-    try {
-      const updated = await setTradingAccountPublic(account.id, next);
-      invalidateLeaderboardCache();
-      await refreshTradingAccounts();
-      if (next) {
-        const url = getAccountShareUrl(updated) || `${window.location.origin}/share/${updated?.share_token || ''}`;
-        try {
-          await navigator.clipboard.writeText(url);
-          toast.success('Published — link copied');
-        } catch {
-          toast.success('Account published');
-        }
-      } else {
-        toast.success('Account unpublished');
-      }
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not update publish status.' });
-    } finally {
-      setBusy(false);
-    }
+    await actions.setPublic(account, next);
   }
 
   async function handleCopyLink() {
-    const shareUrl = getAccountShareUrl(account);
-    if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      toast.success('Share link copied');
-    } catch {
-      await alert({ title: 'Share link', message: shareUrl });
+    if (!(await actions.copyLink(account))) {
+      await alert({ title: 'Share link', message: getAccountShareUrl(account) });
     }
   }
 
   async function handleRegenerateLink() {
-    const ok = await confirm({
-      title: 'Regenerate share link?',
-      message: 'The current public URL will stop working immediately.',
-      confirmLabel: 'Regenerate',
-      destructive: true,
-    });
+    const ok = await confirm({ ...REGENERATE_PROMPT, destructive: true });
     if (!ok) return;
-    setBusy(true);
-    try {
-      const updated = await regenerateTradingAccountShareToken(account.id);
-      invalidateLeaderboardCache();
-      await refreshTradingAccounts();
-      const url = getAccountShareUrl(updated) || `${window.location.origin}/share/${updated?.share_token || ''}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        toast.success('New link copied');
-      } catch {
-        toast.success('Share link regenerated');
-      }
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not regenerate share link.' });
-    } finally {
-      setBusy(false);
-    }
+    await actions.regenerateLink(account);
   }
 
   async function handleRemove() {
-    const ok = await confirm({
-      title: `Remove "${account.name}"?`,
-      message: 'All synced trades for this account will be permanently deleted, and its investor login will be removed.',
-      confirmLabel: 'Remove account',
-      destructive: true,
-    });
+    const ok = await confirm({ ...removeAccountPrompt(account), destructive: true });
     if (!ok) return;
-    setBusy(true);
-    try {
-      await deleteTradingAccount(account);
-      await refreshTradingAccounts();
-      await refreshTrades();
-      toast.success('Account removed');
-      navigate('/dashboard/accounts');
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not remove account.' });
-      setBusy(false);
-    }
+    if (await actions.remove(account)) navigate(appPath('/dashboard/accounts'));
   }
 
   if (!account) {
     return (
       <div className={`${dashboardPageWideFull} overflow-y-auto`}>
-        <BackButton onClick={() => navigate('/dashboard/accounts')} />
+        <BackButton onClick={() => navigate(appPath('/dashboard/accounts'))} />
         <div className={`${card} ${emptyState} mt-6 py-14`}>
           <p className="font-semibold text-zinc-800 dark:text-zinc-200">Account not found</p>
           <p className="mt-2 text-sm text-zinc-500">It may have been removed.</p>
-          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate('/dashboard/accounts')}>
+          <button className={`${btnOutline} mt-5`} type="button" onClick={() => navigate(appPath('/dashboard/accounts'))}>
             Back to accounts
           </button>
         </div>
@@ -230,7 +134,7 @@ export default function AccountDetailPage() {
   return (
     <div className={`${dashboardPageWideFull} overflow-y-auto`}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <BackButton onClick={() => navigate('/dashboard/accounts')} />
+        <BackButton onClick={() => navigate(appPath('/dashboard/accounts'))} />
         <div className="flex flex-wrap gap-2">
           <button className={btnGhost} type="button" disabled={busy} onClick={() => setEditOpen(true)}>
             Edit details
@@ -340,9 +244,7 @@ export default function AccountDetailPage() {
           )}
         >
           <p className="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {account.is_public
-              ? 'Anyone with the link can view stats and trade history. Notes stay private.'
-              : 'Only you can see this account. Publish to share a read-only link.'}
+            {sharingText(account.is_public)}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <button className={btnSm} type="button" disabled={busy} onClick={() => void handlePublishToggle()}>

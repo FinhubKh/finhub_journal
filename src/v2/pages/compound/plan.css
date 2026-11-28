@@ -1,0 +1,239 @@
+/* ── One compounding plan (PlanView and its tabs) ─────── */
+.pv { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* Text tones on values. Green / red only for P&L and win / loss. */
+.pv :is(td, dd, span)[data-tone="good"] { color: var(--good); }
+.pv :is(td, dd, span)[data-tone="bad"] { color: var(--bad); }
+.pv-accent { color: var(--accent); }
+.pv-faint { color: var(--faint); }
+.pv-strong { color: var(--text); font-weight: 600; }
+/* .v2-table td sets a muted colour; these sheet columns keep their tone. */
+.pv-sheet td.pv-accent { color: var(--accent); }
+.pv-sheet td.pv-strong { color: var(--text); }
+.pv > .v2-seg { align-self: flex-start; max-width: 100%; }
+
+.pv-eyebrow,
+.pv-section {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pv-section { margin-bottom: 8px; padding: 0 4px; }
+.pv-error { color: var(--bad); font-size: var(--fs-md); }
+
+/* ── Header ───────────────────────────────────────────── */
+.pv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pv-bar__clear { margin-left: auto; }
+.pv-saving { color: var(--faint); font-size: var(--fs-xs); }
+
+.pv-head { padding: 0 4px; }
+.pv-head__name { color: var(--accent); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.pv-head__title { margin-top: 2px; font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; }
+.pv-head__sub { margin-top: 6px; color: var(--muted); font-size: var(--fs-md); }
+.pv-head__sub span { font-weight: 600; }
+
+/* ── Overview ─────────────────────────────────────────── */
+.pv-goal { border-color: color-mix(in oklab, var(--accent) 30%, var(--line)); }
+.pv-goal .pv-eyebrow { margin-bottom: 12px; }
+.pv-goal__done { color: var(--accent); font-size: var(--fs-xl); font-weight: 600; }
+.pv-goal__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pv-goal__label { color: var(--muted); font-size: var(--fs-xs); }
+.pv-goal__value { margin-top: 4px; font-size: var(--fs-display); font-weight: 700; line-height: 1.1; }
+.pv-goal__value[data-accent] { color: var(--accent); }
+.pv-goal__hint { margin-top: 4px; color: var(--faint); font-size: var(--fs-xs); }
+
+.pv-progress__top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.pv-progress__pct { margin-top: 4px; font-size: var(--fs-display); font-weight: 600; line-height: 1.1; }
+.pv-progress__of { display: flex; flex-direction: column; align-items: flex-end; color: var(--muted); font-size: var(--fs-sm); }
+.pv-progress__of span + span { color: var(--faint); }
+.pv-bar-track { position: relative; height: 10px; overflow: hidden; border-radius: var(--r-pill); background: var(--well-2); }
+.pv-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); transition: width 0.5s var(--ease); }
+.pv-progress__ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--faint); font-size: var(--fs-xs); }
+
+.pv-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+
+/* ── Trading plan sheet ───────────────────────────────── */
+.pv-sheet { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+.pv-sheet__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pv-sheet__tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.pv-sheet__date { width: 180px; }
+/* A bounded height keeps the sticky header in view over 500 rows. */
+.pv-sheet .v2-table-wrap { max-height: min(68dvh, 720px); margin: 0 -18px; border-top: 1px solid var(--line); }
+.pv-sheet .v2-table td { padding: 8px 14px; }
+.pv-c { text-align: center; }
+.v2-table th.pv-c { text-align: center; }
+
+.pv-row[data-tone="current"] td { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.pv-row[data-tone="win"] td { background: color-mix(in oklab, var(--good) 6%, transparent); }
+.pv-row[data-tone="loss"] td { background: color-mix(in oklab, var(--bad) 6%, transparent); }
+.pv-row[data-tone="projection"] td { color: var(--faint); }
+.pv-row--end td { padding: 28px 14px; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
+.pv-pending { color: var(--faint); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+
+.pv-log { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pv-log__main { display: inline-flex; justify-content: center; gap: 4px; }
+
+.pv-res {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--muted);
+  font: 600 var(--fs-xs) var(--font);
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.pv-res:not(:disabled):hover { background: var(--well-2); color: var(--text); }
+.pv-res:disabled,
+.pv-be:disabled { cursor: not-allowed; opacity: 0.45; }
+
+.pv .pv-res[data-tone="good"]:is(.pv-res--log, [aria-pressed="true"]) {
+  border-color: color-mix(in oklab, var(--good) 40%, transparent);
+  background: color-mix(in oklab, var(--good) 16%, transparent);
+  color: var(--good);
+}
+
+.pv .pv-res[data-tone="bad"]:is(.pv-res--log, [aria-pressed="true"]) {
+  border-color: color-mix(in oklab, var(--bad) 40%, transparent);
+  background: color-mix(in oklab, var(--bad) 16%, transparent);
+  color: var(--bad);
+}
+
+.pv-be {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--faint);
+  font: 600 var(--fs-2xs) var(--font);
+  cursor: pointer;
+}
+
+.pv-be:not(:disabled):hover { color: var(--text); }
+.pv-day-pnl span { display: block; font-size: var(--fs-2xs); line-height: 1.4; }
+
+.pv-sheet__foot { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); font-size: var(--fs-xs); }
+.pv-sheet__foot strong { color: var(--text); }
+.pv-sheet__foot strong.pv-accent { color: var(--accent); }
+
+/* ── P&L calendar ─────────────────────────────────────── */
+.pv-cal { display: flex; flex-direction: column; gap: 14px; }
+.pv-cal__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pv-cal__month { font-size: var(--fs-xl); font-weight: 700; }
+.pv-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pv-cal__dow { padding: 2px 0; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
+
+.pv-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 6px 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.pv-day:hover { border-color: var(--line-2); background: var(--well-2); }
+.pv-day[data-today] { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); }
+.pv-day[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+.pv-day__num { font-size: var(--fs-sm); font-weight: 600; }
+.pv-day__pnl { overflow: hidden; max-width: 100%; font-size: var(--fs-2xs); text-overflow: ellipsis; white-space: nowrap; }
+.pv-day[data-tone="good"] .pv-day__pnl { color: var(--good); }
+.pv-day[data-tone="bad"] .pv-day__pnl { color: var(--bad); }
+
+.pv-cal__sel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.pv-cal__next { margin-top: 4px; color: var(--faint); font-size: var(--fs-xs); }
+
+/* ── Analytics ────────────────────────────────────────── */
+.pv-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pv-chart { display: flex; flex-direction: column; min-height: 300px; }
+.pv-chart__canvas { position: relative; flex: 1; min-height: 220px; }
+
+.pv-dist { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.pv-dist__chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line-2);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.pv-dist__chip strong { color: var(--text); font-size: var(--fs-xl); }
+.pv-dist__chip[data-tone="good"] { border-left-color: var(--good); }
+.pv-dist__chip[data-tone="bad"] { border-left-color: var(--bad); }
+
+/* ── Settings ─────────────────────────────────────────── */
+.pv-settings { display: flex; flex-direction: column; gap: 20px; }
+.pv-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pv-fieldset .pv-section { padding: 0; }
+.pv-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+.pv-preview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.pv-preview div { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-inner); background: var(--well); }
+.pv-preview dt { color: var(--faint); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.pv-preview dd { margin: 4px 0 0; color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
+.pv-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-xs); }
+
+/* ── Responsive ───────────────────────────────────────── */
+@media (max-width: 1023px) {
+  .pv-charts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 639px) {
+  .pv-head__title { font-size: var(--fs-2xl); }
+  .pv-goal__grid,
+  .pv-form,
+  .pv-preview { grid-template-columns: minmax(0, 1fr); }
+  .pv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Long values such as "$12.40 (43.1%)" wrap instead of being cut off. */
+  .pv-kpis .v2-kpi__value { white-space: normal; overflow-wrap: anywhere; }
+  .pv-sheet__tools,
+  .pv-sheet__date { width: 100%; }
+  .pv-day { min-height: 52px; }
+  .pv-goal__value,
+  .pv-progress__pct { font-size: var(--fs-4xl); }
+}

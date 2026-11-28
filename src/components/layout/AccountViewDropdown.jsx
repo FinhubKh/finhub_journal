@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAppData } from '../../context/AppDataContext';
-import { accountTypeLabel } from '../../lib/accounts';
+import { useAccountSwitcher } from '../../hooks/useAccountSwitcher';
+import { PORTFOLIO_OPTION } from '../../lib/accountSwitcher';
 
 function Chevron({ open }) {
   return (
@@ -58,17 +57,10 @@ function OptionRow({ selected, onClick, title, subtitle, trailing }) {
 }
 
 export default function AccountViewDropdown({ variant = 'header' }) {
-  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
-  const {
-    tradingAccounts,
-    viewMode,
-    activeAccountId,
-    activeAccount,
-    setViewMode,
-    setActiveAccountId,
-  } = useAppData();
+  const switcher = useAccountSwitcher();
+  const { tradingAccounts, isPortfolio, title, subtitle } = switcher;
 
   useEffect(() => {
     function onPointerDown(e) {
@@ -85,27 +77,19 @@ export default function AccountViewDropdown({ variant = 'header' }) {
     };
   }, []);
 
-  const isPortfolio = viewMode === 'portfolio';
-  const title = isPortfolio ? 'Portfolio' : activeAccount?.name || 'Account';
-  const subtitle = isPortfolio
-    ? 'All accounts'
-    : activeAccount
-      ? accountTypeLabel(activeAccount.account_type)
-      : null;
-
   function pickPortfolio() {
-    setViewMode('portfolio');
+    switcher.pickPortfolio();
     setOpen(false);
   }
 
   function pickAccount(id) {
-    setActiveAccountId(id);
+    switcher.pickAccount(id);
     setOpen(false);
   }
 
   function goManage() {
     setOpen(false);
-    navigate('/dashboard/accounts');
+    switcher.manageAccounts();
   }
 
   const toolbar = variant === 'toolbar';
@@ -166,8 +150,8 @@ export default function AccountViewDropdown({ variant = 'header' }) {
           <OptionRow
             selected={isPortfolio}
             onClick={pickPortfolio}
-            title="Portfolio"
-            subtitle="All accounts combined"
+            title={PORTFOLIO_OPTION.title}
+            subtitle={PORTFOLIO_OPTION.subtitle}
           />
 
           {tradingAccounts.length > 0 && (
@@ -177,7 +161,7 @@ export default function AccountViewDropdown({ variant = 'header' }) {
               </p>
               <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
                 {tradingAccounts.map((a) => {
-                  const selected = !isPortfolio && activeAccountId === a.id;
+                  const selected = switcher.isSelected(a.id);
                   return (
                     <OptionRow
                       key={a.id}

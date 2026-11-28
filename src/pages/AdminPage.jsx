@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   LuChartPie,
   LuLogOut,
@@ -7,48 +7,42 @@ import {
   LuRefreshCw,
   LuShield,
   LuSlidersHorizontal,
+  LuSparkles,
   LuUsers,
   LuWallet,
   LuX,
   LuUsersRound,
 } from 'react-icons/lu';
 import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
-import {
-  adminPlatformStats,
-  adminListUsers,
-  adminDeleteUser,
-  adminFetchTradingAccounts,
-  adminDeleteTradingAccount,
-  adminFetchTeams,
-  adminDeleteTeam,
-  adminFetchAppLimits,
-  adminSetUserLimits,
-} from '../api/admin';
+import { useAdminData, useAdminSearch } from '../hooks/useAdminData';
 import SiacRulesAdminPanel from '../components/admin/SiacRulesAdminPanel';
 import AccountLimitsAdminPanel from '../components/admin/AccountLimitsAdminPanel';
 import { AdminAccountDetailDrawer, AdminUserDetailDrawer } from '../components/admin/AdminDetailDrawers';
 import {
+  ADMIN_COPY,
+  adminAccountRow,
+  adminSection,
+  adminSectionGroups,
+  adminSectionPath,
+  adminTeamRow,
+  adminUserRow,
+  sectionHasRefresh,
+} from '../lib/adminView';
+import {
   appShell, btnDanger, btnOutline, card, cardHd, cardTitle,
   emptyState, input, msgError, tableTd, tableTh,
 } from '../lib/ui';
+import { useAppPath } from '../context/BasePathContext';
+import { V2_BASE } from '../lib/basePath';
 
-const NAV = [
-  { id: 'overview', label: 'Overview', icon: LuChartPie, group: 'General' },
-  { id: 'users', label: 'Users', icon: LuUsers, group: 'People' },
-  { id: 'teams', label: 'Teams', icon: LuUsersRound, group: 'People' },
-  { id: 'accounts', label: 'Accounts', icon: LuWallet, group: 'Trading' },
-  { id: 'limits', label: 'Limits', icon: LuSlidersHorizontal, group: 'Trading' },
-  { id: 'siac', label: 'SIAC rules', icon: LuShield, group: 'Eligibility' },
-];
-
-const PAGE_META = {
-  overview: { title: 'Overview', subtitle: 'Platform health at a glance' },
-  users: { title: 'Users', subtitle: 'Roles and account access' },
-  teams: { title: 'Teams', subtitle: 'Leaderboard teams across the platform' },
-  accounts: { title: 'Trading accounts', subtitle: 'All linked broker / EA accounts' },
-  limits: { title: 'Limits', subtitle: 'How many accounts and strategies each user can create' },
-  siac: { title: 'SIAC rules', subtitle: 'Eligibility thresholds and labels' },
+/** Section icons; ids, labels, groups and titles come from ADMIN_SECTIONS (lib/adminView). */
+const NAV_ICONS = {
+  overview: LuChartPie,
+  users: LuUsers,
+  teams: LuUsersRound,
+  accounts: LuWallet,
+  limits: LuSlidersHorizontal,
+  siac: LuShield,
 };
 
 function StatCard({ label, value, onClick }) {
@@ -66,16 +60,16 @@ function StatCard({ label, value, onClick }) {
   );
 }
 
-function UsageCell({ used, override, fallback }) {
-  const limit = override ?? fallback;
+function UsageCell({ usage }) {
+  const { used, limit, custom } = usage;
   return (
     <span className="inline-flex items-center gap-1.5 tabular-nums">
-      {used ?? 0}
+      {used}
       {limit != null ? <span className="text-zinc-400 dark:text-zinc-500">/ {limit}</span> : null}
-      {override != null ? (
+      {custom ? (
         <span
           className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-          title="Custom limit for this user"
+          title={ADMIN_COPY.customLimit}
         >
           custom
         </span>
@@ -85,14 +79,7 @@ function UsageCell({ used, override, fallback }) {
 }
 
 function AdminSidebar({ active, onChange, onSignOut, onClose, counts }) {
-  const groups = useMemo(() => {
-    const map = new Map();
-    for (const item of NAV) {
-      if (!map.has(item.group)) map.set(item.group, []);
-      map.get(item.group).push(item);
-    }
-    return [...map.entries()];
-  }, []);
+  const groups = adminSectionGroups();
 
   return (
     <div className="flex h-full flex-col">
@@ -125,7 +112,7 @@ function AdminSidebar({ active, onChange, onSignOut, onClose, counts }) {
             </div>
             <div className="space-y-0.5">
               {items.map((item) => {
-                const Icon = item.icon;
+                const Icon = NAV_ICONS[item.id];
                 const selected = active === item.id;
                 const count = counts?.[item.id];
                 return (
@@ -164,6 +151,13 @@ function AdminSidebar({ active, onChange, onSignOut, onClose, counts }) {
       </nav>
 
       <div className="border-t border-zinc-200 p-3 dark:border-zinc-800">
+        <Link
+          className="mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-violet-600 transition hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/40"
+          to={adminSectionPath(V2_BASE, active)}
+        >
+          <LuSparkles className="h-4 w-4" />
+          Try the new design
+        </Link>
         <button
           type="button"
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
@@ -179,166 +173,45 @@ function AdminSidebar({ active, onChange, onSignOut, onClose, counts }) {
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const appPath = useAppPath();
   const { signOut } = useAuth();
-  const { alert, confirm } = useDialog();
+  const admin = useAdminData();
+  const {
+    loading,
+    error,
+    stats,
+    appLimits,
+    setAppLimits,
+    userById,
+    busyId,
+    reload: loadAll,
+    navCounts,
+    overrideCount: limitOverrideCount,
+    overviewTiles,
+    deleteUser: handleDeleteUser,
+    deleteAccount: handleDeleteAccount,
+    deleteTeam: handleDeleteTeam,
+    saveUserLimits: handleSaveUserLimits,
+  } = admin;
 
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [stats, setStats] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [accounts, setAccounts] = useState([]);
-  const [teams, setTeams] = useState([]);
-  const [appLimits, setAppLimits] = useState(null);
-  const [search, setSearch] = useState('');
-  const [busyId, setBusyId] = useState(null);
   const [detailUserId, setDetailUserId] = useState(null);
   const [detailAccountId, setDetailAccountId] = useState(null);
+  const {
+    search,
+    setSearch,
+    searchable: showSearch,
+    users: filteredUsers,
+    accounts: filteredAccounts,
+    teams: filteredTeams,
+  } = useAdminSearch({ section: activeTab, ...admin });
 
-  const userById = useMemo(() => {
-    const map = {};
-    users.forEach((u) => { map[u.id] = u; });
-    return map;
-  }, [users]);
-
-  const accountById = useMemo(() => {
-    const map = {};
-    accounts.forEach((a) => { map[a.id] = a; });
-    return map;
-  }, [accounts]);
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [statsData, usersData, accountsData, teamsData, limitsData] = await Promise.all([
-        adminPlatformStats(),
-        adminListUsers(),
-        adminFetchTradingAccounts(),
-        adminFetchTeams().catch(() => []),
-        adminFetchAppLimits().catch(() => null),
-      ]);
-      setStats(statsData);
-      setUsers(usersData || []);
-      setAccounts(accountsData || []);
-      setTeams(teamsData || []);
-      setAppLimits(limitsData);
-    } catch (e) {
-      setError(e.message || 'Could not load admin data. Run backend/schema_profiles_admin.sql in Supabase.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
-  useEffect(() => {
-    setSearch('');
-  }, [activeTab]);
-
-  const q = search.trim().toLowerCase();
-
-  const filteredUsers = useMemo(() => users.filter((u) =>
-    !q || u.email?.toLowerCase().includes(q) || u.display_name?.toLowerCase().includes(q),
-  ), [users, q]);
-
-  const filteredAccounts = useMemo(() => accounts.filter((a) => {
-    if (!q) return true;
-    const email = userById[a.user_id]?.email || '';
-    return a.name?.toLowerCase().includes(q)
-      || a.broker?.toLowerCase().includes(q)
-      || email.toLowerCase().includes(q);
-  }), [accounts, q, userById]);
-
-  const filteredTeams = useMemo(() => teams.filter((team) => {
-    if (!q) return true;
-    return team.name?.toLowerCase().includes(q)
-      || team.tag?.toLowerCase().includes(q)
-      || (userById[team.created_by]?.email || '').toLowerCase().includes(q);
-  }), [teams, q, userById]);
-
-  const navCounts = useMemo(() => ({
-    users: users.length,
-    teams: teams.length,
-    accounts: accounts.length,
-  }), [users.length, teams.length, accounts.length]);
-
-  const limitOverrideCount = useMemo(
-    () => users.filter((u) => u.max_trading_accounts_override != null || u.max_backtests_override != null).length,
-    [users],
-  );
-
-  const page = PAGE_META[activeTab] || PAGE_META.overview;
-  const showSearch = ['users', 'accounts', 'teams'].includes(activeTab);
-
-  async function handleDeleteUser(userRow) {
-    const ok = await confirm({
-      title: `Delete user ${userRow.email}?`,
-      message: 'Permanently deletes the auth account and all journal data.',
-      confirmLabel: 'Delete user',
-      destructive: true,
-    });
-    if (!ok) return;
-    setBusyId(userRow.id);
-    try {
-      await adminDeleteUser(userRow.id);
-      await loadAll();
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not delete user.' });
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleDeleteAccount(account) {
-    const ok = await confirm({
-      title: `Delete account "${account.name}"?`,
-      message: 'Removes the trading account and all linked synced trades.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (!ok) return;
-    setBusyId(account.id);
-    try {
-      await adminDeleteTradingAccount(account.id);
-      await loadAll();
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not delete account.' });
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleDeleteTeam(team) {
-    const ok = await confirm({
-      title: `Delete team "${team.name}"?`,
-      message: 'Permanently removes the team. Members will be detached.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (!ok) return;
-    setBusyId(team.id);
-    try {
-      await adminDeleteTeam(team.id);
-      await loadAll();
-    } catch (e) {
-      await alert({ title: 'Error', message: e.message || 'Could not delete team.' });
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleSaveUserLimits(userId, nextLimits) {
-    await adminSetUserLimits(userId, nextLimits);
-    await loadAll();
-  }
+  const page = adminSection(activeTab) || adminSection('overview');
 
   async function handleSignOut() {
     await signOut();
-    navigate('/');
+    navigate(appPath('/'));
   }
 
   function openUserDetail(userId) {
@@ -352,13 +225,11 @@ export default function AdminPage() {
   }
 
   async function handleDeleteUserFromDetail(profile) {
-    await handleDeleteUser(profile);
-    setDetailUserId(null);
+    if (await handleDeleteUser(profile)) setDetailUserId(null);
   }
 
   async function handleDeleteAccountFromDetail(account) {
-    await handleDeleteAccount(account);
-    setDetailAccountId(null);
+    if (await handleDeleteAccount(account)) setDetailAccountId(null);
   }
 
   return (
@@ -423,7 +294,7 @@ export default function AdminPage() {
                 />
               ) : null}
               <div id="siac-header-actions" className="flex shrink-0 items-center gap-2" />
-              {activeTab !== 'siac' ? (
+              {sectionHasRefresh(activeTab) ? (
                 <button
                   type="button"
                   className={`${btnOutline} gap-2 px-3`}
@@ -454,7 +325,7 @@ export default function AdminPage() {
             {error && <p className={msgError}>{error}</p>}
 
             {loading && activeTab !== 'siac' ? (
-              <div className={`${emptyState} flex-1`}>{`Loading admin data…`}</div>
+              <div className={`${emptyState} flex-1`}>{ADMIN_COPY.loading}</div>
             ) : (
               <>
                 {activeTab === 'siac' && <SiacRulesAdminPanel />}
@@ -469,14 +340,9 @@ export default function AdminPage() {
 
                 {activeTab === 'overview' && stats && (
                   <div className="grid flex-1 content-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard label="Users" value={stats.total_users} onClick={() => setActiveTab('users')} />
-                    <StatCard label="Trading accounts" value={stats.total_accounts} onClick={() => setActiveTab('accounts')} />
-                    <StatCard
-                      label="Investor-synced accounts"
-                      value={accounts.filter((a) => a.connection_status === 'investor').length}
-                      onClick={() => setActiveTab('accounts')}
-                    />
-                    <StatCard label="Teams" value={teams.length} onClick={() => setActiveTab('teams')} />
+                    {overviewTiles.map((tile) => (
+                      <StatCard key={tile.id} label={tile.label} value={tile.value} onClick={() => setActiveTab(tile.section)} />
+                    ))}
                   </div>
                 )}
 
@@ -497,64 +363,59 @@ export default function AdminPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                          {filteredUsers.map((row) => (
-                            <tr
-                              key={row.id}
-                              className="cursor-pointer hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50"
-                              onClick={() => openUserDetail(row.id)}
-                            >
-                              <td className={tableTd}>
-                                <div className="font-semibold text-zinc-900 dark:text-zinc-100">{row.display_name || '—'}</div>
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400">{row.email}</div>
-                              </td>
-                              <td className={tableTd}>
-                                <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                                  row.role === 'admin'
-                                    ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
-                                    : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-                                }`}
-                                >
-                                  {row.role}
-                                </span>
-                              </td>
-                              <td className={tableTd}>
-                                <UsageCell
-                                  used={row.account_count}
-                                  override={row.max_trading_accounts_override}
-                                  fallback={appLimits?.maxTradingAccounts}
-                                />
-                              </td>
-                              <td className={tableTd}>
-                                <UsageCell
-                                  used={row.backtest_count}
-                                  override={row.max_backtests_override}
-                                  fallback={appLimits?.maxBacktests}
-                                />
-                              </td>
-                              <td className={`${tableTd} text-right`} onClick={(e) => e.stopPropagation()}>
-                                <div className="flex justify-end gap-1">
-                                  <button
-                                    className={btnOutline}
-                                    type="button"
-                                    onClick={() => openUserDetail(row.id)}
+                          {filteredUsers.map((user) => {
+                            const row = adminUserRow(user, appLimits);
+                            return (
+                              <tr
+                                key={row.id}
+                                className="cursor-pointer hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50"
+                                onClick={() => openUserDetail(row.id)}
+                              >
+                                <td className={tableTd}>
+                                  <div className="font-semibold text-zinc-900 dark:text-zinc-100">{row.name}</div>
+                                  <div className="text-xs text-zinc-500 dark:text-zinc-400">{row.email}</div>
+                                </td>
+                                <td className={tableTd}>
+                                  <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                                    row.isAdmin
+                                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
+                                      : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                  }`}
                                   >
-                                    View
-                                  </button>
-                                  <button
-                                    className={btnDanger}
-                                    type="button"
-                                    disabled={busyId === row.id}
-                                    onClick={() => handleDeleteUser(row)}
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
+                                    {row.role}
+                                  </span>
+                                </td>
+                                <td className={tableTd}>
+                                  <UsageCell usage={row.accounts} />
+                                </td>
+                                <td className={tableTd}>
+                                  <UsageCell usage={row.backtests} />
+                                </td>
+                                <td className={`${tableTd} text-right`} onClick={(e) => e.stopPropagation()}>
+                                  <div className="flex justify-end gap-1">
+                                    <button
+                                      className={btnOutline}
+                                      type="button"
+                                      onClick={() => openUserDetail(row.id)}
+                                    >
+                                      View
+                                    </button>
+                                    <button
+                                      className={btnDanger}
+                                      type="button"
+                                      disabled={busyId === row.id}
+                                      onClick={() => handleDeleteUser(user)}
+                                    >
+                                      Delete
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
-                      {filteredUsers.length === 0 && <p className={emptyState}>No users match your search.</p>}
+                      {filteredUsers.length === 0 && <p className={emptyState}>{ADMIN_COPY.noUsers}</p>}
                     </div>
                   </section>
                 )}
@@ -576,43 +437,46 @@ export default function AdminPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                          {filteredAccounts.map((account) => (
-                            <tr
-                              key={account.id}
-                              className="cursor-pointer hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50"
-                              onClick={() => openAccountDetail(account.id)}
-                            >
-                              <td className={tableTd}>
-                                <div className="font-semibold text-zinc-900 dark:text-zinc-100">{account.name}</div>
-                                {account.broker && <div className="text-xs text-zinc-500 dark:text-zinc-400">{account.broker}</div>}
-                              </td>
-                              <td className={tableTd}>{userById[account.user_id]?.email || account.user_id?.slice(0, 8)}</td>
-                              <td className={tableTd}>{account.account_type}</td>
-                              <td className={tableTd}>{account.pnl_denomination}</td>
-                              <td className={`${tableTd} text-right`} onClick={(e) => e.stopPropagation()}>
-                                <div className="flex justify-end gap-1">
-                                  <button
-                                    className={btnOutline}
-                                    type="button"
-                                    onClick={() => openAccountDetail(account.id)}
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    className={btnDanger}
-                                    type="button"
-                                    disabled={busyId === account.id}
-                                    onClick={() => handleDeleteAccount(account)}
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
+                          {filteredAccounts.map((account) => {
+                            const row = adminAccountRow(account, userById);
+                            return (
+                              <tr
+                                key={row.id}
+                                className="cursor-pointer hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50"
+                                onClick={() => openAccountDetail(row.id)}
+                              >
+                                <td className={tableTd}>
+                                  <div className="font-semibold text-zinc-900 dark:text-zinc-100">{row.name}</div>
+                                  {row.broker && <div className="text-xs text-zinc-500 dark:text-zinc-400">{row.broker}</div>}
+                                </td>
+                                <td className={tableTd}>{row.owner}</td>
+                                <td className={tableTd}>{row.type}</td>
+                                <td className={tableTd}>{row.pnlMode}</td>
+                                <td className={`${tableTd} text-right`} onClick={(e) => e.stopPropagation()}>
+                                  <div className="flex justify-end gap-1">
+                                    <button
+                                      className={btnOutline}
+                                      type="button"
+                                      onClick={() => openAccountDetail(row.id)}
+                                    >
+                                      View
+                                    </button>
+                                    <button
+                                      className={btnDanger}
+                                      type="button"
+                                      disabled={busyId === row.id}
+                                      onClick={() => handleDeleteAccount(account)}
+                                    >
+                                      Delete
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
-                      {filteredAccounts.length === 0 && <p className={emptyState}>No accounts match your search.</p>}
+                      {filteredAccounts.length === 0 && <p className={emptyState}>{ADMIN_COPY.noAccounts}</p>}
                     </div>
                   </section>
                 )}
@@ -633,29 +497,32 @@ export default function AdminPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                          {filteredTeams.map((team) => (
-                            <tr key={team.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50">
-                              <td className={tableTd}>
-                                <div className="font-semibold text-zinc-900 dark:text-zinc-100">{team.name}</div>
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400">[{team.tag}]</div>
-                              </td>
-                              <td className={tableTd}>{userById[team.created_by]?.email || team.created_by?.slice(0, 8)}</td>
-                              <td className={tableTd}>{team.created_at ? new Date(team.created_at).toLocaleString() : '—'}</td>
-                              <td className={`${tableTd} text-right`}>
-                                <button
-                                  className={btnDanger}
-                                  type="button"
-                                  disabled={busyId === team.id}
-                                  onClick={() => handleDeleteTeam(team)}
-                                >
-                                  Delete
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
+                          {filteredTeams.map((team) => {
+                            const row = adminTeamRow(team, userById);
+                            return (
+                              <tr key={row.id} className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/50">
+                                <td className={tableTd}>
+                                  <div className="font-semibold text-zinc-900 dark:text-zinc-100">{row.name}</div>
+                                  <div className="text-xs text-zinc-500 dark:text-zinc-400">{row.tag}</div>
+                                </td>
+                                <td className={tableTd}>{row.creator}</td>
+                                <td className={tableTd}>{row.created}</td>
+                                <td className={`${tableTd} text-right`}>
+                                  <button
+                                    className={btnDanger}
+                                    type="button"
+                                    disabled={busyId === row.id}
+                                    onClick={() => handleDeleteTeam(team)}
+                                  >
+                                    Delete
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
-                      {filteredTeams.length === 0 && <p className={emptyState}>No teams found.</p>}
+                      {filteredTeams.length === 0 && <p className={emptyState}>{ADMIN_COPY.noTeams}</p>}
                     </div>
                   </section>
                 )}

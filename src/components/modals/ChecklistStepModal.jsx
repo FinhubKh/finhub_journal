@@ -1,23 +1,12 @@
-import { useEffect, useState } from 'react';
-import { useAppData } from '../../context/AppDataContext';
-import { insertStep, updateStep } from '../../api';
+import { useEffect } from 'react';
 import { useDialog } from '../../context/DialogContext';
+import { useStepForm } from '../../hooks/useStepForm';
 import { btnGhost, btnPrimary, card, input } from '../../lib/ui';
 
 export default function ChecklistStepModal({ isOpen, onClose, step = null }) {
-  const { userSteps, refreshSteps } = useAppData();
   const { alert } = useDialog();
-  const isEdit = Boolean(step);
-
-  const [section, setSection] = useState('');
-  const [title, setTitle] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setSection(step?.section || '');
-    setTitle(step?.title || '');
-  }, [isOpen, step]);
+  const form = useStepForm({ isOpen, step, onClose, onError: (dialog) => alert(dialog) });
+  const { isEdit, section, setSection, title, setTitle, saving } = form;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -33,35 +22,6 @@ export default function ChecklistStepModal({ isOpen, onClose, step = null }) {
   }, [isOpen, saving, onClose]);
 
   if (!isOpen) return null;
-
-  async function handleSave(e) {
-    e.preventDefault();
-    const sec = section.trim();
-    const tit = title.trim();
-
-    if (!sec || !tit) {
-      await alert({ title: 'Missing fields', message: 'Please fill in both section and title.' });
-      return;
-    }
-
-    setSaving(true);
-    try {
-      if (isEdit) {
-        await updateStep(step.id, { section: sec, title: tit });
-      } else {
-        await insertStep(sec, tit, userSteps.length);
-      }
-      await refreshSteps();
-      onClose();
-    } catch (err) {
-      await alert({
-        title: 'Error',
-        message: isEdit ? 'Could not update checklist step.' : 'Could not add checklist step.',
-      });
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
     <div
@@ -83,7 +43,7 @@ export default function ChecklistStepModal({ isOpen, onClose, step = null }) {
           <button className={btnGhost} type="button" disabled={saving} onClick={onClose}>Close</button>
         </div>
 
-        <form className="space-y-4 px-5 py-4" onSubmit={handleSave}>
+        <form className="space-y-4 px-5 py-4" onSubmit={form.save}>
           <div>
             <label className="mb-1.5 block text-sm font-medium text-zinc-700" htmlFor="step-section">
               Section (e.g. HTF Context)

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getCachedPublicLeaderboard } from '../../lib/leaderboardCache';
 import { fmtPnlStrict } from '../../lib/format';
 import { btnPrimary, card, cardHd, cardTitle, sectionLabel } from '../../lib/ui';
+import { useAppPath } from '../../context/BasePathContext';
 
 function RankMark({ rank }) {
   const tone =
@@ -39,6 +40,7 @@ function WinRateBar({ rate }) {
 }
 
 function PodiumCard({ entry, rank }) {
+  const appPath = useAppPath();
   const podium =
     rank === 1
       ? {
@@ -63,7 +65,7 @@ function PodiumCard({ entry, rank }) {
 
   return (
     <Link
-      to={`/share/${entry.shareToken}`}
+      to={appPath(`/share/${entry.shareToken}`)}
       className={`${podium.order} group relative flex flex-col items-center rounded-2xl border px-5 pb-5 pt-6 text-center transition duration-300 hover:-translate-y-1 hover:shadow-lg ${podium.shell}`}
     >
       <span className={`absolute -top-3 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${podium.badge}`}>
@@ -89,6 +91,7 @@ function PodiumCard({ entry, rank }) {
 }
 
 function LandingLeaderboardTable({ entries }) {
+  const appPath = useAppPath();
   const top3 = entries.slice(0, 3);
   const rest = entries.slice(3);
 
@@ -127,14 +130,14 @@ function LandingLeaderboardTable({ entries }) {
                   return (
                     <tr key={e.accountId} className="group transition hover:bg-violet-50/50 dark:hover:bg-violet-950/30">
                       <td className="px-4 py-3.5 sm:px-5">
-                        <Link to={`/share/${e.shareToken}`} className="inline-flex">
+                        <Link to={appPath(`/share/${e.shareToken}`)} className="inline-flex">
                           <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-100 text-xs font-bold tabular-nums text-zinc-600 transition group-hover:bg-violet-100 group-hover:text-violet-700 dark:bg-zinc-800 dark:text-zinc-300 dark:group-hover:bg-violet-950 dark:group-hover:text-violet-300">
                             {rank}
                           </span>
                         </Link>
                       </td>
                       <td className="px-4 py-3.5 sm:px-5">
-                        <Link to={`/share/${e.shareToken}`} className="block min-w-0">
+                        <Link to={appPath(`/share/${e.shareToken}`)} className="block min-w-0">
                           <div className="truncate font-semibold text-zinc-900 group-hover:text-violet-700 dark:text-zinc-100 dark:group-hover:text-violet-300">
                             {e.displayName}
                           </div>
@@ -142,18 +145,18 @@ function LandingLeaderboardTable({ entries }) {
                         </Link>
                       </td>
                       <td className="hidden px-4 py-3.5 sm:table-cell sm:px-5">
-                        <Link to={`/share/${e.shareToken}`} className="block">
+                        <Link to={appPath(`/share/${e.shareToken}`)} className="block">
                           <WinRateBar rate={e.winRate} />
                         </Link>
                       </td>
                       <td className="px-4 py-3.5 text-right sm:px-5">
-                        <Link to={`/share/${e.shareToken}`} className="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
+                        <Link to={appPath(`/share/${e.shareToken}`)} className="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
                           {e.tradeCount}
                         </Link>
                       </td>
                       <td className="px-4 py-3.5 text-right sm:px-5">
                         <Link
-                          to={`/share/${e.shareToken}`}
+                          to={appPath(`/share/${e.shareToken}`)}
                           className={`text-sm font-bold tabular-nums ${
                             e.totalPnl >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                           }`}
@@ -184,6 +187,7 @@ export default function LeaderboardPreview({
   seeAllState = null,
   fill = false,
 }) {
+  const appPath = useAppPath();
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -209,8 +213,8 @@ export default function LeaderboardPreview({
   }, [limit]);
 
   const seeAllProps = seeAllState
-    ? { to: '/dashboard', state: seeAllState }
-    : { to: seeAllTo };
+    ? { to: appPath('/dashboard'), state: seeAllState }
+    : { to: appPath(seeAllTo) };
 
   if (variant === 'landing') {
     return (
@@ -246,7 +250,7 @@ export default function LeaderboardPreview({
           )}
 
           <div className="mt-8 flex justify-center">
-            <Link to="/leaderboard" className={`${btnPrimary} !px-6 !py-2.5 text-sm`}>
+            <Link to={appPath('/leaderboard')} className={`${btnPrimary} !px-6 !py-2.5 text-sm`}>
               View full leaderboard
             </Link>
           </div>
@@ -287,7 +291,7 @@ export default function LeaderboardPreview({
             {entries.map((e, i) => (
               <li key={e.accountId}>
                 <Link
-                  to={`/share/${e.shareToken}`}
+                  to={appPath(`/share/${e.shareToken}`)}
                   className="flex items-center gap-3 px-4 py-3 transition hover:bg-zinc-50 md:px-5"
                 >
                   <RankMark rank={i + 1} />

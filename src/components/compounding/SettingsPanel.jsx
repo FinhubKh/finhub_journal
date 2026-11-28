@@ -1,76 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { computeTradePreview, getCurrentBalance } from '../../lib/compounding/calculations';
+import { usePlanSettings } from '../../hooks/usePlanSettings';
 import { LOT_SIZE_METHODS } from '../../lib/compounding/types';
 import { formatMoney } from '../../lib/compounding/formatMoney';
 import { downloadCsv, exportTradesToCsv, exportTradesToPdf } from '../../lib/compounding/export';
+import { exportFileName } from '../../lib/compounding/planSettings';
+import { nextTradePreview } from '../../lib/compounding/planView';
 import { btnGhost, btnOutline, card, cardBody, input, label, sectionLabel } from '../../lib/ui';
 import CustomDropdown from '../common/CustomDropdown';
 import { PreviewStat } from './CompoundingUI';
 
-function parseFinite(value, fallback) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-function configSnapshot(config) {
-  return JSON.stringify({
-    startingBalance: Number(config.startingBalance),
-    targetBalance: Number(config.targetBalance),
-    targetProfitPercent: Number(config.targetProfitPercent),
-    riskPercent: Number(config.riskPercent),
-    riskRewardRatio: Number(config.riskRewardRatio),
-    stopLossPips: config.stopLossPips != null && config.stopLossPips !== '' ? Number(config.stopLossPips) : null,
-    stopLossPoints: config.stopLossPoints != null && config.stopLossPoints !== '' ? Number(config.stopLossPoints) : null,
-    lotSizeMethod: config.lotSizeMethod,
-    pipValuePerLot: Number(config.pipValuePerLot),
-    pointValuePerLot: Number(config.pointValuePerLot),
-  });
-}
-
 export default function SettingsPanel({ account, config, trades, stats, onUpdate }) {
-  const [form, setForm] = useState(config);
-  const lastSavedRef = useRef(configSnapshot(config));
-  const onUpdateRef = useRef(onUpdate);
-  onUpdateRef.current = onUpdate;
-
-  useEffect(() => {
-    const snap = configSnapshot(config);
-    if (snap === lastSavedRef.current) return;
-    setForm(config);
-    lastSavedRef.current = snap;
-  }, [config]);
-
-  useEffect(() => {
-    if (!form) return undefined;
-    const snap = configSnapshot(form);
-    if (snap === lastSavedRef.current) return undefined;
-
-    const timer = setTimeout(() => {
-      const payload = {
-        startingBalance: parseFinite(form.startingBalance, account.startingBalance),
-        targetBalance: parseFinite(form.targetBalance, account.targetBalance),
-        targetProfitPercent: parseFinite(form.targetProfitPercent, account.targetProfitPercent),
-        riskPercent: parseFinite(form.riskPercent, account.riskPercent ?? 2),
-        riskRewardRatio: parseFinite(form.riskRewardRatio, account.riskRewardRatio ?? 3),
-        stopLossPips: form.stopLossPips === '' || form.stopLossPips == null ? null : parseFinite(form.stopLossPips, null),
-        stopLossPoints:
-          form.stopLossPoints === '' || form.stopLossPoints == null ? null : parseFinite(form.stopLossPoints, null),
-        lotSizeMethod: form.lotSizeMethod,
-        pipValuePerLot: parseFinite(form.pipValuePerLot, 10),
-        pointValuePerLot: parseFinite(form.pointValuePerLot, 1),
-      };
-      const nextSnap = configSnapshot(payload);
-      if (nextSnap === lastSavedRef.current) return;
-      lastSavedRef.current = nextSnap;
-      void onUpdateRef.current(payload);
-    }, 700);
-
-    return () => clearTimeout(timer);
-  }, [form, account]);
-
-  const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-  const balance = getCurrentBalance(config, trades);
-  const preview = computeTradePreview(balance, config);
+  const { form, setField } = usePlanSettings({ account, config, onUpdate });
+  const preview = nextTradePreview(config, trades);
 
   return (
     <div className="space-y-4">
@@ -209,7 +149,7 @@ export default function SettingsPanel({ account, config, trades, stats, onUpdate
             type="button"
             className={btnOutline}
             onClick={() =>
-              downloadCsv(`${account.name || 'compounding'}-trades.csv`, exportTradesToCsv(config, trades, stats))
+              downloadCsv(exportFileName(account), exportTradesToCsv(config, trades, stats))
             }
           >
             Export CSV

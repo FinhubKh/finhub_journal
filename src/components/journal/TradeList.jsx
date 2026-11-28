@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useAppData } from '../../context/AppDataContext';
 import { useTradeModal } from '../../context/TradeModalContext';
-import { useDialog } from '../../context/DialogContext';
-import { deleteTrade, fetchTradesPage, fetchUnannotatedCount, fetchCashflows, TRADE_PAGE_SIZE } from '../../api';
+import { TRADE_PAGE_SIZE } from '../../api';
 import { fmtDateShort, capitalize, fmtPnlStrict, fmtLot, fmtTradeR, tradeRValue, fmtBalance, fmtPrice, fmtDateTimeShort } from '../../lib/format';
-import { mergeCashflowsIntoPage, CASHFLOW_RESULTS, TRADE_RESULTS } from '../../lib/tradeLog';
 import { tradePnlDenomination, platformShort } from '../../lib/accounts';
 import {
   btnGhost, btnDanger, btnSm, btnPrimary, cardTitle, emptyState, tradeResultBadge,
@@ -13,8 +11,8 @@ import CustomDropdown from '../common/CustomDropdown';
 import SyncNowButton from '../common/SyncNowButton';
 import AccountViewDropdown from '../layout/AccountViewDropdown';
 import ManualTradeModal from '../modals/ManualTradeModal';
+import { useTradeLog } from '../../hooks/useTradeLog';
 
-const EMPTY_FILTERS = { result: '', session: '', from: '', to: '' };
 const PAGE_SIZE = TRADE_PAGE_SIZE;
 
 const filterControl =
@@ -35,168 +33,35 @@ function FilterField({ label, children }) {
 }
 
 export default function TradeList() {
-  const {
-    viewMode,
-    activeAccount,
-    activeAccountId,
-    tradingAccounts,
-    setViewMode,
-    setActiveAccountId,
-    resolveTradeAccount,
-    refreshTrades,
-    tradesEpoch,
-    journalStats,
-  } = useAppData();
+  const { viewMode, activeAccount, resolveTradeAccount, journalStats } = useAppData();
   const { open } = useTradeModal();
-  const { alert, confirm } = useDialog();
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [page, setPage] = useState(1);
   const [manualOpen, setManualOpen] = useState(false);
-  const [pageTrades, setPageTrades] = useState([]);
-  const [cashflows, setCashflows] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [listLoading, setListLoading] = useState(true);
-  const [unannotatedCount, setUnannotatedCount] = useState(0);
-
-  function setFilter(key, value) { setFilters((f) => ({ ...f, [key]: value })); }
-  function clearFilters() { setFilters(EMPTY_FILTERS); }
-
-  const accountSwitchValue = viewMode === 'portfolio' ? 'portfolio' : (activeAccount?.id || '');
-
-  const accountSwitchOptions = useMemo(
-    () => [
-      { value: 'portfolio', label: 'All accounts' },
-      ...tradingAccounts.map((a) => ({ value: a.id, label: a.name })),
-    ],
-    [tradingAccounts],
-  );
-
-  function handleAccountSwitch(value) {
-    if (value === 'portfolio') {
-      setViewMode('portfolio');
-      return;
-    }
-    setActiveAccountId(value);
-  }
-
-  const scopedAccountId = viewMode === 'account' ? (activeAccountId || activeAccount?.id || '') : '';
-
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageSafe = Math.min(page, totalPages);
-  const pageStart = total === 0 ? 0 : (pageSafe - 1) * PAGE_SIZE;
-
-  useEffect(() => {
-    setPage(1);
-  }, [filters, viewMode, scopedAccountId]);
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  const isCashFilter = CASHFLOW_RESULTS.has(filters.result);
-  const isTradeResult = TRADE_RESULTS.has(filters.result);
-
-  useEffect(() => {
-    let cancelled = false;
-    setListLoading(true);
-    (async () => {
-      try {
-        if (isCashFilter) {
-          const { cashflows: nextCash, total: nextTotal } = await fetchCashflows({
-            accountId: scopedAccountId || undefined,
-            from: filters.from || undefined,
-            to: filters.to || undefined,
-            opType: filters.result,
-            page: pageSafe,
-            pageSize: PAGE_SIZE,
-          });
-          if (cancelled) return;
-          setPageTrades([]);
-          setCashflows(nextCash);
-          setTotal(nextTotal);
-          return;
-        }
-
-        const [{ trades, total: nextTotal }, cashResult] = await Promise.all([
-          fetchTradesPage({
-            accountId: scopedAccountId || undefined,
-            result: isTradeResult ? filters.result : undefined,
-            session: filters.session || undefined,
-            from: filters.from || undefined,
-            to: filters.to || undefined,
-            page: pageSafe,
-            pageSize: PAGE_SIZE,
-          }),
-          isTradeResult || filters.session
-            ? Promise.resolve({ cashflows: [] })
-            : fetchCashflows({
-                accountId: scopedAccountId || undefined,
-                from: filters.from || undefined,
-                to: filters.to || undefined,
-              }),
-        ]);
-        if (cancelled) return;
-        setPageTrades(trades);
-        setCashflows(cashResult.cashflows || []);
-        setTotal(nextTotal);
-      } catch {
-        if (!cancelled) {
-          setPageTrades([]);
-          setCashflows([]);
-          setTotal(0);
-        }
-      } finally {
-        if (!cancelled) setListLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [filters, scopedAccountId, pageSafe, tradesEpoch, isCashFilter, isTradeResult]);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const count = await fetchUnannotatedCount(scopedAccountId || undefined);
-        if (!cancelled) setUnannotatedCount(count);
-      } catch {
-        if (!cancelled) setUnannotatedCount(0);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [scopedAccountId, tradesEpoch]);
-
-  const hasFilters = Object.values(filters).some((v) => v !== '');
-  const unfilteredTotal = journalStats?.total || 0;
-  const hideCash = Boolean(isTradeResult || filters.session);
-  const rowNoun = isCashFilter
-    ? (filters.result === 'withdrawal' ? 'withdrawal' : 'deposit')
-    : 'trade';
+  const {
+    filters,
+    setFilter,
+    clearFilters,
+    hasFilters,
+    isCashFilter,
+    accountValue: accountSwitchValue,
+    accountOptions: accountSwitchOptions,
+    setAccount: handleAccountSwitch,
+    page: pageSafe,
+    totalPages,
+    pageStart,
+    goToPage,
+    total,
+    listLoading,
+    rows: visibleRows,
+    noun: rowNoun,
+    unannotatedCount,
+    unfilteredTotal,
+    removeTrade,
+  } = useTradeLog();
   const rowNouns = `${rowNoun}s`;
-  const visibleRows = useMemo(
-    () => mergeCashflowsIntoPage(pageTrades, cashflows, {
-      pageSafe,
-      totalPages,
-      hideCash,
-      cashOnly: isCashFilter,
-    }),
-    [pageTrades, cashflows, pageSafe, totalPages, hideCash, isCashFilter],
-  );
 
-  async function confirmDelete(id, e) {
+  function confirmDelete(id, e) {
     e.stopPropagation();
-    const ok = await confirm({
-      title: 'Delete trade?',
-      message: 'This trade will be removed from your journal permanently.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await deleteTrade(id);
-      await refreshTrades();
-    } catch {
-      await alert({ title: 'Error', message: 'Could not delete trade.' });
-    }
+    removeTrade(id);
   }
 
   return (
@@ -427,7 +292,7 @@ export default function TradeList() {
                   className={btnSm}
                   type="button"
                   disabled={pageSafe <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => goToPage(pageSafe - 1)}
                 >
                   Previous
                 </button>
@@ -438,7 +303,7 @@ export default function TradeList() {
                   className={btnSm}
                   type="button"
                   disabled={pageSafe >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => goToPage(pageSafe + 1)}
                 >
                   Next
                 </button>
