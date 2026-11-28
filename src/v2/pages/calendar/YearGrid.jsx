@@ -3,7 +3,6 @@ import { MONTHS, MONTHS_SHORT, WEEK_DAYS } from '../../../lib/calendarCells';
 import { miniMonth, monthSummary, stepYear, todayString, yearChoices, yearOptions } from '../../../lib/calendarView';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel } from '../../../lib/tradeLogView';
-import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import Select from '../../ui/Select';
 import Skeleton from '../../ui/Skeleton';
@@ -52,19 +51,18 @@ function MonthCard({ cal, month, today }) {
 }
 
 /** cal.years (optional): only these years are offered, and the arrows step through them. */
-export default function YearGrid({ cal }) {
+export default function YearGrid({ cal, header = null }) {
   const currentYear = new Date().getFullYear();
   const today = todayString();
   const choices = cal.years ? yearChoices(cal.years, cal.year) : yearOptions(currentYear, cal.year);
   const years = choices.map((y) => ({ value: String(y), label: String(y) }));
   const prevYear = stepYear(cal.year, -1, cal.years);
   const nextYear = stepYear(cal.year, 1, cal.years);
-  const canGoToCurrent = cal.year !== currentYear && (!cal.years || cal.years.includes(currentYear));
 
   return (
     <>
-      <div className="cal-bar">
-        <div className="cal-bar__group">
+      <div className={`cal-bar${header ? ' cal-bar--split' : ''}`}>
+        <div className="cal-bar__group cal-bar__start">
           <IconButton label="Previous year" disabled={prevYear == null} onClick={() => cal.setYear(prevYear)}>
             <LuChevronLeft aria-hidden="true" />
           </IconButton>
@@ -73,9 +71,7 @@ export default function YearGrid({ cal }) {
             <LuChevronRight aria-hidden="true" />
           </IconButton>
         </div>
-        {canGoToCurrent ? (
-          <Button variant="ghost" onClick={() => cal.setYear(currentYear)}>Go to {currentYear}</Button>
-        ) : null}
+        {header ? <div className="cal-bar__center">{header}</div> : null}
       </div>
 
       <div className="cal-months">

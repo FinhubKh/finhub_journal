@@ -187,6 +187,11 @@
   cursor: pointer;
 }
 
+.v2-menu__trigger[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 /* Opaque on purpose: a backdrop-filter nested in another one (the topbar) has nothing to blur. */
 .v2-menu__pop {
   position: absolute;
@@ -371,10 +376,9 @@
   height: 56px;
   padding: 0 8px 0 20px;
   border-radius: 18px;
+  /* No panel behind the top bar: no glass background, blur, border or shadow (it is not a
+     .v2-glass element). The title, buttons and avatar sit straight on the page. */
 }
-/* No outline on the top bar: transparent border (same size) and no top-edge rim highlight;
-   the soft drop shadow stays. */
-.v2-top.v2-glass { border-color: transparent; box-shadow: var(--shadow); }
 
 .v2-top__title {
   flex: 1;
@@ -386,6 +390,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.v2-top__controls,
+.v2-top__util {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-top__controls { flex-wrap: wrap; min-width: 0; }
+.v2-top__acct { width: clamp(168px, 19vw, 224px); min-width: 0; }
+.v2-top__util { flex-shrink: 0; }
 
 .v2-avatar {
   display: grid;
@@ -479,14 +494,20 @@
 }
 
 /* ── Responsive ───────────────────────────────────────── */
+@media (max-width: 1120px) {
+  .v2-top:has(.v2-top__controls) { flex-wrap: wrap; height: auto; min-height: 52px; padding-block: 6px; }
+  .v2-top__controls { order: 3; flex: 1 0 100%; }
+}
+
 @media (max-width: 1023px) {
   .v2-app { gap: 8px; padding: 8px; }
-  .v2-top { height: 52px; padding-left: 14px; }
+  .v2-top { min-height: 52px; padding-left: 14px; }
+  .v2-top:not(:has(.v2-top__controls)) { height: 52px; }
   .v2-top__title { font-size: var(--fs-xl); }
 }
 
 @media (max-width: 639px) {
-  .v2-top__add-label { display: none; }
+  .v2-top__acct { flex: 1 1 160px; width: auto; }
   .v2-dock__item { padding: 0 12px; }
 }
 

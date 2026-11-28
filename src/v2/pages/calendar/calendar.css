@@ -1,18 +1,29 @@
 /* ── Header + toolbars ────────────────────────────────── */
 .cal-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 4px 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
 }
 
-.cal-head__title { font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; }
-.cal-head__sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
-.cal-head__acct { width: 224px; }
+.cal-head__title { font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.cal-head__sub { max-width: 100%; overflow: hidden; color: var(--muted); font-size: var(--fs-md); text-overflow: ellipsis; white-space: nowrap; }
 
 .cal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+.cal-bar--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.cal-bar__start { justify-self: start; }
+.cal-bar__center { justify-self: center; min-width: 0; }
+.cal-bar__end { display: flex; align-items: center; justify-self: end; }
 .cal-bar__group { display: flex; align-items: center; gap: 6px; }
 .cal-bar .v2-select { width: 112px; }
 .cal-bar__label { min-width: 150px; font-size: var(--fs-lg); font-weight: 700; text-align: center; }
@@ -168,8 +179,20 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
   .cal-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (max-width: 767px) {
+  .cal-bar--split {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "center center"
+      "start end";
+    row-gap: 10px;
+  }
+  .cal-bar--split .cal-bar__center { grid-area: center; }
+  .cal-bar--split .cal-bar__start { grid-area: start; }
+  .cal-bar--split .cal-bar__end { grid-area: end; }
+}
+
 @media (max-width: 639px) {
   .cal-months { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cal-head__acct { width: 100%; }
   .cal-head__title { font-size: var(--fs-2xl); }
 }

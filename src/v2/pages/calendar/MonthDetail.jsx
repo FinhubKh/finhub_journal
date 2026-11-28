@@ -70,7 +70,7 @@ function DayCell({ cell, denomination, action, onAction }) {
   return <div {...attrs}>{content}</div>;
 }
 
-export default function MonthDetail({ cal }) {
+export default function MonthDetail({ cal, header = null }) {
   const today = todayString();
   const d = cal.denomination;
   const { weeks, dayMap } = useMemo(() => {
@@ -102,12 +102,15 @@ export default function MonthDetail({ cal }) {
 
   return (
     <>
-      <div className="cal-bar">
-        <Button variant="ghost" onClick={cal.backToYear}>
-          <LuArrowLeft aria-hidden="true" />
-          {cal.year}
-        </Button>
-        <div className="cal-bar__group">
+      <div className={`cal-bar${header ? ' cal-bar--split' : ''}`}>
+        <div className="cal-bar__start">
+          <Button variant="ghost" onClick={cal.backToYear}>
+            <LuArrowLeft aria-hidden="true" />
+            {cal.year}
+          </Button>
+        </div>
+        {header ? <div className="cal-bar__center">{header}</div> : null}
+        <div className="cal-bar__group cal-bar__end">
           <IconButton label="Previous month" onClick={cal.prevMonth}>
             <LuChevronLeft aria-hidden="true" />
           </IconButton>

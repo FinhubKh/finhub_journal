@@ -107,7 +107,7 @@ export default function AdminShell({ counts, title, subtitle, actions, children 
     <div className="v2-app ad-app" data-nav={isDesktop ? 'side' : 'top'}>
       {isDesktop ? <AdminSidebar counts={counts} name={name} email={email} /> : null}
       <div className="v2-main">
-        <header className="v2-top v2-glass ad-top">
+        <header className="v2-top ad-top">
           <div className="ad-top__text">
             <h1 className="v2-top__title">{title}</h1>
             {subtitle ? <p className="ad-top__sub">{subtitle}</p> : null}
