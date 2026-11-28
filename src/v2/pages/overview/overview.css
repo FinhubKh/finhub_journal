@@ -196,6 +196,19 @@
 .ov-pb__pnl[data-tone="bad"] { color: var(--bad); }
 .ov-pb__count { color: var(--faint); }
 
+/* ── Next high-impact events ──────────────────────────── */
+.ov-news__lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 12px; }
+.ov-news__countdown { color: var(--accent); font-size: var(--fs-2xl); font-weight: 700; }
+.ov-news__lead-title { min-width: 0; color: var(--muted); font-size: var(--fs-md); }
+.ov-news__list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ov-news__item { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: var(--r-inner); background: var(--well); }
+.ov-news__cur { color: var(--accent); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.08em; }
+.ov-news__title { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ov-news__when { color: var(--faint); font-family: var(--mono); font-size: var(--fs-xs); }
+.ov-news__link { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: var(--fs-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ov-news__link:hover { text-decoration: underline; }
+.ov-news__link svg { width: 14px; height: 14px; }
+
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 1279px) {
   .ov-row--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -204,6 +217,7 @@
 
 @media (max-width: 1023px) {
   .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-news__list { grid-template-columns: minmax(0, 1fr); }
   /* .ov-row--3 is excluded so it keeps its 2-column tablet layout (set at <=1279px);
      it only collapses to 1 column in the <=639px block below. */
   .ov-row:not(.ov-row--3),

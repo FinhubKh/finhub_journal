@@ -10,6 +10,7 @@ import EquityCard from './EquityCard';
 import { EmptyOverview, GettingStarted } from './GettingStarted';
 import HighlightsCard from './HighlightsCard';
 import KpiRow from './KpiRow';
+import NextEventsCard from './NextEventsCard';
 import OverviewHeader from './OverviewHeader';
 import OverviewSkeleton from './OverviewSkeleton';
 import RiskCard from './RiskCard';
@@ -57,6 +58,8 @@ export default function OverviewPage() {
         denomination={denomination}
         onOpenSiac={() => siacRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
       />
+
+      <NextEventsCard />
 
       {dataLoading ? (
         <OverviewSkeleton />
