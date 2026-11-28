@@ -36,7 +36,6 @@ export async function fetchTeamsLeaderboard(opts = {}) {
       teamTag: e.team_tag,
       description: e.description,
       color: e.color || '#7c3aed',
-      inviteCode: e.invite_code,
       createdAt: e.created_at,
       leaderName: e.leader_name || 'Leader',
       memberCount: Number(e.member_count) || 0,
