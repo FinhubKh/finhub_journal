@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useDialogController } from '../hooks/useDialogController';
 import { acceptResult, dialogLabels, dismissResult, isDangerDialog } from '../lib/dialogs';
 import { btnDanger, btnGhost, btnPrimary, card } from '../lib/ui';
@@ -49,9 +50,11 @@ function AppDialog({ dialog, onClose }) {
   const isDanger = isDangerDialog(dialog);
   const labels = dialogLabels(dialog);
 
-  return (
+  // Portaled to <body> and one level above the z-200 drawers, so a confirm opened from a drawer
+  // (Delete user / account) paints on top of it instead of under its overlay.
+  return createPortal(
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[210] flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-[2px]"
       role="presentation"
       onClick={() => onClose(dismissResult(dialog.type))}
     >
@@ -121,7 +124,8 @@ function AppDialog({ dialog, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

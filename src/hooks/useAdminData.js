@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   adminDeleteTeam,
   adminDeleteTradingAccount,
@@ -45,7 +45,10 @@ export function useAdminData() {
   const [appLimits, setAppLimits] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
+  // Two quick deletes start two reloads; only the latest one's result is applied.
+  const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
+    const seq = ++reloadSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -56,15 +59,16 @@ export function useAdminData() {
         adminFetchTeams().catch(() => []),
         adminFetchAppLimits().catch(() => null),
       ]);
+      if (seq !== reloadSeq.current) return;
       setStats(statsData);
       setUsers(usersData || []);
       setAccounts(accountsData || []);
       setTeams(teamsData || []);
       setAppLimits(limitsData);
     } catch (e) {
-      setError(e?.message || ADMIN_COPY.loadError);
+      if (seq === reloadSeq.current) setError(e?.message || ADMIN_COPY.loadError);
     } finally {
-      setLoading(false);
+      if (seq === reloadSeq.current) setLoading(false);
     }
   }, []);
 

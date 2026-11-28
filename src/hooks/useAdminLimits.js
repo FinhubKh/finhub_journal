@@ -64,6 +64,10 @@ export function useUserLimitsForm({ userId, limitRow, onSaveLimits }) {
     setForm(userLimitsDraft(limitRow));
   }, [userId, accountOverride, backtestOverride]);
 
+  useEffect(() => {
+    setMsg(null);
+  }, [userId]);
+
   async function save(next) {
     setMsg(null);
     setBusy(true);

@@ -12,7 +12,11 @@ function useDetail(id, load, fallback) {
   const [state, setState] = useState({ id: null, ...EMPTY });
 
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id) {
+      // Coming back to the same id later must not paint its old record before the reload.
+      setState((s) => (s.id === null ? s : { id: null, ...EMPTY }));
+      return undefined;
+    }
     let cancelled = false;
     setState({ id, ...EMPTY });
     load(id)

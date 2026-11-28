@@ -68,7 +68,7 @@ export function userLimitsPayload(form) {
   };
 }
 
-export const RESET_LIMITS = { maxTradingAccounts: null, maxBacktests: null };
+export const RESET_LIMITS = Object.freeze({ maxTradingAccounts: null, maxBacktests: null });
 
 export function hasLimitOverride(row) {
   return row?.max_trading_accounts_override != null || row?.max_backtests_override != null;
