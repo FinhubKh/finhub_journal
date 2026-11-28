@@ -372,6 +372,9 @@
   padding: 0 8px 0 20px;
   border-radius: 18px;
 }
+/* No outline on the top bar: transparent border (same size) and no top-edge rim highlight;
+   the soft drop shadow stays. */
+.v2-top.v2-glass { border-color: transparent; box-shadow: var(--shadow); }
 
 .v2-top__title {
   flex: 1;
