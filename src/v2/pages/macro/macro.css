@@ -1,0 +1,91 @@
+/* ── Macro, prefix mc- ─────────────────────────────────── */
+.mc-head { padding: 4px 4px 0; }
+
+.mc-eyebrow {
+  color: var(--accent);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mc-head__title { margin-top: 2px; font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; }
+.mc-head__sub { max-width: 620px; margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
+
+/* 4 across on desktop, 2 on tablet, 1 on phone. */
+.mc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+.mc-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; }
+.mc-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mc-card__code { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.mc-card__bank { min-width: 0; color: var(--faint); font-size: var(--fs-xs); text-align: right; }
+
+.mc-rows { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
+.mc-rows > li + li { border-top: 1px solid var(--line); }
+
+/* label | value, then meta | sparkline */
+.mc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.mc-row { cursor: pointer; transition: background-color 0.15s var(--ease); }
+button.mc-row:hover { background: var(--well); }
+.v2 .mc-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.mc-row__label { min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+
+.mc-row__value {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.mc-trend { width: 16px; height: 16px; flex-shrink: 0; }
+.mc-trend[data-trend="up"] { color: var(--accent); }
+.mc-trend[data-trend="down"],
+.mc-trend[data-trend="flat"] { color: var(--faint); }
+
+.mc-row__meta { min-width: 0; color: var(--faint); font-size: var(--fs-2xs); line-height: 1.4; }
+.mc-spark { justify-self: end; width: 80px; height: 24px; overflow: visible; }
+.mc-spark polyline { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.mc-row--empty { grid-template-columns: minmax(0, 1fr) auto; }
+.mc-row__na { color: var(--faint); font-size: var(--fs-sm); }
+.mc-card__note { margin-top: auto; padding-top: 4px; color: var(--faint); font-size: var(--fs-2xs); line-height: 1.4; }
+
+/* ── History dialog ── */
+.mc-chart { position: relative; flex-shrink: 0; height: 260px; margin-bottom: 14px; }
+.mc-history .v2-table-wrap { flex-shrink: 0; max-height: 280px; border: 1px solid var(--line); border-radius: var(--r-inner); }
+.mc-source { margin-top: 10px; color: var(--faint); font-size: var(--fs-xs); }
+
+/* ── States, attribution ── */
+.mc-empty { text-align: center; }
+.mc-empty__title { font-weight: 600; }
+.mc-retry { margin-top: 12px; }
+.mc-attrib { padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
+
+@media (max-width: 1279px) {
+  .mc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 639px) {
+  .mc-grid { grid-template-columns: minmax(0, 1fr); }
+  .mc-head__title { font-size: var(--fs-2xl); }
+  .mc-chart { height: 200px; }
+}

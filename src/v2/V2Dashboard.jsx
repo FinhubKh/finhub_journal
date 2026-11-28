@@ -20,6 +20,7 @@ const NATIVE_PAGES = {
   log: { Component: lazy(() => import('./pages/log/LogPage')), fill: true },
   calendar: { Component: lazy(() => import('./pages/calendar/CalendarPage')), fill: false },
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
+  macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },

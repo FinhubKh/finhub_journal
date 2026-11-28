@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'calendar', 'news', 'backtests', 'checklist', 'compound', 'leaderboard',
+      'overview', 'log', 'calendar', 'news', 'macro', 'backtests', 'checklist', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(10);
+    expect(ALL_NAV).toHaveLength(11);
   });
 
   it('points every item at a defined dashboard route', () => {
@@ -63,6 +63,7 @@ describe('navItemForPath', () => {
   it('matches exact item paths', () => {
     expect(navItemForPath('/v2/dashboard/log')?.id).toBe('log');
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
+    expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
   });
 
   it('matches nested paths to their parent item', () => {
@@ -83,6 +84,7 @@ describe('legacyTabToV2Path', () => {
   it('maps plain tabs to their URL', () => {
     expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/calendar');
     expect(legacyTabToV2Path('backtests')).toBe('/v2/dashboard/backtests');
+    expect(legacyTabToV2Path('macro')).toBe('/v2/dashboard/macro');
   });
 
   it('applies the same aliases as classic DashboardPage', () => {

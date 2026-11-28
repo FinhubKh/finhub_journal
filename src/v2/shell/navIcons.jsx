@@ -1,6 +1,7 @@
 import {
   LuCalendarDays,
   LuChartCandlestick,
+  LuLandmark,
   LuLayoutDashboard,
   LuListChecks,
   LuNewspaper,
@@ -16,6 +17,7 @@ const NAV_ICONS = {
   log: LuNotebookPen,
   calendar: LuCalendarDays,
   news: LuNewspaper,
+  macro: LuLandmark,
   backtests: LuChartCandlestick,
   checklist: LuListChecks,
   compound: LuTrendingUp,
