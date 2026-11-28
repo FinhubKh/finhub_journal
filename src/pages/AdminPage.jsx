@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   LuChartPie,
   LuLogOut,
@@ -7,6 +7,7 @@ import {
   LuRefreshCw,
   LuShield,
   LuSlidersHorizontal,
+  LuSparkles,
   LuUsers,
   LuWallet,
   LuX,
@@ -22,6 +23,7 @@ import {
   adminAccountRow,
   adminSection,
   adminSectionGroups,
+  adminSectionPath,
   adminTeamRow,
   adminUserRow,
   sectionHasRefresh,
@@ -31,6 +33,7 @@ import {
   emptyState, input, msgError, tableTd, tableTh,
 } from '../lib/ui';
 import { useAppPath } from '../context/BasePathContext';
+import { V2_BASE } from '../lib/basePath';
 
 /** Section icons; ids, labels, groups and titles come from ADMIN_SECTIONS (lib/adminView). */
 const NAV_ICONS = {
@@ -148,6 +151,13 @@ function AdminSidebar({ active, onChange, onSignOut, onClose, counts }) {
       </nav>
 
       <div className="border-t border-zinc-200 p-3 dark:border-zinc-800">
+        <Link
+          className="mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-violet-600 transition hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-950/40"
+          to={adminSectionPath(V2_BASE, active)}
+        >
+          <LuSparkles className="h-4 w-4" />
+          Try the new design
+        </Link>
         <button
           type="button"
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"

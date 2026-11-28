@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { V2_BASE, joinBase, stripBase } from './basePath.js';
+import { V2_BASE, V2_HOME, joinBase, stripBase } from './basePath.js';
 
 describe('V2_BASE', () => {
   it('is /v2', () => {
     expect(V2_BASE).toBe('/v2');
+  });
+
+  it('opens the new design on the v2 Overview', () => {
+    expect(V2_HOME).toBe('/v2/dashboard/overview');
   });
 });
 

@@ -1,12 +1,13 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import { useProfileSettings } from '../hooks/useProfileSettings';
 import {
-  btnDanger, btnGhost, btnPrimary, card, cardBody,
+  btnDanger, btnGhost, btnPrimary, btnSecondary, card, cardBody,
   input, label, msgError, msgSuccess, sectionLabel,
 } from '../lib/ui';
 import { useAppPath } from '../context/BasePathContext';
+import { V2_HOME } from '../lib/basePath';
 
 function SettingsSection({ title, children, id }) {
   return (
@@ -74,6 +75,15 @@ export default function SettingsPage() {
             </div>
             {dnMsg && <p className={dnMsg.type === 'error' ? msgError : msgSuccess}>{dnMsg.text}</p>}
           </div>
+        </SettingsSection>
+
+        <SettingsSection title="Design">
+          <SettingsRow
+            title="New design"
+            sub="A glass redesign of the whole journal, on the same data. Back to classic is in its avatar menu."
+          >
+            <Link className={btnSecondary} to={V2_HOME}>Try the new design</Link>
+          </SettingsRow>
         </SettingsSection>
 
         <SettingsSection title="Export">

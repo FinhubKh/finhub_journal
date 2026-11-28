@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LuLogOut, LuMoon, LuPlus, LuSettings, LuSun } from 'react-icons/lu';
+import { LuLogOut, LuMoon, LuPlus, LuSettings, LuSun, LuUndo2 } from 'react-icons/lu';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { V2_BASE } from '../../lib/basePath';
@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
 import { V2_DASHBOARD, navItemForPath } from './nav';
+import useBackToClassic from './useBackToClassic';
 
 export default function Topbar() {
   const { pathname } = useLocation();
@@ -17,6 +18,7 @@ export default function Topbar() {
   const { user, signOut } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [addOpen, setAddOpen] = useState(false);
+  const backToClassic = useBackToClassic();
 
   const title = navItemForPath(pathname)?.label ?? 'Dashboard';
   const name = user?.user_metadata?.display_name || '';
@@ -46,6 +48,9 @@ export default function Topbar() {
           <MenuSeparator />
           <MenuItem icon={<LuSettings aria-hidden="true" />} onClick={() => navigate(`${V2_DASHBOARD}/settings`)}>
             Settings
+          </MenuItem>
+          <MenuItem icon={<LuUndo2 aria-hidden="true" />} onClick={backToClassic}>
+            Back to classic
           </MenuItem>
           <MenuItem danger icon={<LuLogOut aria-hidden="true" />} onClick={handleSignOut}>
             Sign out
