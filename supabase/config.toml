@@ -23,3 +23,10 @@ verify_jwt = false
 
 [functions.embed]
 verify_jwt = false
+
+# Called only by pg_cron with the x-sync-secret header (no user JWT).
+[functions.economic-calendar-sync]
+verify_jwt = false
+
+[functions.macro-sync]
+verify_jwt = false

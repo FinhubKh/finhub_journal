@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'calendar', 'backtests', 'checklist', 'compound', 'leaderboard',
+      'overview', 'log', 'calendar', 'news', 'macro', 'backtests', 'checklist', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(9);
+    expect(ALL_NAV).toHaveLength(11);
   });
 
   it('points every item at a defined dashboard route', () => {
@@ -62,6 +62,8 @@ describe('nav items', () => {
 describe('navItemForPath', () => {
   it('matches exact item paths', () => {
     expect(navItemForPath('/v2/dashboard/log')?.id).toBe('log');
+    expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
+    expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
   });
 
   it('matches nested paths to their parent item', () => {
@@ -82,11 +84,12 @@ describe('legacyTabToV2Path', () => {
   it('maps plain tabs to their URL', () => {
     expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/calendar');
     expect(legacyTabToV2Path('backtests')).toBe('/v2/dashboard/backtests');
+    expect(legacyTabToV2Path('macro')).toBe('/v2/dashboard/macro');
   });
 
   it('applies the same aliases as classic DashboardPage', () => {
     expect(legacyTabToV2Path('news')).toBe('/v2/dashboard/overview');
-    expect(legacyTabToV2Path('economic-calendar')).toBe('/v2/dashboard/overview');
+    expect(legacyTabToV2Path('economic-calendar')).toBe('/v2/dashboard/economic-calendar');
     expect(legacyTabToV2Path('world-news')).toBe('/v2/dashboard/overview');
     expect(legacyTabToV2Path('ai-advisor')).toBe('/v2/dashboard/overview');
     expect(legacyTabToV2Path('setup')).toBe('/v2/dashboard/accounts');
@@ -115,6 +118,11 @@ describe('toClassicTarget', () => {
   it('keeps URL-driven pages as URLs', () => {
     expect(toClassicTarget('/v2/dashboard/accounts/42')).toEqual({ to: '/dashboard/accounts/42', state: undefined });
     expect(toClassicTarget('/v2/share/abc')).toEqual({ to: '/share/abc', state: undefined });
+  });
+
+  it('opens the classic Overview for v2-only pages', () => {
+    expect(toClassicTarget('/v2/dashboard/economic-calendar')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
+    expect(toClassicTarget('/v2/dashboard/macro')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
   });
 
   it('maps the v2 root to the classic root', () => {

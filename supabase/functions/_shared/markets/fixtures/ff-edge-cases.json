@@ -1,0 +1,14 @@
+[
+  {"title":"Core Retail Sales q\/q","country":"NZD","date":"2026-11-22T16:45:00-05:00","impact":"Low","forecast":"0.8%","previous":"0.7%"},
+  {"title":"Bank Holiday","country":"JPY","date":"2026-11-22T19:00:00-05:00","impact":"Holiday","forecast":"","previous":""},
+  {"title":"CPI y\/y","country":"AUD","date":"2026-11-24T19:30:00-05:00","impact":"High","forecast":"4.7%","previous":"4.3%"},
+  {"title":"German 10-y Bond Auction","country":"EUR","date":"2026-11-25T05:32:00-05:00","impact":"Low","forecast":"","previous":"3.37|1.1"},
+  {"title":"Trade Balance","country":"NZD","date":"2026-11-25T16:45:00-05:00","impact":"Low","forecast":"250M","previous":"<0.1%"},
+  {"title":"FOMC Member Speaks","country":"USD","date":"2026-11-25T12:00:00-05:00","impact":"Low","forecast":"","previous":""},
+  {"title":"FOMC Member Speaks","country":"USD","date":"2026-11-25T12:00:00-05:00","impact":"Low","forecast":"","previous":""},
+  {"title":"OPEC-JMMC Meetings","country":"all","date":"2026-11-26T00:00:00-05:00","impact":"Medium","time":"All Day","forecast":"","previous":""},
+  {"title":"Monetary Policy Statement","country":"GBP","date":"2026-11-26T07:00:00-05:00","impact":"High","time":"Tentative","forecast":"","previous":""},
+  {"title":"Prelim GDP q\/q","country":"USD","date":"2026-11-25T08:30:00-05:00","impact":"High","actual":"3.6%","forecast":"3.5%","previous":"3.4%"},
+  {"title":"Bank Holiday","country":"USD","date":"2026-11-26T08:00:00-05:00","impact":"Non-Economic","forecast":"","previous":""},
+  {"title":"Goods Trade Balance","country":"USD","date":"2026-11-28T23:59:00-05:00","impact":"Low","forecast":" -135.9B ","previous":"-134.9B"}
+]
