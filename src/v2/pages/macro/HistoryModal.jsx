@@ -28,6 +28,9 @@ function HistoryChart({ series, currency, indicator }) {
       values,
       tokens,
       formatValue: (v) => formatIndicatorValue(indicator, v),
+      // Axis steps can be finer than the value format (4.15 between 4.1 and 4.2), so ticks keep
+      // up to two decimals; otherwise neighbouring labels repeat ("4.2%, 4.2%").
+      formatTick: (v) => `${Number(v).toFixed(2).replace(/\.?0+$/, '')}%`,
       points: labels.length <= 40,
     }));
     return () => chart.destroy();

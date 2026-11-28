@@ -7,6 +7,7 @@ const SPARK_H = 24;
 
 /** Violet for up, grey for down / unchanged (no green / red outside P&L), plus screen-reader text. */
 function TrendIcon({ trend }) {
+  if (!trend) return null; // one point: nothing to compare with, so no arrow
   const Icon = trend === 'up' ? LuArrowUpRight : trend === 'down' ? LuArrowDownRight : LuMinus;
   return (
     <>
@@ -64,7 +65,7 @@ export default function CurrencyCard({ card, onOpen }) {
   return (
     <GlassCard as="article" className="mc-card" aria-labelledby={headingId}>
       <header className="mc-card__head">
-        <h2 id={headingId} className="mc-card__code">{card.code}</h2>
+        <h3 id={headingId} className="mc-card__code">{card.code}</h3>
         <p className="mc-card__bank">{card.bank}</p>
       </header>
       <ul className="mc-rows">
