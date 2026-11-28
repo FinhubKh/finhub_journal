@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Deploy Supabase edge functions (journal embeddings).
+ * Deploy Supabase edge functions (journal embeddings, markets sync).
  * Usage: npm run functions:deploy
  */
 import { readFileSync, existsSync } from 'fs';
@@ -35,7 +35,7 @@ if (!projectRef) {
 
 console.log(`Deploying to project: ${projectRef}\n`);
 
-const functions = ['embed'];
+const functions = ['embed', 'economic-calendar-sync', 'macro-sync'];
 
 for (const fn of functions) {
   console.log(`Deploying ${fn}...`);
