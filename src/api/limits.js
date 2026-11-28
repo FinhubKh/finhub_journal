@@ -1,4 +1,5 @@
 import { SUPABASE_URL, authFetch, authHeaders, getToken } from './auth';
+import { responseError } from '../lib/rpcError';
 import { MAX_TRADING_ACCOUNTS } from '../lib/accounts';
 import { MAX_BACKTESTS } from './backtests';
 
@@ -14,7 +15,7 @@ async function rpc(name, body = {}) {
     headers: { ...authHeaders(getToken()), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
@@ -37,7 +38,7 @@ export async function adminFetchAppLimits() {
     `${SUPABASE_URL}/rest/v1/app_limits?select=max_trading_accounts,max_backtests,updated_at&id=eq.1`,
     { headers: authHeaders(getToken()) },
   );
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw await responseError(res);
   const rows = await res.json();
   return toLimits(rows?.[0]);
 }

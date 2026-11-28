@@ -44,21 +44,8 @@ export function teamColorOptions(colors = ACCOUNT_COLORS) {
   return colors.map((value) => ({ value, label: COLOR_NAMES[value.toLowerCase()] || value }));
 }
 
-/**
- * Message of a failed RPC from its raw body: PostgREST's JSON `message`, else the raw text.
- * Empty when there is no body, so callers fall back to their own wording.
- */
-export function rpcErrorMessage(text) {
-  const raw = String(text ?? '').trim();
-  if (!raw) return '';
-  try {
-    const body = JSON.parse(raw);
-    if (body && typeof body === 'object' && body.message) return String(body.message);
-  } catch {
-    // Not JSON: the text is the message.
-  }
-  return raw;
-}
+/** Re-exported for src/api/teams.js and the team tests; the wording lives in rpcError.js. */
+export { rpcErrorMessage } from './rpcError.js';
 
 /** Totals over a team's members. PnL is summed in USD, so cent accounts count fairly. */
 export function teamSummary(members) {
