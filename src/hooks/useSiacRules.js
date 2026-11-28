@@ -32,6 +32,9 @@ export function useSiacRulesAdmin() {
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(() => mergeSiacConfig(DEFAULT_SIAC_CONFIG));
   const [typed, setTyped] = useState({});
+  // After a failed load the draft is only the defaults; saving it would overwrite the real
+  // rules and re-score every tracked account.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +45,10 @@ export function useSiacRulesAdmin() {
         const cfg = await fetchSiacRuleConfig();
         if (!cancelled) setDraft(cfg);
       } catch (e) {
-        if (!cancelled) setError(e?.message || SIAC_COPY.loadError);
+        if (!cancelled) {
+          setError(e?.message || SIAC_COPY.loadError);
+          setLoadFailed(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -90,6 +96,7 @@ export function useSiacRulesAdmin() {
   }
 
   async function save() {
+    if (loadFailed) return;
     setSaving(true);
     setError(null);
     try {
@@ -110,6 +117,7 @@ export function useSiacRulesAdmin() {
     loading,
     saving,
     error,
+    canSave: !saving && !loadFailed,
     updatedLabel: siacUpdatedLabel(draft),
     builtins: BUILTIN_RULES.map((rule) => {
       const view = builtinRuleView(rule, draft);

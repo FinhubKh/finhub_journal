@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { LuRefreshCw } from 'react-icons/lu';
 import { useAdminData, useAdminSearch } from '../../../hooks/useAdminData';
@@ -37,6 +37,8 @@ export default function AdminPage() {
   const search = useAdminSearch({ section, ...data });
   // One detail at a time, as in classic: { kind: 'user' | 'account', id }.
   const [detail, setDetail] = useState(null);
+  // A detail belongs to the section it was opened from (browser Back closes it).
+  useEffect(() => setDetail(null), [section]);
 
   if (param && (param === DEFAULT_ADMIN_SECTION || !meta)) return <Navigate to={V2_ADMIN} replace />;
 
@@ -47,7 +49,8 @@ export default function AdminPage() {
   let content;
   if (section === 'siac') {
     content = <SiacRulesPanel />;
-  } else if (data.loading) {
+  } else if (data.loading && !data.stats) {
+    // Only the first load shows the skeleton; a refresh keeps the tables (and the focused row).
     content = <Loading />;
   } else if (section === 'overview') {
     content = data.stats ? <AdminOverview tiles={data.overviewTiles} /> : null;

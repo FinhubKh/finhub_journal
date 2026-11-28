@@ -327,6 +327,7 @@ export default function SiacRulesAdminPanel() {
   const {
     loading,
     saving,
+    canSave,
     error,
     updatedLabel,
     builtins,
@@ -370,7 +371,7 @@ export default function SiacRulesAdminPanel() {
       <button
         className={`${btnPrimary} px-4 py-2 text-sm`}
         type="button"
-        disabled={saving}
+        disabled={!canSave}
         onClick={handleSave}
       >
         {saving ? "Saving…" : "Save"}

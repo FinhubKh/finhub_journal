@@ -51,7 +51,7 @@ export default function SiacRulesPanel() {
             <LuPlus aria-hidden="true" />
             Add rule
           </Button>
-          <Button variant="primary" disabled={s.saving} onClick={() => void s.save()}>
+          <Button variant="primary" disabled={!s.canSave} onClick={() => void s.save()}>
             {s.saving ? 'Saving…' : 'Save'}
           </Button>
         </>
