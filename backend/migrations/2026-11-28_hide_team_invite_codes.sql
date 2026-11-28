@@ -178,5 +178,7 @@ $function$;
 
 -- Column privileges: every column of public.teams except invite_code stays readable.
 revoke select on table public.teams from anon, authenticated;
+-- Also drop a column-level grant on invite_code, should one exist apart from the table grant.
+revoke select (invite_code) on table public.teams from anon, authenticated;
 grant select (id, name, tag, description, color, created_by, created_at)
   on table public.teams to anon, authenticated;
