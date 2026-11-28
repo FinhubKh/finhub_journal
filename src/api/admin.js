@@ -71,7 +71,8 @@ export async function adminFetchTeams() {
 }
 
 export async function adminDeleteTeam(id) {
-  const res = await authFetch(`${SUPABASE_URL}/rest/v1/teams?id=eq.${id}`, {
+  // select=id: the returned rows may only name readable columns (invite_code is not one).
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/teams?id=eq.${id}&select=id`, {
     method: 'DELETE',
     headers: { ...authHeaders(getToken()), Prefer: 'return=representation' },
   });
