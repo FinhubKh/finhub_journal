@@ -2,7 +2,6 @@ import { Suspense, useEffect, useState } from 'react';
 import './theme/tokens.css';
 import './theme/glass.css';
 import './theme/widgets.css';
-import './theme/fallback.css';
 import Backdrop from './shell/Backdrop';
 import { V2PrefsProvider, useV2Prefs } from './V2Prefs';
 import { V2DialogProvider } from './shared/V2Dialogs';

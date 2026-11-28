@@ -340,8 +340,8 @@
 }
 
 .v2-top {
-  /* Its own stacking context (backdrop-filter) would otherwise paint under the later
-     .v2-classic panel, hiding the avatar menu. Stays below the dock (40) and classic modals. */
+  /* Its own stacking context (backdrop-filter) would otherwise paint under the glass cards
+     that follow it, hiding the avatar menu. Stays below the dock (40) and modals (70). */
   position: relative;
   z-index: 30;
   display: flex;
@@ -485,13 +485,11 @@ html.v2-active .Toastify__close-button { color: var(--muted); }
 /* ── Accessibility fallbacks ──────────────────────────── */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .v2-glass,
-  .v2 .v2-classic--app::before,
   html.v2-active .Toastify__toast { background: var(--solid); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .v2-glass,
-  .v2 .v2-classic--app::before,
   html.v2-active .Toastify__toast {
     background: var(--solid);
     -webkit-backdrop-filter: none;
@@ -501,7 +499,6 @@ html.v2-active .Toastify__close-button { color: var(--muted); }
 
 /* "Solid panels" setting (Settings → Appearance): same treatment as reduced transparency. */
 .v2[data-solid] .v2-glass,
-.v2[data-solid] .v2-classic--app::before,
 html.v2-active.v2-solid .Toastify__toast {
   background: var(--solid);
   -webkit-backdrop-filter: none;

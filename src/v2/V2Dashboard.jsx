@@ -1,7 +1,6 @@
 import { lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { TradeModalProvider } from '../context/TradeModalContext';
-import ClassicInGlass from './ClassicInGlass';
 import V2ErrorBoundary from './ErrorBoundary';
 import V2Page from './V2Page';
 import V2Shell from './shell/V2Shell';
@@ -14,7 +13,7 @@ function EmbeddedLeaderboard() {
   return <V2Leaderboard embedded />;
 }
 
-/** Native v2 pages. A page key listed here wins over its classic fallback in PAGES.
+/** The v2 page for each DASHBOARD_ROUTES page key.
  *  fill: the page manages its own scrolling (e.g. a table that fills the height). */
 const NATIVE_PAGES = {
   overview: { Component: lazy(() => import('./pages/overview/OverviewPage')), fill: false },
@@ -29,10 +28,6 @@ const NATIVE_PAGES = {
   leaderboard: { Component: EmbeddedLeaderboard, fill: false },
   settings: { Component: lazy(() => import('./pages/settings/SettingsPage')), fill: false },
 };
-
-/** page key (from DASHBOARD_ROUTES) → classic fallback component. Every dashboard page is native
- *  now, so this is empty; the ClassicInGlass branch below goes in Phase 6. */
-const PAGES = {};
 
 /** Classic code navigates to /dashboard with state.tab; turn that into a real v2 URL. */
 function LegacyTabRedirect() {
@@ -49,18 +44,9 @@ export default function V2Dashboard() {
         <V2Shell>
           <Routes>
             <Route index element={<LegacyTabRedirect />} />
-            {DASHBOARD_ROUTES.map(({ path, page, fill }) => {
-              const native = NATIVE_PAGES[page];
-              const Classic = PAGES[page];
-              return (
-                <Route
-                  key={path}
-                  path={path}
-                  element={native
-                    ? <V2Page fill={native.fill}><native.Component /></V2Page>
-                    : <ClassicInGlass fill={fill}><Classic /></ClassicInGlass>}
-                />
-              );
+            {DASHBOARD_ROUTES.map(({ path, page }) => {
+              const { Component, fill } = NATIVE_PAGES[page];
+              return <Route key={path} path={path} element={<V2Page fill={fill}><Component /></V2Page>} />;
             })}
             {/* Absolute on purpose: RR7 resolves relative paths inside a splat route against the splat. */}
             <Route path="*" element={<Navigate to={`${V2_DASHBOARD}/overview`} replace />} />
