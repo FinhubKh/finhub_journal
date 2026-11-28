@@ -229,6 +229,26 @@
 .v2-menu__item--danger svg { color: var(--bad); }
 .v2-menu__sep { height: 1px; margin: 6px 4px; background: var(--line); }
 
+/* MenuCheckboxItem: a check box before the label. */
+.v2-menu__check {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  background: var(--well);
+}
+
+.v2-menu__item[aria-checked="true"] .v2-menu__check {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.v2-menu__item .v2-menu__check svg { width: 12px; height: 12px; color: inherit; }
+
 @keyframes v2-pop {
   from { opacity: 0; transform: scale(0.96) translateY(-4px); }
   to { opacity: 1; transform: none; }

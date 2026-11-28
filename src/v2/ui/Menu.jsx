@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { LuCheck } from 'react-icons/lu';
 
-const ITEM = '[role="menuitem"], [role="menuitemradio"]';
+const ITEM = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]';
+/** Choosing one of these closes the menu; checkbox items toggle and keep it open. */
+const CLOSING_ITEM = '[role="menuitem"], [role="menuitemradio"]';
 
 /**
  * Popover menu. Closes on outside click, Escape, or choosing an item; focus then returns to the
- * trigger. Arrow keys move focus. Items are MenuItem, or any element with role "menuitem" or
- * "menuitemradio" (the checked radio gets the initial focus). className goes on the root.
+ * trigger. Arrow keys move focus. Items are MenuItem, MenuCheckboxItem (multi-select: toggling
+ * keeps the menu open), or any element with role "menuitem" or "menuitemradio" (the checked
+ * radio gets the initial focus). className goes on the root.
  */
 export function Menu({ trigger, label, align = 'end', className = '', children }) {
   const [open, setOpen] = useState(false);
@@ -67,7 +71,7 @@ export function Menu({ trigger, label, align = 'end', className = '', children }
           aria-label={label}
           className={`v2-menu__pop${align === 'start' ? ' v2-menu__pop--start' : ''}`}
           onClick={(e) => {
-            if (!e.target.closest(ITEM)) return;
+            if (!e.target.closest(CLOSING_ITEM)) return;
             setOpen(false);
             triggerRef.current?.focus();
           }}
@@ -83,6 +87,22 @@ export function MenuItem({ icon, danger = false, children, ...rest }) {
   return (
     <button type="button" role="menuitem" className={`v2-menu__item${danger ? ' v2-menu__item--danger' : ''}`} {...rest}>
       {icon}
+      <span>{children}</span>
+    </button>
+  );
+}
+
+/** A multi-select item: role "menuitemcheckbox", a check box, and onChange(nextChecked). */
+export function MenuCheckboxItem({ checked, onChange, children }) {
+  return (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      className="v2-menu__item v2-menu__item--check"
+      onClick={() => onChange(!checked)}
+    >
+      <span className="v2-menu__check" aria-hidden="true">{checked ? <LuCheck /> : null}</span>
       <span>{children}</span>
     </button>
   );
