@@ -51,7 +51,10 @@ export default function NextEventsCard() {
           <li key={event.id} className="ov-news__item">
             <span className="ov-news__cur">{event.currency}</span>
             <span className="ov-news__title" title={event.title}>{event.title}</span>
-            <span className="ov-news__when">{formatEventWhen(event, TIME_ZONE)}</span>
+            <span className="ov-news__when">
+              {formatEventWhen(event, TIME_ZONE)}
+              {event.prediction ? ` · Pred ${event.prediction}` : ''}
+            </span>
           </li>
         ))}
       </ol>

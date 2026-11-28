@@ -57,6 +57,60 @@ export function hasActiveFilters(filters) {
   return Object.values(filters).some((v) => v !== '');
 }
 
+/** Local calendar date as YYYY-MM-DD (avoids UTC shifts around midnight). */
+export function formatIsoDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function shiftDays(base, delta) {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta);
+  return formatIsoDate(d);
+}
+
+/** Quick date presets for the trade log filter popover. */
+export function dateRangePresets(now = new Date()) {
+  const today = formatIsoDate(now);
+  const monthStart = formatIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  const prevMonthStart = formatIsoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  const prevMonthEnd = formatIsoDate(new Date(now.getFullYear(), now.getMonth(), 0));
+  return [
+    { id: 'today', label: 'Today', from: today, to: today },
+    { id: '7d', label: 'Last 7 days', from: shiftDays(now, -6), to: today },
+    { id: '30d', label: 'Last 30 days', from: shiftDays(now, -29), to: today },
+    { id: 'month', label: 'This month', from: monthStart, to: today },
+    { id: 'prevMonth', label: 'Last month', from: prevMonthStart, to: prevMonthEnd },
+  ];
+}
+
+function fmtFilterDay(iso, includeYear) {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  });
+}
+
+/** Compact label for the date-range trigger pill ("Any time", "1 Nov – 28 Nov", etc.). */
+export function dateRangeLabel(from, to, now = new Date()) {
+  if (!from && !to) return 'Any time';
+  const curYear = String(now.getFullYear());
+  const fromYear = from ? from.slice(0, 4) : '';
+  const toYear = to ? to.slice(0, 4) : '';
+  const showYear = (from && fromYear !== curYear) || (to && toYear !== curYear) || (from && to && fromYear !== toYear);
+
+  if (from && to) {
+    if (from === to) return fmtFilterDay(from, showYear);
+    return `${fmtFilterDay(from, showYear)} – ${fmtFilterDay(to, showYear)}`;
+  }
+  if (from) return `From ${fmtFilterDay(from, showYear)}`;
+  return `Until ${fmtFilterDay(to, showYear)}`;
+}
+
 /** "Main · Balance $1500.00 · 42 trades · filtered from 80" */
 export function logSubtitle({
   isPortfolio,

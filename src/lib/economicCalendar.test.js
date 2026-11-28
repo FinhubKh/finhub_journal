@@ -16,6 +16,8 @@ import {
   impactLabel,
   isStale,
   nextUpcomingEvent,
+  predictionBiasInfo,
+  predictionConfidenceLabel,
   readCalendarFilter,
   sanitiseCalendarFilter,
   shiftWeek,
@@ -261,5 +263,18 @@ describe('remembered filter', () => {
   it('survives storage that throws', () => {
     expect(readCalendarFilter(throwingStorage).currencies).toEqual([]);
     expect(() => writeCalendarFilter(throwingStorage, { currencies: [], impacts: [] })).not.toThrow();
+  });
+});
+
+describe('prediction metadata helpers', () => {
+  it('formats bias and confidence labels with safe defaults', () => {
+    expect(predictionBiasInfo('bullish')).toEqual({ label: 'Bullish', symbol: '↑' });
+    expect(predictionBiasInfo('bearish')).toEqual({ label: 'Bearish', symbol: '↓' });
+    expect(predictionBiasInfo('neutral')).toEqual({ label: 'Neutral', symbol: '•' });
+    expect(predictionBiasInfo(null)).toEqual({ label: 'Neutral', symbol: '•' });
+    expect(predictionConfidenceLabel('high')).toBe('High');
+    expect(predictionConfidenceLabel('medium')).toBe('Medium');
+    expect(predictionConfidenceLabel('low')).toBe('Low');
+    expect(predictionConfidenceLabel(null)).toBe('');
   });
 });

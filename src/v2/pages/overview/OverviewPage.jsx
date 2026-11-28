@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppData } from '../../../context/AppDataContext';
 import { useTradeExtremes } from '../../../hooks/useTradeExtremes';
@@ -21,7 +21,6 @@ import './overview.css';
 
 export default function OverviewPage() {
   const navigate = useNavigate();
-  const siacRef = useRef(null);
   const {
     journalStats: stats,
     journalDaily: daily,
@@ -64,7 +63,6 @@ export default function OverviewPage() {
         isAccountView={isAccountView}
         activeAccount={activeAccount}
         denomination={denomination}
-        onOpenSiac={() => siacRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
       />
 
       {dataLoading ? (
@@ -102,7 +100,6 @@ export default function OverviewPage() {
 
           {hasActivity || tradingAccounts.length > 0 ? (
             <SiacSection
-              sectionRef={siacRef}
               isAccountView={isAccountView}
               account={activeAccount}
               accounts={tradingAccounts}

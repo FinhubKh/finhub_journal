@@ -12,8 +12,6 @@
 .ov-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ov-head__name { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; }
 .ov-head__sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
-.ov-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ov-head__acct { width: 224px; }
 
 .ov-chip {
   display: inline-flex;
@@ -228,7 +226,5 @@
   .ov-row--3 { grid-template-columns: minmax(0, 1fr); }
   .ov-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-chips > :last-child { grid-column: 1 / -1; }
-  .ov-head__actions,
-  .ov-head__acct { width: 100%; }
   .ov-head__name { font-size: var(--fs-3xl); }
 }

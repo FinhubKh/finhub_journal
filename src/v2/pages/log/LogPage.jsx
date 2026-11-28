@@ -4,7 +4,6 @@ import { useTradeModal } from '../../../context/TradeModalContext';
 import { useTradeLog } from '../../../hooks/useTradeLog';
 import { platformShort } from '../../../lib/accounts';
 import { logSubtitle, pagerText, tradeRowView } from '../../../lib/tradeLogView';
-import SyncButton from '../../shared/SyncButton';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import LogFilters from './LogFilters';
@@ -59,7 +58,6 @@ export default function LogPage() {
           </h2>
           <p className="lg-head__sub">{subtitle}</p>
         </div>
-        <SyncButton />
       </header>
 
       <LogFilters log={log} />

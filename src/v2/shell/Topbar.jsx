@@ -1,24 +1,32 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LuLogOut, LuMoon, LuPlus, LuSettings, LuSun, LuUndo2 } from 'react-icons/lu';
+import { LuLogOut, LuMoon, LuSettings, LuSun, LuUndo2 } from 'react-icons/lu';
+import { useAppData } from '../../context/AppDataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { V2_BASE } from '../../lib/basePath';
+import { useRovingToolbar } from '../lib/useRovingToolbar';
 import { userInitials } from '../lib/userInitials';
-import ManualTradeModal from '../shared/ManualTradeModal';
-import { Button } from '../ui/Button';
+import AccountSwitcher from '../shared/AccountSwitcher';
+import RiskPill from '../shared/RiskPill';
+import SyncButton from '../shared/SyncButton';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
 import { V2_DASHBOARD, navItemForPath } from './nav';
 import useBackToClassic from './useBackToClassic';
 
+const CONTROL_ITEMS = ':scope > .v2-top__acct .v2-menu__trigger, :scope > .hc-pill, :scope > .hc-sync .v2-btn';
+
 export default function Topbar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const { activeAccount } = useAppData();
   const { isDark, toggleTheme } = useTheme();
-  const [addOpen, setAddOpen] = useState(false);
   const backToClassic = useBackToClassic();
+  const controlsRef = useRef(null);
+
+  useRovingToolbar(controlsRef, CONTROL_ITEMS);
 
   const title = navItemForPath(pathname)?.label ?? 'Dashboard';
   const name = user?.user_metadata?.display_name || '';
@@ -29,17 +37,37 @@ export default function Topbar() {
     navigate(V2_BASE);
   }
 
+  function handleOpenSiac() {
+    const overviewSiac = document.getElementById('v2-overview-siac');
+    if (overviewSiac) {
+      overviewSiac.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (activeAccount?.id) navigate(`${V2_DASHBOARD}/accounts/${activeAccount.id}`);
+  }
+
   return (
-    <>
-      <header className="v2-top v2-glass">
-        <h1 className="v2-top__title">{title}</h1>
+    <header className="v2-top">
+      <h1 className="v2-top__title">{title}</h1>
+
+      <div
+        ref={controlsRef}
+        className="v2-top__controls"
+        role="toolbar"
+        focusgroup="toolbar wrap"
+        aria-label="Account controls"
+      >
+        <div className="v2-top__acct">
+          <AccountSwitcher variant="toolbar" />
+        </div>
+        <RiskPill onClick={handleOpenSiac} />
+        <SyncButton variant="toolbar" />
+      </div>
+
+      <div className="v2-top__util">
         <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
         </IconButton>
-        <Button variant="primary" onClick={() => setAddOpen(true)}>
-          <LuPlus aria-hidden="true" />
-          <span className="v2-top__add-label">Add trade</span>
-        </Button>
         <Menu label="Account menu" trigger={<span className="v2-avatar">{userInitials(name || email)}</span>}>
           <div className="v2-menu__head">
             <div className="v2-user__name">{name || 'Trader'}</div>
@@ -56,8 +84,7 @@ export default function Topbar() {
             Sign out
           </MenuItem>
         </Menu>
-      </header>
-      <ManualTradeModal open={addOpen} onClose={() => setAddOpen(false)} />
-    </>
+      </div>
+    </header>
   );
 }

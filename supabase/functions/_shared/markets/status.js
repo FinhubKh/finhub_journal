@@ -3,9 +3,12 @@
  * market_sync_status is public-read, so error text never carries a secret.
  */
 
-/** Hides `api_key=…` (FRED) wherever an error message repeats a request URL. */
+/** Hides `api_key=…` (FRED) and Google API keys wherever an error message repeats them. */
 export function redactSecrets(text) {
-  return String(text).replace(/(api_key=)[^&\s)"']+/gi, '$1***');
+  return String(text)
+    .replace(/((?:api_key|key)=)[^&\s)"']+/gi, '$1***')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza***')
+    .replace(/AQ\.[0-9A-Za-z_-]{10,}/g, 'AQ.***');
 }
 
 /** A short, secret-free message for any thrown value. */

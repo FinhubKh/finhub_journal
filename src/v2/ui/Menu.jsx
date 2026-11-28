@@ -11,15 +11,16 @@ const CLOSING_ITEM = '[role="menuitem"], [role="menuitemradio"]';
  * keeps the menu open), or any element with role "menuitem" or "menuitemradio" (the checked
  * radio gets the initial focus). className goes on the root.
  */
-export function Menu({ trigger, label, align = 'end', className = '', children }) {
+export function Menu({ trigger, label, align = 'end', disabled = false, className = '', children }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const popRef = useRef(null);
   const triggerRef = useRef(null);
   const id = useId();
+  const isOpen = open && !disabled;
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!isOpen) return undefined;
     const items = () => [...(popRef.current?.querySelectorAll(ITEM) ?? [])];
     (popRef.current?.querySelector('[role="menuitemradio"][aria-checked="true"]') || items()[0])?.focus();
 
@@ -32,10 +33,18 @@ export function Menu({ trigger, label, align = 'end', className = '', children }
         triggerRef.current?.focus();
         return;
       }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
       e.preventDefault();
       const list = items();
       if (!list.length) return;
+      if (e.key === 'Home') {
+        list[0].focus();
+        return;
+      }
+      if (e.key === 'End') {
+        list[list.length - 1].focus();
+        return;
+      }
       const i = list.indexOf(document.activeElement);
       const next = e.key === 'ArrowDown' ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
       list[next].focus();
@@ -47,7 +56,7 @@ export function Menu({ trigger, label, align = 'end', className = '', children }
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [isOpen]);
 
   return (
     <div className={`v2-menu ${className}`.trim()} ref={rootRef}>
@@ -57,13 +66,17 @@ export function Menu({ trigger, label, align = 'end', className = '', children }
         className="v2-menu__trigger"
         aria-label={label}
         aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen((v) => !v)}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? id : undefined}
+        aria-disabled={disabled || undefined}
+        onClick={() => {
+          if (disabled) return;
+          setOpen((v) => !v);
+        }}
       >
         {trigger}
       </button>
-      {open ? (
+      {isOpen ? (
         <div
           id={id}
           ref={popRef}

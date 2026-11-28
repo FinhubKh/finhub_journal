@@ -1,7 +1,6 @@
 import { useAppData } from '../../../context/AppDataContext';
 import { useCalendarData } from '../../../hooks/useCalendarData';
 import { MONTHS } from '../../../lib/calendarCells';
-import AccountSwitcher from '../../shared/AccountSwitcher';
 import DailyPnlModal from '../../shared/DailyPnlModal';
 import Legend from './Legend';
 import MonthDetail from './MonthDetail';
@@ -12,22 +11,20 @@ export default function CalendarPage() {
   const cal = useCalendarData();
   const { activeAccount } = useAppData();
 
+  const header = (
+    <header className="cal-head">
+      <h2 className="cal-head__title">{cal.screen === 'year' ? cal.year : MONTHS[cal.month - 1]}</h2>
+      <p className="cal-head__sub">
+        {cal.useOverrides ? 'All accounts' : activeAccount?.name || 'Account'}
+      </p>
+    </header>
+  );
+
   return (
     <>
-      <header className="cal-head">
-        <div>
-          <h2 className="cal-head__title">{cal.screen === 'year' ? cal.year : MONTHS[cal.month - 1]}</h2>
-          <p className="cal-head__sub">
-            {cal.useOverrides ? 'All accounts' : activeAccount?.name || 'Account'}
-          </p>
-        </div>
-        {/* The sidebar switcher is hidden in dock mode, so the page has its own. */}
-        <div className="cal-head__acct">
-          <AccountSwitcher variant="toolbar" />
-        </div>
-      </header>
-
-      {cal.screen === 'year' ? <YearGrid cal={cal} /> : <MonthDetail cal={cal} />}
+      {cal.screen === 'year'
+        ? <YearGrid cal={cal} header={header} />
+        : <MonthDetail cal={cal} header={header} />}
 
       <Legend showManual={cal.useOverrides} />
 

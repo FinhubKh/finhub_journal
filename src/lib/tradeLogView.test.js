@@ -6,6 +6,8 @@ import {
   RESULT_OPTIONS,
   SESSION_OPTIONS,
   countLabel,
+  dateRangeLabel,
+  dateRangePresets,
   hasActiveFilters,
   logSubtitle,
   pageInfo,
@@ -203,5 +205,27 @@ describe('sessionLabel', () => {
     expect(sessionLabel('london')).toBe('London');
     expect(sessionLabel('sydney')).toBe('Sydney');
     expect(SESSION_OPTIONS.map((o) => o.label)).toEqual(['All sessions', 'Asian', 'London', 'New York']);
+  });
+});
+
+describe('dateRangePresets and dateRangeLabel', () => {
+  const now = new Date(2026, 10, 28); // 28 Nov 2026
+
+  it('builds local date presets', () => {
+    const byId = Object.fromEntries(dateRangePresets(now).map((p) => [p.id, p]));
+    expect(byId.today).toMatchObject({ from: '2026-11-28', to: '2026-11-28' });
+    expect(byId['7d']).toMatchObject({ from: '2026-11-22', to: '2026-11-28' });
+    expect(byId['30d']).toMatchObject({ from: '2026-10-30', to: '2026-11-28' });
+    expect(byId.month).toMatchObject({ from: '2026-11-01', to: '2026-11-28' });
+    expect(byId.prevMonth).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
+  });
+
+  it('formats compact range labels', () => {
+    expect(dateRangeLabel('', '', now)).toBe('Any time');
+    expect(dateRangeLabel('2026-11-28', '2026-11-28', now)).toBe('28 Nov');
+    expect(dateRangeLabel('2026-11-01', '2026-11-28', now)).toBe('1 Nov – 28 Nov');
+    expect(dateRangeLabel('2026-11-01', '', now)).toBe('From 1 Nov');
+    expect(dateRangeLabel('', '2026-11-28', now)).toBe('Until 28 Nov');
+    expect(dateRangeLabel('2025-12-20', '2026-01-05', now)).toBe('20 Dec 2025 – 5 Jan 2026');
   });
 });
