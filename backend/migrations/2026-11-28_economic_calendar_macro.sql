@@ -5,11 +5,17 @@
 -- these tables with the service role. Everyone else reads only:
 --   * economic_events, macro_indicators and market_sync_status are readable by anon and
 --     authenticated (RLS select policy + select grant), and nothing else is granted to them.
+--   * economic_weeks lists the Forex Factory weeks that have been synced (the actual fill
+--     below needs an unbroken run of them), with the same access.
 --   * replace_economic_week replaces one Forex Factory week in a single transaction and fills
 --     actuals from the next release (the feed has none); only service_role may execute it.
 --
+-- One transaction: re-runnable, and a failure leaves nothing half-applied.
 -- Run in Supabase SQL Editor or:
 --   supabase db query --linked -f backend/migrations/2026-11-28_economic_calendar_macro.sql
+-- Checked by backend/migrations/tests/economic_calendar_macro/run.sh (throwaway Postgres 17).
+
+begin;
 
 -- ── Calendar events ──
 create table if not exists public.economic_events (
@@ -36,6 +42,17 @@ create table if not exists public.economic_events (
 
 create index if not exists economic_events_week_start_idx on public.economic_events (week_start);
 create index if not exists economic_events_starts_at_idx on public.economic_events (starts_at);
+-- The actual fill's "most recent earlier release of this currency + title" lookup.
+create index if not exists economic_events_currency_title_starts_at_idx
+  on public.economic_events (currency, title, starts_at desc);
+
+-- ── Synced weeks ──
+-- One row per Forex Factory week that replace_economic_week has stored (Sunday, US Eastern).
+-- A week that is missing here was never seen, so its releases are unknown.
+create table if not exists public.economic_weeks (
+  week_start date primary key check (extract(isodow from week_start) = 7),
+  synced_at timestamptz not null default now()
+);
 
 -- ── Macro indicators ──
 create table if not exists public.macro_indicators (
@@ -64,13 +81,17 @@ create table if not exists public.market_sync_status (
 alter table public.economic_events enable row level security;
 alter table public.macro_indicators enable row level security;
 alter table public.market_sync_status enable row level security;
+alter table public.economic_weeks enable row level security;
 
 -- Supabase grants everything on new public tables to anon and authenticated by default.
-revoke all on table public.economic_events, public.macro_indicators, public.market_sync_status
+revoke all on table public.economic_events, public.macro_indicators, public.market_sync_status,
+  public.economic_weeks
   from anon, authenticated;
-grant select on table public.economic_events, public.macro_indicators, public.market_sync_status
+grant select on table public.economic_events, public.macro_indicators, public.market_sync_status,
+  public.economic_weeks
   to anon, authenticated;
-grant all on table public.economic_events, public.macro_indicators, public.market_sync_status
+grant all on table public.economic_events, public.macro_indicators, public.market_sync_status,
+  public.economic_weeks
   to service_role;
 
 drop policy if exists "Anyone can read economic_events" on public.economic_events;
@@ -91,23 +112,33 @@ create policy "Anyone can read market_sync_status"
   to anon, authenticated
   using (true);
 
+drop policy if exists "Anyone can read economic_weeks" on public.economic_weeks;
+create policy "Anyone can read economic_weeks"
+  on public.economic_weeks for select
+  to anon, authenticated
+  using (true);
+
 -- ── Replace one Forex Factory week ──
 -- Upserts every event of p_week_start and deletes that week's rows whose id is not in p_events
 -- (rescheduled or cancelled events). Rows of other weeks are never touched, except to fill
 -- actuals (below). An empty or malformed p_events is rejected, so a broken feed cannot wipe a
 -- week. Each event must start inside the week (Sunday to Saturday, US Eastern time). All or
--- nothing: any bad event aborts the whole call.
+-- nothing: any bad event aborts the whole call. (The sync drops such events before calling;
+-- the check here is the last safety net.) The week is recorded in economic_weeks.
 --
 -- Actuals: the feed has none, but each release's `previous` is the result of the release
 -- before it. For every event of this week with a `previous`, the most recent strictly earlier
 -- stored event with the same currency and title gets that value as its actual
 -- (actual_source = 'next_release') when its actual is still null. A filled actual is never
 -- overwritten: the upsert keeps it when the feed sends none, and the fill skips it.
+--
+-- Security invoker: only service_role may execute it, and it has every privilege it needs.
+-- search_path is empty, so every name below is schema-qualified.
 create or replace function public.replace_economic_week(p_week_start date, p_events jsonb)
 returns jsonb
 language plpgsql
-security definer
-set search_path = public
+security invoker
+set search_path = ''
 as $$
 declare
   n_upserted int;
@@ -117,12 +148,13 @@ begin
   if p_week_start is null or extract(isodow from p_week_start) <> 7 then
     raise exception 'p_week_start must be a Sunday' using errcode = '22023';
   end if;
-  if p_events is null or jsonb_typeof(p_events) <> 'array' or jsonb_array_length(p_events) = 0 then
+  if p_events is null or pg_catalog.jsonb_typeof(p_events) <> 'array'
+     or pg_catalog.jsonb_array_length(p_events) = 0 then
     raise exception 'p_events must be a non-empty array' using errcode = '22023';
   end if;
   if exists (
     select 1
-    from jsonb_to_recordset(p_events) as e(starts_at timestamptz)
+    from pg_catalog.jsonb_to_recordset(p_events) as e(starts_at timestamptz)
     where e.starts_at is null
        or (e.starts_at at time zone 'America/New_York')::date
           not between p_week_start and p_week_start + 6
@@ -138,8 +170,8 @@ begin
     e.id, e.currency, e.title, e.starts_at,
     coalesce(e.all_day, false), coalesce(e.tentative, false), e.impact,
     nullif(e.actual, ''), nullif(e.forecast, ''), nullif(e.previous, ''),
-    p_week_start, now()
-  from jsonb_to_recordset(p_events) as e(
+    p_week_start, pg_catalog.now()
+  from pg_catalog.jsonb_to_recordset(p_events) as e(
     id text, currency text, title text, starts_at timestamptz, all_day boolean,
     tentative boolean, impact text, actual text, forecast text, previous text
   )
@@ -155,17 +187,31 @@ begin
     forecast = excluded.forecast,
     previous = excluded.previous,
     week_start = excluded.week_start,
-    updated_at = now();
+    updated_at = pg_catalog.now();
   get diagnostics n_upserted = row_count;
 
   delete from public.economic_events t
   where t.week_start = p_week_start
     and not exists (
-      select 1 from jsonb_array_elements(p_events) as e(item)
+      select 1 from pg_catalog.jsonb_array_elements(p_events) as e(item)
       where e.item ->> 'id' = t.id
     );
   get diagnostics n_deleted = row_count;
 
+  insert into public.economic_weeks as w (week_start, synced_at)
+  values (p_week_start, pg_catalog.now())
+  on conflict (week_start) do update set synced_at = excluded.synced_at;
+
+  -- Fill. Gap guard: the earlier event is only "the release before" when every week from its
+  -- week through this one has been synced. Otherwise a release may sit in a week that was
+  -- never seen (e.g. October missed: November's `previous` is October's figure, not
+  -- September's), so nothing is filled; syncing the missing week later lets the next sync of
+  -- the later week fill it.
+  --
+  -- Revisions (accepted, not handled): `previous` is often the revised figure of the earlier
+  -- release, so a filled actual can differ from the first print. Once filled it is kept, so a
+  -- later revision (a re-sync whose `previous` changed) does not update it, and a revision is
+  -- never carried further back along the chain of releases.
   with releases as (
     select e.currency, e.title, e.starts_at, e.previous
     from public.economic_events e
@@ -175,24 +221,31 @@ begin
     select distinct on (earlier.id) earlier.id, r.previous
     from releases r
     cross join lateral (
-      select p.id, p.actual
+      select p.id, p.actual, p.week_start
       from public.economic_events p
       where p.currency = r.currency and p.title = r.title and p.starts_at < r.starts_at
       order by p.starts_at desc, p.id desc
       limit 1
     ) earlier
     where earlier.actual is null
+      and (
+        select pg_catalog.count(*)
+        from public.economic_weeks w
+        where w.week_start between earlier.week_start and p_week_start
+      ) = (p_week_start - earlier.week_start) / 7 + 1
     order by earlier.id, r.starts_at
   )
   update public.economic_events t
-  set actual = targets.previous, actual_source = 'next_release', updated_at = now()
+  set actual = targets.previous, actual_source = 'next_release', updated_at = pg_catalog.now()
   from targets
   where t.id = targets.id;
   get diagnostics n_filled = row_count;
 
-  return jsonb_build_object('upserted', n_upserted, 'deleted', n_deleted, 'filled', n_filled);
+  return pg_catalog.jsonb_build_object('upserted', n_upserted, 'deleted', n_deleted, 'filled', n_filled);
 end;
 $$;
 
 revoke all on function public.replace_economic_week(date, jsonb) from public, anon, authenticated;
 grant execute on function public.replace_economic_week(date, jsonb) to service_role;
+
+commit;
