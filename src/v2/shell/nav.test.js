@@ -5,11 +5,13 @@ import {
   NAV_PREF_KEY,
   PRIMARY_NAV,
   TRAILING_NAV,
+  V2_ADMIN,
   V2_DASHBOARD,
   legacyTabToV2Path,
   navItemForPath,
   readNavPref,
   toClassicTarget,
+  v2AdminPath,
   writeNavPref,
 } from './nav.js';
 
@@ -117,6 +119,20 @@ describe('toClassicTarget', () => {
 
   it('maps the v2 root to the classic root', () => {
     expect(toClassicTarget('/v2')).toEqual({ to: '/', state: undefined });
+  });
+
+  it('opens classic Admin for every admin section', () => {
+    expect(toClassicTarget('/v2/admin')).toEqual({ to: '/admin', state: undefined });
+    expect(toClassicTarget('/v2/admin/users')).toEqual({ to: '/admin', state: undefined });
+    expect(toClassicTarget('/v2/administrator')).toEqual({ to: '/administrator', state: undefined });
+  });
+});
+
+describe('admin paths', () => {
+  it('puts Overview at the console root and the rest below it', () => {
+    expect(V2_ADMIN).toBe('/v2/admin');
+    expect(v2AdminPath('overview')).toBe('/v2/admin');
+    expect(v2AdminPath('siac')).toBe('/v2/admin/siac');
   });
 });
 

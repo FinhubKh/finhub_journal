@@ -14,27 +14,28 @@ export function RouteFallback() {
   );
 }
 
-export function ProtectedRoute({ children }) {
+/** Each guard shows `fallback` while auth or the profile loads; classic keeps RouteFallback, v2 passes its spinner. */
+export function ProtectedRoute({ children, fallback = <RouteFallback /> }) {
   const { isAuthenticated, isAdmin, ready, profileLoading } = useAuth();
   const appPath = useAppPath();
-  if (!ready || (isAuthenticated && profileLoading)) return <RouteFallback />;
+  if (!ready || (isAuthenticated && profileLoading)) return fallback;
   if (!isAuthenticated) return <Navigate to={appPath('/login')} replace />;
   if (isAdmin) return <Navigate to={appPath('/admin')} replace />;
   return children;
 }
 
-export function GuestRoute({ children }) {
+export function GuestRoute({ children, fallback = <RouteFallback /> }) {
   const { isAuthenticated, isAdmin, ready, profileLoading } = useAuth();
   const appPath = useAppPath();
-  if (!ready || (isAuthenticated && profileLoading)) return <RouteFallback />;
+  if (!ready || (isAuthenticated && profileLoading)) return fallback;
   if (isAuthenticated) return <Navigate to={appPath(isAdmin ? '/admin' : '/dashboard')} replace />;
   return children;
 }
 
-export function AdminRoute({ children }) {
+export function AdminRoute({ children, fallback = <RouteFallback /> }) {
   const { isAuthenticated, isAdmin, ready, profileLoading } = useAuth();
   const appPath = useAppPath();
-  if (!ready || profileLoading) return <RouteFallback />;
+  if (!ready || profileLoading) return fallback;
   if (!isAuthenticated) return <Navigate to={appPath('/login')} replace />;
   if (!isAdmin) return <Navigate to={appPath('/dashboard')} replace />;
   return children;

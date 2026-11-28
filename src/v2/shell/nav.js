@@ -1,6 +1,13 @@
+import { adminSectionPath } from '../../lib/adminView.js';
 import { V2_BASE, stripBase } from '../../lib/basePath.js';
 
 export const V2_DASHBOARD = `${V2_BASE}/dashboard`;
+export const V2_ADMIN = `${V2_BASE}/admin`;
+
+/** URL of a v2 admin section; Overview is the console root (/v2/admin). */
+export function v2AdminPath(section) {
+  return adminSectionPath(V2_BASE, section);
+}
 
 export const PRIMARY_NAV = [
   { id: 'overview', label: 'Overview', path: `${V2_DASHBOARD}/overview` },
@@ -64,9 +71,11 @@ export function legacyTabToV2Path(tab, section = null) {
 /** Tabs classic renders from router state rather than the URL. */
 const CLASSIC_STATE_TABS = new Set(['overview', 'log', 'calendar', 'checklist', 'compound', 'leaderboard', 'settings']);
 
-/** Where "Open in classic" should go for a v2 pathname. */
+/** Where "Open in classic" and "Back to classic" go for a v2 pathname. */
 export function toClassicTarget(pathname) {
   const classic = stripBase(V2_BASE, pathname);
+  // Classic Admin keeps its section in component state, so every v2 admin section opens /admin.
+  if (/^\/admin(\/|$)/.test(classic)) return { to: '/admin', state: undefined };
   const match = classic.match(/^\/dashboard\/([a-z-]+)\/?$/);
   if (match && CLASSIC_STATE_TABS.has(match[1])) return { to: '/dashboard', state: { tab: match[1] } };
   return { to: classic, state: undefined };
