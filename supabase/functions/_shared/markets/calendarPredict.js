@@ -1,34 +1,104 @@
 import { dateInZone } from './dates.js';
 import { weekStartOf } from './feed.js';
-import { DEFAULT_GEMINI_MODEL, requestGeminiPredictions } from './gemini.js';
+import { DEFAULT_GEMINI_MODEL, publicAiErrorText, requestGeminiPredictions } from './gemini.js';
 import { errorText, failurePatch, successPatch } from './status.js';
 
 export const NO_GEMINI_KEY = 'GEMINI_API_KEY not set';
 export const DEFAULT_BATCH_SIZE = 15;
 export const DEFAULT_CONCURRENCY = 3;
 export const MAX_EVENTS_PER_RUN = 100;
+/** No new batch starts after this long (the Edge Function wall-clock limit is 150 s). */
+export const RUN_DEADLINE_MS = 100_000;
+export const PREDICTABLE_IMPACTS = Object.freeze(['high', 'medium', 'low']);
 
 const FEED_ZONE = 'America/New_York';
 const VALID_BIASES = new Set(['bullish', 'bearish', 'neutral']);
 const VALID_CONFIDENCE = new Set(['low', 'medium', 'high']);
+const MAX_PREDICTION = 48;
+const MAX_RATIONALE = 400;
 
-/** Normalize and validate one Gemini prediction row; returns null if unusable. */
-export function sanitizePrediction(raw, allowedIds, model, predictedAtIso) {
+/**
+ * What "still waiting for a prediction" means at `now`, for the database query: events of the
+ * current Forex Factory week (US Eastern) or later that start after `now`, in these impacts.
+ * isPendingPrediction applies the same rule (plus no prediction, no actual, a forecast).
+ */
+export function pendingCriteria(now) {
+  return {
+    minWeekStart: weekStartOf(dateInZone(now.getTime(), FEED_ZONE)),
+    startsAfter: now.toISOString(),
+    impacts: [...PREDICTABLE_IMPACTS],
+  };
+}
+
+/**
+ * True when `event` should be predicted: not predicted yet, no actual, a non-blank forecast,
+ * a predictable impact, starts strictly after `criteria.startsAfter`, and its week is
+ * `criteria.minWeekStart` or later.
+ */
+export function isPendingPrediction(event, criteria) {
+  if (!event || typeof event !== 'object') return false;
+  if (event.predicted_at != null || event.actual != null) return false;
+  if (typeof event.forecast !== 'string' || event.forecast.trim() === '') return false;
+  if (!criteria.impacts.includes(event.impact)) return false;
+  const startsMs = Date.parse(event.starts_at);
+  if (!Number.isFinite(startsMs) || startsMs <= Date.parse(criteria.startsAfter)) return false;
+  return typeof event.week_start === 'string' && event.week_start >= criteria.minWeekStart;
+}
+
+/** The run's deadline on the injected clock: `expired()` once `budgetMs` has passed since `startMs`. */
+export function createDeadline(now, budgetMs = RUN_DEADLINE_MS, startMs = now().getTime()) {
+  const elapsed = () => now().getTime() - startMs;
+  return {
+    expired: () => elapsed() >= budgetMs,
+    remainingMs: () => Math.max(0, budgetMs - elapsed()),
+  };
+}
+
+/** Status warning when the deadline stopped the run before every batch had started. */
+export function timeLimitWarning(started, total) {
+  return `Stopped after ${started} of ${total} batches (time limit)`;
+}
+
+// Bidi controls and zero-width characters are removed; other control characters become spaces.
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g;
+const URL_LIKE = /\b[a-z][a-z0-9+.-]*:\/\/\S*|\bwww\.\S+/gi;
+
+/** Model text made safe to show: no control/bidi characters, no URLs, single spaces. */
+function cleanModelText(value) {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(INVISIBLE, '')
+    .replace(CONTROL, ' ')
+    .replace(URL_LIKE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Normalize and validate one model prediction row; returns null if unusable. `eventsById` maps
+ * the batch's ids to its events: unknown ids, events without a forecast, and rows with an
+ * invalid bias or confidence are dropped (never coerced). `forecast` is the event's forecast the
+ * prediction was made from (save_economic_predictions stores it as prediction_forecast).
+ */
+export function sanitizePrediction(raw, eventsById, model, predictedAtIso) {
   if (!raw || typeof raw !== 'object') return null;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-  if (!id || !allowedIds.has(id)) return null;
+  const event = id ? eventsById.get(id) : null;
+  if (!event) return null;
+  if (typeof event.forecast !== 'string' || event.forecast.trim() === '') return null;
 
-  const prediction = typeof raw.prediction === 'string' ? raw.prediction.replace(/\s+/g, ' ').trim().slice(0, 48) : '';
+  const prediction = cleanModelText(raw.prediction).slice(0, MAX_PREDICTION).trim();
   if (!prediction) return null;
 
-  const rawBias = typeof raw.bias === 'string' ? raw.bias.trim().toLowerCase() : '';
-  const bias = VALID_BIASES.has(rawBias) ? rawBias : 'neutral';
+  const bias = typeof raw.bias === 'string' ? raw.bias.trim().toLowerCase() : '';
+  if (!VALID_BIASES.has(bias)) return null;
 
-  const rawConf = typeof raw.confidence === 'string' ? raw.confidence.trim().toLowerCase() : '';
-  const confidence = VALID_CONFIDENCE.has(rawConf) ? rawConf : 'medium';
+  const confidence = typeof raw.confidence === 'string' ? raw.confidence.trim().toLowerCase() : '';
+  if (!VALID_CONFIDENCE.has(confidence)) return null;
 
-  const rawRationale = typeof raw.rationale === 'string' ? raw.rationale.replace(/\s+/g, ' ').trim() : '';
-  const rationale = rawRationale.length > 400 ? `${rawRationale.slice(0, 397)}...` : rawRationale;
+  const rawRationale = cleanModelText(raw.rationale);
+  const rationale = rawRationale.length > MAX_RATIONALE ? `${rawRationale.slice(0, MAX_RATIONALE - 3)}...` : rawRationale;
 
   return {
     id,
@@ -37,6 +107,7 @@ export function sanitizePrediction(raw, allowedIds, model, predictedAtIso) {
     confidence,
     rationale: rationale || null,
     model,
+    forecast: event.forecast,
     predicted_at: predictedAtIso,
   };
 }
@@ -76,12 +147,15 @@ function chunk(list, size) {
 }
 
 /**
- * Daily prediction run. Only queries events where predicted_at IS NULL so each event is
- * predicted once and stored in Postgres without repeating Gemini calls.
+ * Daily prediction run. Loads only pending events (pendingCriteria / isPendingPrediction), so
+ * each event is predicted once, from its current forecast, before it starts. No new batch starts
+ * after the run deadline; the status then carries a "Stopped after N of M batches" warning.
+ * Public status text is generic (publicAiErrorText); details go to `log` (function logs).
  */
 export async function runCalendarPredict({
   apiKey,
   model = DEFAULT_GEMINI_MODEL,
+  fallbackModel,
   loadPendingEvents,
   loadHistory,
   loadMacro,
@@ -91,10 +165,13 @@ export async function runCalendarPredict({
   batchSize = DEFAULT_BATCH_SIZE,
   concurrency = DEFAULT_CONCURRENCY,
   maxEvents = MAX_EVENTS_PER_RUN,
+  deadlineMs = RUN_DEADLINE_MS,
   now = () => new Date(),
+  log = (message) => console.error(message),
 }) {
   const runAt = now();
   const predictedAtIso = runAt.toISOString();
+  const deadline = createDeadline(now, deadlineMs, runAt.getTime());
 
   if (!apiKey) {
     try {
@@ -106,12 +183,13 @@ export async function runCalendarPredict({
   }
 
   try {
-    const minWeekStart = weekStartOf(dateInZone(runAt.getTime(), FEED_ZONE));
-    const pending = await loadPendingEvents({ minWeekStart, limit: maxEvents });
+    const criteria = pendingCriteria(runAt);
+    const loaded = await loadPendingEvents({ ...criteria, limit: maxEvents });
+    const pending = (loaded || []).filter((e) => isPendingPrediction(e, criteria));
 
     if (pending.length === 0) {
       await recordStatus(successPatch(runAt));
-      return { ok: true, pending: 0, predicted: 0, saved: 0, model, failures: [] };
+      return { ok: true, pending: 0, predicted: 0, saved: 0, model, batches: 0, batchesStarted: 0, failures: [] };
     }
 
     const currencies = [...new Set(pending.map((e) => e.currency))];
@@ -126,57 +204,70 @@ export async function runCalendarPredict({
     const batches = chunk(pending, batchSize);
     const seenIds = new Set();
     const failuresByBatch = new Array(batches.length).fill(null);
+    const allowFallback = () => !deadline.expired();
     let predicted = 0;
     let saved = 0;
     let nextIndex = 0;
+    let started = 0;
 
     async function processBatch(i) {
       const batch = batches[i];
-      const allowedIds = new Set(batch.map((e) => e.id));
+      const eventsById = new Map(batch.map((e) => [e.id, e]));
+      const args = { apiKey, model, fallbackModel, events: batch, historyByKey, macroByCurrency, allowFallback };
+      let out;
       try {
-        const out = await (generateBatch
-          ? generateBatch({ apiKey, model, events: batch, historyByKey, macroByCurrency })
-          : requestGeminiPredictions({ apiKey, model, events: batch, historyByKey, macroByCurrency }));
-        const rawList = Array.isArray(out) ? out : out?.predictions;
-        const usedModel = (!Array.isArray(out) && out?.model) || model;
-        const batchRows = [];
-        for (const item of rawList || []) {
-          const clean = sanitizePrediction(item, allowedIds, usedModel, predictedAtIso);
-          if (clean && !seenIds.has(clean.id)) {
-            seenIds.add(clean.id);
-            batchRows.push(clean);
-          }
-        }
-        if (batchRows.length > 0) {
-          const saveResult = await savePredictions(batchRows);
-          predicted += batchRows.length;
-          saved += Number(saveResult?.saved ?? batchRows.length);
-        }
+        out = await (generateBatch ? generateBatch(args) : requestGeminiPredictions(args));
       } catch (err) {
-        failuresByBatch[i] = `batch ${i + 1}: ${errorText(err)}`;
+        failuresByBatch[i] = `batch ${i + 1}: ${publicAiErrorText(err)}`;
+        log(`economic-calendar-predict batch ${i + 1}: ${errorText(err?.detail || err)}`);
+        return;
+      }
+      const rawList = Array.isArray(out) ? out : out?.predictions;
+      const usedModel = (!Array.isArray(out) && out?.model) || model;
+      const batchRows = [];
+      for (const item of rawList || []) {
+        const clean = sanitizePrediction(item, eventsById, usedModel, predictedAtIso);
+        if (clean && !seenIds.has(clean.id)) {
+          seenIds.add(clean.id);
+          batchRows.push(clean);
+        }
+      }
+      if (batchRows.length === 0) return;
+      try {
+        const saveResult = await savePredictions(batchRows);
+        predicted += batchRows.length;
+        saved += Number(saveResult?.saved ?? batchRows.length);
+      } catch (err) {
+        failuresByBatch[i] = `batch ${i + 1}: saving predictions failed`;
+        log(`economic-calendar-predict batch ${i + 1} save: ${errorText(err)}`);
       }
     }
 
     const workerCount = Math.max(1, Math.min(concurrency, batches.length));
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
-        while (nextIndex < batches.length) {
+        while (nextIndex < batches.length && !deadline.expired()) {
           const idx = nextIndex++;
+          started++;
           await processBatch(idx);
         }
       }),
     );
 
     const failures = failuresByBatch.filter(Boolean);
+    const timeLimit = started < batches.length ? timeLimitWarning(started, batches.length) : null;
+    const summary = { pending: pending.length, model, batches: batches.length, batchesStarted: started };
+
     if (predicted === 0 && failures.length > 0) {
-      const message = errorText(failures.join('; '));
+      const message = errorText([...failures, timeLimit].filter(Boolean).join('; '));
       await recordStatus(failurePatch(message, runAt));
-      return { ok: false, pending: pending.length, predicted: 0, saved: 0, model, error: message, failures };
+      return { ok: false, ...summary, predicted: 0, saved: 0, error: message, failures };
     }
 
-    const warning = failures.length > 0 ? errorText(failures.join('; ')) : null;
+    const warningParts = [...failures, timeLimit].filter(Boolean);
+    const warning = warningParts.length > 0 ? errorText(warningParts.join('; ')) : null;
     await recordStatus(successPatch(runAt, warning));
-    return { ok: true, pending: pending.length, predicted, saved, model, failures };
+    return { ok: true, ...summary, predicted, saved, failures, ...(warning ? { warning } : {}) };
   } catch (err) {
     const error = errorText(err);
     try {

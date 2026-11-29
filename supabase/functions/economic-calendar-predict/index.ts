@@ -1,18 +1,18 @@
 // ============================================================
 // FinhubKH Journal — economic-calendar-predict Edge Function
-// Daily (pg_cron + pg_net): predict upcoming unpredicted economic_events using Gemini and
-// save the predictions into public.economic_events via public.save_economic_predictions.
-// Events that already have predicted_at set are skipped so Gemini is never called twice for
-// the same event.
+// Daily (pg_cron + pg_net): AI-predict pending economic_events (not predicted, no actual, a
+// forecast, starting after now, this week or later: calendarPredict.js pendingCriteria) and save
+// them via public.save_economic_predictions. A prediction is cleared again by
+// replace_economic_week when the event's forecast changes, so the next run predicts it anew.
 // Called by the cron job only, with the x-sync-secret header (MARKETS_SYNC_SECRET).
-// Requires GEMINI_API_KEY; optional GEMINI_MODEL overrides DEFAULT_GEMINI_MODEL.
+// Requires GEMINI_API_KEY; optional GEMINI_MODEL / GEMINI_FALLBACK_MODEL override the models.
 // ============================================================
 
 import { serviceClient } from '../_shared/auth.ts';
 import { jsonResponse } from '../_shared/cors.ts';
 import { runCalendarPredict } from '../_shared/markets/calendarPredict.js';
 import { postJson, statusRecorder } from '../_shared/markets/edge.ts';
-import { DEFAULT_GEMINI_MODEL, requestGeminiPredictions } from '../_shared/markets/gemini.js';
+import { requestGeminiPredictions, resolveGeminiModels } from '../_shared/markets/gemini.js';
 import { secretMatches } from '../_shared/markets/secret.js';
 
 Deno.serve(async (req) => {
@@ -22,19 +22,28 @@ Deno.serve(async (req) => {
   }
 
   const apiKey = (Deno.env.get('GEMINI_API_KEY') ?? '').trim();
-  const model = (Deno.env.get('GEMINI_MODEL') ?? '').trim() || DEFAULT_GEMINI_MODEL;
+  const { model, fallbackModel } = resolveGeminiModels((name: string) => Deno.env.get(name));
   const db = serviceClient();
 
   const result = await runCalendarPredict({
     apiKey,
     model,
-    loadPendingEvents: async ({ minWeekStart, limit }: { minWeekStart: string; limit: number }) => {
+    fallbackModel,
+    // Same rule as isPendingPrediction, which runCalendarPredict applies to these rows again.
+    loadPendingEvents: async ({ minWeekStart, startsAfter, impacts, limit }: {
+      minWeekStart: string;
+      startsAfter: string;
+      impacts: string[];
+      limit: number;
+    }) => {
       const { data, error } = await db
         .from('economic_events')
-        .select('id,currency,title,starts_at,impact,forecast,previous')
+        .select('id,currency,title,starts_at,impact,forecast,previous,actual,predicted_at,week_start')
         .is('predicted_at', null)
         .is('actual', null)
-        .in('impact', ['high', 'medium', 'low'])
+        .not('forecast', 'is', null)
+        .in('impact', impacts)
+        .gt('starts_at', startsAfter)
         .gte('week_start', minWeekStart)
         .order('starts_at', { ascending: true })
         .order('id', { ascending: true })
@@ -66,14 +75,13 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       return data ?? [];
     },
-    generateBatch: ({ apiKey: key, model: m, events, historyByKey, macroByCurrency }) =>
+    // 40 s per model call: a batch started just before the 100 s deadline (no fallback after
+    // it) still ends inside the 150 s Edge Function limit.
+    generateBatch: (args) =>
       requestGeminiPredictions({
-        apiKey: key,
-        model: m,
-        events,
-        historyByKey,
-        macroByCurrency,
-        postJson: (url, payload, headers) => postJson(url, payload, headers, 45_000),
+        ...args,
+        postJson: (url: string, payload: unknown, headers: Record<string, string>) =>
+          postJson(url, payload, headers, 40_000),
       }),
     savePredictions: async (predictions: unknown[]) => {
       const { data, error } = await db.rpc('save_economic_predictions', { p_predictions: predictions });

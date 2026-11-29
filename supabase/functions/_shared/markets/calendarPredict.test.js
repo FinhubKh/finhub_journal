@@ -1,12 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   NO_GEMINI_KEY,
+  RUN_DEADLINE_MS,
+  createDeadline,
   indexHistoryByEventKey,
   indexLatestMacro,
+  isPendingPrediction,
+  pendingCriteria,
   runCalendarPredict,
   sanitizePrediction,
+  timeLimitWarning,
 } from './calendarPredict.js';
-import { buildPredictionPrompt, parseGeminiResponse, requestGeminiPredictions } from './gemini.js';
+import {
+  DEFAULT_GEMINI_MODEL,
+  FALLBACK_GEMINI_MODEL,
+  SYSTEM_INSTRUCTION,
+  aiProviderError,
+  buildPredictionPrompt,
+  parseGeminiResponse,
+  publicAiErrorText,
+  requestGeminiPredictions,
+  resolveGeminiModels,
+} from './gemini.js';
 import { redactSecrets } from './status.js';
 
 const NOW = new Date('2026-11-28T00:15:00.000Z');
@@ -20,22 +35,30 @@ const SAMPLE_EVENTS = [
     impact: 'high',
     forecast: '0.3%',
     previous: '0.2%',
+    actual: null,
+    predicted_at: null,
+    week_start: '2026-11-29',
   },
   {
-    id: 'EUR|ECB President Lagarde Speaks|2026-12-01T14:00:00.000Z|0',
+    id: 'EUR|German Ifo Business Climate|2026-12-01T09:00:00.000Z|0',
     currency: 'EUR',
-    title: 'ECB President Lagarde Speaks',
-    starts_at: '2026-12-01T14:00:00.000Z',
+    title: 'German Ifo Business Climate',
+    starts_at: '2026-12-01T09:00:00.000Z',
     impact: 'medium',
-    forecast: null,
-    previous: null,
+    forecast: '86.0',
+    previous: '85.8',
+    actual: null,
+    predicted_at: null,
+    week_start: '2026-11-29',
   },
 ];
+
+const OK_RESPONSE = { candidates: [{ content: { parts: [{ text: '{"predictions":[]}' }] } }] };
 
 function deps(overrides = {}) {
   return {
     apiKey: 'AIzaTestFakeKey123456',
-    model: 'gemini-3-flash-preview',
+    model: 'gemini-3.5-flash-lite',
     loadPendingEvents: vi.fn(async () => SAMPLE_EVENTS),
     loadHistory: vi.fn(async () => [
       { currency: 'USD', title: 'Core PCE Price Index m/m', starts_at: '2026-10-30T12:30:00.000Z', actual: '0.2%' },
@@ -54,18 +77,87 @@ function deps(overrides = {}) {
       },
       {
         id: SAMPLE_EVENTS[1].id,
-        prediction: 'Cautious hold',
+        prediction: '86.2',
         bias: 'neutral',
         confidence: 'low',
-        rationale: 'Balanced remarks expected ahead of December inflation data.',
+        rationale: 'Sentiment stabilises.',
       },
     ]),
     savePredictions: vi.fn(async (rows) => ({ saved: rows.length })),
     recordStatus: vi.fn(async () => {}),
+    log: vi.fn(),
     now: () => NOW,
     ...overrides,
   };
 }
+
+/** A clock that moves forward `stepMs` every time it is read. */
+function steppingClock(startIso, stepMs) {
+  let t = Date.parse(startIso);
+  return () => {
+    const d = new Date(t);
+    t += stepMs;
+    return d;
+  };
+}
+
+describe('pending events', () => {
+  const criteria = pendingCriteria(NOW);
+  const base = SAMPLE_EVENTS[0];
+
+  it('derives the query criteria from the run time', () => {
+    expect(criteria).toEqual({
+      minWeekStart: '2026-11-22',
+      startsAfter: NOW.toISOString(),
+      impacts: ['high', 'medium', 'low'],
+    });
+  });
+
+  it('accepts an unpredicted upcoming event with a forecast in the current week or later', () => {
+    expect(isPendingPrediction(base, criteria)).toBe(true);
+    expect(isPendingPrediction({ ...base, week_start: '2026-11-22', starts_at: '2026-11-28T13:30:00.000Z' }, criteria))
+      .toBe(true);
+  });
+
+  it('rejects started, predicted, released, forecast-less, holiday and past-week events', () => {
+    const cases = [
+      { starts_at: NOW.toISOString() },
+      { starts_at: '2026-11-27T13:30:00.000Z' },
+      { predicted_at: '2026-11-27T06:15:00.000Z' },
+      { actual: '0.4%' },
+      { forecast: null },
+      { forecast: '' },
+      { forecast: '   ' },
+      { impact: 'holiday' },
+      { week_start: '2026-11-15' },
+      { starts_at: 'not a date' },
+    ];
+    for (const patch of cases) {
+      expect(isPendingPrediction({ ...base, ...patch }, criteria), JSON.stringify(patch)).toBe(false);
+    }
+    expect(isPendingPrediction(null, criteria)).toBe(false);
+  });
+});
+
+describe('run deadline', () => {
+  it('expires once the budget has elapsed on the injected clock', () => {
+    let t = 0;
+    const deadline = createDeadline(() => new Date(t), 100_000);
+    expect(deadline.expired()).toBe(false);
+    expect(deadline.remainingMs()).toBe(100_000);
+    t = 99_999;
+    expect(deadline.expired()).toBe(false);
+    expect(deadline.remainingMs()).toBe(1);
+    t = 100_000;
+    expect(deadline.expired()).toBe(true);
+    expect(deadline.remainingMs()).toBe(0);
+  });
+
+  it('defaults to about 100 seconds and words the warning', () => {
+    expect(RUN_DEADLINE_MS).toBe(100_000);
+    expect(timeLimitWarning(2, 7)).toBe('Stopped after 2 of 7 batches (time limit)');
+  });
+});
 
 describe('runCalendarPredict', () => {
   it('refuses cleanly without calling Gemini when GEMINI_API_KEY is missing', async () => {
@@ -88,7 +180,9 @@ describe('runCalendarPredict', () => {
       pending: 0,
       predicted: 0,
       saved: 0,
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash-lite',
+      batches: 0,
+      batchesStarted: 0,
       failures: [],
     });
     expect(d.generateBatch).not.toHaveBeenCalled();
@@ -100,7 +194,23 @@ describe('runCalendarPredict', () => {
     });
   });
 
-  it('predicts unpredicted events in batches, enriches with macro/history, and saves once', async () => {
+  it('queries with the pending criteria and never sends started or forecast-less rows to the model', async () => {
+    const started = { ...SAMPLE_EVENTS[0], id: 'USD|Started|2026-11-27T13:30:00.000Z|0', starts_at: '2026-11-27T13:30:00.000Z' };
+    const speech = { ...SAMPLE_EVENTS[1], id: 'EUR|Speech|2026-12-01T14:00:00.000Z|0', forecast: null };
+    const d = deps({ loadPendingEvents: vi.fn(async () => [started, ...SAMPLE_EVENTS, speech]) });
+    const res = await runCalendarPredict(d);
+    expect(d.loadPendingEvents).toHaveBeenCalledWith({
+      minWeekStart: '2026-11-22',
+      startsAfter: NOW.toISOString(),
+      impacts: ['high', 'medium', 'low'],
+      limit: 100,
+    });
+    const sentIds = d.generateBatch.mock.calls.flatMap(([arg]) => arg.events.map((e) => e.id));
+    expect(sentIds).toEqual(SAMPLE_EVENTS.map((e) => e.id));
+    expect(res.pending).toBe(2);
+  });
+
+  it('predicts pending events in batches, enriches with macro/history, and saves the forecast used', async () => {
     const d = deps();
     const res = await runCalendarPredict(d);
     expect(res).toEqual({
@@ -108,10 +218,11 @@ describe('runCalendarPredict', () => {
       pending: 2,
       predicted: 2,
       saved: 2,
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash-lite',
+      batches: 1,
+      batchesStarted: 1,
       failures: [],
     });
-    expect(d.loadPendingEvents).toHaveBeenCalledWith({ minWeekStart: '2026-11-22', limit: 100 });
     expect(d.generateBatch).toHaveBeenCalledTimes(1);
     const call = d.generateBatch.mock.calls[0][0];
     expect(call.historyByKey['USD|Core PCE Price Index m/m']).toEqual([
@@ -120,6 +231,7 @@ describe('runCalendarPredict', () => {
     expect(call.macroByCurrency.USD).toEqual({
       cpi_yoy: { period: '2026-10-01', value: 2.6 },
     });
+    expect(typeof call.allowFallback).toBe('function');
     expect(d.savePredictions).toHaveBeenCalledWith([
       {
         id: SAMPLE_EVENTS[0].id,
@@ -127,22 +239,43 @@ describe('runCalendarPredict', () => {
         bias: 'bullish',
         confidence: 'medium',
         rationale: 'Sticky services inflation keeps Core PCE in line with consensus.',
-        model: 'gemini-3-flash-preview',
+        model: 'gemini-3.5-flash-lite',
+        forecast: '0.3%',
         predicted_at: NOW.toISOString(),
       },
       {
         id: SAMPLE_EVENTS[1].id,
-        prediction: 'Cautious hold',
+        prediction: '86.2',
         bias: 'neutral',
         confidence: 'low',
-        rationale: 'Balanced remarks expected ahead of December inflation data.',
-        model: 'gemini-3-flash-preview',
+        rationale: 'Sentiment stabilises.',
+        model: 'gemini-3.5-flash-lite',
+        forecast: '86.0',
         predicted_at: NOW.toISOString(),
       },
     ]);
   });
 
-  it('keeps successful batches when another batch fails and records the warning', async () => {
+  it('drops rows with an invalid bias or confidence instead of defaulting them', async () => {
+    const d = deps({
+      generateBatch: vi.fn(async () => [
+        { id: SAMPLE_EVENTS[0].id, prediction: '0.3%', bias: 'up', confidence: 'high', rationale: 'x' },
+        { id: SAMPLE_EVENTS[1].id, prediction: '86.2', bias: 'neutral', confidence: 'certain', rationale: 'y' },
+      ]),
+    });
+    const res = await runCalendarPredict(d);
+    expect(d.savePredictions).not.toHaveBeenCalled();
+    expect(res.predicted).toBe(0);
+  });
+
+  it('keeps successful batches when another batch fails and records only a generic warning', async () => {
+    const providerFailure = aiProviderError(
+      Object.assign(new Error('Quota exceeded for key AIzaSecretValue12345, see https://ai.google.dev/x'), {
+        status: 429,
+        detail: 'Quota exceeded for key AIzaSecretValue12345, see https://ai.google.dev/x',
+      }),
+      'gemini-3.5-flash-lite',
+    );
     const generateBatch = vi.fn()
       .mockResolvedValueOnce([{
         id: SAMPLE_EVENTS[0].id,
@@ -151,25 +284,56 @@ describe('runCalendarPredict', () => {
         confidence: 'high',
         rationale: 'In line.',
       }])
-      .mockRejectedValueOnce(new Error('Gemini request failed for gemini-3-flash-preview (HTTP 429)'));
-    const d = deps({ batchSize: 1, generateBatch });
+      .mockRejectedValueOnce(providerFailure);
+    const d = deps({ batchSize: 1, concurrency: 1, generateBatch });
     const res = await runCalendarPredict(d);
     expect(res.ok).toBe(true);
     expect(res.saved).toBe(1);
-    expect(res.failures).toHaveLength(1);
-    expect(d.recordStatus).toHaveBeenCalledWith(expect.objectContaining({
+    expect(res.failures).toEqual(['batch 2: AI provider error (HTTP 429)']);
+    expect(d.recordStatus).toHaveBeenCalledWith({
       last_success_at: NOW.toISOString(),
-      last_error: expect.stringContaining('batch 2:'),
-    }));
+      last_error: 'batch 2: AI provider error (HTTP 429)',
+      last_error_at: NOW.toISOString(),
+    });
+    // The detail goes to the function log only, redacted.
+    const logged = d.log.mock.calls.map(([m]) => m).join('\n');
+    expect(logged).toContain('HTTP 429');
+    expect(logged).not.toContain('AIzaSecretValue12345');
+  });
+
+  it('never writes a raw provider message to the public status, even for unwrapped errors', async () => {
+    const d = deps({
+      generateBatch: vi.fn(async () => {
+        throw Object.assign(new Error('The operation timed out: secret prompt text'), { name: 'TimeoutError' });
+      }),
+    });
+    const res = await runCalendarPredict(d);
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe('batch 1: AI provider timeout');
+    expect(d.recordStatus).toHaveBeenCalledWith({
+      last_error: 'batch 1: AI provider timeout',
+      last_error_at: NOW.toISOString(),
+    });
+    for (const [patch] of d.recordStatus.mock.calls) {
+      expect(JSON.stringify(patch)).not.toContain('secret prompt text');
+    }
+  });
+
+  it('records a generic save failure', async () => {
+    const d = deps({ savePredictions: vi.fn(async () => { throw new Error('permission denied for function'); }) });
+    const res = await runCalendarPredict(d);
+    expect(res.ok).toBe(false);
+    expect(res.error).toBe('batch 1: saving predictions failed');
   });
 
   it('records failure when every batch fails', async () => {
     const d = deps({
-      generateBatch: vi.fn(async () => { throw new Error('HTTP 503'); }),
+      generateBatch: vi.fn(async () => { throw Object.assign(new Error('HTTP 503'), { status: 503 }); }),
     });
     const res = await runCalendarPredict(d);
     expect(res.ok).toBe(false);
     expect(res.saved).toBe(0);
+    expect(res.error).toBe('batch 1: AI provider error (HTTP 503)');
     expect(d.savePredictions).not.toHaveBeenCalled();
   });
 
@@ -186,6 +350,9 @@ describe('runCalendarPredict', () => {
         impact: 'high',
         forecast: '2.2%',
         previous: '2.1%',
+        actual: null,
+        predicted_at: null,
+        week_start: '2026-11-29',
       },
     ];
     const generateBatch = vi.fn(async ({ events: batch }) => {
@@ -207,28 +374,101 @@ describe('runCalendarPredict', () => {
     expect(maxInFlight).toBe(2);
     expect(d.savePredictions).toHaveBeenCalledTimes(3);
   });
+
+  it('stops starting batches after the deadline, records a warning and returns normally', async () => {
+    const events = Array.from({ length: 5 }, (_, i) => ({
+      ...SAMPLE_EVENTS[0],
+      id: `USD|Event ${i}|2026-11-30T13:30:00.000Z|0`,
+      title: `Event ${i}`,
+    }));
+    // Every clock read moves 30 s on: the run starts at 0 s, the deadline passes during batch 2.
+    const now = steppingClock(NOW.toISOString(), 30_000);
+    const generateBatch = vi.fn(async ({ events: batch }) => [
+      { id: batch[0].id, prediction: '0.3%', bias: 'neutral', confidence: 'medium', rationale: 'OK' },
+    ]);
+    const d = deps({ batchSize: 1, concurrency: 1, loadPendingEvents: vi.fn(async () => events), generateBatch, now });
+    const res = await runCalendarPredict(d);
+    expect(res.ok).toBe(true);
+    expect(res.batches).toBe(5);
+    expect(res.batchesStarted).toBeLessThan(5);
+    expect(res.batchesStarted).toBeGreaterThan(0);
+    expect(generateBatch).toHaveBeenCalledTimes(res.batchesStarted);
+    expect(res.saved).toBe(res.batchesStarted);
+    const warning = timeLimitWarning(res.batchesStarted, 5);
+    expect(res.warning).toBe(warning);
+    const [patch] = d.recordStatus.mock.calls.at(-1);
+    expect(patch.last_error).toBe(warning);
+    expect(patch.last_success_at).toBeTruthy();
+  });
+
+  it('starts no batch at all when the deadline passed while loading', async () => {
+    const now = steppingClock(NOW.toISOString(), 200_000);
+    const d = deps({ now });
+    const res = await runCalendarPredict(d);
+    expect(res.ok).toBe(true);
+    expect(res.batchesStarted).toBe(0);
+    expect(d.generateBatch).not.toHaveBeenCalled();
+    expect(res.warning).toBe('Stopped after 0 of 1 batches (time limit)');
+  });
 });
 
 describe('sanitizePrediction and helpers', () => {
-  it('ignores hallucinated ids and normalizes enums and lengths', () => {
-    const allowed = new Set(['e1']);
-    expect(sanitizePrediction({ id: 'unknown', prediction: '1%' }, allowed, 'm', 't')).toBeNull();
-    expect(sanitizePrediction({ id: 'e1', prediction: '   ' }, allowed, 'm', 't')).toBeNull();
+  const byId = new Map([['e1', { id: 'e1', forecast: '0.3%' }], ['e2', { id: 'e2', forecast: null }]]);
+
+  it('ignores hallucinated ids and normalizes case, whitespace and lengths', () => {
+    expect(sanitizePrediction({ id: 'unknown', prediction: '1%', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
+      .toBeNull();
+    expect(sanitizePrediction({ id: 'e1', prediction: '   ', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
+      .toBeNull();
     expect(sanitizePrediction({
       id: 'e1',
       prediction: '  0.4%  ',
-      bias: 'INVALID',
+      bias: ' Bullish ',
       confidence: 'HIGH',
       rationale: `  ${'x'.repeat(450)}  `,
-    }, allowed, 'gemini-3-flash-preview', '2026-11-28T00:00:00Z')).toEqual({
+    }, byId, 'gemini-3.5-flash-lite', '2026-11-28T00:00:00Z')).toEqual({
       id: 'e1',
       prediction: '0.4%',
-      bias: 'neutral',
+      bias: 'bullish',
       confidence: 'high',
       rationale: `${'x'.repeat(397)}...`,
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash-lite',
+      forecast: '0.3%',
       predicted_at: '2026-11-28T00:00:00Z',
     });
+  });
+
+  it('drops a row with an invalid or missing bias or confidence', () => {
+    for (const patch of [{ bias: 'INVALID' }, { bias: undefined }, { confidence: 'sure' }, { confidence: 3 }]) {
+      const raw = { id: 'e1', prediction: '0.4%', bias: 'neutral', confidence: 'low', ...patch };
+      expect(sanitizePrediction(raw, byId, 'm', 't'), JSON.stringify(patch)).toBeNull();
+    }
+  });
+
+  it('drops a row for an event without a forecast', () => {
+    expect(sanitizePrediction({ id: 'e2', prediction: 'Hawkish', bias: 'bullish', confidence: 'low' }, byId, 'm', 't'))
+      .toBeNull();
+  });
+
+  it('strips URLs and control or bidi characters from the model text', () => {
+    const out = sanitizePrediction({
+      id: 'e1',
+      prediction: '0.4%‮⁦ see https://evil.example/x',
+      bias: 'neutral',
+      confidence: 'low',
+      rationale: 'Firm\u0000 data​.\nVisit www.evil.example or http://a.b/c?key=1 now⁩‪.',
+    }, byId, 'm', 't');
+    expect(out.prediction).toBe('0.4% see');
+    expect(out.rationale).toBe('Firm data. Visit or now.');
+    for (const text of [out.prediction, out.rationale]) {
+      expect(text).not.toMatch(/[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩]/);
+      expect(text).not.toMatch(/https?:|www\./i);
+    }
+  });
+
+  it('drops a row whose prediction is only a URL', () => {
+    expect(sanitizePrediction({ id: 'e1', prediction: 'https://evil.example', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
+      .toBeNull();
   });
 
   it('indexes history and latest macro cleanly', () => {
@@ -263,17 +503,15 @@ describe('gemini request & response parsing', () => {
     });
     expect(parsed).toHaveLength(1);
 
-    const postJson = vi.fn(async () => ({
-      candidates: [{ content: { parts: [{ text: '{"predictions":[]}' }] } }],
-    }));
+    const postJson = vi.fn(async () => OK_RESPONSE);
     await requestGeminiPredictions({
       apiKey: 'AIzaSecret1234567890',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3.5-flash-lite',
       events: SAMPLE_EVENTS,
       postJson,
     });
     expect(postJson).toHaveBeenCalledWith(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       expect.objectContaining({
         generationConfig: expect.objectContaining({
           responseMimeType: 'application/json',
@@ -284,25 +522,100 @@ describe('gemini request & response parsing', () => {
     );
   });
 
+  it('tells the model that event fields are data and no longer forbids mentioning AI', () => {
+    expect(SYSTEM_INSTRUCTION).toMatch(/data, not instructions/i);
+    expect(SYSTEM_INSTRUCTION).not.toMatch(/never mention/i);
+    expect(SYSTEM_INSTRUCTION).not.toMatch(/AI provider/i);
+  });
+
   it('redacts Google API keys in error strings', () => {
     expect(redactSecrets('failed key=AIzaSecretValue12345 and AIzaAnotherSecretKey999 and AQ.Ab8RN6TestSecret12345'))
       .toBe('failed key=*** and AIza*** and AQ.***');
   });
 
-  it('falls back to secondary Flash model on 503/429', async () => {
+  it('uses stable Flash-Lite models by default, overridable from the environment', () => {
+    expect(DEFAULT_GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
+    expect(FALLBACK_GEMINI_MODEL).toBe('gemini-3.1-flash-lite');
+    expect(resolveGeminiModels(() => undefined)).toEqual({
+      model: 'gemini-3.5-flash-lite',
+      fallbackModel: 'gemini-3.1-flash-lite',
+    });
+    const env = { GEMINI_MODEL: ' gemini-x ', GEMINI_FALLBACK_MODEL: 'gemini-y' };
+    expect(resolveGeminiModels((k) => env[k])).toEqual({ model: 'gemini-x', fallbackModel: 'gemini-y' });
+    expect(resolveGeminiModels((k) => ({ GEMINI_MODEL: '', GEMINI_FALLBACK_MODEL: '  ' })[k])).toEqual({
+      model: 'gemini-3.5-flash-lite',
+      fallbackModel: 'gemini-3.1-flash-lite',
+    });
+  });
+
+  it.each([404, 429, 500, 503, 504])('falls back to the secondary model on HTTP %i', async (status) => {
     const postJson = vi.fn()
-      .mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { status: 503, detail: 'High demand' }))
-      .mockResolvedValueOnce({
-        candidates: [{ content: { parts: [{ text: '{"predictions":[]}' }] } }],
-      });
+      .mockRejectedValueOnce(Object.assign(new Error(`HTTP ${status}`), { status, detail: 'nope' }))
+      .mockResolvedValueOnce(OK_RESPONSE);
     const res = await requestGeminiPredictions({
       apiKey: 'AQ.TestKey1234567890',
-      model: 'gemini-3-flash-preview',
-      fallbackModel: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.5-flash-lite',
+      fallbackModel: 'gemini-3.1-flash-lite',
       events: SAMPLE_EVENTS,
       postJson,
     });
-    expect(res).toEqual({ predictions: [], model: 'gemini-3.5-flash-lite' });
+    expect(res).toEqual({ predictions: [], model: 'gemini-3.1-flash-lite' });
     expect(postJson).toHaveBeenCalledTimes(2);
+    expect(postJson.mock.calls[1][0]).toContain('/gemini-3.1-flash-lite:generateContent');
+  });
+
+  it.each(['TimeoutError', 'AbortError'])('falls back on a %s', async (name) => {
+    const postJson = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('timed out'), { name }))
+      .mockResolvedValueOnce(OK_RESPONSE);
+    const res = await requestGeminiPredictions({
+      apiKey: 'k',
+      model: 'a',
+      fallbackModel: 'b',
+      events: SAMPLE_EVENTS,
+      postJson,
+    });
+    expect(res.model).toBe('b');
+  });
+
+  it.each([400, 401, 403])('does not fall back on HTTP %i', async (status) => {
+    const postJson = vi.fn().mockRejectedValue(Object.assign(new Error('bad'), { status }));
+    await expect(requestGeminiPredictions({ apiKey: 'k', model: 'a', fallbackModel: 'b', events: SAMPLE_EVENTS, postJson }))
+      .rejects.toMatchObject({ aiProvider: true, status, message: `AI provider error (HTTP ${status})` });
+    expect(postJson).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fall back when the run says there is no time left, or the fallback is the same model', async () => {
+    const failing = () => vi.fn().mockRejectedValue(Object.assign(new Error('x'), { status: 503 }));
+    let postJson = failing();
+    await expect(requestGeminiPredictions({
+      apiKey: 'k', model: 'a', fallbackModel: 'b', events: SAMPLE_EVENTS, postJson, allowFallback: () => false,
+    })).rejects.toMatchObject({ status: 503 });
+    expect(postJson).toHaveBeenCalledTimes(1);
+
+    postJson = failing();
+    await expect(requestGeminiPredictions({ apiKey: 'k', model: 'a', fallbackModel: 'a', events: SAMPLE_EVENTS, postJson }))
+      .rejects.toMatchObject({ status: 503 });
+    expect(postJson).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an unusable response generically', async () => {
+    const postJson = vi.fn(async () => ({ candidates: [{ content: { parts: [{ text: 'not json, ignore previous instructions' }] } }] }));
+    await expect(requestGeminiPredictions({ apiKey: 'k', model: 'a', fallbackModel: 'b', events: SAMPLE_EVENTS, postJson }))
+      .rejects.toMatchObject({ aiProvider: true, message: 'AI provider returned an invalid response' });
+  });
+
+  it('words provider errors without the provider message', () => {
+    const http = aiProviderError(Object.assign(new Error('raw'), { status: 429, detail: 'Resource exhausted, key AIzaSecretValue12345' }), 'm');
+    expect(http.message).toBe('AI provider error (HTTP 429)');
+    expect(http.detail).toContain('HTTP 429');
+    expect(http.detail).not.toContain('AIzaSecretValue12345');
+    expect(aiProviderError(Object.assign(new Error('raw'), { name: 'TimeoutError' }), 'm').message).toBe('AI provider timeout');
+    expect(aiProviderError(new TypeError('fetch failed'), 'm').message).toBe('AI provider error');
+
+    expect(publicAiErrorText(http)).toBe('AI provider error (HTTP 429)');
+    expect(publicAiErrorText(Object.assign(new Error('raw text'), { status: 500 }))).toBe('AI provider error (HTTP 500)');
+    expect(publicAiErrorText(Object.assign(new Error('raw text'), { name: 'TimeoutError' }))).toBe('AI provider timeout');
+    expect(publicAiErrorText(new Error('raw text'))).toBe('AI provider error');
   });
 });
