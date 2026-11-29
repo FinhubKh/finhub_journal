@@ -79,6 +79,23 @@ export function snapshotAfterFailedSave({ current, sent, stored }) {
   return current === sent ? stored : current;
 }
 
+const SETTINGS_KEYS = SETTINGS_SECTIONS.flatMap((s) => s.fields.map((f) => f.key));
+
+/**
+ * The form after the stored settings changed (a save's response, or a change from elsewhere).
+ * `sent` is the form as it was when the last save went out (or the stored settings it started
+ * from). A field whose value is still the one sent has not been edited since, so it takes the
+ * stored value, which may be normalised by the server; a field the user has edited meanwhile
+ * keeps the edit. Everything that is not a settings field comes from `stored`.
+ */
+export function mergeStoredSettings({ form, sent, stored }) {
+  const merged = { ...stored };
+  for (const key of SETTINGS_KEYS) {
+    if (form[key] !== sent[key]) merged[key] = form[key];
+  }
+  return merged;
+}
+
 /** The CSV download name. */
 export function exportFileName(account) {
   return `${account.name || 'compounding'}-trades.csv`;
