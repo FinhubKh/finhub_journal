@@ -6,6 +6,7 @@ import {
   PLAN_SHEET_ROWS,
   SHEET_STATUS_LABELS,
   calendarCells,
+  logDateError,
   logResultMessage,
   monthStart,
   nextStepLine,
@@ -111,5 +112,18 @@ describe('calendar', () => {
   it('finds the selected day in any month', () => {
     expect(selectedDayEntry(TRADES, '2026-11-02')).toMatchObject({ trades: 1, winTrades: 1 });
     expect(selectedDayEntry(TRADES, '2026-12-01')).toBeNull();
+  });
+});
+
+describe('logDateError', () => {
+  it('asks for a date when the logging date is cleared', () => {
+    expect(logDateError('')).toBe('Pick a date to log this trade');
+    expect(logDateError(null)).toBe('Pick a date to log this trade');
+    expect(logDateError(undefined)).toBe('Pick a date to log this trade');
+    expect(logDateError('2026-11')).toBe('Pick a date to log this trade');
+  });
+
+  it('accepts a picked date', () => {
+    expect(logDateError('2026-11-29')).toBeNull();
   });
 });

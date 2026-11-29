@@ -54,6 +54,15 @@ export function sheetRowView(row, selectedLogDate, dayByDate) {
   };
 }
 
+/**
+ * Why the next trade cannot be logged on `date`, or null. A cleared "Logging for" field gives '';
+ * sending that makes the server reject the trade with a raw error, so the sheet asks instead
+ * (rather than silently logging on today, which the user did not pick).
+ */
+export function logDateError(date) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) ? null : 'Pick a date to log this trade';
+}
+
 /** Toast after logging a result: "2026-11-02: win · $10.00". `preview` is the trade's nextTradePreview. */
 export function logResultMessage(date, result, preview) {
   let pl = 0;
