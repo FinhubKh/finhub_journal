@@ -19,6 +19,8 @@ import {
   predictionBiasInfo,
   predictionBiasText,
   predictionConfidenceLabel,
+  predictionConsensusDisplay,
+  predictionVsConsensus,
   readCalendarFilter,
   sanitiseCalendarFilter,
   shiftWeek,
@@ -285,5 +287,91 @@ describe('prediction metadata helpers', () => {
     expect(predictionBiasText('JPY', 'neutral')).toBe('JPY neutral');
     expect(predictionBiasText('GBP', 'sideways')).toBe('GBP neutral');
     expect(predictionBiasText('', 'bearish')).toBe('Bearish');
+  });
+});
+
+describe('AI forecast against consensus', () => {
+  const pred = (prediction, forecast, extra = {}) => ({
+    currency: 'USD',
+    prediction,
+    forecast,
+    prediction_forecast: forecast,
+    ...extra,
+  });
+
+  it('compares the prediction with the forecast it was based on', () => {
+    expect(predictionVsConsensus(pred('0.3%', '0.2%'))).toBe('above');
+    expect(predictionVsConsensus(pred('0.1%', '0.2%'))).toBe('below');
+    expect(predictionVsConsensus(pred('-0.1%', '-0.1%'))).toBe('in_line');
+    expect(predictionVsConsensus(pred('-0.2%', '-0.1%'))).toBe('below');
+    expect(predictionVsConsensus(pred('255K', '248K'))).toBe('above');
+    expect(predictionVsConsensus(pred('-130.0B', '-132.5B'))).toBe('above');
+    expect(predictionVsConsensus(pred('1.4T', '1.5T'))).toBe('below');
+    expect(predictionVsConsensus(pred('2.10M', '2.1M'))).toBe('in_line');
+    expect(predictionVsConsensus(pred('0.3%', '<0.1%'))).toBe('above');
+    expect(predictionVsConsensus(pred('<0.1%', '<0.1%'))).toBe('in_line');
+  });
+
+  it('prefers prediction_forecast and falls back to the current forecast', () => {
+    expect(predictionVsConsensus(pred('0.3%', '0.3%', { forecast: '0.2%' }))).toBe('in_line');
+    expect(predictionVsConsensus({ prediction: '0.3%', forecast: '0.2%' })).toBe('above');
+    expect(predictionVsConsensus({ prediction: '0.3%', forecast: '0.2%', prediction_forecast: null })).toBe('above');
+    expect(predictionVsConsensus({ prediction: '0.3%', forecast: '0.2%', prediction_forecast: '  ' })).toBe('above');
+  });
+
+  it('returns null without a prediction, a forecast, or comparable numbers', () => {
+    expect(predictionVsConsensus(pred(null, '0.2%'))).toBeNull();
+    expect(predictionVsConsensus({ prediction: '0.3%', forecast: null })).toBeNull();
+    expect(predictionVsConsensus(pred('0.3', '0.2%'))).toBeNull();
+    expect(predictionVsConsensus(pred('Hawkish hold', '0.2%'))).toBeNull();
+    expect(predictionVsConsensus(pred('0.0%', '<0.1%'))).toBeNull();
+    expect(predictionVsConsensus(null)).toBeNull();
+  });
+
+  it('shows "in line" instead of repeating the consensus number', () => {
+    expect(predictionConsensusDisplay(pred('-0.1%', '-0.1%'))).toEqual({
+      vs: 'in_line',
+      value: null,
+      symbol: '≈',
+      compact: 'consensus',
+      label: 'In line with consensus',
+      text: 'In line with consensus',
+      consensus: '-0.1%',
+      aria: 'AI expects a release in line with the -0.1% consensus',
+    });
+  });
+
+  it('shows the AI number with its direction against consensus', () => {
+    expect(predictionConsensusDisplay(pred('0.3%', '0.2%'))).toEqual({
+      vs: 'above',
+      value: '0.3%',
+      symbol: '↑',
+      compact: '0.3%',
+      label: 'Above consensus',
+      text: '0.3% above consensus',
+      consensus: '0.2%',
+      aria: 'AI expects 0.3%, above the 0.2% consensus',
+    });
+    expect(predictionConsensusDisplay(pred('240K', '248K'))).toMatchObject({
+      vs: 'below',
+      symbol: '↓',
+      text: '240K below consensus',
+      aria: 'AI expects 240K, below the 248K consensus',
+    });
+  });
+
+  it('falls back to the plain prediction when it cannot be compared', () => {
+    expect(predictionConsensusDisplay(pred('Hawkish hold', '0.2%'))).toEqual({
+      vs: null,
+      value: 'Hawkish hold',
+      symbol: '',
+      compact: 'Hawkish hold',
+      label: null,
+      text: 'Hawkish hold',
+      consensus: '0.2%',
+      aria: 'AI expects Hawkish hold (consensus 0.2%)',
+    });
+    expect(predictionConsensusDisplay({ prediction: 'Dovish tilt', forecast: null }).aria).toBe('AI expects Dovish tilt');
+    expect(predictionConsensusDisplay({ prediction: null, forecast: '0.2%' })).toBeNull();
   });
 });
