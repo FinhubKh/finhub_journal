@@ -1,5 +1,7 @@
 # Dependencies & build
 node_modules/
+# Worktrees link node_modules (a symlink, which "node_modules/" alone does not match).
+node_modules
 dist/
 .vercel/
 
