@@ -4,6 +4,8 @@
  * Events are economic_events rows (src/api/markets.js).
  */
 
+import { compareReleaseValues } from '../../supabase/functions/_shared/markets/consensus.js';
+
 export const CALENDAR_IMPACTS = [
   { id: 'high', label: 'High' },
   { id: 'medium', label: 'Medium' },
@@ -56,6 +58,80 @@ const CONFIDENCE_LABELS = Object.freeze({ high: 'High', medium: 'Medium', low: '
 /** Human-readable confidence label for a Finhub Intelligent calendar prediction. */
 export function predictionConfidenceLabel(confidence) {
   return CONFIDENCE_LABELS[confidence] ?? '';
+}
+
+const nonBlank = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+/** The consensus a prediction was made from: prediction_forecast, else the current forecast. */
+function consensusOf(event) {
+  return nonBlank(event?.prediction_forecast) ?? nonBlank(event?.forecast);
+}
+
+/**
+ * 'above' | 'in_line' | 'below' | null: the AI forecast against the consensus it was made from.
+ * The predict job stores an in-line call as the forecast itself and an above/below call as the
+ * expected number (calendarPredict.js sanitizePrediction), so comparing the two recovers the
+ * call. null when there is no prediction or forecast, or they are not comparable numbers.
+ */
+export function predictionVsConsensus(event) {
+  const prediction = nonBlank(event?.prediction);
+  const consensus = consensusOf(event);
+  if (!prediction || !consensus) return null;
+  return compareReleaseValues(prediction, consensus);
+}
+
+const VS_META = Object.freeze({
+  above: Object.freeze({ symbol: '↑', label: 'Above consensus', word: 'above' }),
+  below: Object.freeze({ symbol: '↓', label: 'Below consensus', word: 'below' }),
+});
+
+/**
+ * How to show an AI forecast against consensus, or null without a prediction:
+ * - in line: no repeated number; `symbol` '≈' + `compact` 'consensus', `text` "In line with consensus";
+ * - above / below: `value` the AI number, `symbol` ↑ / ↓, `text` "0.3% above consensus";
+ * - not comparable: the prediction as it is, no symbol.
+ * `aria` is the full sentence for screen readers ("AI expects 0.3%, above the 0.2% consensus").
+ */
+export function predictionConsensusDisplay(event) {
+  const prediction = nonBlank(event?.prediction);
+  if (!prediction) return null;
+  const consensus = consensusOf(event);
+  const vs = predictionVsConsensus(event);
+  if (vs === 'in_line') {
+    return {
+      vs,
+      value: null,
+      symbol: '≈',
+      compact: 'consensus',
+      label: 'In line with consensus',
+      text: 'In line with consensus',
+      consensus,
+      aria: `AI expects a release in line with the ${consensus} consensus`,
+    };
+  }
+  if (vs) {
+    const { symbol, label, word } = VS_META[vs];
+    return {
+      vs,
+      value: prediction,
+      symbol,
+      compact: prediction,
+      label,
+      text: `${prediction} ${word} consensus`,
+      consensus,
+      aria: `AI expects ${prediction}, ${word} the ${consensus} consensus`,
+    };
+  }
+  return {
+    vs: null,
+    value: prediction,
+    symbol: '',
+    compact: prediction,
+    label: null,
+    text: prediction,
+    consensus,
+    aria: consensus ? `AI expects ${prediction} (consensus ${consensus})` : `AI expects ${prediction}`,
+  };
 }
 
 const ymdParts = (ymd) => ymd.split('-').map(Number);

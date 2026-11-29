@@ -8,14 +8,18 @@ import {
   predictionBiasInfo,
   predictionBiasText,
   predictionConfidenceLabel,
+  predictionConsensusDisplay,
 } from '../../../lib/economicCalendar';
 import Badge from '../../ui/Badge';
 import Modal from '../../ui/Modal';
 
 const AI_COLUMN = 'AI forecast';
 
+// In line: "≈ consensus" (no repeated number). Above / below: the AI number with ↑ / ↓ against
+// consensus. The violet (bullish/bearish) or grey (neutral) outline still carries the bias.
 function PredictionCell({ event, onInspect }) {
-  if (!event.prediction) {
+  const display = predictionConsensusDisplay(event);
+  if (!display) {
     return (
       <td className="nw-num nw-pred-cell" data-label={AI_COLUMN}>
         <span className="nw-pred-empty">—</span>
@@ -32,19 +36,21 @@ function PredictionCell({ event, onInspect }) {
         className="nw-pred"
         data-bias={event.prediction_bias || 'neutral'}
         data-directional={bias.directional || undefined}
-        title={`AI-generated estimate · ${biasText}`}
+        data-vs={display.vs || undefined}
+        title={`AI-generated estimate · ${display.text} · ${biasText}`}
         onClick={() => onInspect(event.id)}
-        aria-label={`AI-generated estimate for ${event.currency} ${event.title}: ${event.prediction}, ${biasText}. Open reasoning`}
+        aria-label={`AI-generated estimate for ${event.currency} ${event.title}: ${display.aria}, ${biasText}. Open reasoning`}
       >
-        <span className="nw-pred__val">{event.prediction}</span>
-        <span className="nw-pred__bias" aria-hidden="true">{bias.symbol}</span>
+        {display.symbol ? <span className="nw-pred__vs" aria-hidden="true">{display.symbol}</span> : null}
+        <span className={display.vs === 'in_line' ? 'nw-pred__inline' : 'nw-pred__val'}>{display.compact}</span>
       </button>
     </td>
   );
 }
 
 function PredictionModal({ event, timeZone, onClose }) {
-  if (!event?.prediction) return null;
+  const display = predictionConsensusDisplay(event);
+  if (!display) return null;
   const bias = predictionBiasInfo(event.prediction_bias);
   const confidence = predictionConfidenceLabel(event.prediction_confidence);
   const predictedWhen = event.predicted_at
@@ -75,7 +81,21 @@ function PredictionModal({ event, timeZone, onClose }) {
           <div className="nw-pred-stat nw-pred-stat--ai">
             <dt>AI forecast</dt>
             <dd className="num">
-              <span>{event.prediction}</span>
+              {display.vs === 'in_line' ? (
+                <span>
+                  <span aria-hidden="true">{'≈ '}</span>
+                  In line
+                  <span className="sr-only"> with consensus</span>
+                </span>
+              ) : (
+                <span>{display.compact}</span>
+              )}
+              {display.vs && display.vs !== 'in_line' ? (
+                <span className="nw-pred-tag">
+                  <span aria-hidden="true">{display.symbol}</span>
+                  {` ${display.label}`}
+                </span>
+              ) : null}
               <span
                 className="nw-pred-tag"
                 data-bias={event.prediction_bias || 'neutral'}

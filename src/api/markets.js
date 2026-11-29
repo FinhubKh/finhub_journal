@@ -21,7 +21,7 @@ const BASE_EVENT_SELECT = [
   'week_start',
 ].join(',');
 
-const EVENT_SELECT = [
+const PREDICTION_SELECT = [
   BASE_EVENT_SELECT,
   'prediction',
   'prediction_bias',
@@ -29,6 +29,14 @@ const EVENT_SELECT = [
   'prediction_rationale',
   'predicted_at',
 ].join(',');
+
+// prediction_forecast (the forecast a prediction was made from) came with a later migration;
+// without it the frontend compares the prediction with the current forecast instead.
+const EVENT_SELECTS = Object.freeze({
+  full: `${PREDICTION_SELECT},prediction_forecast`,
+  predictions: PREDICTION_SELECT,
+  base: BASE_EVENT_SELECT,
+});
 
 const MACRO_SELECT = 'currency,indicator,period,value,source';
 const STATUS_SELECT = 'job,last_success_at,last_error,last_error_at';
@@ -42,23 +50,25 @@ async function getRows(pathWithQuery) {
   return res.json();
 }
 
+/** The next, narrower select mode after a 400 for a missing prediction column, or null. */
+function fallbackSelectMode(mode, message) {
+  if (mode === 'base' || !/prediction|does not exist|schema cache/i.test(message)) return null;
+  return mode === 'full' && /prediction_forecast/i.test(message) ? 'predictions' : 'base';
+}
+
 async function getEventRows(querySuffix) {
-  const select = eventSelectMode === 'full' ? EVENT_SELECT : BASE_EVENT_SELECT;
-  const res = await authFetch(`${SUPABASE_URL}/rest/v1/economic_events?select=${select}&${querySuffix}`, {
-    headers: authHeaders(getToken()),
-  });
-  if (res.ok) return res.json();
-  const err = await responseError(res);
-  // Fall back gracefully if the prediction migration hasn't been applied on Supabase yet.
-  if (
-    eventSelectMode === 'full'
-    && res.status === 400
-    && /prediction|does not exist|schema cache/i.test(err.message)
-  ) {
-    eventSelectMode = 'base';
-    return getRows(`economic_events?select=${BASE_EVENT_SELECT}&${querySuffix}`);
+  // Fall back gracefully if a prediction migration hasn't been applied on Supabase yet.
+  for (;;) {
+    const res = await authFetch(
+      `${SUPABASE_URL}/rest/v1/economic_events?select=${EVENT_SELECTS[eventSelectMode]}&${querySuffix}`,
+      { headers: authHeaders(getToken()) },
+    );
+    if (res.ok) return res.json();
+    const err = await responseError(res);
+    const next = res.status === 400 ? fallbackSelectMode(eventSelectMode, err.message) : null;
+    if (!next) throw err;
+    eventSelectMode = next;
   }
-  throw err;
 }
 
 /** Events of one Forex Factory week ('YYYY-MM-DD' Sunday), oldest first. */

@@ -1,6 +1,7 @@
 import { dateInZone } from './dates.js';
 import { weekStartOf } from './feed.js';
-import { DEFAULT_GEMINI_MODEL, publicAiErrorText, requestGeminiPredictions } from './gemini.js';
+import { compareReleaseValues, parseReleaseValue } from './consensus.js';
+import { DEFAULT_GEMINI_MODEL, VS_CONSENSUS, publicAiErrorText, requestGeminiPredictions } from './gemini.js';
 import { errorText, failurePatch, successPatch } from './status.js';
 
 export const NO_GEMINI_KEY = 'GEMINI_API_KEY not set';
@@ -14,6 +15,7 @@ export const PREDICTABLE_IMPACTS = Object.freeze(['high', 'medium', 'low']);
 const FEED_ZONE = 'America/New_York';
 const VALID_BIASES = new Set(['bullish', 'bearish', 'neutral']);
 const VALID_CONFIDENCE = new Set(['low', 'medium', 'high']);
+const VALID_VS_CONSENSUS = new Set(VS_CONSENSUS);
 const MAX_PREDICTION = 48;
 const MAX_RATIONALE = 400;
 
@@ -76,10 +78,39 @@ function cleanModelText(value) {
 }
 
 /**
+ * The stored prediction for the model's call against consensus, or null when the row is unusable.
+ * There is no column for the call, so it is kept in `prediction` (no migration):
+ * - "in_line": the event's forecast itself, whatever number the model wrote;
+ * - "above" / "below": the model's number. When the forecast is a number, the prediction must be a
+ *   number with the same unit and suffix, no more decimals than the forecast or previous print,
+ *   and on the side of the forecast the call names. A copied forecast or a contradiction is
+ *   dropped, so the next daily run predicts the event again.
+ * The frontend recovers the call by comparing prediction with prediction_forecast
+ * (src/lib/economicCalendar.js predictionVsConsensus, via compareReleaseValues).
+ */
+function predictionForCall(vs, rawPrediction, event) {
+  if (vs === 'in_line') return event.forecast;
+  const prediction = cleanModelText(rawPrediction).slice(0, MAX_PREDICTION).trim();
+  if (!prediction) return null;
+  const forecast = parseReleaseValue(event.forecast);
+  if (!forecast) return prediction; // qualitative forecast: the model's words as they are
+  const value = parseReleaseValue(prediction);
+  if (!value || value.kind !== forecast.kind || value.suffix !== forecast.suffix) return null;
+  const previous = parseReleaseValue(event.previous ?? '');
+  const sameUnitPrevious = previous && previous.suffix === forecast.suffix ? previous.decimals : 0;
+  if (value.decimals > Math.max(forecast.decimals, sameUnitPrevious)) return null;
+  const relation = compareReleaseValues(prediction, event.forecast);
+  // null here means a "<" / ">" bound leaves the order open: the model's call stands.
+  if (relation !== null && relation !== vs) return null;
+  return prediction;
+}
+
+/**
  * Normalize and validate one model prediction row; returns null if unusable. `eventsById` maps
  * the batch's ids to its events: unknown ids, events without a forecast, and rows with an
- * invalid bias or confidence are dropped (never coerced). `forecast` is the event's forecast the
- * prediction was made from (save_economic_predictions stores it as prediction_forecast).
+ * invalid vs_consensus, bias or confidence are dropped (never coerced). `prediction` encodes the
+ * call against consensus (predictionForCall). `forecast` is the event's forecast the prediction
+ * was made from (save_economic_predictions stores it as prediction_forecast).
  */
 export function sanitizePrediction(raw, eventsById, model, predictedAtIso) {
   if (!raw || typeof raw !== 'object') return null;
@@ -88,7 +119,10 @@ export function sanitizePrediction(raw, eventsById, model, predictedAtIso) {
   if (!event) return null;
   if (typeof event.forecast !== 'string' || event.forecast.trim() === '') return null;
 
-  const prediction = cleanModelText(raw.prediction).slice(0, MAX_PREDICTION).trim();
+  const vs = typeof raw.vs_consensus === 'string' ? raw.vs_consensus.trim().toLowerCase() : '';
+  if (!VALID_VS_CONSENSUS.has(vs)) return null;
+
+  const prediction = predictionForCall(vs, raw.prediction, event);
   if (!prediction) return null;
 
   const bias = typeof raw.bias === 'string' ? raw.bias.trim().toLowerCase() : '';

@@ -70,6 +70,7 @@ function deps(overrides = {}) {
     generateBatch: vi.fn(async () => [
       {
         id: SAMPLE_EVENTS[0].id,
+        vs_consensus: 'in_line',
         prediction: '0.3%',
         bias: 'bullish',
         confidence: 'medium',
@@ -77,6 +78,7 @@ function deps(overrides = {}) {
       },
       {
         id: SAMPLE_EVENTS[1].id,
+        vs_consensus: 'above',
         prediction: '86.2',
         bias: 'neutral',
         confidence: 'low',
@@ -259,8 +261,8 @@ describe('runCalendarPredict', () => {
   it('drops rows with an invalid bias or confidence instead of defaulting them', async () => {
     const d = deps({
       generateBatch: vi.fn(async () => [
-        { id: SAMPLE_EVENTS[0].id, prediction: '0.3%', bias: 'up', confidence: 'high', rationale: 'x' },
-        { id: SAMPLE_EVENTS[1].id, prediction: '86.2', bias: 'neutral', confidence: 'certain', rationale: 'y' },
+        { id: SAMPLE_EVENTS[0].id, vs_consensus: 'in_line', prediction: '0.3%', bias: 'up', confidence: 'high', rationale: 'x' },
+        { id: SAMPLE_EVENTS[1].id, vs_consensus: 'above', prediction: '86.2', bias: 'neutral', confidence: 'certain', rationale: 'y' },
       ]),
     });
     const res = await runCalendarPredict(d);
@@ -279,6 +281,7 @@ describe('runCalendarPredict', () => {
     const generateBatch = vi.fn()
       .mockResolvedValueOnce([{
         id: SAMPLE_EVENTS[0].id,
+        vs_consensus: 'in_line',
         prediction: '0.3%',
         bias: 'bullish',
         confidence: 'high',
@@ -360,7 +363,7 @@ describe('runCalendarPredict', () => {
       maxInFlight = Math.max(maxInFlight, inFlight);
       await new Promise((r) => setTimeout(r, 10));
       inFlight--;
-      return [{ id: batch[0].id, prediction: '0.3%', bias: 'neutral', confidence: 'medium', rationale: 'OK' }];
+      return [{ id: batch[0].id, vs_consensus: 'in_line', prediction: batch[0].forecast, bias: 'neutral', confidence: 'medium', rationale: 'OK' }];
     });
     const d = deps({
       batchSize: 1,
@@ -384,7 +387,7 @@ describe('runCalendarPredict', () => {
     // Every clock read moves 30 s on: the run starts at 0 s, the deadline passes during batch 2.
     const now = steppingClock(NOW.toISOString(), 30_000);
     const generateBatch = vi.fn(async ({ events: batch }) => [
-      { id: batch[0].id, prediction: '0.3%', bias: 'neutral', confidence: 'medium', rationale: 'OK' },
+      { id: batch[0].id, vs_consensus: 'in_line', prediction: batch[0].forecast, bias: 'neutral', confidence: 'medium', rationale: 'OK' },
     ]);
     const d = deps({ batchSize: 1, concurrency: 1, loadPendingEvents: vi.fn(async () => events), generateBatch, now });
     const res = await runCalendarPredict(d);
@@ -416,12 +419,13 @@ describe('sanitizePrediction and helpers', () => {
   const byId = new Map([['e1', { id: 'e1', forecast: '0.3%' }], ['e2', { id: 'e2', forecast: null }]]);
 
   it('ignores hallucinated ids and normalizes case, whitespace and lengths', () => {
-    expect(sanitizePrediction({ id: 'unknown', prediction: '1%', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
+    expect(sanitizePrediction({ id: 'unknown', vs_consensus: 'above', prediction: '1%', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
       .toBeNull();
-    expect(sanitizePrediction({ id: 'e1', prediction: '   ', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
+    expect(sanitizePrediction({ id: 'e1', vs_consensus: 'above', prediction: '   ', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
       .toBeNull();
     expect(sanitizePrediction({
       id: 'e1',
+      vs_consensus: ' Above ',
       prediction: '  0.4%  ',
       bias: ' Bullish ',
       confidence: 'HIGH',
@@ -440,25 +444,26 @@ describe('sanitizePrediction and helpers', () => {
 
   it('drops a row with an invalid or missing bias or confidence', () => {
     for (const patch of [{ bias: 'INVALID' }, { bias: undefined }, { confidence: 'sure' }, { confidence: 3 }]) {
-      const raw = { id: 'e1', prediction: '0.4%', bias: 'neutral', confidence: 'low', ...patch };
+      const raw = { id: 'e1', vs_consensus: 'above', prediction: '0.4%', bias: 'neutral', confidence: 'low', ...patch };
       expect(sanitizePrediction(raw, byId, 'm', 't'), JSON.stringify(patch)).toBeNull();
     }
   });
 
   it('drops a row for an event without a forecast', () => {
-    expect(sanitizePrediction({ id: 'e2', prediction: 'Hawkish', bias: 'bullish', confidence: 'low' }, byId, 'm', 't'))
+    expect(sanitizePrediction({ id: 'e2', vs_consensus: 'above', prediction: 'Hawkish', bias: 'bullish', confidence: 'low' }, byId, 'm', 't'))
       .toBeNull();
   });
 
   it('strips URLs and control or bidi characters from the model text', () => {
     const out = sanitizePrediction({
       id: 'e1',
-      prediction: '0.4%‮⁦ see https://evil.example/x',
+      vs_consensus: 'above',
+      prediction: '0.4%‮⁦ https://evil.example/x',
       bias: 'neutral',
       confidence: 'low',
       rationale: 'Firm\u0000 data​.\nVisit www.evil.example or http://a.b/c?key=1 now⁩‪.',
     }, byId, 'm', 't');
-    expect(out.prediction).toBe('0.4% see');
+    expect(out.prediction).toBe('0.4%');
     expect(out.rationale).toBe('Firm data. Visit or now.');
     for (const text of [out.prediction, out.rationale]) {
       expect(text).not.toMatch(/[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩]/);
@@ -467,8 +472,57 @@ describe('sanitizePrediction and helpers', () => {
   });
 
   it('drops a row whose prediction is only a URL', () => {
-    expect(sanitizePrediction({ id: 'e1', prediction: 'https://evil.example', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
+    expect(sanitizePrediction({ id: 'e1', vs_consensus: 'above', prediction: 'https://evil.example', bias: 'neutral', confidence: 'low' }, byId, 'm', 't'))
       .toBeNull();
+  });
+
+  describe('the call against consensus (vs_consensus)', () => {
+    const events = new Map([
+      ['pce', { id: 'pce', forecast: '0.3%', previous: '0.2%' }],
+      ['nfp', { id: 'nfp', forecast: '248K', previous: '254K' }],
+      ['rate', { id: 'rate', forecast: '4.3%', previous: '4.25%' }],
+      ['tiny', { id: 'tiny', forecast: '<0.1%', previous: '0.1%' }],
+      ['words', { id: 'words', forecast: 'Hold', previous: 'Hold' }],
+    ]);
+    const row = (id, vs, prediction, extra = {}) => ({ id, vs_consensus: vs, prediction, bias: 'neutral', confidence: 'low', rationale: 'r', ...extra });
+    const clean = (raw) => sanitizePrediction(raw, events, 'm', 't');
+
+    it('stores the forecast itself as the prediction for an in-line call', () => {
+      for (const prediction of ['0.3%', '0.30%', '0.4%', '', undefined]) {
+        expect(clean(row('pce', 'in_line', prediction))?.prediction, String(prediction)).toBe('0.3%');
+      }
+      expect(clean(row('nfp', 'IN_LINE', '248K'))).toMatchObject({ prediction: '248K', forecast: '248K' });
+    });
+
+    it('keeps the expected number for an above or below call', () => {
+      expect(clean(row('pce', 'above', '0.4%'))).toMatchObject({ prediction: '0.4%', forecast: '0.3%' });
+      expect(clean(row('nfp', 'below', '230K'))).toMatchObject({ prediction: '230K' });
+      expect(clean(row('rate', 'above', '4.35%'))?.prediction).toBe('4.35%'); // previous is quoted to 2 dp
+      expect(clean(row('tiny', 'above', '0.2%'))?.prediction).toBe('0.2%');
+      expect(clean(row('tiny', 'below', '0.0%'))?.prediction).toBe('0.0%'); // order unknowable: kept
+      expect(clean(row('words', 'above', 'Hawkish hold'))?.prediction).toBe('Hawkish hold');
+    });
+
+    it('drops a row without a valid vs_consensus', () => {
+      for (const vs of [undefined, null, 'higher', 'inline', 3]) {
+        expect(clean(row('pce', vs, '0.4%')), String(vs)).toBeNull();
+      }
+    });
+
+    it('drops a direction call that copies the forecast or points the other way', () => {
+      expect(clean(row('pce', 'above', '0.3%'))).toBeNull();
+      expect(clean(row('pce', 'below', '0.30%'))).toBeNull();
+      expect(clean(row('pce', 'above', '0.2%'))).toBeNull();
+      expect(clean(row('nfp', 'below', '260K'))).toBeNull();
+    });
+
+    it('drops a number in other units or with more precision than the forecast', () => {
+      expect(clean(row('pce', 'above', '0.4'))).toBeNull();
+      expect(clean(row('pce', 'above', 'Higher'))).toBeNull();
+      expect(clean(row('nfp', 'above', '0.26M'))).toBeNull();
+      expect(clean(row('pce', 'above', '0.35%'))).toBeNull();
+      expect(clean(row('rate', 'above', '4.355%'))).toBeNull();
+    });
   });
 
   it('indexes history and latest macro cleanly', () => {
@@ -520,6 +574,29 @@ describe('gemini request & response parsing', () => {
       }),
       { 'x-goog-api-key': 'AIzaSecret1234567890' },
     );
+  });
+
+  it('asks for an explicit above / in line / below call and never a copied forecast', async () => {
+    expect(SYSTEM_INSTRUCTION).toMatch(/above, in line with, or below the consensus/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/"in_line" is a valid/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/never copy the forecast/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/same unit/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/do not name the model or its vendor/i);
+    expect(SYSTEM_INSTRUCTION).not.toMatch(/gemini|google/i);
+    expect(buildPredictionPrompt({ events: [SAMPLE_EVENTS[0]] })).toMatch(/consensus/i);
+
+    const postJson = vi.fn(async () => OK_RESPONSE);
+    await requestGeminiPredictions({ apiKey: 'k', model: 'a', events: SAMPLE_EVENTS, postJson });
+    const schema = postJson.mock.calls[0][1].generationConfig.responseSchema.properties.predictions.items;
+    expect(schema.properties.vs_consensus).toEqual({ type: 'STRING', enum: ['above', 'in_line', 'below'] });
+    expect(schema.required).toEqual(['id', 'vs_consensus', 'prediction', 'bias', 'confidence', 'rationale']);
+    // The call is decided before the number is written.
+    expect(schema.propertyOrdering).toEqual(['id', 'vs_consensus', 'prediction', 'bias', 'confidence', 'rationale']);
+
+    const parsed = parseGeminiResponse({
+      candidates: [{ content: { parts: [{ text: JSON.stringify({ predictions: [{ id: 'a', vs_consensus: 'in_line', prediction: '0.3%', bias: 'neutral', confidence: 'low', rationale: 'r' }] }) }] } }],
+    });
+    expect(parsed[0].vs_consensus).toBe('in_line');
   });
 
   it('tells the model that event fields are data and no longer forbids mentioning AI', () => {
