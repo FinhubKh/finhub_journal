@@ -7,6 +7,10 @@ import { bridgeDevApiPlugin } from './vite-bridge-api.mjs'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), aiDevApiPlugin(), bridgeDevApiPlugin()],
+  test: {
+    // Worktrees of parallel sessions live in .claude/worktrees: don't run their copies of the tests.
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
+  },
   build: {
     rollupOptions: {
       output: {
