@@ -1,6 +1,7 @@
 import { computeTradePreview, getCurrentBalance, roundMoney } from './calculations';
 
-export function buildSpreadsheetRows(config, trades, projectionCount = 15) {
+// The third argument (a row count) is unused: the sheet shows the plan horizon, capped at 500 rows.
+export function buildSpreadsheetRows(config, trades, _projectionCount = 15) {
   const rows = [];
 
   for (const trade of trades) {
@@ -65,12 +66,17 @@ export function buildSpreadsheetRows(config, trades, projectionCount = 15) {
   return rows;
 }
 
-export function tradesNeededToTarget(config, fromBalance) {
+/**
+ * Wins in a row needed to reach the target from `fromBalance` (default: the starting balance),
+ * the first of them being step `startStep` (default 1; trades logged + 1 for "from now"). Each
+ * step uses its own risk tier, as buildSpreadsheetRows and computeTradePreview do. At most 500.
+ */
+export function tradesNeededToTarget(config, fromBalance, startStep = 1) {
   let balance = fromBalance ?? config.startingBalance;
   let count = 0;
   const max = 500;
   while (balance < config.targetBalance && count < max) {
-    const preview = computeTradePreview(balance, config);
+    const preview = computeTradePreview(balance, config, startStep + count);
     balance = roundMoney(balance + preview.targetProfit);
     count += 1;
   }

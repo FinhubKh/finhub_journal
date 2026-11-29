@@ -87,7 +87,7 @@ export default function CompoundingAccountView({ accountId, onBack }) {
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <TradesToGoalSummary config={config} currentBalance={stats.currentBalance} />
+          <TradesToGoalSummary config={config} currentBalance={stats.currentBalance} tradesLogged={stats.totalTrades} />
           <ProgressSection
             startingBalance={config.startingBalance}
             currentBalance={stats.currentBalance}

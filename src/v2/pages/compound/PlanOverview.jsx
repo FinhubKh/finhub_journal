@@ -6,8 +6,8 @@ import GlassCard from '../../ui/GlassCard';
 import Kpi from '../../ui/Kpi';
 import { KPI_TONE } from './tones';
 
-function TradesToGoal({ config, currentBalance }) {
-  const { atGoal, winsFromStart, winsRemaining } = getTradesToGoalSummary(config, currentBalance);
+function TradesToGoal({ config, currentBalance, tradesLogged }) {
+  const { atGoal, winsFromStart, winsRemaining } = getTradesToGoalSummary(config, currentBalance, tradesLogged);
   return (
     <GlassCard className="pv-goal">
       <p className="pv-eyebrow">Trades to reach {formatMoney(config.targetBalance)}</p>
@@ -87,7 +87,7 @@ function MetricSection({ title, metrics }) {
 export default function PlanOverview({ config, stats }) {
   return (
     <>
-      <TradesToGoal config={config} currentBalance={stats.currentBalance} />
+      <TradesToGoal config={config} currentBalance={stats.currentBalance} tradesLogged={stats.totalTrades} />
       <Progress config={config} stats={stats} />
       <MetricSection title="Summary" metrics={summaryMetrics(stats)} />
       <MetricSection title="Risk & streaks" metrics={riskMetrics(stats)} />

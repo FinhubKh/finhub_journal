@@ -2,8 +2,8 @@ import { getTradesToGoalSummary } from '../../lib/compounding/tradesToGoal';
 import { formatMoney } from '../../lib/compounding/formatMoney';
 import { card, cardBody } from '../../lib/ui';
 
-export default function TradesToGoalSummary({ config, currentBalance }) {
-  const { atGoal, winsFromStart, winsRemaining } = getTradesToGoalSummary(config, currentBalance);
+export default function TradesToGoalSummary({ config, currentBalance, tradesLogged }) {
+  const { atGoal, winsFromStart, winsRemaining } = getTradesToGoalSummary(config, currentBalance, tradesLogged);
 
   return (
     <div className={`${card} ${cardBody} border-violet-100 dark:border-violet-900/40 bg-violet-50/40 dark:bg-violet-950/20`}>

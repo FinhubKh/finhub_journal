@@ -14,6 +14,9 @@ const CFG = {
   pointValuePerLot: 1,
 };
 
+/** 60% per win: the built-in spreadsheet tiers apply (steps 1-4 win 60%, 5-8 win 30%, ...). */
+const TIERED = { ...CFG, targetProfitPercent: 60, riskPercent: 10, targetBalance: 1000 };
+
 describe('tradesNeededToTarget', () => {
   it('counts all-win steps from a balance', () => {
     // 100 → 110 → 121 → 133.1 → 146.41 → 161.05
@@ -24,6 +27,33 @@ describe('tradesNeededToTarget', () => {
 
   it('stops at 500', () => {
     expect(tradesNeededToTarget({ ...CFG, targetProfitPercent: 0.001, targetBalance: 1e9 })).toBe(500);
+    expect(tradesNeededToTarget({ ...TIERED, targetBalance: 1e300 })).toBe(500);
+  });
+
+  it('walks the risk tier of each step', () => {
+    // Steps 1-4 win 60%, steps 5-8 win 30% (the built-in spreadsheet tiers):
+    // 100 → 160 → 256 → 409.6 → 655.36 → 851.97 → 1107.56. A flat 60% would say 5.
+    expect(tradesNeededToTarget(TIERED)).toBe(6);
+    // From step 5 the tier is already 30%: 655.36 → 851.97 → 1107.56.
+    expect(tradesNeededToTarget(TIERED, 655.36, 5)).toBe(2);
+    // From step 1 the same balance gets the 60% tier: 655.36 → 1048.58.
+    expect(tradesNeededToTarget(TIERED, 655.36)).toBe(1);
+  });
+
+  it('uses explicit risk tiers', () => {
+    // 1:2 at a 10% cushion (20% per win) for steps 1-2, then 1:1 at 10% (10% per win).
+    const cfg = { ...CFG, targetBalance: 200, riskTiers: [{ from: 1, to: 2, lossCushion: 10, rr: 2 }, { from: 3, to: 99, lossCushion: 10, rr: 1 }] };
+    // 100 → 120 → 144 → 158.4 → 174.24 → 191.66 → 210.83
+    expect(tradesNeededToTarget(cfg)).toBe(6);
+  });
+});
+
+describe('tiered sheet horizon', () => {
+  it('projects until the tiered all-win path reaches the target', () => {
+    const rows = buildSpreadsheetRows(TIERED, [], 500);
+    expect(rows).toHaveLength(6);
+    expect(rows.at(-1).balanceAfterWin).toBeGreaterThanOrEqual(TIERED.targetBalance);
+    expect(rows.at(-2).balanceAfterWin).toBeLessThan(TIERED.targetBalance);
   });
 });
 
