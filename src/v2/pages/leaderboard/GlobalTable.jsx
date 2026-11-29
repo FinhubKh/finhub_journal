@@ -33,17 +33,17 @@ export default function GlobalTable({ entries, sort, siacMode, embedded }) {
           <tr>
             <th>#</th>
             <th>Trader</th>
-            <th>Account</th>
+            <th className="lb-hide-sm">Account</th>
             {SORT_COLUMNS.map((c) => (
               <th
                 key={c.id}
-                className={`is-num${sort === c.id ? ' lb-sorted' : ''}`}
+                className={`is-num${sort === c.id ? ' lb-sorted' : ' lb-hide-sm'}`}
                 aria-sort={sort === c.id ? 'descending' : undefined}
               >
                 {c.label}
               </th>
             ))}
-            <th className="is-num">Trades</th>
+            <th className="is-num lb-hide-sm">Trades</th>
             <th className="is-num" aria-label="Profile" />
           </tr>
         </thead>
@@ -53,8 +53,12 @@ export default function GlobalTable({ entries, sort, siacMode, embedded }) {
             return (
               <tr key={e.accountId} data-first={e.displayRank === 1 || undefined}>
                 <td><span className="lb-rank" data-rank={e.displayRank <= 3 ? e.displayRank : undefined}>{e.displayRank}</span></td>
-                <td className="lb-strong">{e.displayName}</td>
-                <td>
+                <td className="lb-strong">
+                  {e.displayName}
+                  {/* Phones hide the Account column; its name moves under the trader. */}
+                  <span className="lb-sm-only lb-sub">{e.accountName}</span>
+                </td>
+                <td className="lb-hide-sm">
                   <span className="lb-acct" style={{ '--lb-color': e.color || undefined }}>
                     <span className="lb-dot" aria-hidden="true" />
                     <span className="lb-acct__text">
@@ -66,14 +70,14 @@ export default function GlobalTable({ entries, sort, siacMode, embedded }) {
                     </span>
                   </span>
                 </td>
-                <td className="is-num">
+                <td className={`is-num${sort === 'pnl' ? '' : ' lb-hide-sm'}`}>
                   <span className="lb-tone" data-tone={e.totalPnl >= 0 ? 'good' : 'bad'}>
                     {fmtPnlStrict(e.totalPnl, e.pnlDenomination)}
                   </span>
                 </td>
-                <td className="is-num">{e.winRate}%</td>
-                <td className="is-num">{formatLeaderboardPf(e.profitFactor)}</td>
-                <td className="is-num">{e.tradeCount}</td>
+                <td className={`is-num${sort === 'wr' ? '' : ' lb-hide-sm'}`}>{e.winRate}%</td>
+                <td className={`is-num${sort === 'pf' ? '' : ' lb-hide-sm'}`}>{formatLeaderboardPf(e.profitFactor)}</td>
+                <td className="is-num lb-hide-sm">{e.tradeCount}</td>
                 <td className="is-num">
                   {e.shareToken ? (
                     <Link className="lb-link" to={`${V2_BASE}/share/${e.shareToken}`}>
