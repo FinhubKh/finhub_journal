@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LuLogOut, LuMoon, LuSettings, LuSun, LuUndo2 } from 'react-icons/lu';
+import { LuLogOut, LuMoon, LuPlus, LuSettings, LuSun, LuUndo2 } from 'react-icons/lu';
 import { useAppData } from '../../context/AppDataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -8,8 +8,10 @@ import { V2_BASE } from '../../lib/basePath';
 import { useRovingToolbar } from '../lib/useRovingToolbar';
 import { userInitials } from '../lib/userInitials';
 import AccountSwitcher from '../shared/AccountSwitcher';
+import ManualTradeModal from '../shared/ManualTradeModal';
 import RiskPill from '../shared/RiskPill';
 import SyncButton from '../shared/SyncButton';
+import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
 import { V2_DASHBOARD, navItemForPath } from './nav';
@@ -23,6 +25,7 @@ export default function Topbar() {
   const { user, signOut } = useAuth();
   const { activeAccount } = useAppData();
   const { isDark, toggleTheme } = useTheme();
+  const [addOpen, setAddOpen] = useState(false);
   const backToClassic = useBackToClassic();
   const controlsRef = useRef(null);
 
@@ -47,44 +50,52 @@ export default function Topbar() {
   }
 
   return (
-    <header className="v2-top">
-      <h1 className="v2-top__title">{title}</h1>
+    <>
+      <header className="v2-top">
+        <h1 className="v2-top__title">{title}</h1>
 
-      <div
-        ref={controlsRef}
-        className="v2-top__controls"
-        role="toolbar"
-        focusgroup="toolbar wrap"
-        aria-label="Account controls"
-      >
-        <div className="v2-top__acct">
-          <AccountSwitcher variant="toolbar" />
-        </div>
-        <RiskPill onClick={handleOpenSiac} />
-        <SyncButton variant="toolbar" />
-      </div>
-
-      <div className="v2-top__util">
-        <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
-          {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
-        </IconButton>
-        <Menu label="Account menu" trigger={<span className="v2-avatar">{userInitials(name || email)}</span>}>
-          <div className="v2-menu__head">
-            <div className="v2-user__name">{name || 'Trader'}</div>
-            <div className="v2-user__mail">{email}</div>
+        <div
+          ref={controlsRef}
+          className="v2-top__controls"
+          role="toolbar"
+          focusgroup="toolbar wrap"
+          aria-label="Account controls"
+        >
+          <div className="v2-top__acct">
+            <AccountSwitcher variant="toolbar" />
           </div>
-          <MenuSeparator />
-          <MenuItem icon={<LuSettings aria-hidden="true" />} onClick={() => navigate(`${V2_DASHBOARD}/settings`)}>
-            Settings
-          </MenuItem>
-          <MenuItem icon={<LuUndo2 aria-hidden="true" />} onClick={backToClassic}>
-            Back to classic
-          </MenuItem>
-          <MenuItem danger icon={<LuLogOut aria-hidden="true" />} onClick={handleSignOut}>
-            Sign out
-          </MenuItem>
-        </Menu>
-      </div>
-    </header>
+          <RiskPill onClick={handleOpenSiac} />
+          <SyncButton variant="toolbar" />
+        </div>
+
+        <div className="v2-top__util">
+          <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
+            {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
+          </IconButton>
+          {/* Icon-only on phones (the label is hidden by CSS), so the name comes from aria-label. */}
+          <Button variant="primary" className="v2-top__add" aria-label="Add trade" onClick={() => setAddOpen(true)}>
+            <LuPlus aria-hidden="true" />
+            <span className="v2-top__add-label">Add trade</span>
+          </Button>
+          <Menu label="Account menu" trigger={<span className="v2-avatar">{userInitials(name || email)}</span>}>
+            <div className="v2-menu__head">
+              <div className="v2-user__name">{name || 'Trader'}</div>
+              <div className="v2-user__mail">{email}</div>
+            </div>
+            <MenuSeparator />
+            <MenuItem icon={<LuSettings aria-hidden="true" />} onClick={() => navigate(`${V2_DASHBOARD}/settings`)}>
+              Settings
+            </MenuItem>
+            <MenuItem icon={<LuUndo2 aria-hidden="true" />} onClick={backToClassic}>
+              Back to classic
+            </MenuItem>
+            <MenuItem danger icon={<LuLogOut aria-hidden="true" />} onClick={handleSignOut}>
+              Sign out
+            </MenuItem>
+          </Menu>
+        </div>
+      </header>
+      <ManualTradeModal open={addOpen} onClose={() => setAddOpen(false)} />
+    </>
   );
 }

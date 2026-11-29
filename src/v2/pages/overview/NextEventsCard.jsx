@@ -10,6 +10,7 @@ import {
   upcomingHighImpact,
   viewerTimeZone,
 } from '../../../lib/economicCalendar';
+import { AI_NOTICE_ID } from '../news/aiNotice';
 import { V2_DASHBOARD } from '../../shell/nav';
 import GlassCard from '../../ui/GlassCard';
 
@@ -53,7 +54,19 @@ export default function NextEventsCard() {
             <span className="ov-news__title" title={event.title}>{event.title}</span>
             <span className="ov-news__when">
               {formatEventWhen(event, TIME_ZONE)}
-              {event.prediction ? ` · Pred ${event.prediction}` : ''}
+              {event.prediction ? (
+                <>
+                  {' · '}
+                  <Link
+                    className="ov-news__ai"
+                    to={`${V2_DASHBOARD}/economic-calendar#${AI_NOTICE_ID}`}
+                    title="AI-generated estimate (Finhub Intelligent), not financial advice. Opens the notice on the News page."
+                  >
+                    {`AI est. ${event.prediction}`}
+                    <span className="sr-only"> (AI-generated estimate; opens the AI notice on the News page)</span>
+                  </Link>
+                </>
+              ) : null}
             </span>
           </li>
         ))}

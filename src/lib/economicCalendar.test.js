@@ -17,6 +17,7 @@ import {
   isStale,
   nextUpcomingEvent,
   predictionBiasInfo,
+  predictionBiasText,
   predictionConfidenceLabel,
   readCalendarFilter,
   sanitiseCalendarFilter,
@@ -268,13 +269,21 @@ describe('remembered filter', () => {
 
 describe('prediction metadata helpers', () => {
   it('formats bias and confidence labels with safe defaults', () => {
-    expect(predictionBiasInfo('bullish')).toEqual({ label: 'Bullish', symbol: '↑' });
-    expect(predictionBiasInfo('bearish')).toEqual({ label: 'Bearish', symbol: '↓' });
-    expect(predictionBiasInfo('neutral')).toEqual({ label: 'Neutral', symbol: '•' });
-    expect(predictionBiasInfo(null)).toEqual({ label: 'Neutral', symbol: '•' });
+    expect(predictionBiasInfo('bullish')).toEqual({ label: 'Bullish', symbol: '↑', directional: true });
+    expect(predictionBiasInfo('bearish')).toEqual({ label: 'Bearish', symbol: '↓', directional: true });
+    expect(predictionBiasInfo('neutral')).toEqual({ label: 'Neutral', symbol: '•', directional: false });
+    expect(predictionBiasInfo(null)).toEqual({ label: 'Neutral', symbol: '•', directional: false });
     expect(predictionConfidenceLabel('high')).toBe('High');
     expect(predictionConfidenceLabel('medium')).toBe('Medium');
     expect(predictionConfidenceLabel('low')).toBe('Low');
     expect(predictionConfidenceLabel(null)).toBe('');
+  });
+
+  it('words the bias with its currency', () => {
+    expect(predictionBiasText('USD', 'bullish')).toBe('USD bullish');
+    expect(predictionBiasText('EUR', 'bearish')).toBe('EUR bearish');
+    expect(predictionBiasText('JPY', 'neutral')).toBe('JPY neutral');
+    expect(predictionBiasText('GBP', 'sideways')).toBe('GBP neutral');
+    expect(predictionBiasText('', 'bearish')).toBe('Bearish');
   });
 });

@@ -226,7 +226,9 @@
 /* "*" after an actual filled from the next release (text alternative is sr-only). */
 .nw-filled { margin-left: 2px; color: var(--faint); font-weight: 400; }
 
-/* ── AI prediction pill + modal ── */
+/* ── AI forecast pill + modal ──
+   Bias: bullish and bearish get the same violet outline (they differ by glyph and words, never
+   by green/red); neutral stays grey. */
 .nw-pred-empty { color: var(--faint); }
 
 .nw-pred {
@@ -245,18 +247,33 @@
   cursor: pointer;
 }
 
-.nw-pred[data-bias="bullish"] {
-  border-color: color-mix(in oklab, var(--accent) 42%, transparent);
-  background: color-mix(in oklab, var(--accent) 12%, transparent);
+.nw-pred[data-directional] {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
 .nw-pred__val { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-pred__bias { font-family: var(--font); font-weight: 700; color: var(--faint); }
-.nw-pred[data-bias="bullish"] .nw-pred__bias { color: var(--accent); }
+.nw-pred[data-directional] .nw-pred__bias { color: var(--accent); }
 
 .nw-pred-modal { display: flex; flex-direction: column; gap: 14px; }
 .nw-pred-modal__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nw-pred-modal__when { color: var(--muted); font-size: var(--fs-sm); }
+
+.nw-pred-modal__ai {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.nw-pred-modal__ai-icon { flex-shrink: 0; width: 16px; height: 16px; color: var(--accent); }
 
 .nw-pred-grid {
   display: grid;
@@ -301,6 +318,7 @@
 
 .nw-pred-tag {
   padding: 1px 6px;
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--well-2);
   color: var(--muted);
@@ -311,8 +329,8 @@
   text-transform: uppercase;
 }
 
-.nw-pred-tag[data-bias="bullish"] {
-  background: color-mix(in oklab, var(--accent) 18%, transparent);
+.nw-pred-tag[data-directional] {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
   color: var(--accent);
 }
 
@@ -340,10 +358,7 @@
 
 @media (hover: hover) {
   .nw-pred:hover { border-color: var(--line-2); background: var(--well-2); }
-  .nw-pred[data-bias="bullish"]:hover {
-    border-color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
-  }
+  .nw-pred[data-directional]:hover { border-color: var(--accent); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -355,5 +370,6 @@
 }
 
 @media (forced-colors: active) {
-  .nw-pred[data-bias="bullish"] { border-color: Highlight; }
+  .nw-pred[data-directional],
+  .nw-pred-tag[data-directional] { border-color: Highlight; }
 }

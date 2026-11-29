@@ -508,6 +508,7 @@
 
 @media (max-width: 639px) {
   .v2-top__acct { flex: 1 1 160px; width: auto; }
+  .v2-top__add-label { display: none; }
   .v2-dock__item { padding: 0 12px; }
 }
 

@@ -32,15 +32,23 @@ export function impactLabel(impact) {
   return CALENDAR_IMPACTS.find((i) => i.id === impact)?.label ?? String(impact ?? '');
 }
 
+// Bullish and bearish are shown with equal weight (same outline, different glyph and words);
+// `directional` is false for neutral, which is shown in grey.
 const BIAS_META = Object.freeze({
-  bullish: { label: 'Bullish', symbol: '↑' },
-  bearish: { label: 'Bearish', symbol: '↓' },
-  neutral: { label: 'Neutral', symbol: '•' },
+  bullish: Object.freeze({ label: 'Bullish', symbol: '↑', directional: true }),
+  bearish: Object.freeze({ label: 'Bearish', symbol: '↓', directional: true }),
+  neutral: Object.freeze({ label: 'Neutral', symbol: '•', directional: false }),
 });
 
-/** Display label + arrow for a Finhub Intelligent currency impact bias ('bullish' | 'bearish' | 'neutral'). */
+/** Label, glyph and `directional` for an AI forecast's currency bias ('bullish' | 'bearish' | 'neutral'). */
 export function predictionBiasInfo(bias) {
   return BIAS_META[bias] ?? BIAS_META.neutral;
+}
+
+/** "USD bullish" / "EUR bearish" / "JPY neutral" (unknown biases read as neutral). */
+export function predictionBiasText(currency, bias) {
+  const { label } = predictionBiasInfo(bias);
+  return currency ? `${currency} ${label.toLowerCase()}` : label;
 }
 
 const CONFIDENCE_LABELS = Object.freeze({ high: 'High', medium: 'Medium', low: 'Low' });
