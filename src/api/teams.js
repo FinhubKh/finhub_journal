@@ -42,6 +42,7 @@ export async function fetchTeamsLeaderboard(opts = {}) {
       tradeCount: Number(e.trade_count) || 0,
       wins: Number(e.wins) || 0,
       losses: Number(e.losses) || 0,
+      // USD: cent accounts count at 1/100 (2026-11-29_team_pnl_usd.sql).
       totalPnl: Number(e.total_pnl) || 0,
       winRate: Number(e.win_rate) || 0,
     })),
@@ -92,6 +93,8 @@ export async function fetchTeamDetails(teamId) {
       accountName: m.account_name,
       shareToken: m.share_token,
       accountType: m.account_type,
+      // get_team_details returns total_pnl in USD (2026-11-29_team_pnl_usd.sql) and no
+      // pnl_denomination, so this stays 'usd' and teamSummary adds the members up in USD.
       pnlDenomination: m.pnl_denomination || 'usd',
       tradeCount: Number(m.trade_count) || 0,
       wins: Number(m.wins) || 0,
