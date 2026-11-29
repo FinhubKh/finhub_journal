@@ -227,8 +227,9 @@
 .nw-filled { margin-left: 2px; color: var(--faint); font-weight: 400; }
 
 /* ── AI forecast pill + modal ──
-   Bias: bullish and bearish get the same violet outline (they differ by glyph and words, never
-   by green/red); neutral stays grey. */
+   Bias: bullish and bearish get the same violet outline (they differ by words, never by
+   green/red); neutral stays grey. The pill's glyph is the call against consensus: ↑ above,
+   ↓ below, ≈ in line (shown as "≈ consensus" rather than the repeated number). */
 .nw-pred-empty { color: var(--faint); }
 
 .nw-pred {
@@ -252,8 +253,9 @@
 }
 
 .nw-pred__val { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nw-pred__bias { font-family: var(--font); font-weight: 700; color: var(--faint); }
-.nw-pred[data-directional] .nw-pred__bias { color: var(--accent); }
+.nw-pred__vs { font-family: var(--font); font-weight: 700; color: var(--faint); }
+.nw-pred[data-directional] .nw-pred__vs { color: var(--accent); }
+.nw-pred__inline { font-family: var(--font); font-weight: 600; color: var(--muted); white-space: nowrap; }
 
 .nw-pred-modal { display: flex; flex-direction: column; gap: 14px; }
 .nw-pred-modal__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

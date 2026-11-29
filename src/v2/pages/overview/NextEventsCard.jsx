@@ -7,6 +7,7 @@ import { useNow } from '../../../hooks/useNow';
 import {
   countdownText,
   formatEventWhen,
+  predictionConsensusDisplay,
   upcomingHighImpact,
   viewerTimeZone,
 } from '../../../lib/economicCalendar';
@@ -48,28 +49,33 @@ export default function NextEventsCard() {
         <span className="ov-news__lead-title">{`${first.currency} ${first.title}`}</span>
       </p>
       <ol className="ov-news__list">
-        {next.map((event) => (
-          <li key={event.id} className="ov-news__item">
-            <span className="ov-news__cur">{event.currency}</span>
-            <span className="ov-news__title" title={event.title}>{event.title}</span>
-            <span className="ov-news__when">
-              {formatEventWhen(event, TIME_ZONE)}
-              {event.prediction ? (
-                <>
-                  {' · '}
-                  <Link
-                    className="ov-news__ai"
-                    to={`${V2_DASHBOARD}/economic-calendar#${AI_NOTICE_ID}`}
-                    title="AI-generated estimate (Finhub Intelligent), not financial advice. Opens the notice on the News page."
-                  >
-                    {`AI est. ${event.prediction}`}
-                    <span className="sr-only"> (AI-generated estimate; opens the AI notice on the News page)</span>
-                  </Link>
-                </>
-              ) : null}
-            </span>
-          </li>
-        ))}
+        {next.map((event) => {
+          const ai = predictionConsensusDisplay(event);
+          return (
+            <li key={event.id} className="ov-news__item">
+              <span className="ov-news__cur">{event.currency}</span>
+              <span className="ov-news__title" title={event.title}>{event.title}</span>
+              <span className="ov-news__when">
+                {formatEventWhen(event, TIME_ZONE)}
+                {ai ? (
+                  <>
+                    {' · '}
+                    <Link
+                      className="ov-news__ai"
+                      to={`${V2_DASHBOARD}/economic-calendar#${AI_NOTICE_ID}`}
+                      title={`AI-generated estimate (Finhub Intelligent): ${ai.text}. Not financial advice. Opens the notice on the News page.`}
+                    >
+                      {'AI est. '}
+                      {ai.symbol ? <span aria-hidden="true">{`${ai.symbol} `}</span> : null}
+                      {ai.compact}
+                      <span className="sr-only">{`: ${ai.aria} (AI-generated estimate; opens the AI notice on the News page)`}</span>
+                    </Link>
+                  </>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </GlassCard>
   );
