@@ -1,6 +1,7 @@
 import { SUPABASE_URL, authHeaders, getToken, getUserId, authFetch } from './auth';
 import { deleteAllTradeImages } from './tradeImages';
 import { limitErrorMessage } from '../lib/limits';
+import { isMissingRpcError, rpcErrorMessage } from '../lib/rpcError';
 
 /** Columns used across journal UI — avoid select=*. */
 export const TRADE_SELECT = [
@@ -210,6 +211,26 @@ export async function recalculateTradesForDenomination(account, oldDenom, newDen
   }
   const count = await res.json();
   return Number(count) || 0;
+}
+
+/**
+ * Change an account's currency ('usd' | 'cent') in one transaction: rescale its trades' PnL
+ * (×100 / ÷100) and save pnl_denomination together (change_account_currency RPC). Returns the
+ * number of trades adjusted (0 when the account already has that currency), or null when the
+ * RPC is not deployed yet, so the caller can fall back to recalculateTradesForDenomination.
+ */
+export async function changeAccountCurrency(accountId, to) {
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/rpc/change_account_currency`, {
+    method: 'POST',
+    headers: authHeaders(getToken()),
+    body: JSON.stringify({ p_account_id: accountId, p_to: to === 'cent' ? 'cent' : 'usd' }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    if (isMissingRpcError(res.status, text)) return null;
+    throw new Error(rpcErrorMessage(text) || res.statusText || 'Could not change the account currency.');
+  }
+  return Number(await res.json()) || 0;
 }
 
 export async function fetchAllTrades() {

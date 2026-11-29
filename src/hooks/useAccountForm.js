@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
+  changeAccountCurrency,
   connectAndVerifyInvestorCredentials,
   insertTradingAccount,
   recalculateTradesForDenomination,
@@ -22,6 +23,7 @@ import {
   currencyChangePrompt,
   denominationChange,
   currencySaveNeeded,
+  currencySavePath,
   firstInvalidStep,
   splitAccountUpdate,
   validateAccountStep,
@@ -43,11 +45,13 @@ export function useAccountForm({ mode, account, tradingAccounts, onClose, onSave
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { type: 'error', text }
   const [stepIndex, setStepIndex] = useState(0);
-  // The currency the stored trades are in. It moves as soon as a rescale succeeds, so a retry
-  // after a failed account update does not rescale them a second time.
+  // The currency the stored trades are in, and the one the account row has stored. The atomic
+  // change_account_currency moves both together; the step-by-step fallback (before that migration
+  // runs) moves the first as soon as a rescale succeeds and the second only after the currency
+  // save, so a retry after a failed currency save does not rescale the trades a second time.
   const tradesDenomRef = useRef(isEdit ? account?.pnl_denomination : null);
-  // What the account row has stored; moves only after the currency save succeeds.
   const rowDenomRef = useRef(isEdit ? account?.pnl_denomination : null);
+  // Trades adjusted across attempts, for the notice once the save completes.
   const adjustedRef = useRef(0);
 
   const steps = isEdit ? [] : createWizardSteps(form.platform);
@@ -84,16 +88,30 @@ export function useAccountForm({ mode, account, tradingAccounts, onClose, onSave
     // Details first: a likely failure (duplicate name → slug conflict) happens before any rescale,
     // so closing and reopening the form can never rescale the same trades twice.
     await updateTradingAccount(account.id, details);
-    const adjusted = await recalculateTradesForDenomination(
-      { id: account.id, name: form.name.trim() },
-      change.from,
-      change.to,
-    );
-    tradesDenomRef.current = change.to;
-    adjustedRef.current += adjusted || 0;
-    if (currencySaveNeeded(rowDenomRef.current, currency.pnl_denomination)) {
-      await updateTradingAccount(account.id, currency);
-      rowDenomRef.current = currency.pnl_denomination;
+    let path = currencySavePath(tradesDenomRef.current, rowDenomRef.current, currency.pnl_denomination);
+    if (path === 'rpc') {
+      // Rescale and currency save in one transaction: both happen or neither does.
+      const adjusted = await changeAccountCurrency(account.id, currency.pnl_denomination);
+      if (adjusted === null) {
+        path = 'steps'; // The RPC is not deployed yet.
+      } else {
+        tradesDenomRef.current = currency.pnl_denomination;
+        rowDenomRef.current = currency.pnl_denomination;
+        adjustedRef.current += adjusted;
+      }
+    }
+    if (path === 'steps') {
+      const adjusted = await recalculateTradesForDenomination(
+        { id: account.id, name: form.name.trim() },
+        change.from,
+        change.to,
+      );
+      tradesDenomRef.current = change.to;
+      adjustedRef.current += adjusted || 0;
+      if (currencySaveNeeded(rowDenomRef.current, currency.pnl_denomination)) {
+        await updateTradingAccount(account.id, currency);
+        rowDenomRef.current = currency.pnl_denomination;
+      }
     }
     await refreshAccountRiskEligibility([account.id]).catch(() => {});
     await onSaved();

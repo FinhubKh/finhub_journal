@@ -17,6 +17,7 @@ import {
   validateAccountStep,
   wizardCredentials,
   currencySaveNeeded,
+  currencySavePath,
   splitAccountUpdate,
 } from './accountForm.js';
 
@@ -178,5 +179,26 @@ describe('currencySaveNeeded', () => {
     expect(currencySaveNeeded('cent', 'cent')).toBe(false);
     expect(currencySaveNeeded(null, 'usd')).toBe(false);
     expect(currencySaveNeeded('USC', 'cent')).toBe(false);
+  });
+});
+
+describe('currencySavePath', () => {
+  it('saves nothing when the trades and the row already have the form\'s currency', () => {
+    expect(currencySavePath('usd', 'usd', 'usd')).toBe('none');
+    expect(currencySavePath('cent', 'cent', 'cent')).toBe('none');
+    expect(currencySavePath(null, undefined, 'usd')).toBe('none');
+  });
+
+  it('changes a consistent account in one atomic call', () => {
+    expect(currencySavePath('usd', 'usd', 'cent')).toBe('rpc');
+    expect(currencySavePath('cent', 'cent', 'usd')).toBe('rpc');
+    expect(currencySavePath(null, null, 'cent')).toBe('rpc');
+  });
+
+  it('finishes an earlier split attempt step by step, so the trades are not rescaled twice', () => {
+    // Trades were rescaled to cent, then saving the row's currency failed.
+    expect(currencySavePath('cent', 'usd', 'cent')).toBe('steps');
+    // ...and the user then switched the form back to the row's currency.
+    expect(currencySavePath('cent', 'usd', 'usd')).toBe('steps');
   });
 });

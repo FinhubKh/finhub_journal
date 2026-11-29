@@ -137,6 +137,24 @@ export function currencySaveNeeded(storedDenom, formDenom) {
   return normalizePnlDenomination(storedDenom) !== normalizePnlDenomination(formDenom);
 }
 
+/**
+ * How an edit saves the form's currency, from the currency the stored trades are in and the one
+ * the account row has stored:
+ * - 'none': both already match the form.
+ * - 'rpc': one change_account_currency call rescales the trades and saves the currency in one
+ *   transaction (or, before that migration runs, the 'steps' below).
+ * - 'steps': an earlier attempt in this form rescaled the trades but failed to save the row's
+ *   currency. Finish it step by step (rescale only what is still needed, then save the row), so
+ *   the trades are never rescaled twice.
+ */
+export function currencySavePath(tradesDenom, rowDenom, formDenom) {
+  const trades = normalizePnlDenomination(tradesDenom);
+  const row = normalizePnlDenomination(rowDenom);
+  const to = normalizePnlDenomination(formDenom);
+  if (trades !== row) return 'steps';
+  return trades === to ? 'none' : 'rpc';
+}
+
 /** connectAndVerifyInvestorCredentials params for the wizard's login step. */
 export function wizardCredentials(form, tradingAccountId) {
   return {
