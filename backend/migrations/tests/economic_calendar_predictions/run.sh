@@ -1,12 +1,19 @@
 #!/bin/sh
-# Checks backend/migrations/2026-11-28_economic_calendar_predictions.sql on a throwaway Postgres 17:
-# stubs -> base economic_calendar_macro migration -> predictions migration twice -> checks.sql.
+# Checks the economic calendar prediction migrations on a throwaway Postgres 17:
+# stubs -> base economic_calendar_macro migration -> 2026-11-28 predictions migration twice ->
+# checks.sql -> seed_before_fixes.sql -> 2026-11-29 predictions fixes migration twice -> checks_fixes.sql.
+# Usage (from anywhere): sh backend/migrations/tests/economic_calendar_predictions/run.sh
+#
+# The server listens on 127.0.0.1 only, on a free port (never 5432), with no Unix socket. Its
+# data directory lives in a temporary directory this script creates and removes again; the
+# server is stopped on exit, whether the checks pass or fail.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../../.." && pwd)"
 BASE_MIGRATION="$REPO/backend/migrations/2026-11-28_economic_calendar_macro.sql"
 PRED_MIGRATION="$REPO/backend/migrations/2026-11-28_economic_calendar_predictions.sql"
+FIX_MIGRATION="$REPO/backend/migrations/2026-11-29_economic_calendar_predictions_fixes.sql"
 STUBS="$REPO/backend/migrations/tests/economic_calendar_macro/stubs.sql"
 PG="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
 
@@ -48,3 +55,9 @@ $PSQL -f "$PRED_MIGRATION"
 echo "predictions migration, second run"
 $PSQL -c "set client_min_messages = warning" -f "$PRED_MIGRATION"
 $PSQL -f "$HERE/checks.sql"
+$PSQL -f "$HERE/seed_before_fixes.sql"
+echo "predictions fixes migration, first run"
+$PSQL -f "$FIX_MIGRATION"
+echo "predictions fixes migration, second run"
+$PSQL -c "set client_min_messages = warning" -f "$FIX_MIGRATION"
+$PSQL -f "$HERE/checks_fixes.sql"
