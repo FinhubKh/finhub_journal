@@ -46,7 +46,7 @@ export default function LogFilters({ log }) {
   }
 
   return (
-    <search className="lg-filters" aria-label="Filter trades">
+    <search className="lg-filters" role="search" aria-label="Filter trades">
       <div
         ref={barRef}
         className="lg-filters__bar"

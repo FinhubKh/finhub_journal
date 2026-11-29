@@ -17,6 +17,8 @@ export function Menu({ trigger, label, align = 'end', disabled = false, classNam
   const popRef = useRef(null);
   const triggerRef = useRef(null);
   const id = useId();
+  // Disabling closes the menu for good: it does not pop open again when re-enabled.
+  if (disabled && open) setOpen(false);
   const isOpen = open && !disabled;
 
   useEffect(() => {

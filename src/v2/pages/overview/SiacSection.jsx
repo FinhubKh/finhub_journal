@@ -28,7 +28,7 @@ export default function SiacSection({
 
   if (isAccountView) {
     return (
-      <section id="v2-overview-siac" aria-label="SIAC eligibility">
+      <section id="v2-overview-siac" tabIndex={-1} aria-label="SIAC eligibility">
         <GlassCard>
           <SiacEligibility
             account={account}
@@ -55,14 +55,14 @@ export default function SiacSection({
   // Without the breakdown the SIAC card takes the full width instead of leaving a blank column.
   if (breakdown.length <= 1) {
     return (
-      <section id="v2-overview-siac" aria-label="Accounts and SIAC">
+      <section id="v2-overview-siac" tabIndex={-1} aria-label="Accounts and SIAC">
         {siac}
       </section>
     );
   }
 
   return (
-    <section id="v2-overview-siac" className="ov-row ov-row--even" aria-label="Accounts and SIAC">
+    <section id="v2-overview-siac" tabIndex={-1} className="ov-row ov-row--even" aria-label="Accounts and SIAC">
       <PortfolioCard rows={breakdown} onSelectAccount={onSelectAccount} />
       {siac}
     </section>

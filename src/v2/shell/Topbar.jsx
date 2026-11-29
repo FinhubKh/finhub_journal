@@ -43,7 +43,10 @@ export default function Topbar() {
   function handleOpenSiac() {
     const overviewSiac = document.getElementById('v2-overview-siac');
     if (overviewSiac) {
-      overviewSiac.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // The section has tabIndex -1: focus follows the jump for keyboard and screen-reader users.
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      overviewSiac.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      overviewSiac.focus({ preventScroll: true });
       return;
     }
     if (activeAccount?.id) navigate(`${V2_DASHBOARD}/accounts/${activeAccount.id}`);

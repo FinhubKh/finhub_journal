@@ -9,7 +9,7 @@ import {
 import { useAppData } from '../context/AppDataContext';
 import { useDialog } from '../context/DialogContext';
 import { CASHFLOW_RESULTS, TRADE_RESULTS, mergeCashflowsIntoPage } from '../lib/tradeLog';
-import { LOG_EMPTY_FILTERS, hasActiveFilters, pageInfo, rowNounFor } from '../lib/tradeLogView';
+import { LOG_EMPTY_FILTERS, hasActiveFilters, orderedDateRange, pageInfo, rowNounFor } from '../lib/tradeLogView';
 
 /**
  * Trade-log state and data loading, shared by classic TradeList and the v2 Log page:
@@ -71,13 +71,15 @@ export function useTradeLog() {
   useEffect(() => {
     let cancelled = false;
     setListLoading(true);
+    // A reversed From/To (mid-edit) queries as the ordered range instead of matching nothing.
+    const range = orderedDateRange(filters.from, filters.to);
     (async () => {
       try {
         if (isCashFilter) {
           const { cashflows: nextCash, total: nextTotal } = await fetchCashflows({
             accountId: scopedAccountId || undefined,
-            from: filters.from || undefined,
-            to: filters.to || undefined,
+            from: range.from || undefined,
+            to: range.to || undefined,
             opType: filters.result,
             page: pageSafe,
             pageSize: TRADE_PAGE_SIZE,
@@ -94,8 +96,8 @@ export function useTradeLog() {
             accountId: scopedAccountId || undefined,
             result: isTradeResult ? filters.result : undefined,
             session: filters.session || undefined,
-            from: filters.from || undefined,
-            to: filters.to || undefined,
+            from: range.from || undefined,
+            to: range.to || undefined,
             page: pageSafe,
             pageSize: TRADE_PAGE_SIZE,
           }),
@@ -103,8 +105,8 @@ export function useTradeLog() {
             ? Promise.resolve({ cashflows: [] })
             : fetchCashflows({
                 accountId: scopedAccountId || undefined,
-                from: filters.from || undefined,
-                to: filters.to || undefined,
+                from: range.from || undefined,
+                to: range.to || undefined,
               }),
         ]);
         if (cancelled) return;

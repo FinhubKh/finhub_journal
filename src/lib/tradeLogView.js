@@ -95,8 +95,15 @@ function fmtFilterDay(iso, includeYear) {
   });
 }
 
-/** Compact label for the date-range trigger pill ("Any time", "1 Nov – 28 Nov", etc.). */
-export function dateRangeLabel(from, to, now = new Date()) {
+/** { from, to } with the two swapped when both are set and From is after To (YYYY-MM-DD compare). */
+export function orderedDateRange(from, to) {
+  if (from && to && from > to) return { from: to, to: from };
+  return { from, to };
+}
+
+/** Compact label for the date-range trigger pill ("Any time", "1 Nov – 28 Nov", etc.); never reversed. */
+export function dateRangeLabel(rawFrom, rawTo, now = new Date()) {
+  const { from, to } = orderedDateRange(rawFrom, rawTo);
   if (!from && !to) return 'Any time';
   const curYear = String(now.getFullYear());
   const fromYear = from ? from.slice(0, 4) : '';

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { LuCalendar, LuChevronDown } from 'react-icons/lu';
-import { dateRangeLabel, dateRangePresets } from '../../../lib/tradeLogView';
+import { dateRangeLabel, dateRangePresets, orderedDateRange } from '../../../lib/tradeLogView';
 import { Button } from '../../ui/Button';
 import Field from '../../ui/Field';
 import Input from '../../ui/Input';
@@ -46,6 +46,18 @@ export default function DateRangeFilter({ from, to, onChange }) {
     onChange('from', nextFrom);
     onChange('to', nextTo);
   }
+
+  // A From later than To is swapped once the date is entered (on leaving the field or closing
+  // the popover), not on every keystroke: while a year is typed the value passes through
+  // 0002, 0020, 0202... Until then the label and the query (useTradeLog) use the ordered range.
+  function swapIfReversed() {
+    const ordered = orderedDateRange(from, to);
+    if (ordered.from !== from) applyRange(ordered.from, ordered.to);
+  }
+
+  useEffect(() => {
+    if (!open) swapIfReversed();
+  }, [open, from, to]);
 
   return (
     <div className="v2-menu lg-date" ref={rootRef}>
@@ -105,6 +117,7 @@ export default function DateRangeFilter({ from, to, onChange }) {
                 value={from}
                 max={to || undefined}
                 onChange={(e) => onChange('from', e.target.value)}
+                onBlur={swapIfReversed}
               />
             </Field>
             <Field label="To">
@@ -113,6 +126,7 @@ export default function DateRangeFilter({ from, to, onChange }) {
                 value={to}
                 min={from || undefined}
                 onChange={(e) => onChange('to', e.target.value)}
+                onBlur={swapIfReversed}
               />
             </Field>
           </div>

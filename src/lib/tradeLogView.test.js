@@ -10,6 +10,7 @@ import {
   dateRangePresets,
   hasActiveFilters,
   logSubtitle,
+  orderedDateRange,
   pageInfo,
   pagerText,
   resultTone,
@@ -227,5 +228,23 @@ describe('dateRangePresets and dateRangeLabel', () => {
     expect(dateRangeLabel('2026-11-01', '', now)).toBe('From 1 Nov');
     expect(dateRangeLabel('', '2026-11-28', now)).toBe('Until 28 Nov');
     expect(dateRangeLabel('2025-12-20', '2026-01-05', now)).toBe('20 Dec 2025 – 5 Jan 2026');
+  });
+});
+
+describe('date range order', () => {
+  const now = new Date(2026, 10, 28); // 28 Nov 2026
+
+  it('orders a reversed range and leaves open or ordered ranges alone', () => {
+    expect(orderedDateRange('2026-11-28', '2026-11-01')).toEqual({ from: '2026-11-01', to: '2026-11-28' });
+    expect(orderedDateRange('2026-11-01', '2026-11-28')).toEqual({ from: '2026-11-01', to: '2026-11-28' });
+    expect(orderedDateRange('2026-11-05', '2026-11-05')).toEqual({ from: '2026-11-05', to: '2026-11-05' });
+    expect(orderedDateRange('2026-11-05', '')).toEqual({ from: '2026-11-05', to: '' });
+    expect(orderedDateRange('', '2026-11-05')).toEqual({ from: '', to: '2026-11-05' });
+    expect(orderedDateRange('', '')).toEqual({ from: '', to: '' });
+  });
+
+  it('never prints a reversed range', () => {
+    expect(dateRangeLabel('2026-11-28', '2026-11-01', now)).toBe('1 Nov – 28 Nov');
+    expect(dateRangeLabel('2026-01-05', '2025-12-20', now)).toBe('20 Dec 2025 – 5 Jan 2026');
   });
 });

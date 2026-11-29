@@ -230,3 +230,6 @@
   .ov-chips > :last-child { grid-column: 1 / -1; }
   .ov-head__name { font-size: var(--fs-3xl); }
 }
+
+/* Focus target of the top bar's SIAC jump (tabIndex -1): no ring after a mouse click. */
+#v2-overview-siac:focus:not(:focus-visible) { outline: none; }
