@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     apiKey,
     model,
     fallbackModel,
-    // Same rule as isPendingPrediction, which runCalendarPredict applies to these rows again.
+    // Fresh unpredicted + enrichment backlog; runCalendarPredict keeps isPendingPrediction or isPendingEnrichment.
     loadPendingEvents: async ({ minWeekStart, startsAfter, impacts, limit }: {
       minWeekStart: string;
       startsAfter: string;
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     }) => {
       const base = () => db
         .from('economic_events')
-        .select('id,currency,title,starts_at,impact,forecast,previous,actual,predicted_at,week_start')
+        .select('id,currency,title,starts_at,impact,forecast,previous,actual,predicted_at,prediction_about,week_start')
         .in('impact', impacts)
         .order('starts_at', { ascending: true })
         .order('id', { ascending: true });

@@ -5,6 +5,7 @@ import {
   createDeadline,
   indexHistoryByEventKey,
   indexLatestMacro,
+  isPendingEnrichment,
   isPendingPrediction,
   pendingCriteria,
   runCalendarPredict,
@@ -139,6 +140,31 @@ describe('pending events', () => {
     }
     expect(isPendingPrediction(null, criteria)).toBe(false);
   });
+
+  it('accepts predicted rows missing prediction_about regardless of week or start time', () => {
+    const enrich = {
+      ...base,
+      predicted_at: '2026-11-20T06:00:00.000Z',
+      prediction_about: null,
+      starts_at: '2026-01-15T13:30:00.000Z',
+      week_start: '2026-01-12',
+    };
+    expect(isPendingEnrichment(enrich)).toBe(true);
+    expect(isPendingPrediction(enrich, criteria)).toBe(false);
+    expect(isPendingEnrichment({ ...enrich, prediction_about: '  ' })).toBe(true);
+  });
+
+  it('rejects enrichment when not predicted, already enriched, or holiday impact', () => {
+    const enrich = {
+      ...base,
+      predicted_at: '2026-11-20T06:00:00.000Z',
+      prediction_about: null,
+    };
+    expect(isPendingEnrichment({ ...enrich, predicted_at: null })).toBe(false);
+    expect(isPendingEnrichment({ ...enrich, prediction_about: 'Already filled in.' })).toBe(false);
+    expect(isPendingEnrichment({ ...enrich, impact: 'holiday' })).toBe(false);
+    expect(isPendingEnrichment(null)).toBe(false);
+  });
 });
 
 describe('run deadline', () => {
@@ -194,6 +220,54 @@ describe('runCalendarPredict', () => {
       last_error: null,
       last_error_at: null,
     });
+  });
+
+  it('runs Gemini for enrichment backlog rows and saves rich fields', async () => {
+    const enrichEvent = {
+      id: 'USD|Core CPI m/m|2026-01-15T13:30:00.000Z|0',
+      currency: 'USD',
+      title: 'Core CPI m/m',
+      starts_at: '2026-01-15T13:30:00.000Z',
+      impact: 'high',
+      forecast: '0.3%',
+      previous: '0.2%',
+      actual: null,
+      predicted_at: '2026-11-20T06:00:00.000Z',
+      prediction_about: null,
+      week_start: '2026-01-12',
+    };
+    const d = deps({
+      loadPendingEvents: vi.fn(async () => [enrichEvent]),
+      generateBatch: vi.fn(async () => [{
+        id: enrichEvent.id,
+        vs_consensus: 'in_line',
+        prediction: '0.3%',
+        bias: 'bullish',
+        confidence: 'high',
+        rationale: 'Sticky services.',
+        about: 'Core CPI tracks inflation excluding food and energy.',
+        impact: 'A hot print typically supports USD near term.',
+        why: 'Services inflation remains firm versus consensus.',
+        sources: [{ title: 'BLS CPI', url: 'https://www.bls.gov/cpi/' }],
+      }]),
+    });
+    const res = await runCalendarPredict(d);
+    expect(res).toMatchObject({ ok: true, pending: 1, predicted: 1, saved: 1 });
+    expect(d.generateBatch).toHaveBeenCalledTimes(1);
+    expect(d.savePredictions).toHaveBeenCalledWith([{
+      id: enrichEvent.id,
+      prediction: '0.3%',
+      bias: 'bullish',
+      confidence: 'high',
+      rationale: 'Sticky services.',
+      about: 'Core CPI tracks inflation excluding food and energy.',
+      impact: 'A hot print typically supports USD near term.',
+      why: 'Services inflation remains firm versus consensus.',
+      sources: [{ title: 'BLS CPI', url: 'https://www.bls.gov/cpi/' }],
+      model: 'gemini-3.5-flash-lite',
+      forecast: '0.3%',
+      predicted_at: NOW.toISOString(),
+    }]);
   });
 
   it('queries with the pending criteria and never sends started or forecast-less rows to the model', async () => {

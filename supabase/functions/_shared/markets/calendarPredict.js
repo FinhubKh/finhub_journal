@@ -51,6 +51,18 @@ export function isPendingPrediction(event, criteria) {
   return typeof event.week_start === 'string' && event.week_start >= criteria.minWeekStart;
 }
 
+/**
+ * True when `event` needs rich-field backfill: core prediction stored, analysis fields still empty.
+ * No future `starts_at` or current-week guard — backfill includes past releases.
+ */
+export function isPendingEnrichment(event) {
+  if (!event || typeof event !== 'object') return false;
+  if (event.predicted_at == null) return false;
+  const about = event.prediction_about;
+  if (about != null && (typeof about !== 'string' || about.trim() !== '')) return false;
+  return PREDICTABLE_IMPACTS.includes(event.impact);
+}
+
 /** The run's deadline on the injected clock: `expired()` once `budgetMs` has passed since `startMs`. */
 export function createDeadline(now, budgetMs = RUN_DEADLINE_MS, startMs = now().getTime()) {
   const elapsed = () => now().getTime() - startMs;
@@ -222,8 +234,8 @@ function chunk(list, size) {
 }
 
 /**
- * Daily prediction run. Loads pending events (pendingCriteria / isPendingPrediction); pending may
- * include enrichment rows from loadPendingEvents (already predicted, rich fields not yet stored).
+ * Daily prediction run. Pending = isPendingPrediction (fresh) or isPendingEnrichment (backfill).
+ * loadPendingEvents supplies both; unpredictable-impact and forecast-less rows are still dropped.
  * No new batch starts after the run deadline; the status then carries a "Stopped after N of M
  * batches" warning. Public status text is generic (publicAiErrorText); details go to `log` (function logs).
  */
@@ -260,7 +272,9 @@ export async function runCalendarPredict({
   try {
     const criteria = pendingCriteria(runAt);
     const loaded = await loadPendingEvents({ ...criteria, limit: maxEvents });
-    const pending = (loaded || []).filter((e) => isPendingPrediction(e, criteria));
+    const pending = (loaded || []).filter(
+      (e) => isPendingPrediction(e, criteria) || isPendingEnrichment(e),
+    );
 
     if (pending.length === 0) {
       await recordStatus(successPatch(runAt));
