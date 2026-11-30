@@ -69,6 +69,7 @@ describe('navItemForPath', () => {
   it('matches nested paths to their parent item', () => {
     expect(navItemForPath('/v2/dashboard/accounts/42')?.id).toBe('accounts');
     expect(navItemForPath('/v2/dashboard/backtests/abc')?.id).toBe('backtests');
+    expect(navItemForPath('/v2/dashboard/economic-calendar/foo')?.id).toBe('news');
   });
 
   it('does not match prefixes that are not path segments', () => {

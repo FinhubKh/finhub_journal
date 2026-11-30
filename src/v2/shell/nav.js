@@ -37,6 +37,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'log', page: 'log', fill: true },
   { path: 'calendar', page: 'calendar', fill: false },
   { path: 'economic-calendar', page: 'news', fill: false },
+  { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: false },
   { path: 'macro', page: 'macro', fill: false },
   { path: 'checklist', page: 'checklist', fill: true },
   { path: 'compound', page: 'compound', fill: true },
