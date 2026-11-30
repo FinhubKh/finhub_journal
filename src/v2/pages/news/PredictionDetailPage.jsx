@@ -7,6 +7,7 @@ import {
   impactLabel,
   predictionBiasInfo,
   predictionConfidenceLabel,
+  predictionConsensusDisplay,
   viewerTimeZone,
 } from '../../../lib/economicCalendar';
 import { hasRichPrediction, predictionSourcesList } from '../../../lib/predictionDetail';
@@ -18,6 +19,8 @@ import Skeleton from '../../ui/Skeleton';
 import './news.css';
 
 const TZ = viewerTimeZone();
+
+const nonEmptyField = (value) => typeof value === 'string' && value.trim() !== '';
 
 export default function PredictionDetailPage() {
   const { eventId } = useParams();
@@ -63,6 +66,7 @@ export default function PredictionDetailPage() {
 
   const bias = predictionBiasInfo(event.prediction_bias);
   const confidence = predictionConfidenceLabel(event.prediction_confidence);
+  const display = predictionConsensusDisplay(event);
   const rich = hasRichPrediction(event);
   const sources = predictionSourcesList(event.prediction_sources);
 
@@ -87,16 +91,21 @@ export default function PredictionDetailPage() {
           <div className="nw-pred-stat nw-pred-stat--ai">
             <dt>Finhub Intelligent</dt>
             <dd className="num">
-              <span>{event.prediction || '—'}</span>
-              {event.prediction ? (
-                <span
-                  className="nw-pred-tag"
-                  data-bias={event.prediction_bias || 'neutral'}
-                  data-directional={bias.directional || undefined}
-                >
-                  {`${bias.symbol} ${bias.label}`}
-                </span>
-              ) : null}
+              {display ? (
+                <>
+                  {display.symbol ? <span className="nw-pred__vs" aria-hidden="true">{display.symbol}</span> : null}
+                  <span className={display.vs === 'in_line' ? 'nw-pred__inline' : 'nw-pred__val'}>{display.compact}</span>
+                  <span
+                    className="nw-pred-tag"
+                    data-bias={event.prediction_bias || 'neutral'}
+                    data-directional={bias.directional || undefined}
+                  >
+                    {`${bias.symbol} ${bias.label}`}
+                  </span>
+                </>
+              ) : (
+                <span className="nw-pred-empty">—</span>
+              )}
             </dd>
           </div>
           <div className="nw-pred-stat"><dt>Forecast</dt><dd className="num">{event.forecast ?? '—'}</dd></div>
@@ -112,14 +121,18 @@ export default function PredictionDetailPage() {
             <h2 className="nw-detail__section-title">What this is</h2>
             <p className="nw-detail__prose">{event.prediction_about}</p>
           </GlassCard>
-          <GlassCard className="nw-detail__card">
-            <h2 className="nw-detail__section-title">Market impact</h2>
-            <p className="nw-detail__prose">{event.prediction_impact}</p>
-          </GlassCard>
-          <GlassCard className="nw-detail__card">
-            <h2 className="nw-detail__section-title">Why this prediction</h2>
-            <p className="nw-detail__prose">{event.prediction_why}</p>
-          </GlassCard>
+          {nonEmptyField(event.prediction_impact) ? (
+            <GlassCard className="nw-detail__card">
+              <h2 className="nw-detail__section-title">Market impact</h2>
+              <p className="nw-detail__prose">{event.prediction_impact}</p>
+            </GlassCard>
+          ) : null}
+          {nonEmptyField(event.prediction_why) ? (
+            <GlassCard className="nw-detail__card">
+              <h2 className="nw-detail__section-title">Why this prediction</h2>
+              <p className="nw-detail__prose">{event.prediction_why}</p>
+            </GlassCard>
+          ) : null}
           <GlassCard className="nw-detail__card">
             <h2 className="nw-detail__section-title">Sources</h2>
             {sources.length === 0 ? (
