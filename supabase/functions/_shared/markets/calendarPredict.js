@@ -82,8 +82,7 @@ function cleanModelText(value) {
 }
 
 function clipText(raw, max) {
-  if (typeof raw !== 'string') return null;
-  const t = raw.replace(/\s+/g, ' ').trim();
+  const t = cleanModelText(raw);
   if (!t) return null;
   return t.length > max ? `${t.slice(0, max - 3)}...` : t;
 }
@@ -93,7 +92,7 @@ export function sanitizeSources(raw) {
   const out = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const title = typeof item.title === 'string' ? item.title.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+    const title = cleanModelText(item.title).slice(0, 160);
     const url = typeof item.url === 'string' ? item.url.trim() : '';
     if (!title || !/^https?:\/\//i.test(url)) continue;
     try {

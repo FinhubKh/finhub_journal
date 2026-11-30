@@ -493,17 +493,24 @@ describe('sanitizePrediction and helpers', () => {
   });
 
   it('strips URLs and control or bidi characters from the model text', () => {
+    const dirty = 'Firm\u0000 data​.\nVisit www.evil.example or http://a.b/c?key=1 now⁩‪.';
     const out = sanitizePrediction({
       id: 'e1',
       vs_consensus: 'above',
       prediction: '0.4%‮⁦ https://evil.example/x',
       bias: 'neutral',
       confidence: 'low',
-      rationale: 'Firm\u0000 data​.\nVisit www.evil.example or http://a.b/c?key=1 now⁩‪.',
+      rationale: dirty,
+      about: `Core CPI\u0000 https://evil.example — see www.bls.gov for context`,
+      impact: dirty,
+      why: dirty,
     }, byId, 'm', 't');
     expect(out.prediction).toBe('0.4%');
     expect(out.rationale).toBe('Firm data. Visit or now.');
-    for (const text of [out.prediction, out.rationale]) {
+    expect(out.about).toBe('Core CPI — see for context');
+    expect(out.impact).toBe('Firm data. Visit or now.');
+    expect(out.why).toBe('Firm data. Visit or now.');
+    for (const text of [out.prediction, out.rationale, out.about, out.impact, out.why]) {
       expect(text).not.toMatch(/[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩]/);
       expect(text).not.toMatch(/https?:|www\./i);
     }
