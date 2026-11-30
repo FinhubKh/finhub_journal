@@ -1,7 +1,8 @@
 -- Rich Finhub Intelligent analysis fields for economic_events detail page.
+-- Applies on top of 2026-11-29_economic_calendar_predictions_fixes.sql.
 -- Re-runnable. Extends save_economic_predictions so:
---   * first-time predict (predicted_at is null) writes core + rich fields
---   * enrichment (predicted_at set, prediction_about null) writes rich fields only
+--   * first-time predict (predicted_at is null): all 11-29 guards, writes core + rich fields
+--   * enrichment (predicted_at set, prediction_about null): rich fields only (+ coalesce rationale/model)
 --
 -- Run:
 --   supabase db query --linked -f backend/migrations/2026-11-30_economic_calendar_prediction_detail.sql
@@ -41,8 +42,8 @@ begin
     select
       p.id,
       nullif(pg_catalog.btrim(p.prediction), '') as prediction,
-      case when p.bias in ('bullish', 'bearish', 'neutral') then p.bias else 'neutral' end as bias,
-      case when p.confidence in ('low', 'medium', 'high') then p.confidence else 'medium' end as confidence,
+      p.bias,
+      p.confidence,
       nullif(pg_catalog.btrim(p.rationale), '') as rationale,
       nullif(pg_catalog.btrim(p.about), '') as about,
       nullif(pg_catalog.btrim(p.impact), '') as impact,
@@ -53,6 +54,7 @@ begin
         else null
       end as sources,
       nullif(pg_catalog.btrim(p.model), '') as model,
+      nullif(p.forecast, '') as forecast,
       coalesce(p.predicted_at, pg_catalog.now()) as predicted_at
     from pg_catalog.jsonb_to_recordset(p_predictions) as p(
       id text,
@@ -65,9 +67,10 @@ begin
       why text,
       sources jsonb,
       model text,
+      forecast text,
       predicted_at timestamptz
     )
-    where p.id is not null and nullif(pg_catalog.btrim(p.prediction), '') is not null
+    where p.id is not null
   )
   update public.economic_events as t
   set
@@ -80,11 +83,32 @@ begin
     prediction_why = coalesce(i.why, t.prediction_why),
     prediction_sources = coalesce(i.sources, t.prediction_sources),
     prediction_model = coalesce(i.model, t.prediction_model),
+    prediction_forecast = case when t.predicted_at is null then i.forecast else t.prediction_forecast end,
     predicted_at = case when t.predicted_at is null then i.predicted_at else t.predicted_at end,
     updated_at = pg_catalog.now()
   from incoming i
   where t.id = i.id
-    and (t.predicted_at is null or t.prediction_about is null);
+    and (
+      (
+        t.predicted_at is null
+        and i.prediction is not null
+        and pg_catalog.length(i.prediction) <= 64
+        and (i.rationale is null or pg_catalog.length(i.rationale) <= 500)
+        and i.bias in ('bullish', 'bearish', 'neutral')
+        and i.confidence in ('low', 'medium', 'high')
+        and i.forecast is not null
+        and t.forecast = i.forecast
+        and t.actual is null
+        and t.starts_at > pg_catalog.now()
+        and i.predicted_at < t.starts_at
+      )
+      or (
+        t.predicted_at is not null
+        and t.prediction_about is null
+        and i.prediction is not null
+        and (i.rationale is null or pg_catalog.length(i.rationale) <= 500)
+      )
+    );
   get diagnostics n_saved = row_count;
 
   return pg_catalog.jsonb_build_object('saved', n_saved);

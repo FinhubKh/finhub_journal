@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks the economic calendar prediction detail migration on a throwaway Postgres 17:
 # stubs -> base economic_calendar_macro migration -> 2026-11-28 predictions migration twice ->
-# 2026-11-30 prediction detail migration twice -> checks.sql.
+# 2026-11-29 predictions fixes migration twice -> 2026-11-30 prediction detail migration twice ->
+# checks.sql.
 # Usage (from anywhere): sh backend/migrations/tests/economic_calendar_prediction_detail/run.sh
 #
 # The server listens on 127.0.0.1 only, on a free port (never 5432), with no Unix socket. Its
@@ -13,6 +14,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../../.." && pwd)"
 BASE_MIGRATION="$REPO/backend/migrations/2026-11-28_economic_calendar_macro.sql"
 PRED_MIGRATION="$REPO/backend/migrations/2026-11-28_economic_calendar_predictions.sql"
+FIX_MIGRATION="$REPO/backend/migrations/2026-11-29_economic_calendar_predictions_fixes.sql"
 DETAIL_MIGRATION="$REPO/backend/migrations/2026-11-30_economic_calendar_prediction_detail.sql"
 STUBS="$REPO/backend/migrations/tests/economic_calendar_macro/stubs.sql"
 PG="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
@@ -54,6 +56,10 @@ echo "predictions migration, first run"
 $PSQL -f "$PRED_MIGRATION"
 echo "predictions migration, second run"
 $PSQL -c "set client_min_messages = warning" -f "$PRED_MIGRATION"
+echo "predictions fixes migration, first run"
+$PSQL -f "$FIX_MIGRATION"
+echo "predictions fixes migration, second run"
+$PSQL -c "set client_min_messages = warning" -f "$FIX_MIGRATION"
 echo "prediction detail migration, first run"
 $PSQL -f "$DETAIL_MIGRATION"
 echo "prediction detail migration, second run"

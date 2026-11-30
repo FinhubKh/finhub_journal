@@ -1,11 +1,12 @@
 -- Checks for backend/migrations/2026-11-30_economic_calendar_prediction_detail.sql.
+-- Upcoming events use 2099 weeks so 11-29 started/forecast guards stay stable across run dates.
 
 set role service_role;
-select public.replace_economic_week('2026-11-22', '[
-  {"id":"USD|Core CPI m/m|2026-11-25T13:30:00.000Z|0","currency":"USD","title":"Core CPI m/m",
-   "starts_at":"2026-11-25T13:30:00.000Z","impact":"high","forecast":"0.3%","previous":"0.2%"},
-  {"id":"EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0","currency":"EUR","title":"German Ifo Business Climate",
-   "starts_at":"2026-11-24T09:00:00.000Z","impact":"medium","forecast":"86.0","previous":"85.8"}
+select public.replace_economic_week('2099-01-04', '[
+  {"id":"USD|Detail CPI|2099-01-06T13:30:00.000Z|0","currency":"USD","title":"Detail CPI",
+   "starts_at":"2099-01-06T13:30:00.000Z","impact":"high","forecast":"0.3%","previous":"0.2%"},
+  {"id":"EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0","currency":"EUR","title":"Detail Ifo",
+   "starts_at":"2099-01-07T09:00:00.000Z","impact":"medium","forecast":"86.0","previous":"85.8"}
 ]'::jsonb);
 reset role;
 
@@ -32,14 +33,14 @@ begin
   end loop;
 end $$;
 
--- 2. service_role: first-time predict writes core + rich fields.
+-- 2. service_role: first-time predict (11-29 guards) writes core + rich fields.
 set role service_role;
 do $$
 declare res jsonb;
 begin
   res := public.save_economic_predictions('[
-    {"id":"USD|Core CPI m/m|2026-11-25T13:30:00.000Z|0","prediction":"0.3%","bias":"bullish","confidence":"high",
-     "rationale":"Services remain firm.","model":"gemini-3-flash-preview",
+    {"id":"USD|Detail CPI|2099-01-06T13:30:00.000Z|0","prediction":"0.3%","bias":"bullish","confidence":"high",
+     "rationale":"Services remain firm.","model":"gemini-3-flash-preview","forecast":"0.3%",
      "about":"Core CPI tracks services and goods ex food and energy.",
      "impact":"Higher-than-forecast CPI can weigh on risk appetite.",
      "why":"Sticky services keep inflation elevated.",
@@ -49,35 +50,42 @@ begin
     raise exception 'expected saved=1 on first predict, got %', res;
   end if;
 
-  if (select prediction_about from public.economic_events where id = 'USD|Core CPI m/m|2026-11-25T13:30:00.000Z|0')
+  if (select prediction_forecast from public.economic_events where id = 'USD|Detail CPI|2099-01-06T13:30:00.000Z|0')
+     is distinct from '0.3%' then
+    raise exception 'prediction_forecast not saved on first predict';
+  end if;
+  if (select prediction_about from public.economic_events where id = 'USD|Detail CPI|2099-01-06T13:30:00.000Z|0')
      is distinct from 'Core CPI tracks services and goods ex food and energy.' then
     raise exception 'prediction_about not saved on first predict';
   end if;
-  if (select prediction_sources from public.economic_events where id = 'USD|Core CPI m/m|2026-11-25T13:30:00.000Z|0')
+  if (select prediction_sources from public.economic_events where id = 'USD|Detail CPI|2099-01-06T13:30:00.000Z|0')
      is distinct from '[{"title": "BLS", "url": "https://www.bls.gov"}]'::jsonb then
     raise exception 'prediction_sources not saved on first predict';
   end if;
+
+  -- Already predicted: no second first-time write even with matching forecast.
+  res := public.save_economic_predictions('[
+    {"id":"USD|Detail CPI|2099-01-06T13:30:00.000Z|0","prediction":"9.9%","bias":"bearish","confidence":"low","forecast":"0.3%"}
+  ]'::jsonb);
+  if res <> '{"saved": 0}'::jsonb then
+    raise exception 'expected saved=0 when core exists and about is set, got %', res;
+  end if;
 end $$;
 
--- 3. Core-only first predict on a fresh row, then enrichment without overwriting core.
-select public.replace_economic_week('2026-11-22', '[
-  {"id":"EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0","currency":"EUR","title":"German Ifo Business Climate",
-   "starts_at":"2026-11-24T09:00:00.000Z","impact":"medium","forecast":"86.0","previous":"85.8"}
-]'::jsonb);
-
+-- 3. Core-only first predict, then enrichment without overwriting core or prediction_forecast.
 do $$
 declare res jsonb;
 begin
   res := public.save_economic_predictions('[
-    {"id":"EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0","prediction":"86.2","bias":"neutral","confidence":"medium",
-     "rationale":"Stable survey trend.","model":"gemini-3-flash-preview"}
+    {"id":"EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0","prediction":"86.2","bias":"neutral","confidence":"medium",
+     "rationale":"Stable survey trend.","model":"gemini-3-flash-preview","forecast":"86.0"}
   ]'::jsonb);
   if res <> '{"saved": 1}'::jsonb then
     raise exception 'expected saved=1 on core-only first predict, got %', res;
   end if;
 
   res := public.save_economic_predictions('[
-    {"id":"EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0","prediction":"99.9","bias":"bearish","confidence":"low",
+    {"id":"EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0","prediction":"99.9","bias":"bearish","confidence":"low",
      "rationale":"Should not replace core.","model":"other-model",
      "about":"Ifo surveys German business sentiment.",
      "impact":"Weaker Ifo can pressure EUR crosses.",
@@ -89,19 +97,23 @@ begin
   end if;
 
   if (select prediction || '|' || prediction_bias || '|' || prediction_confidence
-      from public.economic_events where id = 'EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0')
+      from public.economic_events where id = 'EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0')
      is distinct from '86.2|neutral|medium' then
     raise exception 'enrichment overwrote core prediction fields';
   end if;
 
-  if (select prediction_about from public.economic_events where id = 'EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0')
+  if (select prediction_forecast from public.economic_events where id = 'EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0')
+     is distinct from '86.0' then
+    raise exception 'enrichment overwrote prediction_forecast';
+  end if;
+
+  if (select prediction_about from public.economic_events where id = 'EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0')
      is distinct from 'Ifo surveys German business sentiment.' then
     raise exception 'enrichment did not write prediction_about';
   end if;
 
-  -- Fully enriched row must not accept another save.
   res := public.save_economic_predictions('[
-    {"id":"EUR|German Ifo Business Climate|2026-11-24T09:00:00.000Z|0","prediction":"1.0","bias":"bearish","confidence":"low",
+    {"id":"EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0","prediction":"1.0","bias":"bearish","confidence":"low",
      "about":"Different about."}
   ]'::jsonb);
   if res <> '{"saved": 0}'::jsonb then
