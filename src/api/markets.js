@@ -27,6 +27,10 @@ const PREDICTION_SELECT = [
   'prediction_bias',
   'prediction_confidence',
   'prediction_rationale',
+  'prediction_about',
+  'prediction_impact',
+  'prediction_why',
+  'prediction_sources',
   'predicted_at',
 ].join(',');
 
@@ -69,6 +73,13 @@ async function getEventRows(querySuffix) {
     if (!next) throw err;
     eventSelectMode = next;
   }
+}
+
+/** One economic_events row by id, or null if missing. */
+export async function fetchEconomicEvent(id) {
+  if (!id) return null;
+  const rows = await getEventRows(`id=eq.${encodeURIComponent(id)}&limit=1`);
+  return rows[0] ?? null;
 }
 
 /** Events of one Forex Factory week ('YYYY-MM-DD' Sunday), oldest first. */
