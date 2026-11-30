@@ -120,6 +120,36 @@ begin
     raise exception 'expected saved=0 on fully enriched row, got %', res;
   end if;
 end $$;
+
+-- 4. replace_economic_week clears rich fields when the forecast goes stale.
+do $$
+declare r record;
+begin
+  perform public.replace_economic_week('2099-01-04', '[
+    {"id":"USD|Detail CPI|2099-01-06T13:30:00.000Z|0","currency":"USD","title":"Detail CPI",
+     "starts_at":"2099-01-06T13:30:00.000Z","impact":"high","forecast":"0.4%","previous":"0.2%"},
+    {"id":"EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0","currency":"EUR","title":"Detail Ifo",
+     "starts_at":"2099-01-07T09:00:00.000Z","impact":"medium","forecast":"86.0","previous":"85.8"}
+  ]'::jsonb);
+
+  select * into r from public.economic_events where id = 'USD|Detail CPI|2099-01-06T13:30:00.000Z|0';
+  if r.forecast is distinct from '0.4%' then
+    raise exception 'the new forecast was not stored';
+  end if;
+  if r.prediction is not null or r.prediction_bias is not null or r.prediction_confidence is not null
+     or r.prediction_rationale is not null or r.prediction_model is not null or r.prediction_forecast is not null
+     or r.predicted_at is not null
+     or r.prediction_about is not null or r.prediction_impact is not null
+     or r.prediction_why is not null or r.prediction_sources is not null then
+    raise exception 'a changed forecast did not clear prediction columns: %', row_to_json(r);
+  end if;
+
+  -- EUR row in the same week (unchanged forecast) keeps its enriched prediction.
+  if (select prediction_about from public.economic_events where id = 'EUR|Detail Ifo|2099-01-07T09:00:00.000Z|0')
+     is distinct from 'Ifo surveys German business sentiment.' then
+    raise exception 'unchanged forecast cleared another event''s rich fields';
+  end if;
+end $$;
 reset role;
 
 select 'all prediction detail migration checks passed' as result;
