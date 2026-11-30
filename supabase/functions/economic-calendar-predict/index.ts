@@ -4,6 +4,10 @@
 // forecast, starting after now, this week or later: calendarPredict.js pendingCriteria) and save
 // them via public.save_economic_predictions. A prediction is cleared again by
 // replace_economic_week when the event's forecast changes, so the next run predicts it anew.
+// Enrichment backfill is intentional: rows that already have a core prediction but lack rich
+// fields (prediction_about, etc.) are loaded after fresh unpredicted rows; Gemini may run again
+// for them. save_economic_predictions does not overwrite core prediction fields when predicted_at
+// is already set.
 // Called by the cron job only, with the x-sync-secret header (MARKETS_SYNC_SECRET).
 // Requires GEMINI_API_KEY; optional GEMINI_MODEL / GEMINI_FALLBACK_MODEL override the models.
 // ============================================================
@@ -36,20 +40,42 @@ Deno.serve(async (req) => {
       impacts: string[];
       limit: number;
     }) => {
-      const { data, error } = await db
+      const base = () => db
         .from('economic_events')
         .select('id,currency,title,starts_at,impact,forecast,previous,actual,predicted_at,week_start')
+        .in('impact', impacts)
+        .order('starts_at', { ascending: true })
+        .order('id', { ascending: true });
+
+      const { data: fresh, error: e1 } = await base()
         .is('predicted_at', null)
         .is('actual', null)
         .not('forecast', 'is', null)
-        .in('impact', impacts)
         .gt('starts_at', startsAfter)
         .gte('week_start', minWeekStart)
-        .order('starts_at', { ascending: true })
-        .order('id', { ascending: true })
         .limit(limit);
-      if (error) throw new Error(error.message);
-      return data ?? [];
+      if (e1) throw new Error(e1.message);
+
+      const remaining = Math.max(0, limit - (fresh?.length ?? 0));
+      let enrich: typeof fresh = [];
+      if (remaining > 0) {
+        // Full backfill: any predicted row still missing analysis (including past weeks).
+        const { data, error: e2 } = await base()
+          .not('predicted_at', 'is', null)
+          .is('prediction_about', null)
+          .limit(remaining);
+        if (e2) throw new Error(e2.message);
+        enrich = data ?? [];
+      }
+
+      const seen = new Set<string>();
+      const out = [];
+      for (const row of [...(fresh ?? []), ...enrich]) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        out.push(row);
+      }
+      return out;
     },
     loadHistory: async ({ currencies, titles }: { currencies: string[]; titles: string[] }) => {
       if (!currencies.length || !titles.length) return [];

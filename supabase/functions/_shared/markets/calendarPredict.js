@@ -222,10 +222,10 @@ function chunk(list, size) {
 }
 
 /**
- * Daily prediction run. Loads only pending events (pendingCriteria / isPendingPrediction), so
- * each event is predicted once, from its current forecast, before it starts. No new batch starts
- * after the run deadline; the status then carries a "Stopped after N of M batches" warning.
- * Public status text is generic (publicAiErrorText); details go to `log` (function logs).
+ * Daily prediction run. Loads pending events (pendingCriteria / isPendingPrediction); pending may
+ * include enrichment rows from loadPendingEvents (already predicted, rich fields not yet stored).
+ * No new batch starts after the run deadline; the status then carries a "Stopped after N of M
+ * batches" warning. Public status text is generic (publicAiErrorText); details go to `log` (function logs).
  */
 export async function runCalendarPredict({
   apiKey,
