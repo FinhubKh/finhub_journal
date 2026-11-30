@@ -9,6 +9,8 @@ export default function OverviewSkeleton() {
         <Skeleton />
         <Skeleton />
         <Skeleton />
+        <Skeleton />
+        <Skeleton />
       </div>
       <div className="ov-row" style={{ marginTop: 12 }}>
         <Skeleton height={340} />

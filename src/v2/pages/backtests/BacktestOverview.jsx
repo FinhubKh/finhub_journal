@@ -16,7 +16,7 @@ export default function BacktestOverview({ meta, daily, currency }) {
   const m = useMemo(() => computeBacktestMetrics(meta, daily), [meta, daily]);
   return (
     <>
-      <div className="ov-kpis">
+      <div className="ov-kpis ov-kpis--4">
         <Kpi
           label="Ending balance"
           value={fmtBalance(m.endingBalance, currency)}

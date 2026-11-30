@@ -6,6 +6,7 @@ import { useAccountActions } from '../hooks/useAccountActions';
 import { accountLimitPrompt, accountSummary, removeAccountPrompt, siacBadge } from '../lib/accountView';
 import { AccountFormModal } from '../components/settings/TradingAccountsManager';
 import { SiacStatusPill } from '../components/settings/SiacChecklist';
+import { SIAC_ENABLED } from '../lib/siacView';
 import {
   btnPrimary, card, dashboardPageWideFull, emptyState,
 } from '../lib/ui';
@@ -69,7 +70,7 @@ function ChevronIcon() {
 }
 
 function AccountListCard({ account, onOpen, onEdit, onDelete, busy }) {
-  const siacStatus = siacBadge(account).status;
+  const siacStatus = SIAC_ENABLED ? siacBadge(account).status : null;
 
   return (
     <div
@@ -90,7 +91,7 @@ function AccountListCard({ account, onOpen, onEdit, onDelete, busy }) {
             <h3 className="truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
               {account.name}
             </h3>
-            <SiacStatusPill status={siacStatus} />
+            {siacStatus ? <SiacStatusPill status={siacStatus} /> : null}
           </div>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             {accountSummary(account)}

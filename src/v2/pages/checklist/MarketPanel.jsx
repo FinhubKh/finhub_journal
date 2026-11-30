@@ -7,7 +7,7 @@ import Seg from '../../ui/Seg';
 
 const OPTIONS = MARKET_SYMBOLS.map((s) => ({ id: s.id, label: s.label }));
 
-/** TradingView chart with a symbol switch, fullscreen and hide. */
+/** TradingView chart with a symbol switch and fullscreen. Optional `onHide` for embed layouts. */
 export default function MarketPanel({ onHide }) {
   const chart = useMarketChart();
   const [full, setFull] = useState(false);
@@ -40,7 +40,7 @@ export default function MarketPanel({ onHide }) {
         <IconButton label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => setFull((v) => !v)}>
           {full ? <LuMinimize2 aria-hidden="true" /> : <LuMaximize2 aria-hidden="true" />}
         </IconButton>
-        {!full ? (
+        {!full && onHide ? (
           <IconButton label="Hide market" onClick={onHide}>
             <LuX aria-hidden="true" />
           </IconButton>

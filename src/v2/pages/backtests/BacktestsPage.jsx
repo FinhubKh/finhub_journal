@@ -35,7 +35,7 @@ export default function BacktestsPage() {
     body = (
       <div className="bt-grid" aria-busy="true" aria-live="polite">
         <span className="sr-only">Loading strategies…</span>
-        {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={232} />)}
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={220} />)}
       </div>
     );
   } else if (list.error) {
@@ -77,10 +77,10 @@ export default function BacktestsPage() {
           <p className="bt-head__sub">
             {list.loading ? 'Loading strategies…' : null}
             {!list.loading && count === 0
-              ? 'Create a strategy, then open it to upload an MT5 HTML report to analyze your performance.'
+              ? 'Create a strategy, then upload an MT5 Strategy Tester HTML report to review performance.'
               : null}
             {!list.loading && count > 0
-              ? `${count} of ${list.max} strategies · upload an MT5 HTML report on each strategy`
+              ? `${count} of ${list.max} strategies · click a card to open details or upload a report`
               : null}
           </p>
         </div>

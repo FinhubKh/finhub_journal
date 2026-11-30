@@ -6,12 +6,14 @@ import Modal from '../ui/Modal';
 import './controls.css';
 
 /**
- * Investor-sync progress. `stage` mirrors investor_credentials.sync_stage. Escape, the scrim,
- * the close button and "Continue in background" all call onBackground: the sync keeps running.
+ * Investor-sync / connect-verify progress. `stage` mirrors investor_credentials.sync_stage
+ * (or `connecting` while Connect verifies the login). Escape, the scrim, the close button and
+ * "Continue in background" all call onBackground: the job keeps running.
+ * `kind`: 'sync' | 'verify'.
  */
-export default function SyncProgressModal({ open, accountName, stage, platform, onBackground }) {
+export default function SyncProgressModal({ open, accountName, stage, platform, onBackground, kind = 'sync' }) {
   const leadId = useId();
-  const copy = syncProgressCopy(accountName, platform);
+  const copy = syncProgressCopy(accountName, platform, kind);
   const steps = syncSteps(stage, platform);
 
   return (

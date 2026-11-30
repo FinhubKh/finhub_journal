@@ -3,6 +3,8 @@ import { useAdminAccountDetail, useAdminUserDetail } from '../../../hooks/useAdm
 import { useUserLimitsForm } from '../../../hooks/useAdminLimits';
 import { LIMITS_COPY, MAX_LIMIT, defaultLimitPlaceholder } from '../../../lib/adminLimits';
 import { DETAIL_COPY } from '../../../lib/adminView';
+import { SIAC_ENABLED } from '../../../lib/siacView';
+import { TEAMS_ENABLED } from '../../../lib/teams';
 import { Button } from '../../ui/Button';
 import Field from '../../ui/Field';
 import Input from '../../ui/Input';
@@ -120,7 +122,7 @@ export function UserDetailModal({
                   <thead>
                     <tr>
                       <th>Account</th>
-                      <th>SIAC</th>
+                      {SIAC_ENABLED ? <th>SIAC</th> : null}
                       <th className="is-num">Trades</th>
                       <th className="is-num">PnL</th>
                       <th className="is-num" aria-label="Actions" />
@@ -133,7 +135,7 @@ export function UserDetailModal({
                           <div className="ad-strong">{a.name}</div>
                           <div className="ad-sub">{a.meta}</div>
                         </td>
-                        <td>{a.siac}</td>
+                        {SIAC_ENABLED ? <td>{a.siac}</td> : null}
                         <td className="is-num">{a.trades}</td>
                         <td className="is-num"><span className="ad-pnl" data-tone={a.pnlTone}>{a.pnl}</span></td>
                         <td className="is-num">
@@ -147,23 +149,25 @@ export function UserDetailModal({
             )}
           </Section>
 
-          <Section title={`Teams (${view.teams.length})`}>
-            {view.teams.length === 0 ? (
-              <p className="ad-none">{DETAIL_COPY.noTeams}</p>
-            ) : (
-              <ul className="ad-list ad-inset">
-                {view.teams.map((t) => (
-                  <li key={t.id} className="ad-list__row">
-                    <div>
-                      <div className="ad-strong">{t.name}</div>
-                      <div className="ad-sub">{t.meta}</div>
-                    </div>
-                    <span className="ad-sub">{t.joined}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
+          {TEAMS_ENABLED ? (
+            <Section title={`Teams (${view.teams.length})`}>
+              {view.teams.length === 0 ? (
+                <p className="ad-none">{DETAIL_COPY.noTeams}</p>
+              ) : (
+                <ul className="ad-list ad-inset">
+                  {view.teams.map((t) => (
+                    <li key={t.id} className="ad-list__row">
+                      <div>
+                        <div className="ad-strong">{t.name}</div>
+                        <div className="ad-sub">{t.meta}</div>
+                      </div>
+                      <span className="ad-sub">{t.joined}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          ) : null}
         </div>
       ) : null}
     </Modal>
@@ -214,11 +218,13 @@ export function AccountDetailModal({ accountId, busyId, onClose, onOpenOwner, on
               <StatGrid items={view.performance} />
             </div>
           </Section>
-          <Section title="SIAC eligibility">
-            <div className="ad-well">
-              <StatGrid items={view.siac} />
-            </div>
-          </Section>
+          {SIAC_ENABLED ? (
+            <Section title="SIAC eligibility">
+              <div className="ad-well">
+                <StatGrid items={view.siac} />
+              </div>
+            </Section>
+          ) : null}
           <Section title={`All trades (${view.trades.length})`}>
             {view.trades.length === 0 ? (
               <p className="ad-none">{DETAIL_COPY.noTrades}</p>

@@ -53,8 +53,8 @@ button:active { transform: scale(0.97); }
   --brown-bar:   #b45309;
   --brown-bg:    rgba(180,83,9,0.12);
   --gold:        #d97706;
-  --green:       #7c3aed;
-  --red:         #ff0000;
+  --green:       #16a34a;
+  --red:         #e11d48;
   --white:       #ffffff;
 
 
@@ -113,10 +113,10 @@ button:active { transform: scale(0.97); }
   --ink5:     #333333;
 
   /* Aurora accents on dark */
-  --olive:     #4ade80;
-  --olive-bar: #4ade80;
-  --olive-bg:  rgba(74,222,128,0.10);
-  --olive-dim: #22c55e;
+  --olive:     #a78bfa;
+  --olive-bar: #8b5cf6;
+  --olive-bg:  rgba(167,139,250,0.14);
+  --olive-dim: #7c3aed;
 
   --blue:      #60a5fa;
   --blue-bg:   rgba(96,165,250,0.12);
@@ -124,7 +124,7 @@ button:active { transform: scale(0.97); }
   --amber-bg:  rgba(251,191,36,0.12);
   --purple:    #a78bfa;
   --purple-bg: rgba(167,139,250,0.14);
-  --rose:      #ff0015;
+  --rose:      #fb7185;
   --rose-bg:   rgba(244,114,182,0.14);
   --teal:      #22d3ee;
   --teal-bg:   rgba(34,211,238,0.12);
@@ -146,8 +146,8 @@ button:active { transform: scale(0.97); }
   --shadow-md: 0 4px 16px rgba(0,0,0,0.55);
   --shadow-lg: 0 16px 48px rgba(0,0,0,0.6);
 
-  --green: #5eead4;
-  --red:   #f472b6;
+  --green: #4ade80;
+  --red:   #fb7185;
   --gold:  #fbbf24;
 
   --glass-bg:      rgba(20,23,38,0.42);
@@ -219,20 +219,20 @@ button:active { transform: scale(0.97); }
   background-color: #222222 !important;
 }
 
-/* Precise Dark Mode Accent Mapping: Replace violet highlights with emerald green #4ade80 */
+/* Keep the violet brand accent consistent across light and dark themes. */
 [data-theme="dark"] .text-violet-600,
 [data-theme="dark"] .text-violet-700,
 [data-theme="dark"] .text-violet-500,
 [data-theme="dark"] .hover\:text-violet-600:hover,
 [data-theme="dark"] .hover\:text-violet-700:hover {
-  color: #4ade80 !important;
+  color: #a78bfa !important;
 }
 
 [data-theme="dark"] .bg-violet-600,
 [data-theme="dark"] .bg-violet-500,
 [data-theme="dark"] .hover\:bg-violet-500:hover,
 [data-theme="dark"] .hover\:bg-violet-600:hover {
-  background-color: #22c55e !important;
+  background-color: #7c3aed !important;
   color: #ffffff !important;
 }
 
@@ -240,14 +240,14 @@ button:active { transform: scale(0.97); }
 [data-theme="dark"] .bg-violet-50,
 [data-theme="dark"] .hover\:bg-violet-50:hover,
 [data-theme="dark"] .hover\:bg-violet-100:hover {
-  background-color: rgba(74, 222, 128, 0.14) !important;
+  background-color: rgba(167, 139, 250, 0.14) !important;
 }
 
 [data-theme="dark"] .border-violet-600,
 [data-theme="dark"] .border-violet-300,
 [data-theme="dark"] .border-violet-200,
 [data-theme="dark"] .focus\:border-violet-500:focus {
-  border-color: rgba(74, 222, 128, 0.4) !important;
+  border-color: rgba(167, 139, 250, 0.45) !important;
 }
 
 /* Loss / Rose Dark Mode mapping */
@@ -1826,14 +1826,14 @@ html, body {
   border-color: rgba(255,255,255,0.05);
 }
 
-/* ── Dark mode: active tab indicator green ── */
+/* ── Dark mode: active tab indicator ── */
 [data-theme="dark"] .tab-btn.active {
-  color: #4ade80;
-  border-left-color: #4ade80;
-  border-bottom-color: #4ade80;
+  color: #a78bfa;
+  border-left-color: #a78bfa;
+  border-bottom-color: #a78bfa;
 }
 
-/* ── Dark mode: submit / add buttons → green ── */
+/* ── Dark mode: primary actions ── */
 [data-theme="dark"] .submit-btn,
 [data-theme="dark"] .auth-btn {
   background: #a78bfa;
@@ -1869,13 +1869,13 @@ html, body {
 
 /* ── Dark mode: add/text buttons ── */
 [data-theme="dark"] .add-btn {
-  color: #4ade80;
-  background: rgba(74,222,128,0.08);
-  border-color: rgba(74,222,128,0.3);
+  color: #a78bfa;
+  background: rgba(167,139,250,0.10);
+  border-color: rgba(167,139,250,0.35);
 }
 [data-theme="dark"] .add-btn:hover {
-  background: #4ade80;
-  color: #0b0b0b;
+  background: #7c3aed;
+  color: #ffffff;
 }
 
 /* ── Dark mode: result buttons ── */
@@ -1908,8 +1908,8 @@ html, body {
 
 /* ── Dark mode: complete banner ── */
 [data-theme="dark"] .complete-banner {
-  background: linear-gradient(135deg, #166534, #15803d);
-  box-shadow: 0 4px 16px rgba(74,222,128,0.2);
+  background: linear-gradient(135deg, #6d28d9, #7c3aed);
+  box-shadow: 0 4px 16px rgba(124,58,237,0.2);
 }
 
 /* ── Dark mode: dark toggle hover ── */
@@ -1941,9 +1941,9 @@ html, body {
 /* ── Dark mode: metric icon accent ── */
 [data-theme="dark"] .dash-icon-green  { background: rgba(74,222,128,0.12); color: #4ade80; }
 [data-theme="dark"] .dash-icon-red    { background: rgba(248,113,113,0.12); color: #f87171; }
-[data-theme="dark"] .dash-icon-blue   { background: rgba(74,222,128,0.10); color: #4ade80; }
-[data-theme="dark"] .dash-icon-purple { background: rgba(74,222,128,0.10); color: #4ade80; }
-[data-theme="dark"] .dash-icon-amber  { background: rgba(74,222,128,0.10); color: #4ade80; }
+[data-theme="dark"] .dash-icon-blue   { background: rgba(96,165,250,0.12); color: #60a5fa; }
+[data-theme="dark"] .dash-icon-purple { background: rgba(167,139,250,0.14); color: #a78bfa; }
+[data-theme="dark"] .dash-icon-amber  { background: rgba(251,191,36,0.12); color: #fbbf24; }
 
 /* ── Dark mode: stats chart wrap ── */
 [data-theme="dark"] .stats-chart-wrap canvas {
@@ -1964,11 +1964,11 @@ html, body {
 }
 .auth-back-link:hover { color: var(--olive); }
 
-/* ── Dashboard (#main-app) — flat violet light UI, matches auth + landing ── */
+/* ── Dashboard (#main-app) — shared classic surface tokens ── */
 #main-app {
   font-family: var(--font-sans);
-  color: #18181b;
-  background: #fafafa;
+  color: var(--text);
+  background: var(--bg);
 }
 
 #main-app nav button:active {
@@ -1995,21 +1995,21 @@ html, body {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
-  border: 1px solid #e4e4e7;
+  border: 1px solid var(--border);
   border-radius: 16px;
-  background: #ffffff;
+  background: var(--surface);
 }
 
 #main-app .card:hover,
 #main-app .ov-tile:hover {
   transform: none;
   box-shadow: none;
-  border-color: #e4e4e7;
+  border-color: var(--border);
 }
 
 #main-app .card-hd {
-  background: #ffffff;
-  border-bottom: 1px solid #f4f4f5;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border2);
   padding: 14px 18px;
 }
 
@@ -2018,7 +2018,7 @@ html, body {
   font-family: var(--font-sans);
   font-size: 15px;
   font-weight: 600;
-  color: #18181b;
+  color: var(--text);
   font-style: normal;
   letter-spacing: -0.01em;
 }
@@ -2035,7 +2035,7 @@ html, body {
   text-transform: none;
   letter-spacing: normal;
   font-size: 12px;
-  color: #71717a;
+  color: var(--text3);
 }
 
 #main-app .settings-section-label {
@@ -2043,28 +2043,28 @@ html, body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #a1a1aa;
+  color: var(--text4);
   margin-bottom: 8px;
 }
 
 #main-app .form-input,
 #main-app select.form-input {
-  background: #ffffff;
-  border: 1px solid #e4e4e7;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px 14px;
   font-size: 14px;
-  color: #18181b;
+  color: var(--text);
 }
 
 #main-app .form-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
+  border-color: var(--olive);
+  box-shadow: 0 0 0 3px var(--olive-bg);
 }
 
 #main-app .submit-btn,
 #main-app .add-btn {
-  background: #7c3aed;
+  background: var(--olive);
   border: none;
   border-radius: 12px;
   font-family: var(--font-sans);
@@ -2075,7 +2075,7 @@ html, body {
 
 #main-app .submit-btn:hover,
 #main-app .add-btn:hover {
-  background: #6d28d9;
+  background: var(--olive-dim);
   color: #fff;
 }
 
@@ -2091,7 +2091,7 @@ html, body {
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
-  color: #7c3aed;
+  color: var(--olive);
 }
 
 #main-app .result-btn {
@@ -2101,18 +2101,23 @@ html, body {
   font-weight: 500;
   letter-spacing: normal;
   text-transform: none;
-  background: #fafafa;
-  border-color: #e4e4e7;
+  background: var(--surface2);
+  border-color: var(--border);
 }
 
 #main-app .result-btn.win.selected {
-  background: rgba(124, 58, 237, 0.08);
-  border-color: #7c3aed;
-  color: #7c3aed;
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  border-color: var(--green);
+  color: var(--green);
 }
 
 #main-app .ov-tile::before {
-  background: #7c3aed;
+  background: var(--olive);
+}
+
+#main-app .ov-tile[data-tone="pnl"]::before,
+#main-app .ov-tile[data-tone="win"]::before {
+  background: var(--green);
 }
 
 #main-app .ov-tile[data-tone="loss"]::before,
@@ -2121,23 +2126,23 @@ html, body {
 }
 
 #main-app .ov-tile--hero {
-  background: #ffffff;
+  background: var(--surface);
 }
 
-#main-app .win-col { color: #7c3aed !important; }
-#main-app .loss-col { color: #e11d48 !important; }
+#main-app .win-col { color: var(--green) !important; }
+#main-app .loss-col { color: var(--red) !important; }
 
 #main-app .prog-num {
-  color: #7c3aed;
+  color: var(--olive);
   font-weight: 700;
 }
 
 #main-app .prog-fill {
-  background: linear-gradient(90deg, #6d28d9, #7c3aed, #8b5cf6);
+  background: linear-gradient(90deg, var(--olive-dim), var(--olive), var(--olive-bar));
 }
 
 #main-app .complete-banner {
-  background: linear-gradient(135deg, #6d28d9, #7c3aed);
+  background: linear-gradient(135deg, var(--olive-dim), var(--olive));
   box-shadow: none;
 }
 
@@ -2162,15 +2167,15 @@ html, body {
 
 #main-app .ov-pills,
 #main-app .dash-chart-toggle {
-  background: #f4f4f5;
-  border-color: #e4e4e7;
+  background: var(--surface2);
+  border-color: var(--border);
   border-radius: 12px;
 }
 
 #main-app .ov-pill.active,
 #main-app .dash-toggle-btn.active {
-  background: #ffffff;
-  color: #18181b;
+  background: var(--surface);
+  color: var(--text);
 }
 
 #main-app .filter-bar {
@@ -2179,11 +2184,11 @@ html, body {
 }
 
 #main-app .trade-row {
-  border-bottom-color: #f4f4f5;
+  border-bottom-color: var(--border2);
 }
 
 #main-app .trade-row:hover {
-  background: #fafafa;
+  background: var(--surface2);
 }
 
 #main-app .trade-date,
@@ -2203,16 +2208,16 @@ html, body {
   border-radius: 8px;
 }
 
-#main-app .trade-result.win { background: rgba(124, 58, 237, 0.1); color: #7c3aed; }
+#main-app .trade-result.win { background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--green); }
 #main-app .trade-r.win,
-#main-app .trade-pnl.win { color: #7c3aed; }
+#main-app .trade-pnl.win { color: var(--green); }
 
 #main-app .settings-row-sub,
 #main-app .empty-state,
 #main-app .form-hint {
   font-family: var(--font-sans);
   font-size: 13px;
-  color: #71717a;
+  color: var(--text3);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -2221,23 +2226,23 @@ html, body {
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 600;
-  color: #18181b;
+  color: var(--text);
 }
 
 #main-app .manage-row {
-  border-bottom-color: #f4f4f5;
+  border-bottom-color: var(--border2);
 }
 
 #main-app .lb-row {
-  border-bottom-color: #f4f4f5;
+  border-bottom-color: var(--border2);
 }
 
 #main-app .lb-bar {
-  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+  background: linear-gradient(90deg, var(--olive-dim), var(--olive-bar));
 }
 
-#main-app .cal-mini-cell.win { background: rgba(124, 58, 237, 0.85); }
-#main-app .cal-day.win { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+#main-app .cal-mini-cell.win { background: color-mix(in srgb, var(--green) 85%, transparent); }
+#main-app .cal-day.win { background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--green); }
 
 } /* end @layer components */
 

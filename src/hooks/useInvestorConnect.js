@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'react-toastify';
 import {
   connectAndVerifyInvestorCredentials,
@@ -25,6 +26,7 @@ import { SYNC_COPY, SYNC_DISMISSED } from '../lib/syncNow';
  * progress overlay, disconnect. `onChanged` reloads the credential status.
  * - Picking the other platform saves it on the account and reloads the account list, so the
  *   page (and a later Edit) sees it.
+ * - Connect and Sync now both open the progress overlay (Connect verifies, then pulls trades).
  * - The overlay closes before a "Sync failed" alert, and the sync wait stops when the panel
  *   unmounts.
  */
@@ -36,6 +38,7 @@ export function useInvestorConnect({ account, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncStage, setSyncStage] = useState(null);
+  const [progressKind, setProgressKind] = useState('sync');
   const [msg, setMsg] = useState(null);
   const verifyAbortRef = useRef(null);
   const syncAbortRef = useRef(null);
@@ -65,6 +68,17 @@ export function useInvestorConnect({ account, onChanged }) {
     setFormOpen(false);
   }
 
+  function openProgress(kind, stage = null) {
+    // Paint the overlay before the first network hop so Connect/Sync never feels "stuck".
+    flushSync(() => {
+      setBusy(true);
+      setProgressKind(kind);
+      setSyncStage(stage);
+      setSyncModalOpen(true);
+      setMsg(null);
+    });
+  }
+
   async function save(e) {
     e?.preventDefault();
     const error = connectFormError(form);
@@ -72,13 +86,13 @@ export function useInvestorConnect({ account, onChanged }) {
       setMsg(error);
       return;
     }
-    setBusy(true);
-    setMsg(null);
     const abort = new AbortController();
     verifyAbortRef.current?.abort();
     verifyAbortRef.current = abort;
     const platform = normalizePlatform(form.platform);
     let platformSaved = false;
+    let verified = false;
+    openProgress('verify', 'connecting');
     try {
       // Persist MT4/MT5 before verify so the bridge routes to the right terminal.
       if (normalizePlatform(account?.platform) !== platform) {
@@ -86,14 +100,53 @@ export function useInvestorConnect({ account, onChanged }) {
         platformSaved = true;
       }
       await connectAndVerifyInvestorCredentials(connectCredentials(form, account.id), { signal: abort.signal });
+      if (abort.signal.aborted) return;
+      verified = true;
       setForm(connectFormFor(platform));
       setFormOpen(false);
       await onChanged();
-      toast.success(INVESTOR_COPY.connected);
+
+      // First sync after a successful Connect — keep the same progress overlay.
+      setProgressKind('sync');
+      setSyncStage('queued');
+      const syncAbort = new AbortController();
+      syncAbortRef.current?.abort();
+      syncAbortRef.current = syncAbort;
+      const result = await runInvestorSyncAndWait(account.id, {
+        signal: syncAbort.signal,
+        onStatus: (row) => {
+          setSyncStage(row?.sync_stage || null);
+          void onChangedRef.current();
+        },
+      });
+      if (syncAbort.signal.aborted) return;
+      await onChanged();
+      if (result.ok) {
+        toast.success(SYNC_COPY.success);
+      } else {
+        setSyncModalOpen(false);
+        await alert({ title: SYNC_COPY.failedTitle, message: result.error || SYNC_COPY.failedFallback });
+      }
     } catch (err) {
-      setMsg(isVerifyCancelled(err, abort.signal) ? null : err.message || INVESTOR_COPY.verifyFallback);
+      if (isVerifyCancelled(err, abort.signal)) {
+        setMsg(null);
+      } else if (err?.message === SYNC_DISMISSED || syncAbortRef.current?.signal?.aborted) {
+        // Overlay dismissed / unmounted during the post-connect sync — credentials stay connected.
+        if (verified) toast.success(INVESTOR_COPY.connected);
+      } else if (verified) {
+        await onChanged();
+        setSyncModalOpen(false);
+        await alert({ title: SYNC_COPY.failedTitle, message: err.message || INVESTOR_COPY.syncFallback });
+        toast.success(INVESTOR_COPY.connected);
+      } else {
+        setMsg(err.message || INVESTOR_COPY.verifyFallback);
+      }
     } finally {
       if (verifyAbortRef.current === abort) verifyAbortRef.current = null;
+      if (syncAbortRef.current) syncAbortRef.current = null;
+      setSyncModalOpen(false);
+      setSyncStage(null);
+      setProgressKind('sync');
       setBusy(false);
       if (platformSaved) await refreshTradingAccounts();
     }
@@ -102,6 +155,11 @@ export function useInvestorConnect({ account, onChanged }) {
   function cancelVerify() {
     verifyAbortRef.current?.abort();
     verifyAbortRef.current = null;
+    syncAbortRef.current?.abort();
+    syncAbortRef.current = null;
+    setSyncModalOpen(false);
+    setSyncStage(null);
+    setProgressKind('sync');
     setBusy(false);
     setMsg(null);
     setFormOpen(false);
@@ -111,10 +169,7 @@ export function useInvestorConnect({ account, onChanged }) {
     const abort = new AbortController();
     syncAbortRef.current?.abort();
     syncAbortRef.current = abort;
-    setBusy(true);
-    setSyncModalOpen(true);
-    setSyncStage(null);
-    setMsg(null);
+    openProgress('sync', null);
     try {
       const result = await runInvestorSyncAndWait(account.id, {
         signal: abort.signal,
@@ -143,13 +198,14 @@ export function useInvestorConnect({ account, onChanged }) {
       if (syncAbortRef.current === abort) syncAbortRef.current = null;
       setSyncModalOpen(false);
       setSyncStage(null);
+      setProgressKind('sync');
       setBusy(false);
     }
   }
 
   function syncInBackground() {
     setSyncModalOpen(false);
-    toast.info(SYNC_COPY.background);
+    toast.info(progressKind === 'verify' ? INVESTOR_COPY.verifyBackground : SYNC_COPY.background);
   }
 
   async function disconnect() {
@@ -178,6 +234,7 @@ export function useInvestorConnect({ account, onChanged }) {
     cancelVerify,
     syncModalOpen,
     syncStage,
+    progressKind,
     syncNow,
     syncInBackground,
     disconnect,

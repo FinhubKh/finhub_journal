@@ -85,7 +85,7 @@ export const tableTdRight = `${tableTd} text-right tabular-nums`;
 export function resultBtn(type, selected) {
   const base = 'flex-1 rounded-xl border px-3 py-2.5 text-xs font-semibold transition active:scale-[0.98]';
   if (!selected) return `${base} border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800`;
-  if (type === 'win') return `${base} border-violet-600 bg-violet-100 dark:bg-violet-950 text-violet-700 dark:text-violet-300`;
+  if (type === 'win') return `${base} border-emerald-600 bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300`;
   if (type === 'loss') return `${base} border-rose-500 bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400`;
   return `${base} border-amber-500 bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300`;
 }

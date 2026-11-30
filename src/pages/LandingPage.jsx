@@ -24,6 +24,7 @@ import {
   TICKER_ITEMS,
   landingCtas,
 } from '../lib/landingContent';
+import { SIAC_ENABLED } from '../lib/siacView';
 
 const STAT_TONE_CLASS = {
   good: 'text-emerald-600 dark:text-emerald-400',
@@ -371,64 +372,66 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section
-        id="siac"
-        className="border-b border-zinc-100 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-950"
-      >
-        <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-20 lg:py-24">
-          <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-14 xl:gap-16">
-            <ScrollReveal direction="left" className="min-w-0">
-              <div className="flex items-center gap-3">
-                <SiacLogo size={44} />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-600 dark:text-violet-400">
-                    SIAC
-                  </p>
-                  <p className="truncate text-sm font-medium text-zinc-500 dark:text-zinc-400">
-                    Securities Investors Association of Cambodia
-                  </p>
+      {SIAC_ENABLED ? (
+        <section
+          id="siac"
+          className="border-b border-zinc-100 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-950"
+        >
+          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-20 lg:py-24">
+            <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-14 xl:gap-16">
+              <ScrollReveal direction="left" className="min-w-0">
+                <div className="flex items-center gap-3">
+                  <SiacLogo size={44} />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-600 dark:text-violet-400">
+                      SIAC
+                    </p>
+                    <p className="truncate text-sm font-medium text-zinc-500 dark:text-zinc-400">
+                      Securities Investors Association of Cambodia
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <h2 className="mt-6 text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
-                Capital rules, checked from your journal
-              </h2>
-              <p className="mt-4 max-w-md text-base leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-lg">
-                SIAC leads securities trading education in Cambodia, including digital assets.
-                FinhubKH Journal auto-checks Master / EA protection rules from your trade history.
-              </p>
+                <h2 className="mt-6 text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+                  Capital rules, checked from your journal
+                </h2>
+                <p className="mt-4 max-w-md text-base leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-lg">
+                  SIAC leads securities trading education in Cambodia, including digital assets.
+                  FinhubKH Journal auto-checks Master / EA protection rules from your trade history.
+                </p>
 
-              <ol className="mt-8 space-y-5 border-t border-zinc-200 pt-6 dark:border-zinc-800">
-                {SIAC_STEPS.map((s) => (
-                  <li key={s.n} className="flex gap-4">
-                    <span className="mt-0.5 w-8 shrink-0 text-sm font-bold tabular-nums text-violet-600 dark:text-violet-400">
-                      {s.n}
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{s.title}</h3>
-                      <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{s.desc}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+                <ol className="mt-8 space-y-5 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+                  {SIAC_STEPS.map((s) => (
+                    <li key={s.n} className="flex gap-4">
+                      <span className="mt-0.5 w-8 shrink-0 text-sm font-bold tabular-nums text-violet-600 dark:text-violet-400">
+                        {s.n}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{s.title}</h3>
+                        <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{s.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
 
-              <a
-                href="https://www.siac.org.kh/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600 transition hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300"
-              >
-                Visit siac.org.kh
-                <span aria-hidden>→</span>
-              </a>
-            </ScrollReveal>
+                <a
+                  href="https://www.siac.org.kh/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-violet-600 transition hover:text-violet-700 dark:text-violet-400 dark:hover:text-violet-300"
+                >
+                  Visit siac.org.kh
+                  <span aria-hidden>→</span>
+                </a>
+              </ScrollReveal>
 
-            <ScrollReveal direction="right" delay={100} className="min-h-[22rem] lg:min-h-[26rem]">
-              <MockSiacCard compact />
-            </ScrollReveal>
+              <ScrollReveal direction="right" delay={100} className="min-h-[22rem] lg:min-h-[26rem]">
+                <MockSiacCard compact />
+              </ScrollReveal>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <section id="how-it-works" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
         <ScrollReveal className="mx-auto max-w-2xl text-center">
@@ -555,7 +558,7 @@ export default function LandingPage() {
           <div className="flex flex-wrap gap-5 text-sm text-zinc-500 dark:text-zinc-400">
             <a href="#platform" className="hover:text-violet-600 dark:hover:text-violet-400">Platform</a>
             <a href="#features" className="hover:text-violet-600 dark:hover:text-violet-400">Features</a>
-            <a href="#siac" className="hover:text-violet-600 dark:hover:text-violet-400">SIAC</a>
+            {SIAC_ENABLED ? <a href="#siac" className="hover:text-violet-600 dark:hover:text-violet-400">SIAC</a> : null}
             <a href="#install" className="hover:text-violet-600 dark:hover:text-violet-400">Install</a>
             <a href="#faq" className="hover:text-violet-600 dark:hover:text-violet-400">FAQ</a>
             <Link to={appPath('/login')} className="hover:text-violet-600 dark:hover:text-violet-400">Sign in</Link>

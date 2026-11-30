@@ -15,6 +15,9 @@ import {
   rulesFromPersisted,
 } from './siacEligibilityUi.js';
 
+/** Flip to true to show SIAC eligibility UI (overview, account detail, leaderboard, admin, landing). */
+export const SIAC_ENABLED = false;
+
 export const SIAC_COPY = Object.freeze({
   unconfigured: 'Choose Master or EA to auto-check eligibility from this account\'s journal history.',
   refreshing: 'Refreshing…',

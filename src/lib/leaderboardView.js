@@ -1,10 +1,22 @@
 import { toUsdPnl } from './format.js';
 
-export const LEADERBOARD_MODES = Object.freeze([
+import { SIAC_ENABLED } from './siacView.js';
+import { TEAMS_ENABLED } from './teams.js';
+
+const ALL_LEADERBOARD_MODES = [
   { id: 'global', label: 'Global' },
   { id: 'siac', label: 'SIAC' },
   { id: 'teams', label: 'Team' },
-]);
+];
+
+/** Modes shown in the Seg control (SIAC / Team hidden while their flags are false). */
+export const LEADERBOARD_MODES = Object.freeze(
+  ALL_LEADERBOARD_MODES.filter((m) => {
+    if (m.id === 'siac' && !SIAC_ENABLED) return false;
+    if (m.id === 'teams' && !TEAMS_ENABLED) return false;
+    return true;
+  }),
+);
 
 export const LEADERBOARD_SORTS = Object.freeze([
   { id: 'pnl', label: 'Net PnL' },

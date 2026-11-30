@@ -1,6 +1,7 @@
 import { useAccountForm } from '../../../hooks/useAccountForm';
 import { ACCOUNT_TYPES, PLATFORMS, PNL_DENOMINATIONS, RISK_TRACK_OPTIONS, platformLabel } from '../../../lib/accounts';
 import { ACCOUNT_FORM_COPY, accountFormTitle, accountReviewRows } from '../../../lib/accountForm';
+import { SIAC_ENABLED } from '../../../lib/siacView';
 import { stepProgress } from '../../../lib/stepProgress';
 import { Button } from '../../ui/Button';
 import Field from '../../ui/Field';
@@ -65,12 +66,14 @@ function Basics({ f }) {
         Choose <strong>Cent account</strong> if your broker shows PnL in cents (e.g. USC). Sync stores the same numbers
         MetaTrader shows; switching Cent ↔ USD automatically rescales existing trades (×100 / ÷100).
       </p>
-      <div className="af-stack">
-        <Field label="Risk track (optional)">
-          <Select options={RISK_TRACK_OPTIONS} value={form.riskTrack || ''} onChange={(e) => setField('riskTrack', e.target.value)} />
-        </Field>
-        <p className="af-hint">{ACCOUNT_FORM_COPY.riskTrackHint}</p>
-      </div>
+      {SIAC_ENABLED ? (
+        <div className="af-stack">
+          <Field label="Risk track (optional)">
+            <Select options={RISK_TRACK_OPTIONS} value={form.riskTrack || ''} onChange={(e) => setField('riskTrack', e.target.value)} />
+          </Field>
+          <p className="af-hint">{ACCOUNT_FORM_COPY.riskTrackHint}</p>
+        </div>
+      ) : null}
     </div>
   );
 }

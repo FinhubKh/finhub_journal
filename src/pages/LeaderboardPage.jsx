@@ -31,7 +31,8 @@ import {
   leaderboardLoadingLabel,
   leaderboardSubtitle,
 } from '../lib/leaderboardView';
-import { publishedTeamAccounts } from '../lib/teams';
+import { SIAC_ENABLED } from '../lib/siacView';
+import { TEAMS_ENABLED, publishedTeamAccounts } from '../lib/teams';
 
 function RankBadge({ rank }) {
   let podium = 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-600 dark:text-zinc-300 border-zinc-200/80 dark:border-zinc-700/60';
@@ -305,27 +306,31 @@ export default function LeaderboardPage({ embedded = false }) {
                 Global
               </span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'siac'}
-              className={pillBtn(mode === 'siac')}
-              onClick={() => setMode('siac')}
-            >
-              SIAC
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'teams'}
-              className={pillBtn(mode === 'teams')}
-              onClick={() => setMode('teams')}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <LuUsers className="h-3.5 w-3.5" aria-hidden />
-                Team
-              </span>
-            </button>
+            {SIAC_ENABLED ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'siac'}
+                className={pillBtn(mode === 'siac')}
+                onClick={() => setMode('siac')}
+              >
+                SIAC
+              </button>
+            ) : null}
+            {TEAMS_ENABLED ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'teams'}
+                className={pillBtn(mode === 'teams')}
+                onClick={() => setMode('teams')}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <LuUsers className="h-3.5 w-3.5" aria-hidden />
+                  Team
+                </span>
+              </button>
+            ) : null}
           </div>
 
           {(mode === 'global' || mode === 'siac') && (
@@ -348,7 +353,7 @@ export default function LeaderboardPage({ embedded = false }) {
       </div>
 
       {/* Team Mode Banner & Quick Actions */}
-      {mode === 'teams' && (
+      {TEAMS_ENABLED && mode === 'teams' && (
         <div className="mb-6">
           {userTeam ? (
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-violet-200 dark:border-zinc-800 bg-gradient-to-r from-violet-50/80 via-white to-violet-50/50 dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-900 p-4 sm:p-5 shadow-xs">
@@ -452,44 +457,45 @@ export default function LeaderboardPage({ embedded = false }) {
             Run SQL schemas <code className="rounded bg-zinc-100 px-1 py-0.5">backend/schema_leaderboard.sql</code> and <code className="rounded bg-zinc-100 px-1 py-0.5">backend/schema_teams.sql</code> in Supabase SQL Editor.
           </p>
         </div>
-      ) : mode === 'global' || mode === 'siac' ? (
+      ) : TEAMS_ENABLED && mode === 'teams' ? (
+        <TeamLeaderboardTable teams={teamsPayload} onSelectTeam={(id) => setSelectedTeamId(id)} />
+      ) : (
         <GlobalLeaderboardTable
           entries={sortedGlobal}
           sort={sort}
           embedded={embedded}
           siacMode={siacMode}
         />
-      ) : (
-        <TeamLeaderboardTable teams={teamsPayload} onSelectTeam={(id) => setSelectedTeamId(id)} />
       )}
 
-      {/* Modals */}
-      <TeamDetailsModal
-        teamId={selectedTeamId}
-        isOpen={Boolean(selectedTeamId)}
-        onClose={() => setSelectedTeamId(null)}
-      />
-
-      <CreateTeamModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSuccess={() => {
-          setIsCreateModalOpen(false);
-          loadTeams();
-        }}
-        tradingAccounts={tradingAccounts}
-      />
-
-      <JoinTeamModal
-        isOpen={isJoinModalOpen}
-        onClose={() => setIsJoinModalOpen(false)}
-        onSuccess={() => {
-          setIsJoinModalOpen(false);
-          loadTeams();
-        }}
-        teams={teamsPayload}
-        tradingAccounts={tradingAccounts}
-      />
+      {TEAMS_ENABLED ? (
+        <>
+          <TeamDetailsModal
+            teamId={selectedTeamId}
+            isOpen={Boolean(selectedTeamId)}
+            onClose={() => setSelectedTeamId(null)}
+          />
+          <CreateTeamModal
+            isOpen={isCreateModalOpen}
+            onClose={() => setIsCreateModalOpen(false)}
+            onSuccess={() => {
+              setIsCreateModalOpen(false);
+              loadTeams();
+            }}
+            tradingAccounts={tradingAccounts}
+          />
+          <JoinTeamModal
+            isOpen={isJoinModalOpen}
+            onClose={() => setIsJoinModalOpen(false)}
+            onSuccess={() => {
+              setIsJoinModalOpen(false);
+              loadTeams();
+            }}
+            teams={teamsPayload}
+            tradingAccounts={tradingAccounts}
+          />
+        </>
+      ) : null}
     </>
   );
 

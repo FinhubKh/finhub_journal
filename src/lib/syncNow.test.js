@@ -60,6 +60,11 @@ describe('copy', () => {
   it('words the progress heading', () => {
     expect(syncProgressCopy('Gold', 'mt5')).toEqual({ title: 'Syncing MT5 trades', lead: '“Gold”' });
     expect(syncProgressCopy('', 'mt4')).toEqual({ title: 'Syncing MT4 trades', lead: 'Pulling closed trades from MetaTrader 4.' });
+    expect(syncProgressCopy('Gold', 'mt5', 'verify')).toEqual({ title: 'Connecting MT5', lead: '“Gold”' });
+    expect(syncProgressCopy('', 'mt4', 'verify')).toEqual({
+      title: 'Connecting MT4',
+      lead: 'Checking investor login with the cloud bridge.',
+    });
   });
 
   it('keeps the toast and dialog wording', () => {

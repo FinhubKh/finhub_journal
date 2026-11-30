@@ -26,6 +26,7 @@ import RiskEligibilityPanel from '../components/settings/RiskEligibilityPanel';
 import SiacLogo from '../components/common/SiacLogo';
 import { computeOverviewMetrics, formatProfitFactor } from '../lib/overviewMetrics';
 import { bucketDailyByMonth, EMPTY_YEAR_BUCKETS, yearsFromDates } from '../lib/calendarCells';
+import { SIAC_ENABLED } from '../lib/siacView';
 import { useTradeExtremes } from '../hooks/useTradeExtremes';
 import { useAppPath } from '../context/BasePathContext';
 
@@ -58,7 +59,7 @@ function StatTile({ label, value, hint, tone = 'neutral' }) {
 }
 
 function OverviewHeader({ activeAccount, viewMode, denomination, onOpenEligibility }) {
-  const showSiac = viewMode === 'account' && Boolean(activeAccount);
+  const showSiac = SIAC_ENABLED && viewMode === 'account' && Boolean(activeAccount);
   const isAccount = viewMode === 'account' && Boolean(activeAccount);
   const subtitle = isAccount
     ? [activeAccount.broker, platformShort(activeAccount.platform)].filter(Boolean).join(' · ') || 'Single account'
@@ -485,9 +486,9 @@ function GettingStarted({ firstAccount, onAddAccount, onOpenAccount, onOpenTab }
           Press Sync once to import your full history. After that your account {AUTO_SYNC_HINT} — no need to come back and press it.
         </GettingStartedStep>
         <GettingStartedStep index={3} state="upcoming" title="Put your stats to work">
-          Check{' '}
+          Check the{' '}
           <button type="button" className="font-medium text-violet-700 underline-offset-2 hover:underline dark:text-violet-300" onClick={() => onOpenTab('leaderboard')}>
-            SIAC eligibility and the leaderboard
+            leaderboard
           </button>
           , or set up your{' '}
           <button type="button" className="font-medium text-violet-700 underline-offset-2 hover:underline dark:text-violet-300" onClick={() => onOpenTab('checklist')}>
@@ -661,22 +662,24 @@ function StrategyOverviewSection({
             />
           </div>
 
-          <div className="grid shrink-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+          <div className={`grid shrink-0 grid-cols-1 gap-2 md:grid-cols-2${SIAC_ENABLED ? ' xl:grid-cols-3' : ''}`}>
             <div className="h-full min-h-[16rem]">
               <RiskCard overview={overview} daily={daily} denomination={denomination} fill />
             </div>
             <div className="h-full min-h-[16rem]">
               <HighlightsCard overview={overview} daily={daily} denomination={denomination} fill />
             </div>
-            <div className="h-full md:col-span-2 xl:col-span-1">
-              <SiacSummaryCard
-                account={isAccountView ? activeAccount : null}
-                accounts={isAccountView ? undefined : tradingAccounts}
-                onSelectAccount={onSelectAccount}
-                onChanged={onSiacChanged}
-                fill
-              />
-            </div>
+            {SIAC_ENABLED ? (
+              <div className="h-full md:col-span-2 xl:col-span-1">
+                <SiacSummaryCard
+                  account={isAccountView ? activeAccount : null}
+                  accounts={isAccountView ? undefined : tradingAccounts}
+                  onSelectAccount={onSelectAccount}
+                  onChanged={onSiacChanged}
+                  fill
+                />
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -720,7 +723,7 @@ export default function OverviewPage() {
   const hasCashflow = (stats?.deposits || 0) > 0 || (stats?.withdrawals || 0) > 0;
   const hasActivity = hasTrades || hasCashflow;
   const showAccounts = viewMode === 'portfolio';
-  const showEligibility = viewMode === 'account' && Boolean(activeAccount);
+  const showEligibility = SIAC_ENABLED && viewMode === 'account' && Boolean(activeAccount);
 
   const [activeSection, setActiveSection] = useState('overview');
 
@@ -808,13 +811,13 @@ export default function OverviewPage() {
                       tradingAccounts={tradingAccounts}
                       onSelectAccount={(id) => {
                         setActiveAccountId(id);
-                        setActiveSection('eligibility');
+                        if (SIAC_ENABLED) setActiveSection('eligibility');
                       }}
                       onSiacChanged={refreshTradingAccounts}
                     />
                   )}
 
-                  {activeSection === 'overview' && !hasActivity && tradingAccounts.length > 0 && (
+                  {SIAC_ENABLED && activeSection === 'overview' && !hasActivity && tradingAccounts.length > 0 ? (
                     <div className="min-h-0 flex-1 overflow-y-auto">
                       <SiacSummaryCard
                         account={showEligibility ? activeAccount : null}
@@ -826,7 +829,7 @@ export default function OverviewPage() {
                         onChanged={refreshTradingAccounts}
                       />
                     </div>
-                  )}
+                  ) : null}
 
                   {activeSection === 'accounts' && showAccounts && (
                     <section aria-label="Accounts" role="tabpanel" className="flex h-full min-h-0 w-full flex-col overflow-hidden">

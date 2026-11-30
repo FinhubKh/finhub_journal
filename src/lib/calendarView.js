@@ -90,14 +90,18 @@ export function dayCell(ds, { dayMap, overrideMap = {}, useOverrides = false, to
   };
 }
 
-/** Monday-first mini calendar: number of leading blanks + one dayCell per day. */
+/** Monday-first Mon–Fri mini calendar: leading blanks + one dayCell per weekday (no Sat/Sun). */
 export function miniMonth({ year, month, days, overrideMap = {}, useOverrides = false, today = null }) {
   const dayMap = rowsToMap(days);
-  const leading = mondayFirstIndex(new Date(year, month - 1, 1).getDay());
+  const leadingFull = mondayFirstIndex(new Date(year, month - 1, 1).getDay());
+  // Sat/Sun starts land on the next Monday with no weekday blanks.
+  const leading = leadingFull >= 5 ? 0 : leadingFull;
   const count = new Date(year, month, 0).getDate();
-  const cells = Array.from({ length: count }, (_, i) => dayCell(
-    dateString(year, month, i + 1),
-    { dayMap, overrideMap, useOverrides, today },
-  ));
+  const cells = [];
+  for (let i = 1; i <= count; i++) {
+    const ds = dateString(year, month, i);
+    if (isWeekendDateString(ds)) continue;
+    cells.push(dayCell(ds, { dayMap, overrideMap, useOverrides, today }));
+  }
   return { leading, cells };
 }

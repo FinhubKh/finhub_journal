@@ -55,7 +55,7 @@
 .cal-month__pnl[data-tone="bad"] { color: var(--bad); }
 .cal-month__trades { color: var(--faint); }
 
-.cal-mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-mini { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
 .cal-mini__dow { color: var(--faint); font-size: 9px; font-weight: 600; text-align: center; }
 
 .cal-mini__day {
@@ -68,7 +68,6 @@
   font-weight: 600;
 }
 
-.cal-mini__day[data-weekend] { opacity: 0.5; }
 .cal-mini__day[data-tone="win"] { background: color-mix(in oklab, var(--good) 30%, transparent); color: var(--good); }
 .cal-mini__day[data-tone="loss"] { background: color-mix(in oklab, var(--bad) 30%, transparent); color: var(--bad); }
 .cal-mini__day[data-tone="be"] { background: color-mix(in oklab, var(--warn) 30%, transparent); color: var(--warn); }
@@ -82,13 +81,12 @@
 
 .cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(84px, 1fr)) minmax(104px, 1.1fr);
+  grid-template-columns: repeat(5, minmax(96px, 1fr)) minmax(104px, 1.1fr);
   gap: 8px;
-  min-width: 760px;
+  min-width: 640px;
 }
 
 .cal-dow { padding: 4px 0; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
-.cal-dow[data-weekend] { opacity: 0.6; }
 .cal-dow--week { color: var(--accent); }
 
 .cal-day,
@@ -108,10 +106,6 @@
 button.cal-day { cursor: pointer; transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease); }
 button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-day--blank { border-color: transparent; background: transparent; }
-/* Dim only the date number on weekends so tones and the today ring stay at full strength. */
-.cal-day[data-weekend] .cal-day__num { opacity: 0.6; }
-.cal-day--blank[data-weekend],
-.cal-day[data-weekend][data-tone="none"]:not([data-today]) { opacity: 0.65; }
 .cal-day[data-tone="win"] { border-color: color-mix(in oklab, var(--good) 35%, transparent); background: color-mix(in oklab, var(--good) 14%, transparent); }
 .cal-day[data-tone="loss"] { border-color: color-mix(in oklab, var(--bad) 35%, transparent); background: color-mix(in oklab, var(--bad) 14%, transparent); }
 .cal-day[data-tone="be"] { border-color: color-mix(in oklab, var(--warn) 35%, transparent); background: color-mix(in oklab, var(--warn) 14%, transparent); }
@@ -168,7 +162,6 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-legend__dot[data-tone="win"] { border-color: transparent; background: var(--good); }
 .cal-legend__dot[data-tone="loss"] { border-color: transparent; background: var(--bad); }
 .cal-legend__dot[data-tone="be"] { border-color: transparent; background: var(--warn); }
-.cal-legend__dot[data-weekend] { opacity: 0.5; background: var(--well-2); }
 
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 1279px) {

@@ -17,6 +17,7 @@ import {
   removeAccountPrompt,
   sharingText,
 } from '../../../lib/accountView';
+import { SIAC_ENABLED } from '../../../lib/siacView';
 import SiacEligibility from '../../shared/SiacEligibility';
 import { V2_DASHBOARD } from '../../shell/nav';
 import Badge from '../../ui/Badge';
@@ -110,7 +111,7 @@ export default function AccountDetailPage() {
   const prompt = pending ? prompts[pending] : null;
 
   return (
-    <>
+    <div className="ac-detail">
       <div className="ac-bar">
         <Button variant="ghost" onClick={backToList}>
           <LuArrowLeft aria-hidden="true" />
@@ -134,10 +135,6 @@ export default function AccountDetailPage() {
             {account.is_default ? <Badge>Default</Badge> : null}
           </div>
           <p className="ac-hero__meta">{accountSummary(account, { platform: true })}</p>
-          <p className="ac-hero__note">
-            Connect this account with its investor (read-only) password. Closed trades sync through the cloud bridge
-            and stay up to date automatically — nothing to install on your PC.
-          </p>
         </div>
       </header>
 
@@ -152,14 +149,16 @@ export default function AccountDetailPage() {
         <InvestorPanel account={account} status={sync.status} onChanged={sync.reload} />
       </AccountPanel>
 
-      <AccountPanel eyebrow="SIAC eligibility" title="Master / EA eligibility" icon={<SiacLogo size={36} />}>
-        <SiacEligibility
-          account={account}
-          daily={isActive ? journalDaily : undefined}
-          maxDd={isActive ? (journalStats?.maxDD || 0) : 0}
-          onChanged={refreshAll}
-        />
-      </AccountPanel>
+      {SIAC_ENABLED ? (
+        <AccountPanel eyebrow="SIAC eligibility" title="Master / EA eligibility" icon={<SiacLogo size={36} />}>
+          <SiacEligibility
+            account={account}
+            daily={isActive ? journalDaily : undefined}
+            maxDd={isActive ? (journalStats?.maxDD || 0) : 0}
+            onChanged={refreshAll}
+          />
+        </AccountPanel>
+      ) : null}
 
       <div className="ac-row2">
         <AccountPanel
@@ -227,6 +226,6 @@ export default function AccountDetailPage() {
         confirmLabel="Done"
         onClose={() => setLinkNotice('')}
       />
-    </>
+    </div>
   );
 }

@@ -2,16 +2,25 @@
 .ov-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   gap: 12px;
   padding: 4px 4px 2px;
+  text-align: center;
 }
 
 .ov-head__main { min-width: 0; }
-.ov-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ov-head__name { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; }
-.ov-head__sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
+.ov-head__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
 
 .ov-chip {
   display: inline-flex;
@@ -29,7 +38,8 @@
 }
 
 /* ── Grid rows ────────────────────────────────────────── */
-.ov-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ov-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.ov-kpis--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ov-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ov-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
 .ov-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -64,7 +74,18 @@
 .ov-dial__note { margin-top: 10px; color: var(--faint); font-size: var(--fs-xs); text-align: center; }
 
 /* ── Breakdown list ───────────────────────────────────── */
-.ov-bd { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding: 0; list-style: none; }
+.ov-bd {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 220px;
+  margin-top: 14px;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
 .ov-bd__top { display: flex; align-items: baseline; gap: 10px; }
 
 .ov-bd__name {
@@ -184,7 +205,7 @@
 .ov-acct__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ov-acct__name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .ov-acct__label { min-width: 0; overflow: hidden; font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ov-acct__sub { padding-left: 16px; color: var(--faint); font-size: var(--fs-xs); }
+.ov-acct__sub { color: var(--faint); font-size: var(--fs-xs); }
 .ov-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--ov-dot, var(--faint)); }
 
 .ov-pb__stats { display: flex; flex-shrink: 0; align-items: center; gap: 12px; font-size: var(--fs-xs); }
@@ -211,6 +232,8 @@
 
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 1279px) {
+  .ov-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ov-kpis--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-row--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-row--3 > :last-child { grid-column: 1 / -1; }
 }

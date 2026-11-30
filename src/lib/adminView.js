@@ -1,4 +1,6 @@
 import { accountTypeLabel, pnlDenominationLabel } from './accounts.js';
+import { SIAC_ENABLED } from './siacView.js';
+import { TEAMS_ENABLED } from './teams.js';
 
 /** Pure admin-console logic shared by classic AdminPage and the v2 admin: sections, tables, details. */
 
@@ -15,15 +17,28 @@ export const DEFAULT_ADMIN_SECTION = 'overview';
 
 const SEARCHABLE = new Set(['users', 'accounts', 'teams']);
 
-/** The section with this id, or null. */
+function sectionVisible(item) {
+  if (!TEAMS_ENABLED && item.id === 'teams') return false;
+  if (!SIAC_ENABLED && item.id === 'siac') return false;
+  return true;
+}
+
+/** Sections currently shown in the admin nav (Teams / SIAC hidden while their flags are false). */
+export function visibleAdminSections() {
+  return ADMIN_SECTIONS.filter(sectionVisible);
+}
+
+/** The section with this id, or null. Hidden team section returns null while disabled. */
 export function adminSection(id) {
-  return ADMIN_SECTIONS.find((s) => s.id === id) || null;
+  const item = ADMIN_SECTIONS.find((s) => s.id === id) || null;
+  if (!item || !sectionVisible(item)) return null;
+  return item;
 }
 
 /** [[group, sections]] in display order. */
 export function adminSectionGroups() {
   const map = new Map();
-  for (const item of ADMIN_SECTIONS) {
+  for (const item of visibleAdminSections()) {
     if (!map.has(item.group)) map.set(item.group, []);
     map.get(item.group).push(item);
   }
@@ -102,9 +117,9 @@ export function limitOverrideCount(users) {
   return (users || []).filter((u) => u.max_trading_accounts_override != null || u.max_backtests_override != null).length;
 }
 
-/** The four Overview tiles; each opens `section`. */
+/** Overview tiles; each opens `section`. Teams tile omitted while TEAMS_ENABLED is false. */
 export function adminOverviewTiles({ stats, accounts, teams }) {
-  return [
+  const tiles = [
     { id: 'users', label: 'Users', value: stats?.total_users ?? '—', section: 'users' },
     { id: 'accounts', label: 'Trading accounts', value: stats?.total_accounts ?? '—', section: 'accounts' },
     {
@@ -113,8 +128,11 @@ export function adminOverviewTiles({ stats, accounts, teams }) {
       value: (accounts || []).filter((a) => a.connection_status === 'investor').length,
       section: 'accounts',
     },
-    { id: 'teams', label: 'Teams', value: (teams || []).length, section: 'teams' },
   ];
+  if (TEAMS_ENABLED) {
+    tiles.push({ id: 'teams', label: 'Teams', value: (teams || []).length, section: 'teams' });
+  }
+  return tiles;
 }
 
 /** "used / limit" for a usage cell; `custom` when the user has an override. */

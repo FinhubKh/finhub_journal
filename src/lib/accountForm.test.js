@@ -151,13 +151,13 @@ describe('copy', () => {
       ['Platform', 'MetaTrader 4'],
       ['Type', 'Live'],
       ['Currency', 'Standard USD'],
-      ['Risk track', 'Master'],
+      // Risk track omitted while SIAC_ENABLED is false
       ['Sync', 'Investor password'],
       ['Broker', 'Exness'],
       ['Server', 'Exness-Real7'],
       ['Login', ' 1234 '],
     ]);
-    expect(rows[7]).toMatchObject({ title: 'Exness-Real7', truncate: true });
+    expect(rows.find((r) => r.label === 'Server')).toMatchObject({ title: 'Exness-Real7', truncate: true });
     expect(accountReviewRows(EMPTY_ACCOUNT_FORM).find((r) => r.label === 'Server')).toMatchObject({ value: '—', title: '' });
   });
 });

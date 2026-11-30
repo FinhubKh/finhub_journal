@@ -1,0 +1,201 @@
+/* Journal Book — manual entries with setup screenshots (prefix jb-). */
+
+.jb-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: 4px 4px 0;
+}
+
+.jb-card-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.jb-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.jb-state__icon {
+  width: 36px;
+  height: 36px;
+  color: var(--faint);
+}
+
+.jb-state__title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 650;
+}
+
+.jb-state__text {
+  max-width: 28rem;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.jb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.jb-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.jb-card:hover,
+.jb-card:focus-visible {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.jb-card__media {
+  aspect-ratio: 16 / 10;
+  background: color-mix(in oklab, var(--well-2) 80%, transparent);
+}
+
+.jb-card__media[data-empty] {
+  display: grid;
+  place-items: center;
+}
+
+.jb-card__cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.jb-card__placeholder {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.jb-card__placeholder svg {
+  width: 22px;
+  height: 22px;
+}
+
+.jb-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+
+.jb-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jb-card__date {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.jb-card__pnl {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.jb-card__pnl[data-tone="good"] { color: var(--good); }
+.jb-card__pnl[data-tone="bad"] { color: var(--bad); }
+
+.jb-card__notes {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.jb-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: auto 0 0;
+  padding-top: 4px;
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.jb-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.jb-pager {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jb-pager__label { color: var(--faint); font-size: var(--fs-xs); }
+
+.jb-pending__bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+}
+
+.jb-pending__bar .v2-select { width: 100%; }
+
+@media (max-width: 640px) {
+  .jb-toolbar { justify-content: stretch; }
+  .jb-toolbar > .v2-btn { width: 100%; }
+  .jb-grid { grid-template-columns: 1fr; }
+}

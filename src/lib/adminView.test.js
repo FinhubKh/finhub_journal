@@ -49,8 +49,10 @@ describe('sections', () => {
     expect(ADMIN_SECTIONS.map((s) => s.id)).toEqual(['overview', 'users', 'teams', 'accounts', 'limits', 'siac']);
     expect(adminSection('accounts')).toMatchObject({ label: 'Accounts', title: 'Trading accounts', subtitle: 'All linked broker / EA accounts' });
     expect(adminSection('nope')).toBeNull();
+    expect(adminSection('teams')).toBeNull(); // hidden while TEAMS_ENABLED is false
+    expect(adminSection('siac')).toBeNull(); // hidden while SIAC_ENABLED is false
     expect(adminSectionGroups().map(([g, items]) => [g, items.length])).toEqual([
-      ['General', 1], ['People', 2], ['Trading', 2], ['Eligibility', 1],
+      ['General', 1], ['People', 1], ['Trading', 2],
     ]);
   });
 
@@ -102,7 +104,6 @@ describe('counts and tiles', () => {
       { id: 'users', label: 'Users', value: 9, section: 'users' },
       { id: 'accounts', label: 'Trading accounts', value: 12, section: 'accounts' },
       { id: 'investor', label: 'Investor-synced accounts', value: 1, section: 'accounts' },
-      { id: 'teams', label: 'Teams', value: 2, section: 'teams' },
     ]);
     expect(adminOverviewTiles({ stats: {}, accounts: [], teams: [] })[0].value).toBe('—');
   });

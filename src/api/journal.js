@@ -64,6 +64,7 @@ export async function fetchTradesPage({
   accountId,
   result,
   session,
+  source,
   from,
   to,
   page = 1,
@@ -78,6 +79,7 @@ export async function fetchTradesPage({
   if (accountId) params.set('account_id', `eq.${accountId}`);
   if (result) params.set('result', `eq.${result}`);
   if (session) params.set('session', `eq.${session}`);
+  if (source) params.set('source', `eq.${source}`);
   if (from && to) {
     params.set('and', `(date.gte.${from},date.lte.${to})`);
   } else if (from) {

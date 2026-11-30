@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { LuCheck, LuPencil, LuTrash2 } from 'react-icons/lu';
+import { LuPencil, LuTrash2 } from 'react-icons/lu';
 import { toast } from 'react-toastify';
 import { useChecklist } from '../../../hooks/useChecklist';
 import { deleteStepPrompt } from '../../../lib/checklistView';
-import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import StepModal from './StepModal';
+
+function progressBar(pct) {
+  const filled = Math.round(pct / 10);
+  return `${'█'.repeat(filled)}${'░'.repeat(10 - filled)}`;
+}
 
 export default function ChecklistPanel() {
   const list = useChecklist({ onError: (message) => toast.error(message) });
@@ -15,83 +19,95 @@ export default function ChecklistPanel() {
   const prompt = deleting ? deleteStepPrompt(deleting) : null;
 
   return (
-    <section className="v2-glass ck-list" aria-label="Pre-trade checklist">
-      <header className="ck-list__head">
-        <div>
-          <h3 className="ck-list__title">Pre-trade checklist</h3>
-          <p className="v2-dim">Complete before every session.</p>
-        </div>
-        <span className="ck-count num">
-          <span className="sr-only">{`${list.done} of ${list.total} done`}</span>
-          <span aria-hidden="true">{list.done}<span>/{list.total}</span></span>
+    <section className="ck-term" aria-label="Pre-trade checklist">
+      <header className="ck-term__chrome">
+        <span className="ck-term__dots" aria-hidden="true">
+          <i /><i /><i />
+        </span>
+        <span className="ck-term__title">finhub — checklist</span>
+        <span className="ck-term__count num" aria-label={`${list.done} of ${list.total} done`}>
+          {list.done}/{list.total}
         </span>
       </header>
 
-      <div
-        className="ck-bar"
-        role="progressbar"
-        aria-label="Checklist progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={list.pct}
-        aria-valuetext={`${list.done} of ${list.total} steps`}
-      >
-        <span style={{ width: `${list.pct}%` }} />
-      </div>
+      <div className="ck-term__body">
+        <p className="ck-term__line ck-term__line--prompt">
+          <span className="ck-term__ps1">trader@finhub</span>
+          <span className="ck-term__sep">:</span>
+          <span className="ck-term__cwd">~/session</span>
+          <span className="ck-term__sep">$</span>
+          <span> checklist --pre-trade</span>
+        </p>
 
-      {/* The live region stays mounted so screen readers announce the banner when it appears. */}
-      <div role="status">
-        {list.complete ? (
-          <div className="ck-done">
-            <strong>Checklist complete</strong>
-            <span>You are cleared to execute — log the trade after entry.</span>
-          </div>
+        <div
+          className="ck-term__line ck-term__progress"
+          role="progressbar"
+          aria-label="Checklist progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={list.pct}
+          aria-valuetext={`${list.done} of ${list.total} steps`}
+        >
+          <span aria-hidden="true">[{progressBar(list.pct)}] {list.pct}%</span>
+        </div>
+
+        <div role="status">
+          {list.complete ? (
+            <p className="ck-term__line ck-term__ok">
+              <span aria-hidden="true">✓ </span>
+              cleared to execute — log the trade after entry
+            </p>
+          ) : null}
+        </div>
+
+        <div className="ck-term__steps">
+          {list.total === 0 ? (
+            <p className="ck-term__line ck-term__muted">
+              # no steps configured — use “Add step” to create items
+            </p>
+          ) : list.sections.map(([name, steps]) => (
+            <div key={name} className="ck-term__section">
+              <p className="ck-term__line ck-term__comment"># {name}</p>
+              <ul className="ck-term__items">
+                {steps.map((step) => {
+                  const checked = list.isChecked(step.id);
+                  const busy = list.busyId === step.id;
+                  return (
+                    <li key={step.id} className="ck-term__item" data-checked={checked || undefined}>
+                      <button
+                        type="button"
+                        className="ck-term__toggle"
+                        aria-pressed={checked}
+                        disabled={busy}
+                        onClick={() => list.toggle(step.id)}
+                      >
+                        <span className="ck-term__mark" aria-hidden="true">{checked ? '[x]' : '[ ]'}</span>
+                        <span className="ck-term__text">{step.title}</span>
+                      </button>
+                      <span className="ck-term__actions">
+                        <IconButton label={`Edit ${step.title}`} disabled={busy} onClick={() => setEditing(step)}>
+                          <LuPencil aria-hidden="true" />
+                        </IconButton>
+                        <IconButton label={`Delete ${step.title}`} className="ck-danger" disabled={busy} onClick={() => setDeleting(step)}>
+                          <LuTrash2 aria-hidden="true" />
+                        </IconButton>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        {list.total > 0 ? (
+          <footer className="ck-term__foot">
+            <button type="button" className="ck-term__cmd" onClick={list.reset}>
+              <span className="ck-term__ps1">$</span> reset
+            </button>
+          </footer>
         ) : null}
       </div>
-
-      <div className="ck-steps">
-        {list.total === 0 ? (
-          <p className="v2-empty">No steps configured. Use “Add step” to create checklist items.</p>
-        ) : list.sections.map(([name, steps]) => (
-          <div key={name} className="ck-section">
-            <p className="ck-section__name">{name}</p>
-            <ul className="ck-items">
-              {steps.map((step) => {
-                const checked = list.isChecked(step.id);
-                const busy = list.busyId === step.id;
-                return (
-                  <li key={step.id} className="ck-item" data-checked={checked || undefined}>
-                    <button
-                      type="button"
-                      className="ck-toggle"
-                      aria-pressed={checked}
-                      disabled={busy}
-                      onClick={() => list.toggle(step.id)}
-                    >
-                      <span className="ck-box" aria-hidden="true">{checked ? <LuCheck /> : null}</span>
-                      <span className="ck-toggle__text">{step.title}</span>
-                    </button>
-                    <span className="ck-item__actions">
-                      <IconButton label={`Edit ${step.title}`} disabled={busy} onClick={() => setEditing(step)}>
-                        <LuPencil aria-hidden="true" />
-                      </IconButton>
-                      <IconButton label={`Delete ${step.title}`} className="ck-danger" disabled={busy} onClick={() => setDeleting(step)}>
-                        <LuTrash2 aria-hidden="true" />
-                      </IconButton>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </div>
-
-      {list.total > 0 ? (
-        <footer className="ck-list__foot">
-          <Button variant="ghost" onClick={list.reset}>Reset</Button>
-        </footer>
-      ) : null}
 
       <StepModal open={Boolean(editing)} step={editing} onClose={() => setEditing(null)} />
 

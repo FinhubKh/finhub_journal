@@ -106,6 +106,7 @@ export default function InvestorPanel({ account, status, onChanged }) {
         accountName={account?.name}
         stage={c.syncStage}
         platform={account?.platform || form.platform}
+        kind={c.progressKind}
         onBackground={c.syncInBackground}
       />
     </div>

@@ -13,6 +13,7 @@ import {
   pnlDenominationLabel,
   riskTrackLabel,
 } from './accounts.js';
+import { SIAC_ENABLED } from './siacView.js';
 
 export const EMPTY_ACCOUNT_FORM = Object.freeze({
   name: '',
@@ -201,17 +202,20 @@ export function accountFormTitle(isEdit, account) {
 
 /** Rows of the wizard's review step. `title` is the tooltip of a truncated value. */
 export function accountReviewRows(form) {
-  return [
+  const rows = [
     { label: 'Name', value: form.name.trim() || '—' },
     { label: 'Platform', value: platformLabel(form.platform) },
     { label: 'Type', value: accountTypeLabel(form.accountType) },
     { label: 'Currency', value: pnlDenominationLabel(form.pnlDenomination) },
-    { label: 'Risk track', value: riskTrackLabel(form.riskTrack) },
+  ];
+  if (SIAC_ENABLED) rows.push({ label: 'Risk track', value: riskTrackLabel(form.riskTrack) });
+  rows.push(
     { label: 'Sync', value: 'Investor password' },
     { label: 'Broker', value: form.brokerName || '—' },
     { label: 'Server', value: form.brokerServer || '—', title: form.brokerServer, truncate: true },
     { label: 'Login', value: form.mt5Login || '—' },
-  ];
+  );
+  return rows;
 }
 
 export const ACCOUNT_FORM_COPY = Object.freeze({

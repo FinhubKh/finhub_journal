@@ -5,6 +5,7 @@
  */
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isConfigured } from './env';
+import { storageGet, storageRemove, storageSet } from '../lib/storage';
 
 export { SUPABASE_URL, SUPABASE_ANON_KEY, isConfigured };
 
@@ -51,22 +52,22 @@ function normalizeSession(data, prev = null) {
 /** Active session in sessionStorage; remembered sessions also mirror to localStorage (no separate refresh blob). */
 function persistSession() {
   if (!_session) {
-    sessionStorage.removeItem('nxuu_session');
+    storageRemove('session', 'nxuu_session');
     if (!_rememberPreferred && !readRememberPreferred()) {
-      localStorage.removeItem('nxuu_session');
+      storageRemove('local', 'nxuu_session');
     }
     return;
   }
   const raw = JSON.stringify(_session);
-  sessionStorage.setItem('nxuu_session', raw);
+  storageSet('session', 'nxuu_session', raw);
   if (_rememberPreferred || readRememberPreferred()) {
-    localStorage.setItem('nxuu_session', raw);
+    storageSet('local', 'nxuu_session', raw);
   }
 }
 
 function clearSessionStorage() {
-  localStorage.removeItem('nxuu_session');
-  sessionStorage.removeItem('nxuu_session');
+  storageRemove('local', 'nxuu_session');
+  storageRemove('session', 'nxuu_session');
 }
 
 export function getSession() { return _session; }
@@ -79,7 +80,7 @@ let _rememberPreferred = false;
 
 function readRememberPreferred() {
   try {
-    return Boolean(JSON.parse(localStorage.getItem('nxuu_remember') || 'null')?.email);
+    return Boolean(JSON.parse(storageGet('local', 'nxuu_remember') || 'null')?.email);
   } catch {
     return false;
   }
@@ -179,10 +180,10 @@ export async function signIn(email, password, remember = false) {
   _rememberPreferred = Boolean(remember);
   _session = normalizeSession(data);
   if (remember) {
-    localStorage.setItem('nxuu_remember', JSON.stringify({ email }));
+    storageSet('local', 'nxuu_remember', JSON.stringify({ email }));
   } else {
-    localStorage.removeItem('nxuu_remember');
-    localStorage.removeItem('nxuu_session');
+    storageRemove('local', 'nxuu_remember');
+    storageRemove('local', 'nxuu_session');
   }
   persistSession();
   notify();
@@ -192,15 +193,15 @@ export async function signIn(email, password, remember = false) {
 // "Remember Me" stores email only (for prefilling). Session lives in localStorage when remembered.
 export function getRemembered() {
   try {
-    const rem = JSON.parse(localStorage.getItem('nxuu_remember') || 'null');
+    const rem = JSON.parse(storageGet('local', 'nxuu_remember') || 'null');
     if (!rem?.email) return null;
     return { email: rem.email };
   } catch (e) { return null; }
 }
 
 export function clearRemembered() {
-  localStorage.removeItem('nxuu_remember');
-  localStorage.removeItem('nxuu_session');
+  storageRemove('local', 'nxuu_remember');
+  storageRemove('local', 'nxuu_session');
   _rememberPreferred = false;
 }
 
@@ -209,9 +210,18 @@ export async function quickSignIn() {
   const rem = getRemembered();
   if (!rem?.email) throw new Error('No remembered session.');
   _rememberPreferred = true;
-  const raw = localStorage.getItem('nxuu_session');
-  if (!raw) throw new Error('Session expired, please sign in again.');
-  const s = JSON.parse(raw);
+  const raw = storageGet('local', 'nxuu_session');
+  if (!raw) {
+    clearRemembered();
+    throw new Error('Session expired, please sign in again.');
+  }
+  let s;
+  try {
+    s = JSON.parse(raw);
+  } catch {
+    clearRemembered();
+    throw new Error('Session expired, please sign in again.');
+  }
   if (!s?.access_token || !s?.refresh_token) {
     clearRemembered();
     throw new Error('Session expired, please sign in again.');
@@ -321,7 +331,7 @@ export async function signOut() {
 
 export function restoreSession() {
   try {
-    const raw = sessionStorage.getItem('nxuu_session') || localStorage.getItem('nxuu_session');
+    const raw = storageGet('session', 'nxuu_session') || storageGet('local', 'nxuu_session');
     if (!raw) return false;
     const s = JSON.parse(raw);
     if (!s?.access_token || !s?.user?.id || !s?.user?.email) {
@@ -366,7 +376,7 @@ export async function setSessionFromTokens(accessToken, refreshToken) {
     user,
     expires_in: 3600,
   });
-  localStorage.removeItem('nxuu_session');
+  storageRemove('local', 'nxuu_session');
   persistSession();
   notify();
 }

@@ -9,7 +9,7 @@ import {
   leaderboardLoadingLabel,
   leaderboardSubtitle,
 } from '../../../lib/leaderboardView';
-import { publishedTeamAccounts } from '../../../lib/teams';
+import { TEAMS_ENABLED, publishedTeamAccounts } from '../../../lib/teams';
 import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
@@ -34,7 +34,7 @@ export default function LeaderboardPage({ embedded = false }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const teamsMode = lb.mode === 'teams';
+  const teamsMode = TEAMS_ENABLED && lb.mode === 'teams';
   // The dashboard topbar already carries the page's h1; the public page has no other.
   const Title = embedded ? 'h2' : 'h1';
 
@@ -51,8 +51,9 @@ export default function LeaderboardPage({ embedded = false }) {
       <GlassCard className="lb-error" title="Could not load leaderboard">
         <p className="v2-dim">{lb.error}</p>
         <p className="v2-dim">
-          Run SQL schemas <code>backend/schema_leaderboard.sql</code> and <code>backend/schema_teams.sql</code> in
-          Supabase SQL Editor.
+          Run SQL schemas <code>backend/schema_leaderboard.sql</code>
+          {TEAMS_ENABLED ? <> and <code>backend/schema_teams.sql</code></> : null}
+          {' '}in Supabase SQL Editor.
         </p>
       </GlassCard>
     );
@@ -71,7 +72,9 @@ export default function LeaderboardPage({ embedded = false }) {
           <p className="lb-head__sub">{leaderboardSubtitle(lb.mode)}</p>
         </div>
         <div className="lb-controls">
-          <Seg label="Leaderboard type" options={LEADERBOARD_MODES} value={lb.mode} onChange={lb.setMode} />
+          {LEADERBOARD_MODES.length > 1 ? (
+            <Seg label="Leaderboard type" options={LEADERBOARD_MODES} value={lb.mode} onChange={lb.setMode} />
+          ) : null}
           {!teamsMode ? <Seg label="Sort by" options={LEADERBOARD_SORTS} value={lb.sort} onChange={lb.setSort} /> : null}
         </div>
       </header>
@@ -93,42 +96,45 @@ export default function LeaderboardPage({ embedded = false }) {
 
       {body}
 
-      <TeamDetailsModal teamId={teamId} open={Boolean(teamId)} onClose={() => setTeamId(null)} />
-      <CreateTeamModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onSuccess={() => {
-          setCreateOpen(false);
-          lb.reloadTeams();
-        }}
-        tradingAccounts={tradingAccounts}
-        canPickAccount={canPickAccount}
-      />
-      <JoinTeamModal
-        open={joinOpen}
-        onClose={() => setJoinOpen(false)}
-        onSuccess={() => {
-          setJoinOpen(false);
-          lb.reloadTeams();
-        }}
-        teams={lb.teams}
-        tradingAccounts={tradingAccounts}
-        canPickAccount={canPickAccount}
-      />
-
-      <ConfirmModal
-        open={confirmLeave}
-        title="Leave your team?"
-        message="Are you sure you want to leave your team?"
-        confirmLabel="Leave team"
-        busyLabel="Leaving…"
-        tone="danger"
-        onConfirm={async () => {
-          await lb.leaveTeam();
-          setConfirmLeave(false);
-        }}
-        onClose={() => setConfirmLeave(false)}
-      />
+      {TEAMS_ENABLED ? (
+        <>
+          <TeamDetailsModal teamId={teamId} open={Boolean(teamId)} onClose={() => setTeamId(null)} />
+          <CreateTeamModal
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            onSuccess={() => {
+              setCreateOpen(false);
+              lb.reloadTeams();
+            }}
+            tradingAccounts={tradingAccounts}
+            canPickAccount={canPickAccount}
+          />
+          <JoinTeamModal
+            open={joinOpen}
+            onClose={() => setJoinOpen(false)}
+            onSuccess={() => {
+              setJoinOpen(false);
+              lb.reloadTeams();
+            }}
+            teams={lb.teams}
+            tradingAccounts={tradingAccounts}
+            canPickAccount={canPickAccount}
+          />
+          <ConfirmModal
+            open={confirmLeave}
+            title="Leave your team?"
+            message="Are you sure you want to leave your team?"
+            confirmLabel="Leave team"
+            busyLabel="Leaving…"
+            tone="danger"
+            onConfirm={async () => {
+              await lb.leaveTeam();
+              setConfirmLeave(false);
+            }}
+            onClose={() => setConfirmLeave(false)}
+          />
+        </>
+      ) : null}
     </>
   );
 }

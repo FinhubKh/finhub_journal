@@ -1,17 +1,16 @@
 import { useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { LuCircleCheck, LuMoon, LuSun } from 'react-icons/lu';
+import { LuCircleCheck } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
-import { useTheme } from '../../../context/ThemeContext';
 import { useAuthForms } from '../../../hooks/useAuthForms';
 import { AUTH_PERKS } from '../../../lib/authView';
 import { V2_BASE } from '../../../lib/basePath';
 import { Button } from '../../ui/Button';
 import Field from '../../ui/Field';
-import { IconButton } from '../../ui/IconButton';
 import Input from '../../ui/Input';
 import PasswordField from '../../ui/PasswordField';
 import Seg from '../../ui/Seg';
+import ThemeToggle from '../../ui/ThemeToggle';
 import './auth.css';
 
 const MODES = [
@@ -42,7 +41,6 @@ function GoogleButton({ onClick }) {
 
 export default function AuthPage() {
   const [searchParams] = useSearchParams();
-  const { isDark, toggleTheme } = useTheme();
   const f = useAuthForms({ initialMode: searchParams.get('mode') === 'signup' ? 'signup' : 'signin' });
   const rememberId = useId();
 
@@ -58,9 +56,7 @@ export default function AuthPage() {
       <header className="au-top">
         <Link className="au-back" to={V2_BASE}>Back to home</Link>
         <div className="au-top__actions">
-          <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
-            {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
-          </IconButton>
+          <ThemeToggle />
         </div>
       </header>
 

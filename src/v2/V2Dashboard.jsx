@@ -18,6 +18,7 @@ function EmbeddedLeaderboard() {
 const NATIVE_PAGES = {
   overview: { Component: lazy(() => import('./pages/overview/OverviewPage')), fill: false },
   log: { Component: lazy(() => import('./pages/log/LogPage')), fill: true },
+  journalBook: { Component: lazy(() => import('./pages/journal-book/JournalBookPage')), fill: true },
   calendar: { Component: lazy(() => import('./pages/calendar/CalendarPage')), fill: false },
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: false },
@@ -26,7 +27,8 @@ const NATIVE_PAGES = {
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
-  checklist: { Component: lazy(() => import('./pages/checklist/ChecklistPage')), fill: true },
+  chart: { Component: lazy(() => import('./pages/chart/ChartPage')), fill: true },
+  chartRedirect: { Component: () => <Navigate to={`${V2_DASHBOARD}/chart`} replace />, fill: true },
   compound: { Component: lazy(() => import('./pages/compound/CompoundPage')), fill: false },
   leaderboard: { Component: EmbeddedLeaderboard, fill: false },
   settings: { Component: lazy(() => import('./pages/settings/SettingsPage')), fill: false },

@@ -1,33 +1,30 @@
+import { LuTrash2 } from 'react-icons/lu';
 import Badge from '../../ui/Badge';
-import { Button } from '../../ui/Button';
+import { IconButton } from '../../ui/IconButton';
 import Table from '../../ui/Table';
 
 const COLUMNS = [
-  { label: 'Date' },
-  { label: 'Symbol' },
-  { label: 'Side' },
-  { label: 'Lot', num: true },
-  { label: 'Open', num: true },
-  { label: 'Close', num: true },
-  { label: 'Opened' },
-  { label: 'Closed' },
-  { label: 'Account' },
-  { label: 'Result' },
-  { label: 'R', num: true },
-  { label: 'PnL', num: true },
-  { label: 'Session' },
-  { label: 'Notes' },
-  { label: 'Actions', num: true, hidden: true },
+  { key: 'when', label: 'When' },
+  { key: 'trade', label: 'Trade' },
+  { key: 'lot', label: 'Lot', num: true },
+  { key: 'prices', label: 'Prices', num: true },
+  { key: 'account', label: 'Account' },
+  { key: 'result', label: 'Result' },
+  { key: 'r', label: 'R', num: true },
+  { key: 'pnl', label: 'PnL', num: true },
+  { key: 'session', label: 'Session' },
+  { key: 'notes', label: 'Notes' },
+  { key: 'actions', label: 'Actions', num: true, hidden: true },
 ];
 
 /** items: [{ trade, view }] where view = tradeRowView(trade). */
 export default function LogTable({ items, onOpen, onDelete }) {
   return (
-    <Table label="Trade history" minWidth={1280}>
+    <Table label="Trade history" minWidth={980}>
       <thead>
         <tr>
           {COLUMNS.map((c) => (
-            <th key={c.label} className={c.num ? 'is-num' : undefined} aria-label={c.hidden ? c.label : undefined}>
+            <th key={c.key} className={c.num ? 'is-num' : undefined} aria-label={c.hidden ? c.label : undefined}>
               {c.hidden ? null : c.label}
             </th>
           ))}
@@ -36,6 +33,7 @@ export default function LogTable({ items, onOpen, onDelete }) {
       <tbody>
         {items.map(({ trade, view }) => {
           const open = view.clickable ? () => onOpen(trade) : undefined;
+          const sideTone = view.side === 'BUY' ? 'good' : view.side === 'SELL' ? 'bad' : 'neutral';
           return (
             <tr
               key={view.id}
@@ -53,32 +51,52 @@ export default function LogTable({ items, onOpen, onDelete }) {
                 }
               } : undefined}
             >
-              <td className="lg-strong">{view.date}</td>
-              <td className="lg-strong">{view.symbol}</td>
-              <td className="lg-side">{view.side}</td>
+              <td>
+                <div className="lg-stack">
+                  <span className="lg-strong">{view.date}</span>
+                  <span className="lg-meta">{view.isCashflow ? 'Cashflow' : view.closedAt}</span>
+                </div>
+              </td>
+              <td>
+                <div className="lg-stack">
+                  <span className="lg-strong">{view.symbol}</span>
+                  {view.isCashflow ? (
+                    <span className="lg-meta">Transfer</span>
+                  ) : (
+                    <span className="lg-side" data-tone={sideTone}>{view.side}</span>
+                  )}
+                </div>
+              </td>
               <td className="is-num">{view.lot}</td>
-              <td className="is-num">{view.open}</td>
-              <td className="is-num">{view.close}</td>
-              <td>{view.openedAt}</td>
-              <td>{view.closedAt}</td>
+              <td className="is-num">
+                {view.isCashflow ? '—' : (
+                  <div className="lg-stack lg-stack--end">
+                    <span className="lg-prices">
+                      <span>{view.open}</span>
+                      <span className="lg-prices__arrow" aria-hidden="true">→</span>
+                      <span>{view.close}</span>
+                    </span>
+                  </div>
+                )}
+              </td>
               <td><span className="lg-clip">{view.account}</span></td>
               <td><Badge tone={view.resultTone}>{view.resultLabel}</Badge></td>
               <td className="is-num lg-tone" data-tone={view.rTone}>{view.r}</td>
-              <td className="is-num lg-tone" data-tone={view.pnlTone}>{view.pnl}</td>
-              <td>{view.session}</td>
-              <td><span className="lg-notes" title={view.notes}>{view.notes}</span></td>
+              <td className="is-num lg-pnl lg-tone" data-tone={view.pnlTone}>{view.pnl}</td>
+              <td><span className="lg-session">{view.session}</span></td>
+              <td><span className="lg-notes" title={view.notes === '—' ? undefined : view.notes}>{view.notes}</span></td>
               <td className="is-num">
                 {view.deletable ? (
-                  <Button
-                    variant="danger"
+                  <IconButton
                     className="lg-del"
+                    label="Delete trade"
                     onClick={(e) => {
                       e.stopPropagation();
                       onDelete(view.id);
                     }}
                   >
-                    Delete
-                  </Button>
+                    <LuTrash2 aria-hidden="true" />
+                  </IconButton>
                 ) : null}
               </td>
             </tr>

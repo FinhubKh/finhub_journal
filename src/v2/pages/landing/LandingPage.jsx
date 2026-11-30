@@ -1,11 +1,10 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuCircleCheck, LuMoon, LuPlus, LuSun } from 'react-icons/lu';
+import { LuCircleCheck, LuPlus } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
 import { ScrollReveal } from '../../../components/common/ScrollReveal';
 import SiacLogo from '../../../components/common/SiacLogo';
 import { useAuth } from '../../../context/AuthContext';
-import { useTheme } from '../../../context/ThemeContext';
 import { V2_BASE } from '../../../lib/basePath';
 import {
   FAQS,
@@ -19,9 +18,10 @@ import {
   TICKER_ITEMS,
   landingCtas,
 } from '../../../lib/landingContent';
-import { IconButton } from '../../ui/IconButton';
+import { SIAC_ENABLED } from '../../../lib/siacView';
 import { FeatureMock, MockAnalytics, MockSiacCard } from './LandingMocks';
 import TopTraders from './TopTraders';
+import ThemeToggle from '../../ui/ThemeToggle';
 import './landing.css';
 
 const to = (path) => `${V2_BASE}${path}`;
@@ -51,7 +51,6 @@ function FaqItem({ q, a }) {
 
 export default function LandingPage() {
   const { isAuthenticated, isAdmin } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const ctas = landingCtas({ isAuthenticated, isAdmin });
   const [scrolled, setScrolled] = useState(false);
 
@@ -71,9 +70,7 @@ export default function LandingPage() {
             {NAV_LINKS.map((l) => <a key={l.href} href={l.href}>{l.label}</a>)}
           </nav>
           <div className="ld-ctas">
-            <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
-              {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
-            </IconButton>
+            <ThemeToggle />
             {ctas.header.map((c) => <Cta key={c.label} cta={c} className={c.secondary ? 'ld-hide-sm' : ''} />)}
           </div>
         </div>
@@ -153,41 +150,43 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="siac" className="ld-section">
-          <div className="ld-wrap ld-split">
-            <ScrollReveal direction="left">
-              <div className="ld-siac__brand">
-                <SiacLogo size={44} />
-                <div>
-                  <p className="ld-eyebrow">SIAC</p>
-                  <p className="v2-dim">Securities Investors Association of Cambodia</p>
+        {SIAC_ENABLED ? (
+          <section id="siac" className="ld-section">
+            <div className="ld-wrap ld-split">
+              <ScrollReveal direction="left">
+                <div className="ld-siac__brand">
+                  <SiacLogo size={44} />
+                  <div>
+                    <p className="ld-eyebrow">SIAC</p>
+                    <p className="v2-dim">Securities Investors Association of Cambodia</p>
+                  </div>
                 </div>
-              </div>
-              <h2 className="ld-h2 ld-siac__h2">Capital rules, checked from your journal</h2>
-              <p className="ld-lead">
-                SIAC leads securities trading education in Cambodia, including digital assets. FinhubKH Journal auto-checks
-                Master / EA protection rules from your trade history.
-              </p>
-              <ol className="ld-steps">
-                {SIAC_STEPS.map((s) => (
-                  <li key={s.n}>
-                    <span className="ld-steps__n">{s.n}</span>
-                    <div>
-                      <h3>{s.title}</h3>
-                      <p>{s.desc}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <p className="ld-siac__link">
-                <a className="ld-link" href="https://www.siac.org.kh/" target="_blank" rel="noopener noreferrer">Visit siac.org.kh →</a>
-              </p>
-            </ScrollReveal>
-            <ScrollReveal direction="right" delay={100}>
-              <MockSiacCard />
-            </ScrollReveal>
-          </div>
-        </section>
+                <h2 className="ld-h2 ld-siac__h2">Capital rules, checked from your journal</h2>
+                <p className="ld-lead">
+                  SIAC leads securities trading education in Cambodia, including digital assets. FinhubKH Journal auto-checks
+                  Master / EA protection rules from your trade history.
+                </p>
+                <ol className="ld-steps">
+                  {SIAC_STEPS.map((s) => (
+                    <li key={s.n}>
+                      <span className="ld-steps__n">{s.n}</span>
+                      <div>
+                        <h3>{s.title}</h3>
+                        <p>{s.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <p className="ld-siac__link">
+                  <a className="ld-link" href="https://www.siac.org.kh/" target="_blank" rel="noopener noreferrer">Visit siac.org.kh →</a>
+                </p>
+              </ScrollReveal>
+              <ScrollReveal direction="right" delay={100}>
+                <MockSiacCard />
+              </ScrollReveal>
+            </div>
+          </section>
+        ) : null}
 
         <section id="how-it-works" className="ld-section">
           <div className="ld-wrap">
@@ -292,7 +291,7 @@ export default function LandingPage() {
         <nav className="ld-foot__links" aria-label="Footer">
           <a href="#platform">Platform</a>
           <a href="#features">Features</a>
-          <a href="#siac">SIAC</a>
+          {SIAC_ENABLED ? <a href="#siac">SIAC</a> : null}
           <a href="#install">Install</a>
           <a href="#faq">FAQ</a>
           <Link to={to('/login')}>Sign in</Link>

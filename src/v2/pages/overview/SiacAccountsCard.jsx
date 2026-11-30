@@ -21,7 +21,6 @@ export default function SiacAccountsCard({ accounts, onSelectAccount, onChanged 
               <button type="button" className="ov-acct" onClick={() => onSelectAccount?.(account.id)}>
                 <span className="ov-acct__main">
                   <span className="ov-acct__name">
-                    <span className="ov-dot" style={account.color ? { '--ov-dot': account.color } : undefined} aria-hidden="true" />
                     <span className="ov-acct__label">{account.name}</span>
                   </span>
                   <span className="ov-acct__sub">{track}</span>

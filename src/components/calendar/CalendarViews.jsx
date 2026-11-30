@@ -8,14 +8,12 @@ import { btnGhost, card, cardBody } from '../../lib/ui';
 import {
   MONTHS,
   MONTHS_SHORT,
-  DAYS,
-  WEEK_DAYS,
+  WEEKDAY_COLUMNS,
   rowsToMap,
   rowPnl,
   rowTrades,
   rowActive,
   isWeekendDow,
-  isWeekendDateString,
   cellClass,
   miniCellClass,
   buildMonthWeeks,
@@ -56,21 +54,24 @@ function MonthPickerCard({ year, month, days, overrideMap, useOverrides, denomin
   const totalTrades = summary.trades;
   const hasActivity = summary.hasActivity;
 
+  const mondayFirst = firstDay === 0 ? 6 : firstDay - 1;
+  const leading = mondayFirst >= 5 ? 0 : mondayFirst;
   const cells = [];
-  for (let i = 0; i < firstDay; i++) cells.push(<div className="h-5 w-5" key={`e${i}`} />);
+  for (let i = 0; i < leading; i++) cells.push(<div className="h-5 w-5" key={`e${i}`} />);
   for (let d = 1; d <= daysInMonth; d++) {
+    const dow = new Date(year, month - 1, d).getDay();
+    if (isWeekendDow(dow)) continue;
     const ds = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const row = dayMap[ds];
     const override = useOverrides ? overrideMap[ds] : null;
     const dayPnl = rowPnl(row, override);
     const active = rowActive(row, override);
     const tone = toneFromPnl(dayPnl, active);
-    const weekend = isWeekendDow(new Date(year, month - 1, d).getDay());
     cells.push(
       <div
-        className={`${miniCellClass(tone, ds === today)} ${weekend && tone === 'none' ? 'text-zinc-300 dark:text-zinc-600' : ''} ${weekend ? 'opacity-70' : ''}`}
+        className={miniCellClass(tone, ds === today)}
         key={ds}
-        title={active ? fmtPnlStrict(dayPnl, denomination) : weekend ? 'Weekend' : ''}
+        title={active ? fmtPnlStrict(dayPnl, denomination) : ''}
       >
         {d}
       </div>
@@ -94,8 +95,8 @@ function MonthPickerCard({ year, month, days, overrideMap, useOverrides, denomin
           </div>
         )}
       </div>
-      <div className={`grid grid-cols-7 gap-0.5 ${fill ? 'min-h-0 flex-1 content-start' : ''}`}>
-        {DAYS.map((d) => <div className="flex h-5 w-5 items-center justify-center text-[8px] font-medium text-zinc-400" key={d}>{d[0]}</div>)}
+      <div className={`grid grid-cols-5 gap-0.5 ${fill ? 'min-h-0 flex-1 content-start' : ''}`}>
+        {WEEKDAY_COLUMNS.map((d) => <div className="flex h-5 w-5 items-center justify-center text-[8px] font-medium text-zinc-400" key={d}>{d[0]}</div>)}
         {cells}
       </div>
     </button>
@@ -239,14 +240,9 @@ export function MonthDetailView({
         <div className={`${card} overflow-hidden ${fill ? 'min-h-0 flex-1 overflow-auto' : ''}`}>
           <div className={`${cardBody} overflow-x-auto pb-3`}>
             <div className="min-w-[620px]">
-              <div className="mb-2 grid grid-cols-8 gap-2">
-                {WEEK_DAYS.map((d) => (
-                  <div
-                    className={`py-1 text-center text-xs font-semibold ${
-                      d === 'Sat' || d === 'Sun' ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400'
-                    }`}
-                    key={d}
-                  >
+              <div className="mb-2 grid grid-cols-6 gap-2">
+                {WEEKDAY_COLUMNS.map((d) => (
+                  <div className="py-1 text-center text-xs font-semibold text-zinc-400" key={d}>
                     {d}
                   </div>
                 ))}
@@ -255,8 +251,8 @@ export function MonthDetailView({
 
               <div className="space-y-2">
                 {weeks.map((week) => (
-                  <div className="grid grid-cols-8 gap-2" key={week.index}>
-                    {week.days.map((ds, idx) => {
+                  <div className="grid grid-cols-6 gap-2" key={week.index}>
+                    {week.days.slice(0, 5).map((ds, idx) => {
                       if (!ds) return <div key={`empty-${week.index}-${idx}`} className="rounded-xl bg-zinc-100/80 dark:bg-zinc-900/50" />;
                       const row = dayMap[ds];
                       const override = useOverrides ? overrideMap[ds] : null;
@@ -266,13 +262,12 @@ export function MonthDetailView({
                       const tone = toneFromPnl(dayPnl, active);
                       const dayNum = parseInt(ds.split('-')[2], 10);
                       const manual = Boolean(override);
-                      const weekend = isWeekendDateString(ds);
                       const canOpenLog = Boolean(onSelectDay) && active;
 
                       const inner = (
                         <>
                           <span className="flex w-full items-start justify-between gap-1">
-                            <span className={`text-xs font-medium ${weekend ? 'text-zinc-400 dark:text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'}`}>
+                            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
                               {dayNum}
                             </span>
                             {manual && <span className="text-[9px] font-bold text-violet-600">M</span>}
@@ -295,7 +290,7 @@ export function MonthDetailView({
                         return (
                           <button
                             type="button"
-                            className={`${cellClass(tone, ds === today, false, weekend)} cursor-pointer text-left`}
+                            className={`${cellClass(tone, ds === today, false, false)} cursor-pointer text-left`}
                             key={ds}
                             onClick={() => onEditDay(ds, row, override)}
                           >
@@ -308,7 +303,7 @@ export function MonthDetailView({
                         return (
                           <button
                             type="button"
-                            className={`${cellClass(tone, ds === today, false, weekend)} cursor-pointer text-left transition hover:ring-2 hover:ring-violet-300/70 dark:hover:ring-violet-700/60`}
+                            className={`${cellClass(tone, ds === today, false, false)} cursor-pointer text-left transition hover:ring-2 hover:ring-violet-300/70 dark:hover:ring-violet-700/60`}
                             key={ds}
                             onClick={() => onSelectDay(ds, row)}
                           >
@@ -318,7 +313,7 @@ export function MonthDetailView({
                       }
 
                       return (
-                        <div className={cellClass(tone, ds === today, false, weekend)} key={ds}>
+                        <div className={cellClass(tone, ds === today, false, false)} key={ds}>
                           {inner}
                         </div>
                       );

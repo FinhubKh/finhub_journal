@@ -16,7 +16,7 @@ export default function ChecklistPage() {
       <header className="ck-head">
         <div>
           <h2 className="ck-head__title">Checklist</h2>
-          <p className="ck-head__sub">Complete before every session.</p>
+          <p className="ck-head__sub">Terminal-style pre-trade checks before every session.</p>
         </div>
         <div className="ck-head__actions">
           {!marketVisible ? (

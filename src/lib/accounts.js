@@ -104,18 +104,3 @@ export function resolveTradeAccount(trade, lookups) {
   const slug = normalizeSlug(trade.account);
   return bySlug[slug] || byName[trade.account.trim().toLowerCase()] || null;
 }
-
-export function tradeMatchesAccount(trade, accountId, lookups) {
-  if (!accountId) return true;
-  if (trade.account_id === accountId) return true;
-  const resolved = resolveTradeAccount(trade, lookups);
-  if (resolved?.id === accountId) return true;
-  const account = lookups.byId[accountId];
-  if (!account || !trade.account) return false;
-  return normalizeSlug(trade.account) === account.slug
-    || trade.account.trim().toLowerCase() === account.name.trim().toLowerCase();
-}
-
-export function selectableTradingAccounts(tradingAccounts) {
-  return tradingAccounts;
-}

@@ -1,27 +1,19 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import {
   LuChartPie,
-  LuLogOut,
-  LuMoon,
   LuShield,
   LuSlidersHorizontal,
-  LuSun,
-  LuUndo2,
   LuUsers,
   LuUsersRound,
   LuWallet,
 } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
 import { useAuth } from '../../../context/AuthContext';
-import { useTheme } from '../../../context/ThemeContext';
-import { V2_BASE } from '../../../lib/basePath';
-import { ADMIN_SECTIONS, adminSectionGroups } from '../../../lib/adminView';
-import { userInitials } from '../../lib/userInitials';
+import { adminSectionGroups, visibleAdminSections } from '../../../lib/adminView';
+import AccountMenu from '../../shell/AccountMenu';
 import { V2_ADMIN, v2AdminPath } from '../../shell/nav';
-import useBackToClassic from '../../shell/useBackToClassic';
 import useMediaQuery from '../../shell/useMediaQuery';
-import { IconButton } from '../../ui/IconButton';
-import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu';
+import ThemeToggle from '../../ui/ThemeToggle';
 import './admin.css';
 
 const ICONS = {
@@ -77,7 +69,7 @@ function AdminSidebar({ counts, name, email }) {
 function AdminTabs({ counts }) {
   return (
     <nav className="ad-tabs v2-glass" aria-label="Admin sections">
-      {ADMIN_SECTIONS.map((item) => (
+      {visibleAdminSections().map((item) => (
         <SectionLink key={item.id} item={item} count={counts[item.id]} className="ad-tab" />
       ))}
     </nav>
@@ -91,17 +83,9 @@ function AdminTabs({ counts }) {
  */
 export default function AdminShell({ counts, title, subtitle, actions, children }) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const navigate = useNavigate();
-  const backToClassic = useBackToClassic();
-  const { user, signOut } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
+  const { user } = useAuth();
   const name = user?.user_metadata?.display_name || '';
   const email = user?.email || '';
-
-  async function handleSignOut() {
-    await signOut();
-    navigate(V2_BASE);
-  }
 
   return (
     <div className="v2-app ad-app" data-nav={isDesktop ? 'side' : 'top'}>
@@ -113,22 +97,8 @@ export default function AdminShell({ counts, title, subtitle, actions, children 
             {subtitle ? <p className="ad-top__sub">{subtitle}</p> : null}
           </div>
           {actions}
-          <IconButton label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={toggleTheme}>
-            {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
-          </IconButton>
-          <Menu label="Account menu" trigger={<span className="v2-avatar">{userInitials(name || email)}</span>}>
-            <div className="v2-menu__head">
-              <div className="v2-user__name">{name || 'Admin'}</div>
-              <div className="v2-user__mail">{email}</div>
-            </div>
-            <MenuSeparator />
-            <MenuItem icon={<LuUndo2 aria-hidden="true" />} onClick={backToClassic}>
-              Back to classic
-            </MenuItem>
-            <MenuItem danger icon={<LuLogOut aria-hidden="true" />} onClick={handleSignOut}>
-              Sign out
-            </MenuItem>
-          </Menu>
+          <ThemeToggle />
+          <AccountMenu name={name} email={email} admin />
         </header>
         {!isDesktop ? <AdminTabs counts={counts} /> : null}
         <main className="v2-content">{children}</main>

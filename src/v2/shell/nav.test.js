@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'calendar', 'news', 'macro', 'backtests', 'checklist', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'calendar', 'news', 'macro', 'backtests', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(11);
+    expect(ALL_NAV).toHaveLength(12);
   });
 
   it('points every item at a defined dashboard route', () => {
@@ -53,8 +53,8 @@ describe('nav items', () => {
   it('marks the same routes as fill-height as classic DashboardPage does', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'accounts', 'accounts/:accountId', 'backtests', 'backtests/:backtestId',
-      'checklist', 'compound', 'log', 'overview',
+      'backtests', 'backtests/:backtestId',
+      'chart', 'checklist', 'compound', 'journal-book', 'log', 'overview',
     ]);
   });
 });
@@ -124,6 +124,7 @@ describe('toClassicTarget', () => {
   it('opens the classic Overview for v2-only pages', () => {
     expect(toClassicTarget('/v2/dashboard/economic-calendar')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
     expect(toClassicTarget('/v2/dashboard/macro')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
+    expect(toClassicTarget('/v2/dashboard/journal-book')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
   });
 
   it('maps the v2 root to the classic root', () => {

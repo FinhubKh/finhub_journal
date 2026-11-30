@@ -51,7 +51,7 @@ export default function LogPage() {
   return (
     <>
       <header className="lg-head">
-        <div>
+        <div className="lg-head__main">
           <h2 className="lg-head__title">
             Trade history
             {log.unannotatedCount > 0 ? <Badge tone="warn">{log.unannotatedCount} need review</Badge> : null}

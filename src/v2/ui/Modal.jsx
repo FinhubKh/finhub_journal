@@ -29,7 +29,11 @@ export default function Modal({
   className = '',
   children,
 }) {
-  const target = useContext(V2PortalContext);
+  const portalCtx = useContext(V2PortalContext);
+  // Prefer the live portal target from V2Root; fall back to `.v2` so a modal that
+  // opens before the ref callback commits (or after a remount) still paints.
+  const target = portalCtx
+    || (typeof document !== 'undefined' ? document.querySelector('.v2') : null);
   const panelRef = useRef(null);
   const closeRef = useRef(onClose);
   const titleId = useId();

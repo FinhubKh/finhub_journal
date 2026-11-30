@@ -1,7 +1,10 @@
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Full Mon–Sun labels (week arrays from buildMonthWeeks stay 7 slots). */
 export const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Calendar grid columns: weekdays only (Sat/Sun hidden). */
+export const WEEKDAY_COLUMNS = Object.freeze(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
 
 export const EMPTY_YEAR_BUCKETS = Object.freeze(
   Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, []])),

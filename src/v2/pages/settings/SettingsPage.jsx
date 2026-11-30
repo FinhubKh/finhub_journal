@@ -115,7 +115,7 @@ export default function SettingsPage() {
           <div className="st-row">
             <div className="st-row__text">
               <p className="st-row__title">Trading accounts</p>
-              <p className="st-row__sub">Accounts, investor-password sync and SIAC eligibility.</p>
+              <p className="st-row__sub">Accounts and investor-password sync.</p>
             </div>
             <Link className="v2-btn v2-btn--ghost" to={`${V2_DASHBOARD}/accounts`}>
               Manage accounts

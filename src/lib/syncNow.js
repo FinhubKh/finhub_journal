@@ -77,8 +77,19 @@ export function syncFootnote(stage, platform) {
   return platformShort(platform) === 'MT4' ? 'MT4 can take up to a few minutes' : 'Usually finishes in under a minute';
 }
 
-/** Heading and lead of the progress dialog. */
-export function syncProgressCopy(accountName, platform) {
+/**
+ * Heading and lead of the progress dialog.
+ * `kind`: 'sync' (pull trades) | 'verify' (Connect / investor login check).
+ */
+export function syncProgressCopy(accountName, platform, kind = 'sync') {
+  if (kind === 'verify') {
+    return {
+      title: `Connecting ${platformShort(platform)}`,
+      lead: accountName
+        ? `“${accountName}”`
+        : `Checking investor login with the cloud bridge.`,
+    };
+  }
   return {
     title: `Syncing ${platformShort(platform)} trades`,
     lead: accountName ? `“${accountName}”` : `Pulling closed trades from ${platformLabel(platform)}.`,

@@ -145,13 +145,13 @@ describe('dayCell', () => {
 });
 
 describe('miniMonth', () => {
-  it('builds Monday-first cells with leading blanks', () => {
+  it('builds Monday-first weekday cells (no Sat/Sun)', () => {
     const { leading, cells } = miniMonth({ year: 2026, month: 3, days: MARCH, today: '2026-03-10' });
-    expect(leading).toBe(6); // 1 Mar 2026 is a Sunday
-    expect(cells).toHaveLength(31);
-    expect(cells[1]).toMatchObject({ ds: '2026-03-02', tone: 'win' });
-    expect(cells[2]).toMatchObject({ ds: '2026-03-03', tone: 'loss' });
-    expect(cells[9].isToday).toBe(true);
+    expect(leading).toBe(0); // 1 Mar 2026 is a Sunday → first weekday is Mon 2
+    expect(cells[0]).toMatchObject({ ds: '2026-03-02', tone: 'win' });
+    expect(cells[1]).toMatchObject({ ds: '2026-03-03', tone: 'loss' });
+    expect(cells.every((c) => !c.weekend)).toBe(true);
+    expect(cells.find((c) => c.ds === '2026-03-10')?.isToday).toBe(true);
   });
 
   it('handles a month starting on Thursday', () => {

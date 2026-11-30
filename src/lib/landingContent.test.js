@@ -7,20 +7,26 @@ import {
   MOCK_CHECKLIST,
   NAV_LINKS,
   SIAC_MOCK_RULES,
+  SIAC_STEPS,
   STAT_TILES,
   TICKER_ITEMS,
   landingCtas,
 } from './landingContent.js';
+import { SIAC_ENABLED } from './siacView.js';
 
 describe('content', () => {
   it('keeps classic section anchors and counts', () => {
-    expect(NAV_LINKS.map((l) => l.href)).toEqual(['#platform', '#leaderboard', '#features', '#siac', '#how-it-works', '#install', '#faq']);
+    const expectedAnchors = ['#platform', '#leaderboard', '#features'];
+    if (SIAC_ENABLED) expectedAnchors.push('#siac');
+    expectedAnchors.push('#how-it-works', '#install', '#faq');
+    expect(NAV_LINKS.map((l) => l.href)).toEqual(expectedAnchors);
     expect(FEATURE_SECTIONS.map((f) => f.mock)).toEqual(['journal', 'analytics', 'calendar', 'checklist']);
     expect(INSTALL_STEPS).toHaveLength(4);
-    expect(FAQS).toHaveLength(7);
+    expect(FAQS).toHaveLength(SIAC_ENABLED ? 7 : 5);
     expect(TICKER_ITEMS).toContain('MT5 auto-sync');
     expect(STAT_TILES.map((s) => s.v)).toEqual(['58%', '1.7x', 'R', '24/7']);
     expect(SIAC_MOCK_RULES.filter((r) => r.pass)).toHaveLength(5);
+    expect(SIAC_STEPS).toHaveLength(3);
   });
 
   it('describes the sample calendar and checklist', () => {

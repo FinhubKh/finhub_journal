@@ -12,11 +12,12 @@ export function v2AdminPath(section) {
 export const PRIMARY_NAV = [
   { id: 'overview', label: 'Overview', path: `${V2_DASHBOARD}/overview` },
   { id: 'log', label: 'Log', path: `${V2_DASHBOARD}/log` },
+  { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   { id: 'backtests', label: 'Backtests', path: `${V2_DASHBOARD}/backtests` },
-  { id: 'checklist', label: 'Checklist', path: `${V2_DASHBOARD}/checklist` },
+  { id: 'chart', label: 'Chart', path: `${V2_DASHBOARD}/chart` },
   { id: 'compound', label: 'Compound', path: `${V2_DASHBOARD}/compound` },
   { id: 'leaderboard', label: 'Leaderboard', path: `${V2_DASHBOARD}/leaderboard` },
 ];
@@ -35,16 +36,19 @@ export const ALL_NAV = [...PRIMARY_NAV, ...TRAILING_NAV];
 export const DASHBOARD_ROUTES = [
   { path: 'overview', page: 'overview', fill: true },
   { path: 'log', page: 'log', fill: true },
+  { path: 'journal-book', page: 'journalBook', fill: true },
   { path: 'calendar', page: 'calendar', fill: false },
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: false },
   { path: 'macro', page: 'macro', fill: false },
-  { path: 'checklist', page: 'checklist', fill: true },
+  { path: 'chart', page: 'chart', fill: true },
+  // Old bookmarks / classic tab alias.
+  { path: 'checklist', page: 'chartRedirect', fill: true },
   { path: 'compound', page: 'compound', fill: true },
   { path: 'leaderboard', page: 'leaderboard', fill: false },
   { path: 'settings', page: 'settings', fill: false },
-  { path: 'accounts', page: 'accounts', fill: true },
-  { path: 'accounts/:accountId', page: 'accountDetail', fill: true },
+  { path: 'accounts', page: 'accounts', fill: false },
+  { path: 'accounts/:accountId', page: 'accountDetail', fill: false },
   { path: 'backtests', page: 'backtests', fill: true },
   { path: 'backtests/:backtestId', page: 'backtestDetail', fill: true },
 ];
@@ -59,6 +63,7 @@ const TAB_ALIASES = {
   'economic-calendar': 'news',
   'world-news': 'overview',
   'ai-advisor': 'overview',
+  checklist: 'chart',
   setup: 'accounts',
   'trading-accounts': 'accounts',
 };
@@ -77,7 +82,7 @@ export function legacyTabToV2Path(tab, section = null) {
 const CLASSIC_STATE_TABS = new Set(['overview', 'log', 'calendar', 'checklist', 'compound', 'leaderboard', 'settings']);
 
 /** v2-only pages: classic has no version, so they open the classic Overview. */
-const V2_ONLY_PAGES = new Set(['economic-calendar', 'macro']);
+const V2_ONLY_PAGES = new Set(['economic-calendar', 'macro', 'chart', 'journal-book']);
 
 /** Where "Open in classic" and "Back to classic" go for a v2 pathname. */
 export function toClassicTarget(pathname) {

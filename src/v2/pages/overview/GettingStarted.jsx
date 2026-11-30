@@ -19,7 +19,7 @@ function Step({ index, state, title, action, children }) {
 }
 
 /** First-run checklist, shown until the portfolio has any trades or cashflow. */
-export function GettingStarted({ firstAccount, onAddAccount, onOpenAccount, onOpenLeaderboard, onOpenChecklist }) {
+export function GettingStarted({ firstAccount, onAddAccount, onOpenAccount, onOpenLeaderboard, onOpenChart }) {
   const hasAccount = Boolean(firstAccount);
   return (
     <GlassCard>
@@ -49,10 +49,10 @@ export function GettingStarted({ firstAccount, onAddAccount, onOpenAccount, onOp
           back and press it.
         </Step>
         <Step index={3} state="upcoming" title="Put your stats to work">
-          Check{' '}
-          <button type="button" className="ov-link" onClick={onOpenLeaderboard}>SIAC eligibility and the leaderboard</button>
-          , or set up your{' '}
-          <button type="button" className="ov-link" onClick={onOpenChecklist}>pre-trade checklist</button>.
+          Check the{' '}
+          <button type="button" className="ov-link" onClick={onOpenLeaderboard}>leaderboard</button>
+          , or open the{' '}
+          <button type="button" className="ov-link" onClick={onOpenChart}>Chart</button>.
         </Step>
       </ol>
     </GlassCard>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useAuth } from './AuthContext';
+import { storageGet, storageSet } from '../lib/storage';
 
 const ThemeContext = createContext(null);
 
@@ -7,7 +8,7 @@ const THEME_KEY = 'nxuu_theme';
 
 function getInitialTheme() {
   if (typeof window === 'undefined') return 'dark';
-  const saved = localStorage.getItem(THEME_KEY);
+  const saved = storageGet('local', THEME_KEY);
   if (saved === 'light' || saved === 'dark') return saved;
   // System defaults to dark mode unless user explicitly selects light
   return 'dark';
@@ -34,7 +35,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     applyThemeToDocument(effectiveTheme);
     if (isAuthenticated) {
-      localStorage.setItem(THEME_KEY, theme);
+      storageSet('local', THEME_KEY, theme);
     }
   }, [theme, isAuthenticated, effectiveTheme]);
 

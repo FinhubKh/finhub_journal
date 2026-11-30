@@ -39,6 +39,7 @@ export default function InvestorSyncPanel({ account, status, onChanged, compact 
         accountName={account?.name}
         stage={c.syncStage}
         platform={account?.platform || form.platform}
+        kind={c.progressKind}
         onBackground={c.syncInBackground}
       />
       {!compact ? (

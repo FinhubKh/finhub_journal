@@ -4,8 +4,9 @@
  * Internal paths use the key `path` (relative to the app base); callers prefix them
  * with appPath() / V2_BASE.
  */
+import { SIAC_ENABLED } from './siacView.js';
 
-export const NAV_LINKS = [
+const ALL_NAV_LINKS = [
   { href: '#platform', label: 'Platform' },
   { href: '#leaderboard', label: 'Leaderboard' },
   { href: '#features', label: 'Features' },
@@ -14,6 +15,10 @@ export const NAV_LINKS = [
   { href: '#install', label: 'Install' },
   { href: '#faq', label: 'FAQ' },
 ];
+
+export const NAV_LINKS = SIAC_ENABLED
+  ? ALL_NAV_LINKS
+  : ALL_NAV_LINKS.filter((l) => l.href !== '#siac');
 
 export const SIAC_STEPS = [
   {
@@ -115,7 +120,7 @@ export const INSTALL_STEPS = [
   },
 ];
 
-export const FAQS = [
+const ALL_FAQS = [
   { q: 'Is FinhubKH Journal free?', a: 'Yes. Create an account and start journaling at no cost. Your data is private to your account.' },
   { q: 'What is SIAC?', a: 'SIAC is the Securities Investors Association of Cambodia — an association focused on securities trading education (including forex and digital assets), member representation, and collaboration with regulators such as SERC. Learn more at siac.org.kh.' },
   { q: 'What is SIAC Eligibility in the journal?', a: 'FinhubKH Journal auto-checks Master or EA capital-protection rules from your trade history — history length, daily and overall loss, drawdown, risk per trade, plus streak control (Master) or a performance report (EA). Status shows Eligible, Open items, or Building history.' },
@@ -125,7 +130,15 @@ export const FAQS = [
   { q: 'Is my data shared publicly?', a: 'By default, no — trades and stats are private. If you publish a trading account in Settings, anyone with the share link can view that account’s stats and trade history (notes stay private), and it may appear on the public leaderboard. You can unpublish or regenerate the link anytime.' },
 ];
 
-export const TICKER_ITEMS = ['MT5 auto-sync', 'SIAC Cambodia', 'Pre-trade checklist', 'Equity analytics', 'Multi-account', 'CSV export'];
+export const FAQS = SIAC_ENABLED
+  ? ALL_FAQS
+  : ALL_FAQS.filter((f) => !f.q.includes('SIAC'));
+
+const ALL_TICKER_ITEMS = ['MT5 auto-sync', 'SIAC Cambodia', 'Pre-trade checklist', 'Equity analytics', 'Multi-account', 'CSV export'];
+
+export const TICKER_ITEMS = SIAC_ENABLED
+  ? ALL_TICKER_ITEMS
+  : ALL_TICKER_ITEMS.filter((t) => !t.includes('SIAC'));
 
 export const STAT_TILES = [
   { v: '58%', l: 'Avg win rate tracked' },

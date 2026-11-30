@@ -3,6 +3,9 @@ import { fmtPnlStrict, toUsdPnl } from './format.js';
 
 /** Pure team logic shared by the classic and v2 team modals: details, forms, RPC errors. */
 
+/** Flip to true to show Team leaderboard mode, join/create flows, and admin Teams. */
+export const TEAMS_ENABLED = false;
+
 export const TEAM_DEFAULT_COLOR = '#7c3aed';
 export const TEAM_NAME_MAX = 30;
 export const TEAM_TAG_MAX = 5;

@@ -6,7 +6,7 @@ import { card, cardBody } from '../../lib/ui';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAY_COLUMNS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
 function mondayFirstIndex(dow) { return dow === 0 ? 6 : dow - 1; }
 function isWeekendDow(dow) { return dow === 0 || dow === 6; }
@@ -86,7 +86,7 @@ function weekRangeLabel(days) {
 
 function cellClass(tone, today, weekend) {
   const base = 'relative flex flex-col rounded-xl border p-2 text-xs transition min-h-[72px]';
-  if (tone === 'win') return `${base} border-violet-200 bg-violet-50 dark:border-violet-900/50 dark:bg-violet-950/30${today ? ' ring-2 ring-violet-400' : ''}`;
+  if (tone === 'win') return `${base} border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/30${today ? ' ring-2 ring-emerald-400' : ''}`;
   if (tone === 'loss') return `${base} border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/30${today ? ' ring-2 ring-rose-400' : ''}`;
   if (tone === 'be') return `${base} border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30${today ? ' ring-2 ring-amber-400' : ''}`;
   if (weekend) return `${base} border-zinc-200 bg-zinc-100 opacity-60 dark:border-zinc-800 dark:bg-zinc-900/60${today ? ' ring-2 ring-violet-400' : ''}`;
@@ -95,7 +95,7 @@ function cellClass(tone, today, weekend) {
 
 function miniCellClass(tone, today) {
   const base = 'flex h-5 w-5 items-center justify-center rounded text-[9px] font-medium';
-  if (tone === 'win') return `${base} bg-violet-500 text-white`;
+  if (tone === 'win') return `${base} bg-emerald-500 text-white`;
   if (tone === 'loss') return `${base} bg-rose-500 text-white`;
   if (tone === 'be') return `${base} bg-amber-400 text-white`;
   if (today) return `${base} ring-1 ring-violet-400 text-zinc-600 dark:text-zinc-300`;
@@ -105,7 +105,7 @@ function miniCellClass(tone, today) {
 function Legend() {
   return (
     <div className="flex flex-wrap justify-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
-      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-violet-500" />Profit</span>
+      <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Profit</span>
       <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-rose-500" />Loss</span>
       <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" />BE</span>
       <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900" />No trade</span>
@@ -263,16 +263,16 @@ function MonthDetailView({ year, month, monthDays, denomination, onBack, onPrevM
         <div className={`${card} overflow-hidden`}>
           <div className={`${cardBody} overflow-x-auto pb-3`}>
             <div className="min-w-[620px]">
-              <div className="mb-2 grid grid-cols-8 gap-2">
-                {WEEK_DAYS.map((d) => (
-                  <div key={d} className={`py-1 text-center text-xs font-semibold ${d === 'Sat' || d === 'Sun' ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400 dark:text-zinc-500'}`}>{d}</div>
+              <div className="mb-2 grid grid-cols-6 gap-2">
+                {WEEKDAY_COLUMNS.map((d) => (
+                  <div key={d} className="py-1 text-center text-xs font-semibold text-zinc-400 dark:text-zinc-500">{d}</div>
                 ))}
                 <div className="py-1 text-center text-xs font-semibold text-violet-600 dark:text-violet-400">Week</div>
               </div>
               <div className="space-y-2">
                 {weeks.map((week) => (
-                  <div className="grid grid-cols-8 gap-2" key={week.index}>
-                    {week.days.map((ds, idx) => {
+                  <div className="grid grid-cols-6 gap-2" key={week.index}>
+                    {week.days.slice(0, 5).map((ds, idx) => {
                       if (!ds) return <div key={`empty-${week.index}-${idx}`} className="rounded-xl bg-zinc-100/80 dark:bg-zinc-900/50" />;
                       const row = dayMap[ds];
                       const dayPnl = rowPnl(row);
@@ -280,12 +280,10 @@ function MonthDetailView({ year, month, monthDays, denomination, onBack, onPrevM
                       const active = rowActive(row);
                       const tone = toneFromPnl(dayPnl, active);
                       const dayNum = parseInt(ds.split('-')[2], 10);
-                      const [dy, dm, dd] = ds.split('-').map(Number);
-                      const weekend = isWeekendDow(new Date(dy, dm - 1, dd).getDay());
                       return (
-                        <div className={cellClass(tone, ds === today, weekend)} key={ds}>
+                        <div className={cellClass(tone, ds === today, false)} key={ds}>
                           <span className="flex w-full items-start justify-between">
-                            <span className={`text-xs font-medium ${weekend ? 'text-zinc-400 dark:text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'}`}>{dayNum}</span>
+                            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">{dayNum}</span>
                           </span>
                           {active && (
                             <span className={`mt-auto text-xs font-bold whitespace-nowrap truncate ${dayPnl >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
@@ -298,7 +296,7 @@ function MonthDetailView({ year, month, monthDays, denomination, onBack, onPrevM
                     })}
                     <div className={`flex min-h-[72px] flex-col items-center justify-center rounded-xl border p-2 text-center ${
                       !week.weekActive ? 'border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/60'
-                        : week.weekPnl >= 0 ? 'border-violet-200 bg-violet-50 dark:border-violet-900/50 dark:bg-violet-950/30'
+                            : week.weekPnl >= 0 ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/30'
                         : 'border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/30'
                     }`}>
                       <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 whitespace-nowrap truncate">{weekRangeLabel(week.days)}</span>

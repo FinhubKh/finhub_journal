@@ -18,7 +18,7 @@ const ENTRIES = [
 
 describe('constants', () => {
   it('lists modes and sorts', () => {
-    expect(LEADERBOARD_MODES.map((m) => m.id)).toEqual(['global', 'siac', 'teams']);
+    expect(LEADERBOARD_MODES.map((m) => m.id)).toEqual(['global']); // siac/teams hidden while flags are false
     expect(LEADERBOARD_SORTS.map((s) => s.id)).toEqual(['pnl', 'wr', 'pf']);
   });
 });

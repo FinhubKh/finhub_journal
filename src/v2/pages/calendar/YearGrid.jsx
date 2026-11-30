@@ -1,5 +1,5 @@
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
-import { MONTHS, MONTHS_SHORT, WEEK_DAYS } from '../../../lib/calendarCells';
+import { MONTHS, MONTHS_SHORT, WEEKDAY_COLUMNS } from '../../../lib/calendarCells';
 import { miniMonth, monthSummary, stepYear, todayString, yearChoices, yearOptions } from '../../../lib/calendarView';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel } from '../../../lib/tradeLogView';
@@ -32,14 +32,13 @@ function MonthCard({ cal, month, today }) {
         ) : null}
       </span>
       <span className="cal-mini" aria-hidden="true">
-        {WEEK_DAYS.map((d) => <span key={d} className="cal-mini__dow">{d[0]}</span>)}
+        {WEEKDAY_COLUMNS.map((d) => <span key={d} className="cal-mini__dow">{d[0]}</span>)}
         {Array.from({ length: leading }, (_, i) => <span key={`blank-${i}`} />)}
         {cells.map((c) => (
           <span
             key={c.ds}
             className="cal-mini__day"
             data-tone={c.tone}
-            data-weekend={c.weekend || undefined}
             data-today={c.isToday || undefined}
           >
             {c.day}

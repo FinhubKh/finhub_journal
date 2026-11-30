@@ -14,10 +14,6 @@ export default function Legend({ showManual }) {
           {item.label}
         </span>
       ))}
-      <span className="cal-legend__item">
-        <span className="cal-legend__dot" data-weekend aria-hidden="true" />
-        Weekend
-      </span>
       {showManual ? (
         <span className="cal-legend__item">
           <span className="cal-m" aria-hidden="true">M</span>

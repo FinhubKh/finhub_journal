@@ -7,11 +7,11 @@ html.v2-active .Toastify {
   color-scheme: light;
 
   --bg: #eceef3;
-  --wash: linear-gradient(180deg, #f3f4f8b3, #f3f4f8a3 45%, #eef0f5bd);
+  --wash: #eceef3;
   --blob-a: #7c3aed;
   --blob-b: #4f46e5;
   --blob-c: #0d9488;
-  --blob-opacity: 0.32;
+  --blob-opacity: 0;
 
   --glass: #ffffff94;
   --glass-2: #ffffffb3;
@@ -63,8 +63,8 @@ html[data-theme="dark"].v2-active .Toastify {
   color-scheme: dark;
 
   --bg: #0d0e13;
-  --wash: linear-gradient(180deg, #08090d8c, #08090d7a 45%, #08090d99);
-  --blob-opacity: 0.45;
+  --wash: #0d0e13;
+  --blob-opacity: 0;
 
   --glass: #16161e8f;
   --glass-2: #ffffff17;

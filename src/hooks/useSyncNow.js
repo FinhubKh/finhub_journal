@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { listInvestorCredentialsStatus, runInvestorSyncAndWait } from '../api';
@@ -96,8 +97,11 @@ export function useSyncNow() {
     const abort = new AbortController();
     syncAbortRef.current?.abort();
     syncAbortRef.current = abort;
-    setBusy(true);
-    setModalOpen(true);
+    // Paint the overlay before the first network hop.
+    flushSync(() => {
+      setBusy(true);
+      setModalOpen(true);
+    });
     try {
       const result = await runInvestorSyncAndWait(activeAccount.id, {
         signal: abort.signal,

@@ -1,6 +1,7 @@
 import { accountTypeLabel } from '../../../lib/accounts';
 import { fmtPnlStrict } from '../../../lib/format';
 import { siacBadge } from '../../../lib/accountView';
+import { SIAC_ENABLED } from '../../../lib/siacView';
 import Badge from '../../ui/Badge';
 import GlassCard from '../../ui/GlassCard';
 
@@ -14,15 +15,14 @@ export default function PortfolioCard({ rows, onSelectAccount }) {
       </header>
       <ul className="ov-acctlist ov-pb__list">
         {rows.map(({ account, tradeCount, wr, pnl, denomination }) => {
-          const siac = siacBadge(account);
+          const siac = SIAC_ENABLED ? siacBadge(account) : null;
           return (
             <li key={account.id}>
               <button type="button" className="ov-acct" onClick={() => onSelectAccount(account.id)}>
                 <span className="ov-acct__main">
                   <span className="ov-acct__name">
-                    <span className="ov-dot" style={account.color ? { '--ov-dot': account.color } : undefined} aria-hidden="true" />
                     <span className="ov-acct__label">{account.name}</span>
-                    <Badge tone={siac.tone}>{siac.label}</Badge>
+                    {siac ? <Badge tone={siac.tone}>{siac.label}</Badge> : null}
                   </span>
                   <span className="ov-acct__sub">{accountTypeLabel(account.account_type)}</span>
                 </span>

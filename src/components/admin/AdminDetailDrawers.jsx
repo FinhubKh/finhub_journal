@@ -5,6 +5,7 @@ import { useAdminAccountDetail, useAdminUserDetail } from '../../hooks/useAdminD
 import { useUserLimitsForm } from '../../hooks/useAdminLimits';
 import { LIMITS_COPY, MAX_LIMIT, defaultLimitPlaceholder } from '../../lib/adminLimits';
 import { DETAIL_COPY } from '../../lib/adminView';
+import { SIAC_ENABLED } from '../../lib/siacView';
 import {
   btnDanger, btnGhost, btnOutline, btnSm, card, emptyState, input, label, msgError, msgSuccess, tableTd, tableTh,
 } from '../../lib/ui';
@@ -211,7 +212,7 @@ export function AdminUserDetailDrawer({
                   <thead>
                     <tr>
                       <th className={tableTh}>Account</th>
-                      <th className={tableTh}>SIAC</th>
+                      {SIAC_ENABLED ? <th className={tableTh}>SIAC</th> : null}
                       <th className={tableTh}>Trades</th>
                       <th className={tableTh}>PnL</th>
                       <th className={`${tableTh} text-right`}> </th>
@@ -224,7 +225,7 @@ export function AdminUserDetailDrawer({
                           <div className="font-semibold text-zinc-900 dark:text-zinc-100">{account.name}</div>
                           <div className="text-xs text-zinc-500">{account.meta}</div>
                         </td>
-                        <td className={tableTd}>{account.siac}</td>
+                        {SIAC_ENABLED ? <td className={tableTd}>{account.siac}</td> : null}
                         <td className={tableTd}>{account.trades}</td>
                         <td className={tableTd}>{account.pnl}</td>
                         <td className={`${tableTd} text-right`}>
@@ -318,9 +319,11 @@ export function AdminAccountDetailDrawer({
             <StatGrid items={view.performance} />
           </Section>
 
-          <Section title="SIAC eligibility">
-            <StatGrid items={view.siac} />
-          </Section>
+          {SIAC_ENABLED ? (
+            <Section title="SIAC eligibility">
+              <StatGrid items={view.siac} />
+            </Section>
+          ) : null}
 
           <Section title={`All trades (${view.trades.length})`}>
             {view.trades.length === 0 ? (

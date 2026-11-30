@@ -13,6 +13,7 @@ import Skeleton from '../../ui/Skeleton';
 import AccountCard from './AccountCard';
 import AccountFormModal from './AccountFormModal';
 import InvestorGuide from './InvestorGuide';
+import SyncHealthSummary from './SyncHealthSummary';
 import './accounts.css';
 
 export default function AccountsPage() {
@@ -94,6 +95,12 @@ export default function AccountsPage() {
       </header>
 
       {body}
+
+      <SyncHealthSummary
+        accounts={tradingAccounts}
+        refreshKey={count}
+        onOpenAccount={open}
+      />
 
       {/* Mounted once the list is known, so it starts open only for a user without accounts. */}
       {dataLoading && count === 0 ? null : <InvestorGuide defaultOpen={count === 0} />}

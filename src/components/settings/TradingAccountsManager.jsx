@@ -8,6 +8,7 @@ import {
   platformLabel,
 } from '../../lib/accounts';
 import { accountReviewRows } from '../../lib/accountForm';
+import { SIAC_ENABLED } from '../../lib/siacView';
 import { stepProgress } from '../../lib/stepProgress';
 import {
   btnGhost, btnPrimary, card, input, label, msgError, msgSuccess, select,
@@ -78,22 +79,24 @@ function AccountFormFields({ form, setField }) {
         </div>
       </div>
       {CENT_HELPER}
-      <div>
-        <label className={label}>Risk track (optional)</label>
-        <CustomDropdown
-          className="w-full"
-          menuClassName="w-full"
-          buttonClassName={formSelectBtn}
-          value={form.riskTrack || ''}
-          onChange={(v) => setField('riskTrack', v)}
-          options={RISK_TRACK_OPTIONS}
-          placeholder="Not set"
-          ariaLabel="Risk track"
-        />
-        <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-          Master or EA eligibility is auto-checked from journal history. You can change this later.
-        </p>
-      </div>
+      {SIAC_ENABLED ? (
+        <div>
+          <label className={label}>Risk track (optional)</label>
+          <CustomDropdown
+            className="w-full"
+            menuClassName="w-full"
+            buttonClassName={formSelectBtn}
+            value={form.riskTrack || ''}
+            onChange={(v) => setField('riskTrack', v)}
+            options={RISK_TRACK_OPTIONS}
+            placeholder="Not set"
+            ariaLabel="Risk track"
+          />
+          <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            Master or EA eligibility is auto-checked from journal history. You can change this later.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -241,22 +244,24 @@ export function AccountFormModal({ mode, account, tradingAccounts, onClose, onSa
                     </div>
                   </div>
                   {CENT_HELPER}
-                  <div>
-                    <label className={label}>Risk track (optional)</label>
-                    <CustomDropdown
-                      className="w-full"
-                      menuClassName="w-full"
-                      buttonClassName={formSelectBtn}
-                      value={form.riskTrack || ''}
-                      onChange={(v) => setField('riskTrack', v)}
-                      options={RISK_TRACK_OPTIONS}
-                      placeholder="Not set"
-                      ariaLabel="Risk track"
-                    />
-                    <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                      Master or EA eligibility is auto-checked from journal history. You can change this later.
-                    </p>
-                  </div>
+                  {SIAC_ENABLED ? (
+                    <div>
+                      <label className={label}>Risk track (optional)</label>
+                      <CustomDropdown
+                        className="w-full"
+                        menuClassName="w-full"
+                        buttonClassName={formSelectBtn}
+                        value={form.riskTrack || ''}
+                        onChange={(v) => setField('riskTrack', v)}
+                        options={RISK_TRACK_OPTIONS}
+                        placeholder="Not set"
+                        ariaLabel="Risk track"
+                      />
+                      <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        Master or EA eligibility is auto-checked from journal history. You can change this later.
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
               {step?.id === 'broker' ? (

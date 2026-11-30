@@ -2,7 +2,7 @@ import { Fragment, useMemo } from 'react';
 import { LuArrowLeft, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import {
   MONTHS,
-  WEEK_DAYS,
+  WEEKDAY_COLUMNS,
   buildMonthWeeks,
   rowsToMap,
   weekRangeLabel,
@@ -121,22 +121,6 @@ export default function MonthDetail({ cal, header = null }) {
         </div>
       </div>
 
-      <div className="cal-kpis">
-        <Kpi
-          label="Monthly PnL"
-          value={summary.hasActivity ? fmtPnlStrict(summary.pnl, d) : '—'}
-          tone={summary.hasActivity ? tone(summary.pnl) : 'neutral'}
-        />
-        <Kpi label="Trades" value={summary.hasActivity ? summary.trades : '—'} />
-        <Kpi label="Win rate" value={summary.winRate != null ? `${summary.winRate}%` : '—'} />
-        <Kpi
-          label="Best week"
-          value={best ? fmtPnlStrict(best.weekPnl, d) : '—'}
-          hint={best ? weekRangeLabel(best.days) : undefined}
-          tone={best ? tone(best.weekPnl) : 'neutral'}
-        />
-      </div>
-
       {hint ? <p className="v2-dim cal-hint">{hint}</p> : null}
 
       <section className="v2-glass cal-board" aria-label={`${label} by day`}>
@@ -145,13 +129,13 @@ export default function MonthDetail({ cal, header = null }) {
         ) : (
           <div className="cal-board__scroll">
             <div className="cal-grid">
-              {WEEK_DAYS.map((w) => (
-                <div key={w} className="cal-dow" data-weekend={w === 'Sat' || w === 'Sun' || undefined}>{w}</div>
+              {WEEKDAY_COLUMNS.map((w) => (
+                <div key={w} className="cal-dow">{w}</div>
               ))}
               <div className="cal-dow cal-dow--week">Week</div>
               {weeks.map((week) => (
                 <Fragment key={week.index}>
-                  {week.days.map((ds, i) => {
+                  {week.days.slice(0, 5).map((ds, i) => {
                     if (!ds) return <div key={`blank-${week.index}-${i}`} className="cal-day cal-day--blank" aria-hidden="true" />;
                     const cell = dayCell(ds, { dayMap, overrideMap: cal.overrideMap, useOverrides: cal.useOverrides, today });
                     return (
@@ -175,6 +159,22 @@ export default function MonthDetail({ cal, header = null }) {
           </div>
         )}
       </section>
+
+      <div className="cal-kpis">
+        <Kpi
+          label="Monthly PnL"
+          value={summary.hasActivity ? fmtPnlStrict(summary.pnl, d) : '—'}
+          tone={summary.hasActivity ? tone(summary.pnl) : 'neutral'}
+        />
+        <Kpi label="Trades" value={summary.hasActivity ? summary.trades : '—'} />
+        <Kpi label="Win rate" value={summary.winRate != null ? `${summary.winRate}%` : '—'} />
+        <Kpi
+          label="Best week"
+          value={best ? fmtPnlStrict(best.weekPnl, d) : '—'}
+          hint={best ? weekRangeLabel(best.days) : undefined}
+          tone={best ? tone(best.weekPnl) : 'neutral'}
+        />
+      </div>
     </>
   );
 }

@@ -69,6 +69,44 @@ export async function fetchTradeImagesWithUrls(tradeId) {
   return withUrls;
 }
 
+/**
+ * First screenshot URL per trade (for Journal Book cards). Returns `{ [tradeId]: url }`.
+ * Missing / unsigned images are omitted.
+ */
+export async function fetchCoverImagesByTradeIds(tradeIds) {
+  const ids = [...new Set((tradeIds || []).filter(Boolean))];
+  if (!ids.length) return {};
+
+  const res = await authFetch(
+    `${SUPABASE_URL}/rest/v1/trade_images?select=trade_id,storage_path,created_at&trade_id=in.(${ids.join(',')})&order=created_at.asc`,
+    { headers: authHeaders(getToken()) },
+  );
+  if (!res.ok) {
+    if (res.status === 404) return {};
+    throw new Error(await res.text());
+  }
+  const rows = await res.json();
+  if (!Array.isArray(rows) || !rows.length) return {};
+
+  const firstByTrade = new Map();
+  for (const row of rows) {
+    if (!row?.trade_id || firstByTrade.has(row.trade_id)) continue;
+    firstByTrade.set(row.trade_id, row.storage_path);
+  }
+
+  const covers = {};
+  await Promise.all(
+    [...firstByTrade.entries()].map(async ([tradeId, storagePath]) => {
+      try {
+        covers[tradeId] = await createSignedImageUrl(storagePath);
+      } catch {
+        /* card shows without a cover */
+      }
+    }),
+  );
+  return covers;
+}
+
 export async function uploadTradeImage(tradeId, file, label = 'Entry') {
   validateTradeImageFile(file);
   const userId = getUserId();

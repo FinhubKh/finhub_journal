@@ -36,8 +36,8 @@ function StepIcon({ status }) {
  * Pass `onBackground` to allow dismissing the overlay while sync continues.
  * Portaled to document.body so dashboard overflow/transform parents cannot clip it.
  */
-export default function SyncLoadingModal({ open, accountName, stage, platform, onBackground }) {
-  const copy = syncProgressCopy(accountName, platform);
+export default function SyncLoadingModal({ open, accountName, stage, platform, onBackground, kind = 'sync' }) {
+  const copy = syncProgressCopy(accountName, platform, kind);
   const steps = syncSteps(stage, platform);
 
   useEffect(() => {

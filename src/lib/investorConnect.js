@@ -65,6 +65,7 @@ export function disconnectPrompt(accountName) {
 export const INVESTOR_COPY = Object.freeze({
   connected: 'Investor password connected',
   verifyFallback: 'Could not verify investor credentials.',
+  verifyBackground: 'Login check continues in the background',
   syncFallback: 'Could not sync.',
   disconnectFallback: 'Could not disconnect.',
   platformHint: 'Choose MetaTrader 4 or 5 to match the account you are connecting.',

@@ -5,6 +5,7 @@ import {
   resolveTradeAccount,
   buildAccountLookups,
 } from '../lib/accounts';
+import { storageGet, storageRemove, storageSet } from '../lib/storage';
 import { useAuth } from './AuthContext';
 
 const AppDataContext = createContext(null);
@@ -24,12 +25,12 @@ const EMPTY_JOURNAL = {
 };
 
 function readViewMode() {
-  const v = localStorage.getItem(VIEW_KEY);
+  const v = storageGet('local', VIEW_KEY);
   return v === 'account' ? 'account' : 'portfolio';
 }
 
 function readActiveAccountId() {
-  return localStorage.getItem(ACCOUNT_KEY) || '';
+  return storageGet('local', ACCOUNT_KEY) || '';
 }
 
 function normalizeStats(stats) {
@@ -155,6 +156,8 @@ export function AppDataProvider({ children }) {
           setJournal(EMPTY_JOURNAL);
           setViewModeState('portfolio');
           setActiveAccountIdState('');
+          storageRemove('local', VIEW_KEY);
+          storageRemove('local', ACCOUNT_KEY);
           setDataError(null);
           setDataLoading(false);
         }
@@ -201,10 +204,10 @@ export function AppDataProvider({ children }) {
 
   const setViewMode = useCallback((mode) => {
     setViewModeState(mode);
-    localStorage.setItem(VIEW_KEY, mode);
+    storageSet('local', VIEW_KEY, mode);
     if (mode === 'portfolio') {
       setActiveAccountIdState('');
-      localStorage.removeItem(ACCOUNT_KEY);
+      storageRemove('local', ACCOUNT_KEY);
     }
   }, []);
 
@@ -215,8 +218,8 @@ export function AppDataProvider({ children }) {
     }
     setActiveAccountIdState(id);
     setViewModeState('account');
-    localStorage.setItem(VIEW_KEY, 'account');
-    localStorage.setItem(ACCOUNT_KEY, id);
+    storageSet('local', VIEW_KEY, 'account');
+    storageSet('local', ACCOUNT_KEY, id);
   }, [setViewMode]);
 
   const activeAccount = useMemo(
