@@ -63,6 +63,7 @@ Deno.serve(async (req) => {
         const { data, error: e2 } = await base()
           .not('predicted_at', 'is', null)
           .is('prediction_about', null)
+          .not('forecast', 'is', null)
           .limit(remaining);
         if (e2) throw new Error(e2.message);
         enrich = data ?? [];

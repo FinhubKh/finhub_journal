@@ -163,6 +163,9 @@ describe('pending events', () => {
     expect(isPendingEnrichment({ ...enrich, predicted_at: null })).toBe(false);
     expect(isPendingEnrichment({ ...enrich, prediction_about: 'Already filled in.' })).toBe(false);
     expect(isPendingEnrichment({ ...enrich, impact: 'holiday' })).toBe(false);
+    expect(isPendingEnrichment({ ...enrich, forecast: null })).toBe(false);
+    expect(isPendingEnrichment({ ...enrich, forecast: '' })).toBe(false);
+    expect(isPendingEnrichment({ ...enrich, forecast: '   ' })).toBe(false);
     expect(isPendingEnrichment(null)).toBe(false);
   });
 });

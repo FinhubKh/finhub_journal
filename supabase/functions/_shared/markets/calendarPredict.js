@@ -58,6 +58,7 @@ export function isPendingPrediction(event, criteria) {
 export function isPendingEnrichment(event) {
   if (!event || typeof event !== 'object') return false;
   if (event.predicted_at == null) return false;
+  if (typeof event.forecast !== 'string' || event.forecast.trim() === '') return false;
   const about = event.prediction_about;
   if (about != null && (typeof about !== 'string' || about.trim() !== '')) return false;
   return PREDICTABLE_IMPACTS.includes(event.impact);
