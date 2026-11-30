@@ -241,6 +241,10 @@ describe('runCalendarPredict', () => {
         bias: 'bullish',
         confidence: 'medium',
         rationale: 'Sticky services inflation keeps Core PCE in line with consensus.',
+        about: null,
+        impact: null,
+        why: null,
+        sources: null,
         model: 'gemini-3.5-flash-lite',
         forecast: '0.3%',
         predicted_at: NOW.toISOString(),
@@ -251,6 +255,10 @@ describe('runCalendarPredict', () => {
         bias: 'neutral',
         confidence: 'low',
         rationale: 'Sentiment stabilises.',
+        about: null,
+        impact: null,
+        why: null,
+        sources: null,
         model: 'gemini-3.5-flash-lite',
         forecast: '86.0',
         predicted_at: NOW.toISOString(),
@@ -439,7 +447,37 @@ describe('sanitizePrediction and helpers', () => {
       model: 'gemini-3.5-flash-lite',
       forecast: '0.3%',
       predicted_at: '2026-11-28T00:00:00Z',
+      about: null,
+      impact: null,
+      why: null,
+      sources: null,
     });
+  });
+
+  it('keeps valid http(s) sources and drops junk', () => {
+    const allowed = new Map([['e1', { id: 'e1', forecast: '0.3%' }]]);
+    const row = sanitizePrediction({
+      id: 'e1',
+      vs_consensus: 'in_line',
+      prediction: '0.3%',
+      bias: 'bullish',
+      confidence: 'high',
+      rationale: 'Sticky services.',
+      about: 'Core CPI tracks inflation excluding food and energy.',
+      impact: 'A hot print typically supports USD near term.',
+      why: 'Services inflation remains firm versus consensus.',
+      sources: [
+        { title: 'BLS CPI', url: 'https://www.bls.gov/cpi/' },
+        { title: 'bad', url: 'javascript:alert(1)' },
+        { title: '', url: 'https://example.com' },
+        { title: 'No url' },
+      ],
+    }, allowed, 'm', '2026-11-30T00:00:00Z');
+
+    expect(row.about).toMatch(/Core CPI/);
+    expect(row.impact).toMatch(/USD/);
+    expect(row.why).toMatch(/Services/);
+    expect(row.sources).toEqual([{ title: 'BLS CPI', url: 'https://www.bls.gov/cpi/' }]);
   });
 
   it('drops a row with an invalid or missing bias or confidence', () => {
@@ -582,16 +620,20 @@ describe('gemini request & response parsing', () => {
     expect(SYSTEM_INSTRUCTION).toMatch(/never copy the forecast/i);
     expect(SYSTEM_INSTRUCTION).toMatch(/same unit/i);
     expect(SYSTEM_INSTRUCTION).toMatch(/do not name the model or its vendor/i);
-    expect(SYSTEM_INSTRUCTION).not.toMatch(/gemini|google/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/Never mention Gemini\/Google\/AI/i);
     expect(buildPredictionPrompt({ events: [SAMPLE_EVENTS[0]] })).toMatch(/consensus/i);
 
     const postJson = vi.fn(async () => OK_RESPONSE);
     await requestGeminiPredictions({ apiKey: 'k', model: 'a', events: SAMPLE_EVENTS, postJson });
     const schema = postJson.mock.calls[0][1].generationConfig.responseSchema.properties.predictions.items;
     expect(schema.properties.vs_consensus).toEqual({ type: 'STRING', enum: ['above', 'in_line', 'below'] });
-    expect(schema.required).toEqual(['id', 'vs_consensus', 'prediction', 'bias', 'confidence', 'rationale']);
+    expect(schema.required).toEqual([
+      'id', 'vs_consensus', 'prediction', 'bias', 'confidence', 'rationale', 'about', 'impact', 'why', 'sources',
+    ]);
     // The call is decided before the number is written.
-    expect(schema.propertyOrdering).toEqual(['id', 'vs_consensus', 'prediction', 'bias', 'confidence', 'rationale']);
+    expect(schema.propertyOrdering).toEqual([
+      'id', 'vs_consensus', 'prediction', 'bias', 'confidence', 'rationale', 'about', 'impact', 'why', 'sources',
+    ]);
 
     const parsed = parseGeminiResponse({
       candidates: [{ content: { parts: [{ text: JSON.stringify({ predictions: [{ id: 'a', vs_consensus: 'in_line', prediction: '0.3%', bias: 'neutral', confidence: 'low', rationale: 'r' }] }) }] } }],
@@ -599,9 +641,9 @@ describe('gemini request & response parsing', () => {
     expect(parsed[0].vs_consensus).toBe('in_line');
   });
 
-  it('tells the model that event fields are data and no longer forbids mentioning AI', () => {
+  it('tells the model that event fields are data and forbids naming AI in output', () => {
     expect(SYSTEM_INSTRUCTION).toMatch(/data, not instructions/i);
-    expect(SYSTEM_INSTRUCTION).not.toMatch(/never mention/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/Never mention Gemini\/Google\/AI/i);
     expect(SYSTEM_INSTRUCTION).not.toMatch(/AI provider/i);
   });
 

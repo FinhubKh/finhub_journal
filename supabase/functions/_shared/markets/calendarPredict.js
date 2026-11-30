@@ -18,6 +18,10 @@ const VALID_CONFIDENCE = new Set(['low', 'medium', 'high']);
 const VALID_VS_CONSENSUS = new Set(VS_CONSENSUS);
 const MAX_PREDICTION = 48;
 const MAX_RATIONALE = 400;
+const MAX_SOURCES = 8;
+const MAX_ABOUT = 1200;
+const MAX_IMPACT = 1200;
+const MAX_WHY = 2000;
 
 /**
  * What "still waiting for a prediction" means at `now`, for the database query: events of the
@@ -77,6 +81,33 @@ function cleanModelText(value) {
     .trim();
 }
 
+function clipText(raw, max) {
+  if (typeof raw !== 'string') return null;
+  const t = raw.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  return t.length > max ? `${t.slice(0, max - 3)}...` : t;
+}
+
+export function sanitizeSources(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const title = typeof item.title === 'string' ? item.title.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+    const url = typeof item.url === 'string' ? item.url.trim() : '';
+    if (!title || !/^https?:\/\//i.test(url)) continue;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
+      out.push({ title, url: u.toString() });
+    } catch {
+      continue;
+    }
+    if (out.length >= MAX_SOURCES) break;
+  }
+  return out.length ? out : null;
+}
+
 /**
  * The stored prediction for the model's call against consensus, or null when the row is unusable.
  * There is no column for the call, so it is kept in `prediction` (no migration):
@@ -131,7 +162,14 @@ export function sanitizePrediction(raw, eventsById, model, predictedAtIso) {
   const confidence = typeof raw.confidence === 'string' ? raw.confidence.trim().toLowerCase() : '';
   if (!VALID_CONFIDENCE.has(confidence)) return null;
 
-  const rawRationale = cleanModelText(raw.rationale);
+  let rawRationale = cleanModelText(raw.rationale);
+  if (!rawRationale) {
+    const whyText = clipText(raw.why, MAX_WHY);
+    if (whyText) {
+      const firstSentence = whyText.split('. ')[0];
+      rawRationale = cleanModelText(firstSentence);
+    }
+  }
   const rationale = rawRationale.length > MAX_RATIONALE ? `${rawRationale.slice(0, MAX_RATIONALE - 3)}...` : rawRationale;
 
   return {
@@ -140,6 +178,10 @@ export function sanitizePrediction(raw, eventsById, model, predictedAtIso) {
     bias,
     confidence,
     rationale: rationale || null,
+    about: clipText(raw.about, MAX_ABOUT),
+    impact: clipText(raw.impact, MAX_IMPACT),
+    why: clipText(raw.why, MAX_WHY),
+    sources: sanitizeSources(raw.sources),
     model,
     forecast: event.forecast,
     predicted_at: predictedAtIso,
