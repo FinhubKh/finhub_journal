@@ -144,6 +144,8 @@ export default function PredictionDetailPage() {
           <h2 className="nw-detail__section-title">Analysis</h2>
           {event.prediction_rationale ? (
             <p className="nw-detail__prose">{event.prediction_rationale}</p>
+          ) : event.prediction ? (
+            <p className="v2-dim">Short rationale pending</p>
           ) : (
             <p className="v2-dim">No prediction yet for this event.</p>
           )}
