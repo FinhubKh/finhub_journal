@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { deleteBacktest, listBacktests } from '../api/backtests';
-import { deleteAllStrategyEa } from '../api/strategyEa';
 import { useAppData } from '../context/AppDataContext';
 import { sortByPnl, sortNewest } from '../lib/backtestView';
 
@@ -31,8 +30,6 @@ export function useBacktests() {
   const remove = useCallback(async (id) => {
     try {
       await deleteBacktest(id);
-      // The EA lives in Storage, not under the row's cascade; a leftover file is harmless.
-      deleteAllStrategyEa(id).catch(() => {});
       setRows((prev) => prev.filter((r) => r.id !== id));
       toast.success('Strategy deleted');
     } catch (err) {

@@ -15,8 +15,8 @@ import BacktestCalendar from './BacktestCalendar';
 import BacktestOverview from './BacktestOverview';
 import DayTradesModal from './DayTradesModal';
 import DetailHeader from './DetailHeader';
-import EaCard from './EaCard';
 import Heatmap from './Heatmap';
+import StartOptions from './StartOptions';
 import UploadPreview from './UploadPreview';
 import './backtests.css';
 
@@ -68,16 +68,14 @@ export default function BacktestDetailPage() {
     body = <UploadPreview upload={upload} />;
   } else if (!bt.hasUpload) {
     body = bt.error ? null : (
-      <GlassCard className="bt-empty">
-        <span className="bt-empty__icon"><LuUpload aria-hidden="true" /></span>
-        <h3 className="bt-empty__title">No data uploaded yet</h3>
-        <p className="v2-dim">
-          Upload your MT5 Strategy Tester HTML report to generate the performance overview, charts and session breakdowns.
-        </p>
-        <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
-          {upload.parsing ? 'Parsing…' : 'Upload MT5 report'}
-        </FileButton>
-      </GlassCard>
+      <StartOptions
+        reportAction={(
+          <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
+            <LuUpload aria-hidden="true" />
+            {upload.parsing ? 'Reading report…' : 'Upload .html report'}
+          </FileButton>
+        )}
+      />
     );
   } else {
     body = (
@@ -97,7 +95,6 @@ export default function BacktestDetailPage() {
       <DetailHeader bt={bt} upload={upload} accept={ACCEPT} onBack={backToList} />
       {bt.error ? <p className="v2-glass bt-alert" role="alert">{bt.error}</p> : null}
       {upload.parseError ? <p className="v2-glass bt-alert" role="alert">{upload.parseError}</p> : null}
-      <EaCard backtestId={backtestId} />
       {body}
       <DayTradesModal
         open={Boolean(day)}
