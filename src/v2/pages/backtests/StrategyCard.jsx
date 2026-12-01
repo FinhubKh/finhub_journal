@@ -56,7 +56,7 @@ export default function StrategyCard({ row, onOpen, onDelete }) {
         <dl className="bt-card__stats">
           <div>
             <dt>Net profit</dt>
-            <dd className="num bt-tone" data-tone={v.pnlTone}>{fmtPnlStrict(v.pnl, v.currency)}</dd>
+            <dd className="num bt-tone" data-tone={v.pnlTone}>{fmtPnlStrict(v.pnl, v.currency, { group: true })}</dd>
           </div>
           <div>
             <dt>Win rate</dt>

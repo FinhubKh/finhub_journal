@@ -131,9 +131,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Net profit is the headline on its own row; win rate, profit factor and trades share the next. */
 .bt-card__stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px 16px;
   margin: 0;
   padding: 4px 0 0;
@@ -155,7 +156,8 @@
   letter-spacing: -0.02em;
 }
 
-.bt-card__stats div:first-child dd { font-size: var(--fs-2xl); }
+.bt-card__stats div:first-child { grid-column: 1 / -1; }
+.bt-card__stats div:first-child dd { font-size: var(--fs-4xl); line-height: 1.1; overflow-wrap: anywhere; }
 
 .bt-card__await {
   display: flex;
@@ -302,179 +304,105 @@
   .bt-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ── Start options: upload a report / auto backtest ──── */
-.sl-start {
+/* ── Auto backtest banner (coming soon) ───────────────── */
+.ab-banner {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 14px;
-  align-items: stretch;
-}
-
-.sl-opt {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 20px;
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 18px;
   border-radius: var(--r-card);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 55%),
+    var(--glass);
 }
 
-.sl-opt__head { display: flex; align-items: center; gap: 10px; }
-.sl-opt__icon {
+.ab-banner__intro { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ab-banner__icon {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: var(--well);
-  color: var(--good);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
 }
-.sl-opt--auto .sl-opt__icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.sl-opt__icon svg { width: 18px; height: 18px; }
-.sl-opt__title { flex: 1; min-width: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; }
-.sl-opt__lede { max-width: 46ch; color: var(--muted); font-size: var(--fs-md); line-height: 1.5; }
-.sl-opt__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: auto; }
+.ab-banner__icon svg { width: 19px; height: 19px; }
+.ab-banner__text { min-width: 0; }
+.ab-banner__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
+.ab-banner__sub { margin-top: 3px; max-width: 52ch; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
 
-/* The report steps are a real sequence, so they are numbered. */
-.sl-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: sl-step; }
-.sl-steps li {
-  position: relative;
-  padding-left: 34px;
-  color: var(--muted);
-  font-size: var(--fs-md);
-  line-height: 1.45;
-  counter-increment: sl-step;
-}
-.sl-steps li::before {
-  content: counter(sl-step);
-  position: absolute;
-  top: -1px;
-  left: 0;
+/* Read-only tester settings: what the run will ask for. */
+.ab-settings {
   display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--line-2);
-  border-radius: 50%;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-}
-.sl-steps strong { color: var(--text); font-weight: 600; }
-
-/* Auto backtest: a tester settings panel, shown but not usable yet. */
-.sl-opt--auto {
-  background:
-    radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
-    var(--glass);
-}
-.sl-opt--auto > :not(.sl-curve) { position: relative; z-index: 1; }
-
-.sl-panel {
-  display: grid;
-  gap: 2px;
-  padding: 6px;
+  grid-template-columns: repeat(3, auto);
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--well);
 }
+.ab-settings__cell { padding: 8px 16px; }
+.ab-settings__cell + .ab-settings__cell { border-left: 1px solid var(--line); }
+.ab-settings dt { color: var(--faint); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.ab-settings dd { margin: 2px 0 0; font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.sl-field {
-  display: grid;
-  grid-template-columns: 116px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  min-height: 46px;
-  padding: 6px 8px;
-}
-.sl-field + .sl-field { border-top: 1px solid var(--line); }
-.sl-field__label { color: var(--faint); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-
-.sl-drop {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
-  border: 1px dashed var(--line-2);
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: var(--fs-md);
-}
-.sl-drop svg { flex: none; width: 15px; height: 15px; color: var(--faint); }
-.sl-drop code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); }
-
-.sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.sl-chip {
-  padding: 5px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
-}
-.sl-chip[data-on] {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--text);
-}
-
-.sl-note { color: var(--faint); font-size: var(--fs-sm); }
-
-/* Signature: the equity curve of the report this will produce, drawn once behind the panel. */
-.sl-curve {
-  position: absolute;
-  top: 70px;
-  right: 24px;
-  width: 30%;
-  height: 84px;
-  pointer-events: none;
-}
-.sl-curve__line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  opacity: 0.55;
-  animation: sl-draw 1.8s var(--ease) 0.2s both;
-}
-@keyframes sl-draw { from { stroke-dashoffset: 1; } }
-@media (prefers-reduced-motion: reduce) { .sl-curve__line { animation: none; } }
-
-/* ── Strategies section (list) ────────────────────────── */
-.sl-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 0 4px;
-}
-.sl-section-title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; }
-.sl-section-count { margin-left: 8px; color: var(--faint); font-family: var(--mono); font-size: var(--fs-xs); font-weight: 500; }
-.sl-none {
-  padding: 22px;
-  border: 1px dashed var(--line-2);
-  border-radius: var(--r-card);
-  color: var(--faint);
-  font-size: var(--fs-md);
-  text-align: center;
-}
-
-@media (max-width: 900px) {
-  .sl-start { grid-template-columns: minmax(0, 1fr); }
-}
-/* The curve sits beside the lede; without room for it, drop it. */
 @media (max-width: 1100px) {
-  .sl-curve { display: none; }
+  .ab-banner { grid-template-columns: minmax(0, 1fr) auto; }
+  .ab-settings { grid-column: 1 / -1; grid-row: 2; }
 }
-@media (max-width: 520px) {
-  .sl-field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+@media (max-width: 560px) {
+  .ab-banner { grid-template-columns: minmax(0, 1fr); }
+  .ab-settings { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ab-settings__cell { padding: 8px 10px; }
+  .ab-banner__run { width: 100%; }
+}
+
+/* ── Report steps (empty states) ──────────────────────── */
+.bt-empty--steps { padding: 36px 24px 32px; }
+.bt-empty--steps .v2-dim { margin-bottom: 4px; }
+
+.rs-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 760px;
+  margin: 4px 0 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: rs-step;
+  text-align: left;
+}
+.rs-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 14px 14px 50px;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--well);
+  counter-increment: rs-step;
+}
+.rs-steps li::before {
+  content: counter(rs-step);
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.rs-steps strong { font-size: var(--fs-md); font-weight: 600; }
+.rs-steps span { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+
+@media (max-width: 760px) {
+  .rs-steps { grid-template-columns: minmax(0, 1fr); }
 }

@@ -14,7 +14,7 @@ export default function UploadPreview({ upload }) {
         items={[
           { label: 'Currency', value: (p.currencyRaw || p.currency).toUpperCase() },
           { label: 'Range', value: `${p.rangeFrom} → ${p.rangeTo}` },
-          { label: 'Net profit', value: fmtPnlStrict(p.totalPnl, p.currency), tone: p.totalPnl >= 0 ? 'good' : 'bad' },
+          { label: 'Net profit', value: fmtPnlStrict(p.totalPnl, p.currency, { group: true }), tone: p.totalPnl >= 0 ? 'good' : 'bad' },
           { label: 'Closed deals', value: String(p.tradeCount), hint: `${p.wins || 0}W · ${p.losses || 0}L` },
         ]}
       />

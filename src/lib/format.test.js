@@ -31,6 +31,13 @@ describe('fmtR', () => {
 });
 
 describe('fmtPnlStrict', () => {
+  it('groups thousands only when asked', () => {
+    expect(fmtPnlStrict(602559.36, 'usd', { group: true })).toBe('+$602,559.36');
+    expect(fmtPnlStrict(-1234.5, 'usd', { group: true })).toBe('-$1,234.50');
+    expect(fmtPnlStrict(43.14, 'usd', { group: true })).toBe('+$43.14');
+    expect(fmtPnlStrict(602559.36)).toBe('+$602559.36');
+  });
+
   it('uses ¢ for cent and USC accounts', () => {
     expect(fmtPnlStrict(1234.5, 'cent')).toBe('+¢1234.50');
     expect(fmtPnlStrict(1234.5, 'usc')).toBe('+¢1234.50');

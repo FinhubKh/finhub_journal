@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LuPlus } from 'react-icons/lu';
+import { LuFlaskConical, LuPlus } from 'react-icons/lu';
 import { useBacktests } from '../../../hooks/useBacktests';
 import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
+import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
+import AutoBacktestBanner from './AutoBacktestBanner';
 import CreateStrategyModal from './CreateStrategyModal';
 import RankingTable from './RankingTable';
-import StartOptions from './StartOptions';
+import ReportSteps from './ReportSteps';
 import StrategyCard from './StrategyCard';
 import './backtests.css';
 
@@ -46,7 +48,18 @@ export default function BacktestsPage() {
       </div>
     );
   } else if (count === 0) {
-    body = <p className="sl-none">No strategies yet. Add one above and upload its tester report to see it here.</p>;
+    body = (
+      <GlassCard className="bt-empty bt-empty--steps">
+        <span className="bt-empty__icon"><LuFlaskConical aria-hidden="true" /></span>
+        <h3 className="bt-empty__title">Add your first strategy</h3>
+        <p className="v2-dim">Each strategy holds one MT5 Strategy Tester report. Here’s how to get one:</p>
+        <ReportSteps />
+        <Button variant="primary" onClick={add}>
+          <LuPlus aria-hidden="true" />
+          Add strategy
+        </Button>
+      </GlassCard>
+    );
   } else if (view === 'ranking') {
     body = <RankingTable rows={list.ranked} onOpen={open} onDelete={setDeleteTarget} />;
   } else {
@@ -64,12 +77,14 @@ export default function BacktestsPage() {
       <header className="bt-head">
         <div className="bt-head__text">
           <h2 className="bt-head__title">Strategy Lab</h2>
-          <p className="bt-head__sub">Test an Expert Advisor on past data before you trust it with a live account.</p>
+          <p className="bt-head__sub">
+            {list.loading ? 'Loading strategies…' : null}
+            {!list.loading && count === 0 ? 'Test an Expert Advisor on past data before you trust it with a live account.' : null}
+            {!list.loading && count > 0 ? `${count} of ${list.max} strategies · open one to see its report` : null}
+          </p>
         </div>
-      </header>
-
-      <StartOptions
-        reportAction={(
+        <div className="bt-head__actions">
+          {count > 0 ? <Seg label="Strategy view" options={VIEWS} value={view} onChange={setView} /> : null}
           <Button
             variant="primary"
             onClick={add}
@@ -78,16 +93,10 @@ export default function BacktestsPage() {
             <LuPlus aria-hidden="true" />
             Add strategy
           </Button>
-        )}
-      />
+        </div>
+      </header>
 
-      <div className="sl-section-head">
-        <h3 className="sl-section-title">
-          Your strategies
-          {!list.loading && !list.error ? <span className="sl-section-count">{count} of {list.max}</span> : null}
-        </h3>
-        {count > 0 ? <Seg label="Strategy view" options={VIEWS} value={view} onChange={setView} /> : null}
-      </div>
+      <AutoBacktestBanner />
 
       {body}
 

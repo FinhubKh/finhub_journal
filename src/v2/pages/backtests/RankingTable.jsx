@@ -66,7 +66,7 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
                 <td className="is-num">{v.hasUpload ? v.trades : '—'}</td>
                 <td className="is-num">
                   <span className="bt-tone" data-tone={v.hasUpload ? v.pnlTone : 'neutral'}>
-                    {v.hasUpload ? fmtPnlStrict(v.pnl, v.currency) : '—'}
+                    {v.hasUpload ? fmtPnlStrict(v.pnl, v.currency, { group: true }) : '—'}
                   </span>
                 </td>
                 <td className="is-num">

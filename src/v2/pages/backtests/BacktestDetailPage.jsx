@@ -11,12 +11,13 @@ import FileButton from '../../ui/FileButton';
 import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
+import AutoBacktestBanner from './AutoBacktestBanner';
 import BacktestCalendar from './BacktestCalendar';
 import BacktestOverview from './BacktestOverview';
 import DayTradesModal from './DayTradesModal';
 import DetailHeader from './DetailHeader';
 import Heatmap from './Heatmap';
-import StartOptions from './StartOptions';
+import ReportSteps from './ReportSteps';
 import UploadPreview from './UploadPreview';
 import './backtests.css';
 
@@ -68,14 +69,19 @@ export default function BacktestDetailPage() {
     body = <UploadPreview upload={upload} />;
   } else if (!bt.hasUpload) {
     body = bt.error ? null : (
-      <StartOptions
-        reportAction={(
+      <>
+        <GlassCard className="bt-empty bt-empty--steps">
+          <span className="bt-empty__icon"><LuUpload aria-hidden="true" /></span>
+          <h3 className="bt-empty__title">Upload this strategy’s tester report</h3>
+          <p className="v2-dim">The overview, heatmap and calendar are built from your MT5 Strategy Tester report.</p>
+          <ReportSteps />
           <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
             <LuUpload aria-hidden="true" />
             {upload.parsing ? 'Reading report…' : 'Upload .html report'}
           </FileButton>
-        )}
-      />
+        </GlassCard>
+        <AutoBacktestBanner />
+      </>
     );
   } else {
     body = (

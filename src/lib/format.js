@@ -60,16 +60,19 @@ export function fmtPnl(v, denomination = 'usd', { empty = '' } = {}) {
 }
 
 /** Like fmtPnl but always returns a string (uses — for empty / invalid). */
-export function fmtPnlStrict(v, denomination = 'usd') {
+/** `group: true` adds thousands separators (+$602,559.36) for large standalone figures. */
+export function fmtPnlStrict(v, denomination = 'usd', { group = false } = {}) {
   if (v == null || v === '') return '—';
   const n = Number(v);
   if (!Number.isFinite(n)) return '—';
   const displayed = toDisplayPnl(n, denomination);
   const sym = moneySymbol(denomination);
   if (displayed === 0) return `${sym}0.00`;
-  return displayed > 0
-    ? `+${sym}${displayed.toFixed(2)}`
-    : `-${sym}${Math.abs(displayed).toFixed(2)}`;
+  const abs = Math.abs(displayed);
+  const digits = group
+    ? abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : abs.toFixed(2);
+  return `${displayed > 0 ? '+' : '-'}${sym}${digits}`;
 }
 
 export function fmtR(r) {
