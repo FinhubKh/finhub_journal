@@ -1,8 +1,8 @@
 import {
   LuBookOpen,
   LuCalendarDays,
-  LuChartCandlestick,
   LuChartLine,
+  LuFlaskConical,
   LuLandmark,
   LuLayoutDashboard,
   LuNewspaper,
@@ -20,7 +20,7 @@ const NAV_ICONS = {
   calendar: LuCalendarDays,
   news: LuNewspaper,
   macro: LuLandmark,
-  backtests: LuChartCandlestick,
+  'strategy-lab': LuFlaskConical,
   chart: LuChartLine,
   compound: LuTrendingUp,
   leaderboard: LuTrophy,

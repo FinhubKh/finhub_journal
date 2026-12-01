@@ -31,7 +31,7 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'journal-book', 'calendar', 'news', 'macro', 'backtests', 'chart', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'calendar', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
     expect(ALL_NAV).toHaveLength(12);
@@ -52,8 +52,8 @@ describe('nav items', () => {
   it('marks the same routes as fill-height as classic DashboardPage does', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'backtests', 'backtests/:backtestId',
-      'chart', 'checklist', 'compound', 'journal-book', 'log', 'overview',
+      'backtests/*', 'chart', 'checklist', 'compound', 'journal-book', 'log', 'overview',
+      'strategy-lab', 'strategy-lab/:backtestId',
     ]);
   });
 });
@@ -67,7 +67,7 @@ describe('navItemForPath', () => {
 
   it('matches nested paths to their parent item', () => {
     expect(navItemForPath('/v2/dashboard/accounts/42')?.id).toBe('accounts');
-    expect(navItemForPath('/v2/dashboard/backtests/abc')?.id).toBe('backtests');
+    expect(navItemForPath('/v2/dashboard/strategy-lab/abc')?.id).toBe('strategy-lab');
     expect(navItemForPath('/v2/dashboard/economic-calendar/foo')?.id).toBe('news');
   });
 
@@ -83,7 +83,7 @@ describe('navItemForPath', () => {
 describe('legacyTabToV2Path', () => {
   it('maps plain tabs to their URL', () => {
     expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/calendar');
-    expect(legacyTabToV2Path('backtests')).toBe('/v2/dashboard/backtests');
+    expect(legacyTabToV2Path('backtests')).toBe('/v2/dashboard/strategy-lab');
     expect(legacyTabToV2Path('macro')).toBe('/v2/dashboard/macro');
   });
 

@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { TradeModalProvider } from '../context/TradeModalContext';
 import V2ErrorBoundary from './ErrorBoundary';
 import V2Page from './V2Page';
@@ -11,6 +11,12 @@ const V2Leaderboard = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
 
 function EmbeddedLeaderboard() {
   return <V2Leaderboard embedded />;
+}
+
+/** Old /backtests[/:id] links open the same strategy under /strategy-lab. */
+function StrategyLabRedirect() {
+  const rest = useParams()['*'];
+  return <Navigate to={`${V2_DASHBOARD}/strategy-lab${rest ? `/${rest}` : ''}`} replace />;
 }
 
 /** The v2 page for each DASHBOARD_ROUTES page key.
@@ -25,6 +31,7 @@ const NATIVE_PAGES = {
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
+  strategyLabRedirect: { Component: StrategyLabRedirect, fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
   chart: { Component: lazy(() => import('./pages/chart/ChartPage')), fill: true },

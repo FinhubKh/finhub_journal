@@ -15,6 +15,7 @@ import BacktestCalendar from './BacktestCalendar';
 import BacktestOverview from './BacktestOverview';
 import DayTradesModal from './DayTradesModal';
 import DetailHeader from './DetailHeader';
+import EaCard from './EaCard';
 import Heatmap from './Heatmap';
 import UploadPreview from './UploadPreview';
 import './backtests.css';
@@ -43,7 +44,7 @@ export default function BacktestDetailPage() {
   });
   const trades = bt.meta?.trades;
   const dayTrades = useMemo(() => (day ? tradesForDay(trades, day.date) : []), [day, trades]);
-  const backToList = () => navigate(`${V2_DASHBOARD}/backtests`);
+  const backToList = () => navigate(`${V2_DASHBOARD}/strategy-lab`);
 
   if (bt.notFound) {
     return (
@@ -96,6 +97,7 @@ export default function BacktestDetailPage() {
       <DetailHeader bt={bt} upload={upload} accept={ACCEPT} onBack={backToList} />
       {bt.error ? <p className="v2-glass bt-alert" role="alert">{bt.error}</p> : null}
       {upload.parseError ? <p className="v2-glass bt-alert" role="alert">{upload.parseError}</p> : null}
+      <EaCard backtestId={backtestId} />
       {body}
       <DayTradesModal
         open={Boolean(day)}

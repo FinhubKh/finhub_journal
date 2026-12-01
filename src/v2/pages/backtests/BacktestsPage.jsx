@@ -26,7 +26,7 @@ export default function BacktestsPage() {
   const [limitOpen, setLimitOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const open = (id) => navigate(`${V2_DASHBOARD}/backtests/${id}`);
+  const open = (id) => navigate(`${V2_DASHBOARD}/strategy-lab/${id}`);
   const add = () => (list.atLimit ? setLimitOpen(true) : setCreating(true));
   const count = list.rows.length;
 
@@ -50,7 +50,7 @@ export default function BacktestsPage() {
       <GlassCard className="bt-empty">
         <span className="bt-empty__icon"><LuFlaskConical aria-hidden="true" /></span>
         <h3 className="bt-empty__title">No strategies yet</h3>
-        <p className="v2-dim">Create a strategy first, then upload the Strategy Tester HTML report from MetaTrader 5.</p>
+        <p className="v2-dim">Create a strategy, then upload its Expert Advisor (EA) and the Strategy Tester HTML report from MetaTrader 5.</p>
         <Button variant="primary" onClick={add}>
           <LuPlus aria-hidden="true" />
           Create first strategy
@@ -77,10 +77,10 @@ export default function BacktestsPage() {
           <p className="bt-head__sub">
             {list.loading ? 'Loading strategies…' : null}
             {!list.loading && count === 0
-              ? 'Create a strategy, then upload an MT5 Strategy Tester HTML report to review performance.'
+              ? 'Create a strategy, then upload its EA and MT5 Strategy Tester HTML report to review performance.'
               : null}
             {!list.loading && count > 0
-              ? `${count} of ${list.max} strategies · click a card to open details or upload a report`
+              ? `${count} of ${list.max} strategies · click a card to open details, upload an EA or a report`
               : null}
           </p>
         </div>

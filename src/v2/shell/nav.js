@@ -16,7 +16,7 @@ export const PRIMARY_NAV = [
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
-  { id: 'backtests', label: 'Backtests', path: `${V2_DASHBOARD}/backtests` },
+  { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
   { id: 'chart', label: 'Chart', path: `${V2_DASHBOARD}/chart` },
   { id: 'compound', label: 'Compound', path: `${V2_DASHBOARD}/compound` },
   { id: 'leaderboard', label: 'Leaderboard', path: `${V2_DASHBOARD}/leaderboard` },
@@ -49,8 +49,10 @@ export const DASHBOARD_ROUTES = [
   { path: 'settings', page: 'settings', fill: false },
   { path: 'accounts', page: 'accounts', fill: false },
   { path: 'accounts/:accountId', page: 'accountDetail', fill: false },
-  { path: 'backtests', page: 'backtests', fill: true },
-  { path: 'backtests/:backtestId', page: 'backtestDetail', fill: true },
+  { path: 'strategy-lab', page: 'backtests', fill: true },
+  { path: 'strategy-lab/:backtestId', page: 'backtestDetail', fill: true },
+  // Old /backtests[/:id] bookmarks.
+  { path: 'backtests/*', page: 'strategyLabRedirect', fill: true },
 ];
 
 export function navItemForPath(pathname) {
@@ -66,6 +68,7 @@ const TAB_ALIASES = {
   checklist: 'chart',
   setup: 'accounts',
   'trading-accounts': 'accounts',
+  backtests: 'strategy-lab',
 };
 
 const ACCOUNT_SETTINGS_SECTIONS = new Set(['mt5-setup', 'setup', 'trading-accounts']);
