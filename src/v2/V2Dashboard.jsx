@@ -31,6 +31,7 @@ const NATIVE_PAGES = {
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
   autoBacktest: { Component: lazy(() => import('./pages/backtests/AutoBacktestPage')), fill: false },
+  strategyCompare: { Component: lazy(() => import('./pages/backtests/StrategyComparePage')), fill: true },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
   strategyLabRedirect: { Component: StrategyLabRedirect, fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },

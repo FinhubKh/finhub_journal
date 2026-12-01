@@ -60,8 +60,9 @@ export default function YearGrid({ cal, header = null }) {
 
   return (
     <>
-      <div className={`cal-bar${header ? ' cal-bar--split' : ''}`}>
-        <div className="cal-bar__group cal-bar__start">
+      <div className="cal-bar cal-bar--year">
+        {header ? <div className="cal-bar__center">{header}</div> : null}
+        <div className="cal-bar__group cal-bar__year-nav">
           <IconButton label="Previous year" disabled={prevYear == null} onClick={() => cal.setYear(prevYear)}>
             <LuChevronLeft aria-hidden="true" />
           </IconButton>
@@ -70,7 +71,6 @@ export default function YearGrid({ cal, header = null }) {
             <LuChevronRight aria-hidden="true" />
           </IconButton>
         </div>
-        {header ? <div className="cal-bar__center">{header}</div> : null}
       </div>
 
       <div className="cal-months">

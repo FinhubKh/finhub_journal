@@ -10,6 +10,7 @@ import {
   legacyTabToV2Path,
   navItemForPath,
   readNavPref,
+  topbarTitleForPath,
   v2AdminPath,
   writeNavPref,
 } from './nav.js';
@@ -53,8 +54,16 @@ describe('nav items', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
       'backtests/*', 'chart', 'checklist', 'compound', 'journal-book', 'log', 'overview',
-      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto',
+      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare',
     ]);
+  });
+});
+
+describe('topbarTitleForPath', () => {
+  it('uses Strategy Lab subpage titles', () => {
+    expect(topbarTitleForPath('/v2/dashboard/strategy-lab')).toBe('Strategy Lab');
+    expect(topbarTitleForPath('/v2/dashboard/strategy-lab/compare')).toBe('Equity comparison');
+    expect(topbarTitleForPath('/v2/dashboard/strategy-lab/auto')).toBe('Auto backtest');
   });
 });
 

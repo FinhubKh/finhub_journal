@@ -50,8 +50,9 @@ export const DASHBOARD_ROUTES = [
   { path: 'accounts', page: 'accounts', fill: false },
   { path: 'accounts/:accountId', page: 'accountDetail', fill: false },
   { path: 'strategy-lab', page: 'backtests', fill: true },
-  // Static segment before :backtestId so "auto" is not treated as an id.
+  // Static segments before :backtestId so names are not treated as ids.
   { path: 'strategy-lab/auto', page: 'autoBacktest', fill: true },
+  { path: 'strategy-lab/compare', page: 'strategyCompare', fill: true },
   { path: 'strategy-lab/:backtestId', page: 'backtestDetail', fill: true },
   // Old /backtests[/:id] bookmarks.
   { path: 'backtests/*', page: 'strategyLabRedirect', fill: true },
@@ -59,6 +60,13 @@ export const DASHBOARD_ROUTES = [
 
 export function navItemForPath(pathname) {
   return ALL_NAV.find((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)) || null;
+}
+
+/** Topbar title for the current dashboard URL (subpages of Strategy Lab get their own label). */
+export function topbarTitleForPath(pathname) {
+  if (pathname.includes('/strategy-lab/compare')) return 'Equity comparison';
+  if (pathname.includes('/strategy-lab/auto')) return 'Auto backtest';
+  return navItemForPath(pathname)?.label ?? 'Dashboard';
 }
 
 /** Classic tab aliases (DashboardPage.jsx; classic has no economic calendar any more, v2 does). */

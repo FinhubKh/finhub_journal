@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildStrategyCompareChart } from './strategyEquityCompare';
+import { buildStrategyCompareChart, formatCompareDayLabels } from './strategyEquityCompare';
+
+describe('formatCompareDayLabels', () => {
+  it('adds year when the range crosses years', () => {
+    const labels = formatCompareDayLabels(['2024-03-09', '2025-01-21']);
+    expect(labels[0]).toMatch(/Mar/);
+    expect(labels[1]).toMatch(/Jan/);
+    expect(labels.some((l) => /\d{2}$/.test(l) || /20\d{2}/.test(l))).toBe(true);
+  });
+});
 
 describe('buildStrategyCompareChart', () => {
   it('builds aligned cumulative USD series for uploaded strategies', () => {

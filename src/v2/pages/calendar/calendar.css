@@ -21,10 +21,20 @@
   padding: 2px 4px;
 }
 
+.cal-bar--year {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 2px 4px;
+}
+
 .cal-bar__start { justify-self: start; }
 .cal-bar__center { justify-self: center; min-width: 0; }
 .cal-bar__end { display: flex; align-items: center; justify-self: end; }
 .cal-bar__group { display: flex; align-items: center; gap: 6px; }
+.cal-bar__year-nav { justify-content: center; }
 .cal-bar .v2-select { width: 112px; }
 .cal-bar__label { min-width: 150px; font-size: var(--fs-lg); font-weight: 700; text-align: center; }
 .cal-hint { padding: 0 4px; }

@@ -226,20 +226,89 @@
 
 /* ── Ranking table ────────────────────────────────────── */
 /* flex-shrink: 0 so a long ranking scrolls the page instead of shrinking into a tiny inner scroller. */
-.bt-rank { display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; border-radius: var(--r-card); }
+.bt-rank {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 0;
+}
+.bt-rank.v2-glass { border-radius: 0; }
 .v2-table .bt-rank__n { color: var(--faint); font-weight: 600; }
 .v2-table .bt-strong { color: var(--text); font-weight: 600; }
 .bt-rank__sym { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .bt-rank__sub { display: block; color: var(--faint); font-size: var(--fs-2xs); }
 
-/* ── Multi-strategy equity compare ────────────────────── */
-.bt-compare { display: flex; flex-direction: column; gap: 10px; }
-.bt-compare__meta { font-size: var(--fs-sm); }
+/* ── Multi-strategy equity compare (full-bleed page) ─── */
+.bt-compare-page {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  gap: 16px;
+}
+
+.bt-compare-page__nav {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.bt-compare-page__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 4px 12px 0;
+}
+
+.bt-compare-page__title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.bt-compare-page__sub {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+
+.bt-compare-page__body,
+.bt-compare-page__fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-compare {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 0;
+  padding: 14px 16px 18px;
+}
+
+.bt-compare.v2-glass { border-radius: 0; }
+.bt-compare__meta { font-size: var(--fs-sm); margin-left: auto; }
+.bt-compare .v2-card__head { justify-content: flex-end; }
 .bt-compare__canvas {
   position: relative;
+  flex: 1;
+  min-height: 360px;
   width: 100%;
-  height: min(320px, 48vh);
-  min-height: 220px;
+  height: 100%;
 }
 
 /* ── Empty / alert / form ─────────────────────────────── */

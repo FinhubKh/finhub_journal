@@ -1,5 +1,4 @@
 import { backtestCurrency, backtestHasUpload } from './backtestView';
-import { formatDayLabel } from './equityChart';
 import { toUsdPnl } from './format';
 
 /** Distinct line colours for up to 8 strategies on the compare chart. */
@@ -13,6 +12,19 @@ export const STRATEGY_COMPARE_COLORS = Object.freeze([
   '#14b8a6',
   '#f97316',
 ]);
+
+/** Axis labels; include year when the range crosses years so ticks don’t look shuffled. */
+export function formatCompareDayLabels(dates) {
+  const years = new Set((dates || []).map((d) => String(d).slice(0, 4)).filter(Boolean));
+  const multiYear = years.size > 1;
+  return (dates || []).map((dateStr) => {
+    const d = new Date(`${dateStr}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return String(dateStr);
+    return d.toLocaleDateString('en-GB', multiYear
+      ? { day: 'numeric', month: 'short', year: '2-digit' }
+      : { day: 'numeric', month: 'short' });
+  });
+}
 
 /**
  * Cumulative USD equity series for each uploaded strategy, aligned on the union of dates
@@ -44,7 +56,7 @@ export function buildStrategyCompareChart(rows, dailyById = {}) {
     for (const date of s.byDate.keys()) dateSet.add(date);
   }
   const dates = [...dateSet].sort((a, b) => a.localeCompare(b));
-  const labels = dates.map(formatDayLabel);
+  const labels = formatCompareDayLabels(dates);
 
   const series = strategies.map((s) => {
     let cum = 0;

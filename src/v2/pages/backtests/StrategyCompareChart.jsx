@@ -117,7 +117,6 @@ export default function StrategyCompareChart({ labels, series, loading, error, u
   return (
     <GlassCard
       className="bt-compare"
-      title="Equity comparison"
       actions={series.length > 0 ? (
         <span className="v2-dim bt-compare__meta">
           {`${series.length} strateg${series.length === 1 ? 'y' : 'ies'} · cumulative PnL (USD)`}

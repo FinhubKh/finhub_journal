@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LuFlaskConical, LuPlus, LuSparkles } from 'react-icons/lu';
+import { LuChartLine, LuFlaskConical, LuPlus, LuSparkles } from 'react-icons/lu';
 import { useBacktests } from '../../../hooks/useBacktests';
-import { useStrategyEquityCompare } from '../../../hooks/useStrategyEquityCompare';
 import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
@@ -11,18 +10,17 @@ import Skeleton from '../../ui/Skeleton';
 import CreateStrategyModal from './CreateStrategyModal';
 import RankingTable from './RankingTable';
 import ReportSteps from './ReportSteps';
-import StrategyCompareChart from './StrategyCompareChart';
 import './backtests.css';
 
 export default function BacktestsPage() {
   const navigate = useNavigate();
   const list = useBacktests();
-  const compare = useStrategyEquityCompare(list.ranked);
   const [creating, setCreating] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const open = (id) => navigate(`${V2_DASHBOARD}/strategy-lab/${id}`);
+  const openCompare = () => navigate(`${V2_DASHBOARD}/strategy-lab/compare`);
   const add = () => (list.atLimit ? setLimitOpen(true) : setCreating(true));
   const count = list.rows.length;
 
@@ -61,25 +59,13 @@ export default function BacktestsPage() {
       </GlassCard>
     );
   } else {
-    body = (
-      <>
-        <StrategyCompareChart
-          labels={compare.labels}
-          series={compare.series}
-          loading={compare.loading}
-          error={compare.error}
-          uploadedCount={compare.uploadedCount}
-        />
-        <RankingTable rows={list.ranked} onOpen={open} onDelete={setDeleteTarget} />
-      </>
-    );
+    body = <RankingTable rows={list.ranked} onOpen={open} onDelete={setDeleteTarget} />;
   }
 
   return (
     <div className="bt-page">
       <header className="bt-head">
         <div>
-          <h2 className="bt-head__title">Strategy Lab</h2>
           <p className="bt-head__sub">
             {list.loading ? 'Loading strategies…' : null}
             {!list.loading && count === 0 ? 'Test an Expert Advisor on past data before you trust it with a live account.' : null}
@@ -87,6 +73,12 @@ export default function BacktestsPage() {
           </p>
         </div>
         <div className="bt-head__actions">
+          {count > 0 ? (
+            <Button onClick={openCompare} title="Compare equity curves across strategies">
+              <LuChartLine aria-hidden="true" />
+              Equity comparison
+            </Button>
+          ) : null}
           <Button disabled title="Coming soon">
             <LuSparkles aria-hidden="true" />
             Auto backtest · Coming soon
