@@ -39,6 +39,9 @@
   overflow-wrap: anywhere;
 }
 .bt-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bt-head__spark { width: 1.1em; height: 1.1em; color: var(--accent); }
+.bt-back { margin-bottom: 8px; }
+.bt-empty__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 
 /* ── Share link ───────────────────────────────────────── */
 .bt-share {

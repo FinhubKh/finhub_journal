@@ -10,10 +10,8 @@ import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
-import AccountCard from './AccountCard';
 import AccountFormModal from './AccountFormModal';
-import InvestorGuide from './InvestorGuide';
-import SyncHealthSummary from './SyncHealthSummary';
+import AccountsTable from './AccountsTable';
 import './accounts.css';
 
 export default function AccountsPage() {
@@ -43,9 +41,11 @@ export default function AccountsPage() {
   let body;
   if (dataLoading && count === 0) {
     body = (
-      <div className="ac-grid" aria-busy="true" aria-live="polite">
+      <div className="v2-glass ac-table-card" aria-busy="true" aria-live="polite">
         <span className="sr-only">Loading accounts…</span>
-        {[0, 1].map((i) => <Skeleton key={i} height={88} />)}
+        <div className="ac-table-skel">
+          {[0, 1, 2].map((i) => <Skeleton key={i} height={44} />)}
+        </div>
       </div>
     );
   } else if (count === 0) {
@@ -64,18 +64,14 @@ export default function AccountsPage() {
     );
   } else {
     body = (
-      <div className="ac-grid">
-        {tradingAccounts.map((account) => (
-          <AccountCard
-            key={account.id}
-            account={account}
-            busy={actions.busyId === account.id}
-            onOpen={() => open(account.id)}
-            onEdit={() => setForm({ mode: 'edit', account })}
-            onDelete={() => setRemoveTarget(account)}
-          />
-        ))}
-      </div>
+      <AccountsTable
+        accounts={tradingAccounts}
+        busyId={actions.busyId}
+        refreshKey={count}
+        onOpen={open}
+        onEdit={(account) => setForm({ mode: 'edit', account })}
+        onDelete={setRemoveTarget}
+      />
     );
   }
 
@@ -95,15 +91,6 @@ export default function AccountsPage() {
       </header>
 
       {body}
-
-      <SyncHealthSummary
-        accounts={tradingAccounts}
-        refreshKey={count}
-        onOpenAccount={open}
-      />
-
-      {/* Mounted once the list is known, so it starts open only for a user without accounts. */}
-      {dataLoading && count === 0 ? null : <InvestorGuide defaultOpen={count === 0} />}
 
       {form ? (
         <AccountFormModal

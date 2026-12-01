@@ -53,7 +53,7 @@ describe('nav items', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
       'backtests/*', 'chart', 'checklist', 'compound', 'journal-book', 'log', 'overview',
-      'strategy-lab', 'strategy-lab/:backtestId',
+      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto',
     ]);
   });
 });

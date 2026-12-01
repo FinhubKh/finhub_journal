@@ -11,7 +11,6 @@ import FileButton from '../../ui/FileButton';
 import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
-import AutoBacktestBanner from './AutoBacktestBanner';
 import BacktestCalendar from './BacktestCalendar';
 import BacktestOverview from './BacktestOverview';
 import DayTradesModal from './DayTradesModal';
@@ -68,29 +67,17 @@ export default function BacktestDetailPage() {
   } else if (upload.preview) {
     body = <UploadPreview upload={upload} />;
   } else if (!bt.hasUpload) {
-    const autoBusy = bt.row?.auto_status === 'queued' || bt.row?.auto_status === 'running';
     body = bt.error ? null : (
-      <>
-        <AutoBacktestBanner
-          backtestId={backtestId}
-          strategyName={bt.meta?.name || ''}
-          initialAutoStatus={bt.row?.auto_status || ''}
-          initialAutoError={bt.row?.auto_error || ''}
-          onDone={() => bt.reload()}
-        />
-        {!autoBusy ? (
-          <GlassCard className="bt-empty bt-empty--steps">
-            <span className="bt-empty__icon"><LuUpload aria-hidden="true" /></span>
-            <h3 className="bt-empty__title">Or upload a tester report</h3>
-            <p className="v2-dim">Prefer a local MT5 HTML report? Drop it here instead of running auto backtest.</p>
-            <ReportSteps />
-            <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
-              <LuUpload aria-hidden="true" />
-              {upload.parsing ? 'Reading report…' : 'Upload .html report'}
-            </FileButton>
-          </GlassCard>
-        ) : null}
-      </>
+      <GlassCard className="bt-empty bt-empty--steps">
+        <span className="bt-empty__icon"><LuUpload aria-hidden="true" /></span>
+        <h3 className="bt-empty__title">Upload a tester report</h3>
+        <p className="v2-dim">Drop an MT5 Strategy Tester HTML report to import trades and stats for this strategy.</p>
+        <ReportSteps />
+        <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
+          <LuUpload aria-hidden="true" />
+          {upload.parsing ? 'Reading report…' : 'Upload .html report'}
+        </FileButton>
+      </GlassCard>
     );
   } else {
     body = (

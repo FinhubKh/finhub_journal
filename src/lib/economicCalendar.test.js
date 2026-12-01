@@ -21,6 +21,8 @@ import {
   predictionConfidenceLabel,
   predictionConsensusDisplay,
   predictionVsConsensus,
+  scorePredictionOutcome,
+  summarizePredictionScorecard,
   readCalendarFilter,
   sanitiseCalendarFilter,
   shiftWeek,
@@ -326,6 +328,28 @@ describe('AI forecast against consensus', () => {
     expect(predictionVsConsensus(pred('Hawkish hold', '0.2%'))).toBeNull();
     expect(predictionVsConsensus(pred('0.0%', '<0.1%'))).toBeNull();
     expect(predictionVsConsensus(null)).toBeNull();
+  });
+
+  it('scores prediction hits when actual matches the call vs consensus', () => {
+    expect(scorePredictionOutcome({
+      ...pred('0.3%', '0.2%'),
+      actual: '0.4%',
+      impact: 'high',
+    })).toMatchObject({ hit: true, predictedVs: 'above', actualVs: 'above' });
+    expect(scorePredictionOutcome({
+      ...pred('0.3%', '0.2%'),
+      actual: '0.1%',
+      impact: 'high',
+    })).toMatchObject({ hit: false, predictedVs: 'above', actualVs: 'below' });
+    expect(scorePredictionOutcome({
+      ...pred('0.2%', '0.2%'),
+      actual: '0.2%',
+    })).toMatchObject({ hit: true, predictedVs: 'in_line', actualVs: 'in_line' });
+    expect(summarizePredictionScorecard([
+      { ...pred('0.3%', '0.2%'), actual: '0.4%', impact: 'high' },
+      { ...pred('0.3%', '0.2%'), actual: '0.1%', impact: 'high' },
+      { ...pred('86.0', '86.0'), actual: '86.0', impact: 'medium' },
+    ])).toMatchObject({ scored: 3, hits: 2, highScored: 2, highHits: 1 });
   });
 
   it('shows "in line" instead of repeating the consensus number', () => {

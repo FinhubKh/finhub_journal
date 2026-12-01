@@ -50,6 +50,8 @@ export const DASHBOARD_ROUTES = [
   { path: 'accounts', page: 'accounts', fill: false },
   { path: 'accounts/:accountId', page: 'accountDetail', fill: false },
   { path: 'strategy-lab', page: 'backtests', fill: true },
+  // Static segment before :backtestId so "auto" is not treated as an id.
+  { path: 'strategy-lab/auto', page: 'autoBacktest', fill: true },
   { path: 'strategy-lab/:backtestId', page: 'backtestDetail', fill: true },
   // Old /backtests[/:id] bookmarks.
   { path: 'backtests/*', page: 'strategyLabRedirect', fill: true },

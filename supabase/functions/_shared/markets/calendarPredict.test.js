@@ -5,8 +5,10 @@ import {
   createDeadline,
   indexHistoryByEventKey,
   indexLatestMacro,
+  HISTORY_PER_EVENT,
   isPendingEnrichment,
   isPendingPrediction,
+  isPendingRefresh,
   pendingCriteria,
   runCalendarPredict,
   sanitizePrediction,
@@ -14,6 +16,7 @@ import {
 } from './calendarPredict.js';
 import {
   DEFAULT_GEMINI_MODEL,
+  DEFAULT_HIGH_IMPACT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODEL,
   SYSTEM_INSTRUCTION,
   aiProviderError,
@@ -211,7 +214,9 @@ describe('runCalendarPredict', () => {
       pending: 0,
       predicted: 0,
       saved: 0,
+      refreshed: 0,
       model: 'gemini-3.5-flash-lite',
+      highImpactModel: 'gemini-3.5-flash-lite',
       batches: 0,
       batchesStarted: 0,
       failures: [],
@@ -283,6 +288,7 @@ describe('runCalendarPredict', () => {
       startsAfter: NOW.toISOString(),
       impacts: ['high', 'medium', 'low'],
       limit: 100,
+      refreshUntil: new Date(NOW.getTime() + 6 * 60 * 60 * 1000).toISOString(),
     });
     const sentIds = d.generateBatch.mock.calls.flatMap(([arg]) => arg.events.map((e) => e.id));
     expect(sentIds).toEqual(SAMPLE_EVENTS.map((e) => e.id));
@@ -290,27 +296,34 @@ describe('runCalendarPredict', () => {
   });
 
   it('predicts pending events in batches, enriches with macro/history, and saves the forecast used', async () => {
-    const d = deps();
+    const d = deps({ highImpactModel: 'gemini-3.5-flash' });
     const res = await runCalendarPredict(d);
     expect(res).toEqual({
       ok: true,
       pending: 2,
       predicted: 2,
       saved: 2,
+      refreshed: 0,
       model: 'gemini-3.5-flash-lite',
-      batches: 1,
-      batchesStarted: 1,
+      highImpactModel: 'gemini-3.5-flash',
+      batches: 2,
+      batchesStarted: 2,
       failures: [],
     });
-    expect(d.generateBatch).toHaveBeenCalledTimes(1);
-    const call = d.generateBatch.mock.calls[0][0];
-    expect(call.historyByKey['USD|Core PCE Price Index m/m']).toEqual([
+    expect(d.generateBatch).toHaveBeenCalledTimes(2);
+    const highCall = d.generateBatch.mock.calls[0][0];
+    const midCall = d.generateBatch.mock.calls[1][0];
+    expect(highCall.model).toBe('gemini-3.5-flash');
+    expect(highCall.thinkingLevel).toBe('medium');
+    expect(midCall.model).toBe('gemini-3.5-flash-lite');
+    expect(midCall.thinkingLevel).toBe('low');
+    expect(highCall.historyByKey['USD|Core PCE Price Index m/m']).toEqual([
       { date: '2026-10-30', actual: '0.2%' },
     ]);
-    expect(call.macroByCurrency.USD).toEqual({
+    expect(highCall.macroByCurrency.USD).toEqual({
       cpi_yoy: { period: '2026-10-01', value: 2.6 },
     });
-    expect(typeof call.allowFallback).toBe('function');
+    expect(typeof highCall.allowFallback).toBe('function');
     expect(d.savePredictions).toHaveBeenCalledWith([
       {
         id: SAMPLE_EVENTS[0].id,
@@ -322,10 +335,12 @@ describe('runCalendarPredict', () => {
         impact: null,
         why: null,
         sources: null,
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-3.5-flash',
         forecast: '0.3%',
         predicted_at: NOW.toISOString(),
       },
+    ]);
+    expect(d.savePredictions).toHaveBeenCalledWith([
       {
         id: SAMPLE_EVENTS[1].id,
         prediction: '86.2',
@@ -341,6 +356,34 @@ describe('runCalendarPredict', () => {
         predicted_at: NOW.toISOString(),
       },
     ]);
+  });
+
+  it('clears and re-queues near-release high-impact predictions', async () => {
+    const refreshEvent = {
+      ...SAMPLE_EVENTS[0],
+      predicted_at: '2026-11-27T06:07:00.000Z',
+      starts_at: '2026-11-28T04:00:00.000Z',
+      prediction_about: 'Old analysis',
+    };
+    const clearPredictions = vi.fn(async () => {});
+    const d = deps({
+      now: () => new Date('2026-11-28T00:15:00.000Z'),
+      loadPendingEvents: vi.fn(async () => [refreshEvent]),
+      clearPredictions,
+      highImpactModel: 'gemini-3.5-flash',
+      generateBatch: vi.fn(async () => [{
+        id: refreshEvent.id,
+        vs_consensus: 'in_line',
+        prediction: '0.3%',
+        bias: 'bullish',
+        confidence: 'medium',
+        rationale: 'Fresh pass.',
+      }]),
+    });
+    const res = await runCalendarPredict(d);
+    expect(clearPredictions).toHaveBeenCalledWith([refreshEvent.id]);
+    expect(res).toMatchObject({ ok: true, pending: 1, refreshed: 1, predicted: 1 });
+    expect(d.generateBatch.mock.calls[0][0].model).toBe('gemini-3.5-flash');
   });
 
   it('drops rows with an invalid bias or confidence instead of defaulting them', async () => {
@@ -397,9 +440,11 @@ describe('runCalendarPredict', () => {
     });
     const res = await runCalendarPredict(d);
     expect(res.ok).toBe(false);
-    expect(res.error).toBe('batch 1: AI provider timeout');
+    expect(res.error).toBe(
+      'batch 1: AI provider timeout; batch 2: AI provider timeout',
+    );
     expect(d.recordStatus).toHaveBeenCalledWith({
-      last_error: 'batch 1: AI provider timeout',
+      last_error: 'batch 1: AI provider timeout; batch 2: AI provider timeout',
       last_error_at: NOW.toISOString(),
     });
     for (const [patch] of d.recordStatus.mock.calls) {
@@ -411,7 +456,9 @@ describe('runCalendarPredict', () => {
     const d = deps({ savePredictions: vi.fn(async () => { throw new Error('permission denied for function'); }) });
     const res = await runCalendarPredict(d);
     expect(res.ok).toBe(false);
-    expect(res.error).toBe('batch 1: saving predictions failed');
+    expect(res.error).toBe(
+      'batch 1: saving predictions failed; batch 2: saving predictions failed',
+    );
   });
 
   it('records failure when every batch fails', async () => {
@@ -421,7 +468,9 @@ describe('runCalendarPredict', () => {
     const res = await runCalendarPredict(d);
     expect(res.ok).toBe(false);
     expect(res.saved).toBe(0);
-    expect(res.error).toBe('batch 1: AI provider error (HTTP 503)');
+    expect(res.error).toBe(
+      'batch 1: AI provider error (HTTP 503); batch 2: AI provider error (HTTP 503)',
+    );
     expect(d.savePredictions).not.toHaveBeenCalled();
   });
 
@@ -496,7 +545,7 @@ describe('runCalendarPredict', () => {
     expect(res.ok).toBe(true);
     expect(res.batchesStarted).toBe(0);
     expect(d.generateBatch).not.toHaveBeenCalled();
-    expect(res.warning).toBe('Stopped after 0 of 1 batches (time limit)');
+    expect(res.warning).toBe('Stopped after 0 of 2 batches (time limit)');
   });
 });
 
@@ -648,19 +697,37 @@ describe('sanitizePrediction and helpers', () => {
   });
 
   it('indexes history and latest macro cleanly', () => {
-    const hist = indexHistoryByEventKey([
-      { currency: 'USD', title: 'CPI', starts_at: '2026-11-01T12:00:00Z', actual: '2.6%' },
+    const rows = [
+      { currency: 'USD', title: 'CPI', starts_at: '2026-11-01T12:00:00Z', actual: '2.6%', forecast: '2.5%' },
       { currency: 'USD', title: 'CPI', starts_at: '2026-10-01T12:00:00Z', actual: '2.4%' },
       { currency: 'USD', title: 'CPI', starts_at: '2026-09-01T12:00:00Z', actual: '2.5%' },
       { currency: 'USD', title: 'CPI', starts_at: '2026-08-01T12:00:00Z', actual: '2.9%' },
-    ], 3);
+    ];
+    const hist = indexHistoryByEventKey(rows, 3);
     expect(hist['USD|CPI']).toHaveLength(3);
+    expect(hist['USD|CPI'][0]).toEqual({ date: '2026-11-01', actual: '2.6%', forecast: '2.5%' });
+    expect(indexHistoryByEventKey(rows)['USD|CPI'].length).toBeLessThanOrEqual(HISTORY_PER_EVENT);
 
     const macro = indexLatestMacro([
       { currency: 'USD', indicator: 'policy_rate', period: '2026-09-01', value: 4.125 },
       { currency: 'USD', indicator: 'policy_rate', period: '2026-11-01', value: 3.875 },
     ]);
     expect(macro.USD.policy_rate).toEqual({ period: '2026-11-01', value: 3.875 });
+  });
+
+  it('flags near-release high-impact rows for refresh', () => {
+    const now = new Date('2026-11-28T10:00:00.000Z');
+    const base = {
+      impact: 'high',
+      forecast: '0.3%',
+      actual: null,
+      starts_at: '2026-11-28T13:30:00.000Z',
+      predicted_at: '2026-11-27T06:07:00.000Z',
+    };
+    expect(isPendingRefresh(base, now)).toBe(true);
+    expect(isPendingRefresh({ ...base, impact: 'medium' }, now)).toBe(false);
+    expect(isPendingRefresh({ ...base, predicted_at: '2026-11-28T08:00:00.000Z' }, now)).toBe(false);
+    expect(isPendingRefresh({ ...base, starts_at: '2026-11-29T13:30:00.000Z' }, now)).toBe(false);
   });
 });
 
@@ -700,7 +767,7 @@ describe('gemini request & response parsing', () => {
 
   it('asks for an explicit above / in line / below call and never a copied forecast', async () => {
     expect(SYSTEM_INSTRUCTION).toMatch(/above, in line with, or below the consensus/i);
-    expect(SYSTEM_INSTRUCTION).toMatch(/"in_line" is a valid/i);
+    expect(SYSTEM_INSTRUCTION).toMatch(/Default to "in_line"/i);
     expect(SYSTEM_INSTRUCTION).toMatch(/never copy the forecast/i);
     expect(SYSTEM_INSTRUCTION).toMatch(/same unit/i);
     expect(SYSTEM_INSTRUCTION).toMatch(/do not name the model or its vendor/i);
@@ -742,12 +809,22 @@ describe('gemini request & response parsing', () => {
     expect(resolveGeminiModels(() => undefined)).toEqual({
       model: 'gemini-3.5-flash-lite',
       fallbackModel: 'gemini-3.1-flash-lite',
+      highImpactModel: DEFAULT_HIGH_IMPACT_GEMINI_MODEL,
     });
-    const env = { GEMINI_MODEL: ' gemini-x ', GEMINI_FALLBACK_MODEL: 'gemini-y' };
-    expect(resolveGeminiModels((k) => env[k])).toEqual({ model: 'gemini-x', fallbackModel: 'gemini-y' });
+    const env = {
+      GEMINI_MODEL: ' gemini-x ',
+      GEMINI_FALLBACK_MODEL: 'gemini-y',
+      GEMINI_HIGH_IMPACT_MODEL: 'gemini-z',
+    };
+    expect(resolveGeminiModels((k) => env[k])).toEqual({
+      model: 'gemini-x',
+      fallbackModel: 'gemini-y',
+      highImpactModel: 'gemini-z',
+    });
     expect(resolveGeminiModels((k) => ({ GEMINI_MODEL: '', GEMINI_FALLBACK_MODEL: '  ' })[k])).toEqual({
       model: 'gemini-3.5-flash-lite',
       fallbackModel: 'gemini-3.1-flash-lite',
+      highImpactModel: DEFAULT_HIGH_IMPACT_GEMINI_MODEL,
     });
   });
 

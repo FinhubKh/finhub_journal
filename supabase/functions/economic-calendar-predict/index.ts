@@ -1,23 +1,34 @@
 // ============================================================
 // FinhubKH Journal — economic-calendar-predict Edge Function
-// Daily (pg_cron + pg_net): AI-predict pending economic_events (not predicted, no actual, a
-// forecast, starting after now, this week or later: calendarPredict.js pendingCriteria) and save
-// them via public.save_economic_predictions. A prediction is cleared again by
-// replace_economic_week when the event's forecast changes, so the next run predicts it anew.
-// Enrichment backfill is intentional: rows that already have a core prediction but lack rich
-// fields (prediction_about, etc.) are loaded after fresh unpredicted rows; Gemini may run again
-// for them. save_economic_predictions does not overwrite core prediction fields when predicted_at
-// is already set.
-// Called by the cron job only, with the x-sync-secret header (MARKETS_SYNC_SECRET).
-// Requires GEMINI_API_KEY; optional GEMINI_MODEL / GEMINI_FALLBACK_MODEL override the models.
+// Daily (pg_cron + pg_net) plus optional near-release refreshes: AI-predict pending
+// economic_events and save via public.save_economic_predictions. High-impact rows that
+// start within ~6h and were first predicted early are cleared and re-run. Forecast changes
+// still clear predictions in replace_economic_week. Enrichment backfills rich fields only.
+// Called with x-sync-secret (MARKETS_SYNC_SECRET).
+// Requires GEMINI_API_KEY; optional GEMINI_MODEL / GEMINI_FALLBACK_MODEL /
+// GEMINI_HIGH_IMPACT_MODEL.
 // ============================================================
 
 import { serviceClient } from '../_shared/auth.ts';
 import { jsonResponse } from '../_shared/cors.ts';
-import { runCalendarPredict } from '../_shared/markets/calendarPredict.js';
+import { HISTORY_PER_EVENT, runCalendarPredict } from '../_shared/markets/calendarPredict.js';
 import { postJson, statusRecorder } from '../_shared/markets/edge.ts';
 import { requestGeminiPredictions, resolveGeminiModels } from '../_shared/markets/gemini.js';
 import { secretMatches } from '../_shared/markets/secret.js';
+
+const PREDICTION_CLEAR = {
+  prediction: null,
+  prediction_bias: null,
+  prediction_confidence: null,
+  prediction_rationale: null,
+  prediction_about: null,
+  prediction_impact: null,
+  prediction_why: null,
+  prediction_sources: null,
+  prediction_model: null,
+  prediction_forecast: null,
+  predicted_at: null,
+};
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
@@ -26,19 +37,20 @@ Deno.serve(async (req) => {
   }
 
   const apiKey = (Deno.env.get('GEMINI_API_KEY') ?? '').trim();
-  const { model, fallbackModel } = resolveGeminiModels((name: string) => Deno.env.get(name));
+  const { model, fallbackModel, highImpactModel } = resolveGeminiModels((name: string) => Deno.env.get(name));
   const db = serviceClient();
 
   const result = await runCalendarPredict({
     apiKey,
     model,
     fallbackModel,
-    // Fresh unpredicted + enrichment backlog; runCalendarPredict keeps isPendingPrediction or isPendingEnrichment.
-    loadPendingEvents: async ({ minWeekStart, startsAfter, impacts, limit }: {
+    highImpactModel,
+    loadPendingEvents: async ({ minWeekStart, startsAfter, impacts, limit, refreshUntil }: {
       minWeekStart: string;
       startsAfter: string;
       impacts: string[];
       limit: number;
+      refreshUntil?: string;
     }) => {
       const base = () => db
         .from('economic_events')
@@ -56,38 +68,69 @@ Deno.serve(async (req) => {
         .limit(limit);
       if (e1) throw new Error(e1.message);
 
-      const remaining = Math.max(0, limit - (fresh?.length ?? 0));
-      let enrich: typeof fresh = [];
+      const seen = new Set<string>();
+      const out = [];
+      for (const row of fresh ?? []) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        out.push(row);
+      }
+
+      // Near-release high-impact refresh candidates (cleared later if isPendingRefresh).
+      if (refreshUntil && out.length < limit) {
+        const { data: refreshRows, error: eRefresh } = await base()
+          .eq('impact', 'high')
+          .not('predicted_at', 'is', null)
+          .is('actual', null)
+          .not('forecast', 'is', null)
+          .gt('starts_at', startsAfter)
+          .lte('starts_at', refreshUntil)
+          .gte('week_start', minWeekStart)
+          .limit(Math.max(0, limit - out.length));
+        if (eRefresh) throw new Error(eRefresh.message);
+        for (const row of refreshRows ?? []) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          out.push(row);
+        }
+      }
+
+      const remaining = Math.max(0, limit - out.length);
       if (remaining > 0) {
-        // Full backfill: any predicted row still missing analysis (including past weeks).
         const { data, error: e2 } = await base()
           .not('predicted_at', 'is', null)
           .is('prediction_about', null)
           .not('forecast', 'is', null)
           .limit(remaining);
         if (e2) throw new Error(e2.message);
-        enrich = data ?? [];
+        for (const row of data ?? []) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          out.push(row);
+        }
       }
 
-      const seen = new Set<string>();
-      const out = [];
-      for (const row of [...(fresh ?? []), ...enrich]) {
-        if (seen.has(row.id)) continue;
-        seen.add(row.id);
-        out.push(row);
-      }
       return out;
     },
-    loadHistory: async ({ currencies, titles }: { currencies: string[]; titles: string[] }) => {
+    clearPredictions: async (ids: string[]) => {
+      if (!ids.length) return;
+      const { error } = await db.from('economic_events').update(PREDICTION_CLEAR).in('id', ids);
+      if (error) throw new Error(error.message);
+    },
+    loadHistory: async ({ currencies, titles, maxPerKey = HISTORY_PER_EVENT }: {
+      currencies: string[];
+      titles: string[];
+      maxPerKey?: number;
+    }) => {
       if (!currencies.length || !titles.length) return [];
       const { data, error } = await db
         .from('economic_events')
-        .select('currency,title,starts_at,actual')
+        .select('currency,title,starts_at,actual,forecast')
         .in('currency', currencies)
         .in('title', titles)
         .not('actual', 'is', null)
         .order('starts_at', { ascending: false })
-        .limit(500);
+        .limit(Math.max(500, currencies.length * titles.length * maxPerKey));
       if (error) throw new Error(error.message);
       return data ?? [];
     },
@@ -102,8 +145,6 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
       return data ?? [];
     },
-    // 40 s per model call: a batch started just before the 100 s deadline (no fallback after
-    // it) still ends inside the 150 s Edge Function limit.
     generateBatch: (args) =>
       requestGeminiPredictions({
         ...args,

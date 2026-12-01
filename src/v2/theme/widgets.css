@@ -258,19 +258,6 @@
   outline: none;
 }
 
-/* Classic src/styles.css forces dark select/input/textarea colours with !important inside
-   @layer components; a layered !important beats unlayered rules, so counter it in the same
-   layer with higher specificity. */
-@layer components {
-  [data-theme="dark"] .v2 .v2-input {
-    background-color: var(--well) !important;
-    color: var(--text) !important;
-    border-color: var(--line) !important;
-  }
-  [data-theme="dark"] .v2 .v2-input:hover { border-color: var(--line-2) !important; }
-  [data-theme="dark"] .v2 .v2-input:focus-visible { border-color: var(--accent) !important; }
-}
-
 .v2-input:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .v2-select { position: relative; }

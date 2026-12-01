@@ -86,6 +86,49 @@ const VS_META = Object.freeze({
 });
 
 /**
+ * Score one released event against its Finhub Intelligent call.
+ * Hit when the actual lands on the same side of consensus as the prediction
+ * (above / in_line / below). Null when the row cannot be scored.
+ */
+export function scorePredictionOutcome(event) {
+  const prediction = nonBlank(event?.prediction);
+  const actual = nonBlank(event?.actual);
+  const consensus = consensusOf(event);
+  if (!prediction || !actual || !consensus) return null;
+  const predictedVs = compareReleaseValues(prediction, consensus);
+  const actualVs = compareReleaseValues(actual, consensus);
+  if (!predictedVs || !actualVs) return null;
+  return {
+    hit: predictedVs === actualVs,
+    predictedVs,
+    actualVs,
+    impact: event.impact || null,
+    currency: event.currency || null,
+  };
+}
+
+/** Aggregate scored outcomes: hit rate overall and for high-impact only. */
+export function summarizePredictionScorecard(events) {
+  const scored = [];
+  for (const event of events || []) {
+    const outcome = scorePredictionOutcome(event);
+    if (outcome) scored.push(outcome);
+  }
+  const hits = scored.filter((s) => s.hit).length;
+  const high = scored.filter((s) => s.impact === 'high');
+  const highHits = high.filter((s) => s.hit).length;
+  return {
+    scored: scored.length,
+    hits,
+    miss: scored.length - hits,
+    hitRate: scored.length ? hits / scored.length : null,
+    highScored: high.length,
+    highHits,
+    highHitRate: high.length ? highHits / high.length : null,
+  };
+}
+
+/**
  * How to show an AI forecast against consensus, or null without a prediction:
  * - in line: no repeated number; `symbol` '≈' + `compact` 'consensus', `text` "In line with consensus";
  * - above / below: `value` the AI number, `symbol` ↑ / ↓, `text` "0.3% above consensus";

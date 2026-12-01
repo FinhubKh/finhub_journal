@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LuFlaskConical, LuPlus } from 'react-icons/lu';
+import { LuFlaskConical, LuPlus, LuSparkles } from 'react-icons/lu';
 import { useBacktests } from '../../../hooks/useBacktests';
 import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
@@ -8,7 +8,6 @@ import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
-import AutoBacktestBanner from './AutoBacktestBanner';
 import CreateStrategyModal from './CreateStrategyModal';
 import RankingTable from './RankingTable';
 import ReportSteps from './ReportSteps';
@@ -52,12 +51,18 @@ export default function BacktestsPage() {
       <GlassCard className="bt-empty bt-empty--steps">
         <span className="bt-empty__icon"><LuFlaskConical aria-hidden="true" /></span>
         <h3 className="bt-empty__title">Add your first strategy</h3>
-        <p className="v2-dim">Each strategy holds one MT5 Strategy Tester report. Here’s how to get one:</p>
+        <p className="v2-dim">Create a blank strategy and upload an MT5 HTML tester report.</p>
         <ReportSteps />
-        <Button variant="primary" onClick={add}>
-          <LuPlus aria-hidden="true" />
-          Add strategy
-        </Button>
+        <div className="bt-empty__actions">
+          <Button variant="primary" onClick={add}>
+            <LuPlus aria-hidden="true" />
+            Add strategy
+          </Button>
+          <Button disabled title="Coming soon">
+            <LuSparkles aria-hidden="true" />
+            Auto backtest · Coming soon
+          </Button>
+        </div>
       </GlassCard>
     );
   } else if (view === 'ranking') {
@@ -85,6 +90,10 @@ export default function BacktestsPage() {
         </div>
         <div className="bt-head__actions">
           {count > 0 ? <Seg label="Strategy view" options={VIEWS} value={view} onChange={setView} /> : null}
+          <Button disabled title="Coming soon">
+            <LuSparkles aria-hidden="true" />
+            Auto backtest · Coming soon
+          </Button>
           <Button
             variant="primary"
             onClick={add}
@@ -95,8 +104,6 @@ export default function BacktestsPage() {
           </Button>
         </div>
       </header>
-
-      <AutoBacktestBanner atLimit={list.atLimit} />
 
       {body}
 

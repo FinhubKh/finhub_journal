@@ -30,6 +30,7 @@ const NATIVE_PAGES = {
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: false },
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
+  autoBacktest: { Component: lazy(() => import('./pages/backtests/AutoBacktestPage')), fill: false },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: false },
   strategyLabRedirect: { Component: StrategyLabRedirect, fill: false },
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },

@@ -11,6 +11,12 @@ export const MAX_EVENTS_PER_RUN = 100;
 /** No new batch starts after this long (the Edge Function wall-clock limit is 150 s). */
 export const RUN_DEADLINE_MS = 100_000;
 export const PREDICTABLE_IMPACTS = Object.freeze(['high', 'medium', 'low']);
+/** Same-series actuals fed into the model (newest first). */
+export const HISTORY_PER_EVENT = 12;
+/** Re-predict high-impact rows that start within this window. */
+export const REFRESH_WITHIN_MS = 6 * 60 * 60 * 1000;
+/** Only refresh if the first prediction was made at least this long before release. */
+export const REFRESH_MIN_LEAD_MS = 10 * 60 * 60 * 1000;
 
 const FEED_ZONE = 'America/New_York';
 const VALID_BIASES = new Set(['bullish', 'bearish', 'neutral']);
@@ -62,6 +68,24 @@ export function isPendingEnrichment(event) {
   const about = event.prediction_about;
   if (about != null && (typeof about !== 'string' || about.trim() !== '')) return false;
   return PREDICTABLE_IMPACTS.includes(event.impact);
+}
+
+/**
+ * High-impact events that already have a prediction but start soon: clear and re-run with
+ * fresher history/macro so a dawn prediction is not left stale into the print.
+ */
+export function isPendingRefresh(event, now = new Date()) {
+  if (!event || typeof event !== 'object') return false;
+  if (event.impact !== 'high') return false;
+  if (event.predicted_at == null || event.actual != null) return false;
+  if (typeof event.forecast !== 'string' || event.forecast.trim() === '') return false;
+  const startsMs = Date.parse(event.starts_at);
+  const predictedMs = Date.parse(event.predicted_at);
+  const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
+  if (!Number.isFinite(startsMs) || !Number.isFinite(predictedMs) || !Number.isFinite(nowMs)) return false;
+  if (startsMs <= nowMs) return false;
+  if (startsMs - nowMs > REFRESH_WITHIN_MS) return false;
+  return startsMs - predictedMs >= REFRESH_MIN_LEAD_MS;
 }
 
 /** The run's deadline on the injected clock: `expired()` once `budgetMs` has passed since `startMs`. */
@@ -200,15 +224,19 @@ export function sanitizePrediction(raw, eventsById, model, predictedAtIso) {
   };
 }
 
-/** Group up to `maxPerKey` recent actuals by "CURRENCY|Title". */
-export function indexHistoryByEventKey(rows, maxPerKey = 3) {
+/** Group up to `maxPerKey` recent actuals by "CURRENCY|Title" (newest first; optional then-forecast). */
+export function indexHistoryByEventKey(rows, maxPerKey = HISTORY_PER_EVENT) {
   const map = {};
   for (const row of rows || []) {
     if (!row?.currency || !row?.title || !row?.actual) continue;
     const key = `${row.currency}|${row.title}`;
     if (!map[key]) map[key] = [];
     if (map[key].length < maxPerKey) {
-      map[key].push({ date: String(row.starts_at || '').slice(0, 10), actual: row.actual });
+      const item = { date: String(row.starts_at || '').slice(0, 10), actual: row.actual };
+      if (typeof row.forecast === 'string' && row.forecast.trim() !== '') {
+        item.forecast = row.forecast.trim();
+      }
+      map[key].push(item);
     }
   }
   return map;
@@ -244,9 +272,11 @@ export async function runCalendarPredict({
   apiKey,
   model = DEFAULT_GEMINI_MODEL,
   fallbackModel,
+  highImpactModel,
   loadPendingEvents,
   loadHistory,
   loadMacro,
+  clearPredictions,
   generateBatch,
   savePredictions,
   recordStatus,
@@ -260,6 +290,7 @@ export async function runCalendarPredict({
   const runAt = now();
   const predictedAtIso = runAt.toISOString();
   const deadline = createDeadline(now, deadlineMs, runAt.getTime());
+  const strongModel = highImpactModel || model;
 
   if (!apiKey) {
     try {
@@ -272,26 +303,57 @@ export async function runCalendarPredict({
 
   try {
     const criteria = pendingCriteria(runAt);
-    const loaded = await loadPendingEvents({ ...criteria, limit: maxEvents });
-    const pending = (loaded || []).filter(
+    const loaded = [...(await loadPendingEvents({
+      ...criteria,
+      limit: maxEvents,
+      refreshUntil: new Date(runAt.getTime() + REFRESH_WITHIN_MS).toISOString(),
+    }) || [])];
+
+    const refresh = loaded.filter((e) => isPendingRefresh(e, runAt));
+    if (refresh.length > 0 && clearPredictions) {
+      await clearPredictions(refresh.map((e) => e.id));
+      for (const e of refresh) {
+        e.predicted_at = null;
+        e.prediction_about = null;
+      }
+    }
+
+    const pending = loaded.filter(
       (e) => isPendingPrediction(e, criteria) || isPendingEnrichment(e),
     );
 
     if (pending.length === 0) {
       await recordStatus(successPatch(runAt));
-      return { ok: true, pending: 0, predicted: 0, saved: 0, model, batches: 0, batchesStarted: 0, failures: [] };
+      return {
+        ok: true,
+        pending: 0,
+        predicted: 0,
+        saved: 0,
+        refreshed: refresh.length,
+        model,
+        highImpactModel: strongModel,
+        batches: 0,
+        batchesStarted: 0,
+        failures: [],
+      };
     }
 
     const currencies = [...new Set(pending.map((e) => e.currency))];
     const titles = [...new Set(pending.map((e) => e.title))];
     const [historyRows, macroRows] = await Promise.all([
-      loadHistory({ currencies, titles }).catch(() => []),
+      loadHistory({ currencies, titles, maxPerKey: HISTORY_PER_EVENT }).catch(() => []),
       loadMacro({ currencies }).catch(() => []),
     ]);
 
-    const historyByKey = indexHistoryByEventKey(historyRows);
+    const historyByKey = indexHistoryByEventKey(historyRows, HISTORY_PER_EVENT);
     const macroByCurrency = indexLatestMacro(macroRows);
-    const batches = chunk(pending, batchSize);
+    // High-impact first, own batches → stronger model + more thinking.
+    const high = pending.filter((e) => e.impact === 'high');
+    const rest = pending.filter((e) => e.impact !== 'high');
+    const batches = [
+      ...chunk(high, batchSize).map((events) => ({ events, highImpact: true })),
+      ...chunk(rest, batchSize).map((events) => ({ events, highImpact: false })),
+    ];
     const seenIds = new Set();
     const failuresByBatch = new Array(batches.length).fill(null);
     const allowFallback = () => !deadline.expired();
@@ -301,9 +363,19 @@ export async function runCalendarPredict({
     let started = 0;
 
     async function processBatch(i) {
-      const batch = batches[i];
+      const { events: batch, highImpact } = batches[i];
       const eventsById = new Map(batch.map((e) => [e.id, e]));
-      const args = { apiKey, model, fallbackModel, events: batch, historyByKey, macroByCurrency, allowFallback };
+      const batchModel = highImpact ? strongModel : model;
+      const args = {
+        apiKey,
+        model: batchModel,
+        fallbackModel,
+        events: batch,
+        historyByKey,
+        macroByCurrency,
+        thinkingLevel: highImpact ? 'medium' : 'low',
+        allowFallback,
+      };
       let out;
       try {
         out = await (generateBatch ? generateBatch(args) : requestGeminiPredictions(args));
@@ -313,7 +385,7 @@ export async function runCalendarPredict({
         return;
       }
       const rawList = Array.isArray(out) ? out : out?.predictions;
-      const usedModel = (!Array.isArray(out) && out?.model) || model;
+      const usedModel = (!Array.isArray(out) && out?.model) || batchModel;
       const batchRows = [];
       for (const item of rawList || []) {
         const clean = sanitizePrediction(item, eventsById, usedModel, predictedAtIso);
@@ -346,7 +418,14 @@ export async function runCalendarPredict({
 
     const failures = failuresByBatch.filter(Boolean);
     const timeLimit = started < batches.length ? timeLimitWarning(started, batches.length) : null;
-    const summary = { pending: pending.length, model, batches: batches.length, batchesStarted: started };
+    const summary = {
+      pending: pending.length,
+      refreshed: refresh.length,
+      model,
+      highImpactModel: strongModel,
+      batches: batches.length,
+      batchesStarted: started,
+    };
 
     if (predicted === 0 && failures.length > 0) {
       const message = errorText([...failures, timeLimit].filter(Boolean).join('; '));

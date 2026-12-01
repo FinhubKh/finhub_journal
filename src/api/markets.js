@@ -101,6 +101,19 @@ export function fetchHighImpactEvents(fromIso, toIso) {
   );
 }
 
+/**
+ * Recent released events that have both an actual and a Finhub Intelligent prediction
+ * (for the News scorecard). Newest first, capped.
+ */
+export function fetchPredictionScorecardEvents({ sinceIso, limit = 120 } = {}) {
+  const since = sinceIso || new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+  return getEventRows(
+    `actual=not.is.null&prediction=not.is.null&predicted_at=not.is.null`
+      + `&starts_at=gte.${encodeURIComponent(since)}`
+      + `&order=starts_at.desc,id.desc&limit=${Math.max(1, Math.min(limit, 500))}`,
+  );
+}
+
 /** Every macro_indicators row, in pages of PAGE_SIZE. */
 export async function fetchMacroIndicators() {
   const rows = [];

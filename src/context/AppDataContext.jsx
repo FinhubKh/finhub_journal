@@ -16,6 +16,8 @@ const ACCOUNT_KEY = 'nxuu_active_account_id';
 // (throttled) and periodically while it stays open.
 const BACKGROUND_REFRESH_MIN_MS = 60_000;
 const BACKGROUND_REFRESH_INTERVAL_MS = 5 * 60_000;
+/** Coalesce focus + visibilitychange into one soft refresh. */
+const BACKGROUND_REFRESH_DEBOUNCE_MS = 400;
 
 const EMPTY_JOURNAL = {
   stats: null,
@@ -187,20 +189,41 @@ export function AppDataProvider({ children }) {
 
   useEffect(() => {
     if (!isAuthenticated) return undefined;
-    function refreshIfStale() {
-      if (document.visibilityState !== 'visible' || !initialDoneRef.current) return;
-      if (Date.now() - lastJournalAtRef.current < BACKGROUND_REFRESH_MIN_MS) return;
-      void refreshTrades();
+    let debounceTimer = 0;
+
+    function isStaleVisible() {
+      return (
+        document.visibilityState === 'visible'
+        && initialDoneRef.current
+        && Date.now() - lastJournalAtRef.current >= BACKGROUND_REFRESH_MIN_MS
+      );
     }
-    const timer = window.setInterval(refreshIfStale, BACKGROUND_REFRESH_INTERVAL_MS);
-    document.addEventListener('visibilitychange', refreshIfStale);
-    window.addEventListener('focus', refreshIfStale);
+
+    // Tab focus / visibility: refresh overview stats only — avoid bumping tradesEpoch
+    // (which refetches trade log, extremes, sync status, journal book, etc.).
+    function softRefreshIfStale() {
+      if (!isStaleVisible()) return;
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        if (isStaleVisible()) void refreshJournal();
+      }, BACKGROUND_REFRESH_DEBOUNCE_MS);
+    }
+
+    // Periodic: full refresh so lists / sync status catch bridge writes.
+    function hardRefreshIfStale() {
+      if (isStaleVisible()) void refreshTrades();
+    }
+
+    const timer = window.setInterval(hardRefreshIfStale, BACKGROUND_REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', softRefreshIfStale);
+    window.addEventListener('focus', softRefreshIfStale);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshIfStale);
-      window.removeEventListener('focus', refreshIfStale);
+      window.clearTimeout(debounceTimer);
+      document.removeEventListener('visibilitychange', softRefreshIfStale);
+      window.removeEventListener('focus', softRefreshIfStale);
     };
-  }, [isAuthenticated, refreshTrades]);
+  }, [isAuthenticated, refreshJournal, refreshTrades]);
 
   const setViewMode = useCallback((mode) => {
     setViewModeState(mode);
