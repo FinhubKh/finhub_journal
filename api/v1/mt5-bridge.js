@@ -7,6 +7,11 @@ import {
   handleInvestorVerifyStatus,
   getInvestorConnectDepsFromEnv,
 } from '../../backend/api/investor-connect-handler.mjs';
+import {
+  handleQueueStrategyBacktest,
+  handleStrategyBacktestStatus,
+  getStrategyBacktestDepsFromEnv,
+} from '../../backend/api/strategy-backtest-handler.mjs';
 
 export const config = {
   maxDuration: 30,
@@ -21,6 +26,7 @@ function resolveRoute(req) {
   if (url.includes('investor-verify')) return 'investor-verify';
   if (url.includes('investor-credentials')) return 'investor-credentials';
   if (url.includes('investor-sync')) return 'investor-sync';
+  if (url.includes('strategy-backtest')) return 'strategy-backtest';
   if (url.includes('bridge')) return 'bridge-sync';
   return '';
 }
@@ -121,6 +127,37 @@ export default async function handler(req, res) {
       }
       const result = await handleInvestorVerifyStatus(req, deps);
       res.status(result.status).json(result.body);
+      return;
+    }
+
+    if (route === 'strategy-backtest') {
+      const deps = getStrategyBacktestDepsFromEnv(process.env);
+      if (
+        !deps.supabaseUrl
+        || !deps.anonKey
+        || !deps.serviceKey
+        || !deps.bridgeUrl
+        || !deps.bridgeServiceToken
+      ) {
+        res.status(500).json({ error: 'Strategy backtest service is not configured' });
+        return;
+      }
+      if (req.method === 'POST') {
+        const result = await handleQueueStrategyBacktest(req, deps);
+        res.status(result.status).json(result.body);
+        return;
+      }
+      if (req.method === 'GET') {
+        req.query = {
+          ...(req.query || {}),
+          backtest_id: req.query?.backtest_id || '',
+          job_id: req.query?.job_id || '',
+        };
+        const result = await handleStrategyBacktestStatus(req, deps);
+        res.status(result.status).json(result.body);
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
       return;
     }
 

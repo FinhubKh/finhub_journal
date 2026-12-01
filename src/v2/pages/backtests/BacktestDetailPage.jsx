@@ -68,36 +68,45 @@ export default function BacktestDetailPage() {
   } else if (upload.preview) {
     body = <UploadPreview upload={upload} />;
   } else if (!bt.hasUpload) {
+    const autoBusy = bt.row?.auto_status === 'queued' || bt.row?.auto_status === 'running';
     body = bt.error ? null : (
       <>
-        <GlassCard className="bt-empty bt-empty--steps">
-          <span className="bt-empty__icon"><LuUpload aria-hidden="true" /></span>
-          <h3 className="bt-empty__title">Upload this strategy’s tester report</h3>
-          <p className="v2-dim">The overview, heatmap and calendar are built from your MT5 Strategy Tester report.</p>
-          <ReportSteps />
-          <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
-            <LuUpload aria-hidden="true" />
-            {upload.parsing ? 'Reading report…' : 'Upload .html report'}
-          </FileButton>
-        </GlassCard>
-        <AutoBacktestBanner />
+        <AutoBacktestBanner
+          backtestId={backtestId}
+          strategyName={bt.meta?.name || ''}
+          initialAutoStatus={bt.row?.auto_status || ''}
+          initialAutoError={bt.row?.auto_error || ''}
+          onDone={() => bt.reload()}
+        />
+        {!autoBusy ? (
+          <GlassCard className="bt-empty bt-empty--steps">
+            <span className="bt-empty__icon"><LuUpload aria-hidden="true" /></span>
+            <h3 className="bt-empty__title">Or upload a tester report</h3>
+            <p className="v2-dim">Prefer a local MT5 HTML report? Drop it here instead of running auto backtest.</p>
+            <ReportSteps />
+            <FileButton variant="primary" accept={ACCEPT} onChange={upload.onFile} disabled={upload.parsing}>
+              <LuUpload aria-hidden="true" />
+              {upload.parsing ? 'Reading report…' : 'Upload .html report'}
+            </FileButton>
+          </GlassCard>
+        ) : null}
       </>
     );
   } else {
     body = (
-      <>
+      <div className="bt-detail">
         <div className="bt-tabs">
           <Seg label="Backtest views" options={TABS} value={tab} onChange={setTab} />
         </div>
         {tab === 'overview' ? <BacktestOverview meta={bt.meta} daily={bt.calendarDaily} currency={bt.currency} /> : null}
         {tab === 'heatmap' ? <Heatmap daily={bt.calendarDaily} denomination={bt.currency} /> : null}
         {tab === 'calendar' ? <BacktestCalendar cal={cal} /> : null}
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="bt-page">
       <DetailHeader bt={bt} upload={upload} accept={ACCEPT} onBack={backToList} />
       {bt.error ? <p className="v2-glass bt-alert" role="alert">{bt.error}</p> : null}
       {upload.parseError ? <p className="v2-glass bt-alert" role="alert">{upload.parseError}</p> : null}
@@ -110,6 +119,6 @@ export default function BacktestDetailPage() {
         denomination={bt.currency}
         onClose={() => setDay(null)}
       />
-    </>
+    </div>
   );
 }

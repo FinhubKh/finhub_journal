@@ -25,7 +25,7 @@ export default function StrategyCard({ row, onOpen, onDelete }) {
       onKeyDown={onKeyDown}
       aria-label={`Open strategy ${v.name}`}
     >
-      <span className="bt-card__accent" aria-hidden="true" />
+      <span className="bt-card__stripe" aria-hidden="true" />
 
       <header className="bt-card__head">
         <div className="bt-card__titles">
@@ -36,12 +36,17 @@ export default function StrategyCard({ row, onOpen, onDelete }) {
                 <Badge>{v.symbol}</Badge>
                 <span className="bt-card__range">{v.range}</span>
               </>
+            ) : v.autoStatus === 'queued' || v.autoStatus === 'running' ? (
+              <Badge tone="accent">{v.autoStatus === 'running' ? 'Auto testing…' : 'Auto queued'}</Badge>
+            ) : v.autoStatus === 'error' ? (
+              <Badge tone="bad">Auto failed</Badge>
             ) : (
               <Badge tone="warn">Awaiting report</Badge>
             )}
           </p>
         </div>
         <IconButton
+          className="bt-danger"
           label={`Delete ${v.name}`}
           onClick={(e) => {
             e.stopPropagation();
@@ -54,19 +59,19 @@ export default function StrategyCard({ row, onOpen, onDelete }) {
 
       {v.hasUpload ? (
         <dl className="bt-card__stats">
-          <div>
+          <div className="bt-card__stat bt-card__stat--hero">
             <dt>Net profit</dt>
             <dd className="num bt-tone" data-tone={v.pnlTone}>{fmtPnlStrict(v.pnl, v.currency, { group: true })}</dd>
           </div>
-          <div>
+          <div className="bt-card__stat">
             <dt>Win rate</dt>
             <dd className="num bt-tone" data-tone={v.winRateTone}>{v.winRate}%</dd>
           </div>
-          <div>
+          <div className="bt-card__stat">
             <dt>Profit factor</dt>
             <dd className="num bt-tone" data-tone={v.pfTone}>{v.pf}</dd>
           </div>
-          <div>
+          <div className="bt-card__stat">
             <dt>Trades</dt>
             <dd className="num">{v.trades}</dd>
           </div>
@@ -74,7 +79,11 @@ export default function StrategyCard({ row, onOpen, onDelete }) {
       ) : (
         <p className="bt-card__await">
           <LuUpload aria-hidden="true" />
-          Upload an MT5 Strategy Tester HTML report
+          {v.autoStatus === 'queued' || v.autoStatus === 'running'
+            ? 'Cloud Strategy Tester is running — open to watch progress'
+            : v.autoStatus === 'error'
+              ? (v.autoError || 'Auto backtest failed — open to retry')
+              : 'Upload an MT5 Strategy Tester HTML report or run Auto backtest'}
         </p>
       )}
 

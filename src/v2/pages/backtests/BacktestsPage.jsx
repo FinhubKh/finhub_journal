@@ -73,9 +73,9 @@ export default function BacktestsPage() {
   }
 
   return (
-    <>
+    <div className="bt-page">
       <header className="bt-head">
-        <div className="bt-head__text">
+        <div>
           <h2 className="bt-head__title">Strategy Lab</h2>
           <p className="bt-head__sub">
             {list.loading ? 'Loading strategies…' : null}
@@ -96,7 +96,7 @@ export default function BacktestsPage() {
         </div>
       </header>
 
-      <AutoBacktestBanner />
+      <AutoBacktestBanner atLimit={list.atLimit} />
 
       {body}
 
@@ -130,6 +130,6 @@ export default function BacktestsPage() {
         }}
         onClose={() => setDeleteTarget(null)}
       />
-    </>
+    </div>
   );
 }

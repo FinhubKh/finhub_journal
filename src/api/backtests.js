@@ -23,6 +23,11 @@ const BACKTEST_SELECT = [
   'published_at',
   'source_html',
   'created_at',
+  'auto_status',
+  'auto_error',
+  'auto_job_id',
+  'ea_storage_path',
+  'auto_params',
 ].join(',');
 
 const DAILY_SELECT = [

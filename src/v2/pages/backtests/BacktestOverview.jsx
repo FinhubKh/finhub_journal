@@ -15,7 +15,7 @@ const signTone = (n) => (n >= 0 ? 'good' : 'bad');
 export default function BacktestOverview({ meta, daily, currency }) {
   const m = useMemo(() => computeBacktestMetrics(meta, daily), [meta, daily]);
   return (
-    <>
+    <div className="bt-overview">
       <div className="ov-kpis ov-kpis--4">
         <Kpi
           label="Ending balance"
@@ -56,6 +56,6 @@ export default function BacktestOverview({ meta, daily, currency }) {
         <HighlightsCard m={m} daily={daily} sessions={meta.breakdown?.session} denomination={currency} />
         <BreakdownCard breakdown={meta.breakdown} denomination={currency} />
       </div>
-    </>
+    </div>
   );
 }

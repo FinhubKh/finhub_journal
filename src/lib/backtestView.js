@@ -37,12 +37,15 @@ export function backtestRowView(row) {
   let pfTone = 'neutral';
   if (hasPf) pfTone = pfShown >= 1.5 ? 'good' : pfShown >= 1 ? 'warn' : 'bad';
 
+  const autoStatus = String(row.auto_status || '').trim();
   return {
     id: row.id,
     name: row.name,
     symbol: row.report_symbol || 'No symbol',
     range: hasUpload ? `${row.range_from} → ${row.range_to}` : '',
     hasUpload,
+    autoStatus,
+    autoError: row.auto_error || '',
     currency: backtestCurrency(row),
     pnl,
     pnlTone: pnl >= 0 ? 'good' : 'bad',

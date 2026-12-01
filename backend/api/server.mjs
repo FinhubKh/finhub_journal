@@ -25,6 +25,10 @@ import {
   handleConnectInvestorCredentials,
   handleInvestorVerifyStatus,
 } from './investor-connect-handler.mjs';
+import {
+  handleQueueStrategyBacktest,
+  handleStrategyBacktestStatus,
+} from './strategy-backtest-handler.mjs';
 
 const env = loadEnv();
 const supabaseUrl = env.VITE_SUPABASE_URL?.replace(/\/$/, '');
@@ -111,6 +115,32 @@ const server = createServer(async (req, res) => {
       supabaseUrl, anonKey, serviceKey, bridgeUrl, bridgeServiceToken,
     });
     sendJson(res, result.status, result.body);
+    return;
+  }
+
+  if (url.pathname === '/v1/strategy-backtest') {
+    const deps = { supabaseUrl, anonKey, serviceKey, bridgeUrl, bridgeServiceToken };
+    if (!supabaseUrl || !anonKey || !serviceKey || !bridgeUrl || !bridgeServiceToken) {
+      sendJson(res, 500, { error: 'Strategy backtest service is not configured' });
+      return;
+    }
+    if (req.method === 'POST') {
+      const body = await readBody(req);
+      req.body = body || {};
+      const result = await handleQueueStrategyBacktest(req, deps);
+      sendJson(res, result.status, result.body);
+      return;
+    }
+    if (req.method === 'GET') {
+      req.query = {
+        backtest_id: url.searchParams.get('backtest_id') || '',
+        job_id: url.searchParams.get('job_id') || '',
+      };
+      const result = await handleStrategyBacktestStatus(req, deps);
+      sendJson(res, result.status, result.body);
+      return;
+    }
+    sendJson(res, 405, { error: 'Method not allowed' });
     return;
   }
 

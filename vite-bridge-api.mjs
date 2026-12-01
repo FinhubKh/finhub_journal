@@ -6,6 +6,10 @@ import {
   handleConnectInvestorCredentials,
   handleInvestorVerifyStatus,
 } from './backend/api/investor-connect-handler.mjs';
+import {
+  handleQueueStrategyBacktest,
+  handleStrategyBacktestStatus,
+} from './backend/api/strategy-backtest-handler.mjs';
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -47,7 +51,10 @@ export function bridgeDevApiPlugin() {
         const isSync = pathname === '/v1/investor-sync';
         const isConnect = pathname === '/v1/investor-connect';
         const isVerify = pathname === '/v1/investor-verify';
-        if (!isBridge && !isCreds && !isSync && !isConnect && !isVerify) return next();
+        const isStrategyBacktest = pathname === '/v1/strategy-backtest';
+        if (!isBridge && !isCreds && !isSync && !isConnect && !isVerify && !isStrategyBacktest) {
+          return next();
+        }
 
         const env = loadEnv();
         const deps = bridgeDeps(env);
@@ -100,6 +107,31 @@ export function bridgeDevApiPlugin() {
               trading_account_id: params.get('trading_account_id') || '',
             };
             result = await handleInvestorVerifyStatus(req, deps);
+          } else if (isStrategyBacktest) {
+            if (
+              !deps.supabaseUrl
+              || !deps.anonKey
+              || !deps.serviceKey
+              || !deps.bridgeUrl
+              || !deps.bridgeServiceToken
+            ) {
+              sendJson(res, 500, { error: 'Strategy backtest service is not configured' });
+              return;
+            }
+            if (req.method === 'POST') {
+              result = await handleQueueStrategyBacktest(req, deps);
+            } else if (req.method === 'GET') {
+              const qs = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
+              const params = new URLSearchParams(qs);
+              req.query = {
+                backtest_id: params.get('backtest_id') || '',
+                job_id: params.get('job_id') || '',
+              };
+              result = await handleStrategyBacktestStatus(req, deps);
+            } else {
+              sendJson(res, 405, { error: 'Method not allowed' });
+              return;
+            }
           } else {
             if (req.method !== 'POST') {
               sendJson(res, 405, { error: 'Method not allowed' });

@@ -9,6 +9,7 @@
     { "source": "/v1/investor-sync", "destination": "/api/v1/mt5-bridge?route=investor-sync" },
     { "source": "/v1/investor-connect", "destination": "/api/v1/mt5-bridge?route=investor-connect" },
     { "source": "/v1/investor-verify", "destination": "/api/v1/mt5-bridge?route=investor-verify" },
+    { "source": "/v1/strategy-backtest", "destination": "/api/v1/mt5-bridge?route=strategy-backtest" },
     { "source": "/v1/ai/performance/insights", "destination": "/api/v1/ai/performance/insights" },
     { "source": "/v1/ai/performance/report", "destination": "/api/v1/ai/performance/report" },
     { "source": "/v1/ai/performance/analyze", "destination": "/api/v1/ai/performance/analyze" },

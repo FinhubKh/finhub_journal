@@ -71,6 +71,7 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
                 </td>
                 <td className="is-num">
                   <IconButton
+                    className="bt-danger"
                     label={`Delete ${v.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
