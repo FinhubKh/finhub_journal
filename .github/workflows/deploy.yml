@@ -60,14 +60,14 @@ jobs:
           echo "Vercel auth OK"
 
       - name: Pull Vercel env
-        run: npx vercel@41 pull --yes --environment=production --token="$VERCEL_TOKEN"
+        run: npx vercel@48 pull --yes --environment=production --token="$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
       - name: Build (Vercel)
-        run: npx vercel@41 build --prod --token="$VERCEL_TOKEN"
+        run: npx vercel@48 build --prod --token="$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -76,7 +76,7 @@ jobs:
       - name: Deploy (prebuilt)
         id: deploy
         run: |
-          url="$(npx vercel@41 deploy --prebuilt --prod --token="$VERCEL_TOKEN")"
+          url="$(npx vercel@48 deploy --prebuilt --prod --token="$VERCEL_TOKEN")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed: $url"
         env:
