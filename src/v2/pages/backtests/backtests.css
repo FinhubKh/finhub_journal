@@ -232,6 +232,16 @@
 .bt-rank__sym { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .bt-rank__sub { display: block; color: var(--faint); font-size: var(--fs-2xs); }
 
+/* ── Multi-strategy equity compare ────────────────────── */
+.bt-compare { display: flex; flex-direction: column; gap: 10px; }
+.bt-compare__meta { font-size: var(--fs-sm); }
+.bt-compare__canvas {
+  position: relative;
+  width: 100%;
+  height: min(320px, 48vh);
+  min-height: 220px;
+}
+
 /* ── Empty / alert / form ─────────────────────────────── */
 .bt-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 20px; text-align: center; }
 

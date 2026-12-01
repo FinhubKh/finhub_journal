@@ -9,10 +9,10 @@ import Table from '../../ui/Table';
 export default function RankingTable({ rows, onOpen, onDelete }) {
   return (
     <section className="v2-glass bt-rank">
-      <Table label="Strategy ranking" minWidth={880}>
+      <Table label="Strategies" minWidth={880}>
         <thead>
           <tr>
-            <th>Rank</th>
+            <th>#</th>
             <th>Strategy</th>
             <th>Symbol &amp; range</th>
             <th className="is-num">Win rate</th>

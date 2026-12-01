@@ -104,6 +104,43 @@ export async function fetchBacktestDaily(backtestId) {
   return out;
 }
 
+/** Daily rows for many strategies in one paged query (`backtest_id → rows[]`). */
+export async function fetchBacktestsDailyMany(backtestIds) {
+  const ids = [...new Set((backtestIds || []).map(String).filter((id) => UUID_RE.test(id)))];
+  const byId = Object.fromEntries(ids.map((id) => [id, []]));
+  if (ids.length === 0) return byId;
+
+  const uid = getUserId();
+  const filter = ids.map(encodeURIComponent).join(',');
+  let from = 0;
+  for (;;) {
+    const to = from + 999;
+    const res = await authFetch(
+      `${SUPABASE_URL}/rest/v1/strategy_backtest_daily?select=${DAILY_SELECT}`
+        + `&user_id=eq.${uid}&backtest_id=in.(${filter})&order=backtest_id.asc,date.asc`,
+      {
+        headers: {
+          ...authHeaders(getToken()),
+          Range: `${from}-${to}`,
+        },
+      },
+    );
+    if (!res.ok) {
+      if (res.status === 404) return byId;
+      throw await restError(res, 'Could not load strategy equity days.');
+    }
+    const batch = await res.json();
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    for (const row of batch) {
+      const id = row?.backtest_id;
+      if (id && byId[id]) byId[id].push(row);
+    }
+    if (batch.length < 1000) break;
+    from += 1000;
+  }
+  return byId;
+}
+
 export async function createBacktest({ name, currency, reportMeta, dailyRows }) {
   const uid = getUserId();
   // Per-user cap is enforced by a DB trigger (admin-configurable).

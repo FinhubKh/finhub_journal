@@ -2,27 +2,22 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LuFlaskConical, LuPlus, LuSparkles } from 'react-icons/lu';
 import { useBacktests } from '../../../hooks/useBacktests';
+import { useStrategyEquityCompare } from '../../../hooks/useStrategyEquityCompare';
 import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
 import GlassCard from '../../ui/GlassCard';
-import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import CreateStrategyModal from './CreateStrategyModal';
 import RankingTable from './RankingTable';
 import ReportSteps from './ReportSteps';
-import StrategyCard from './StrategyCard';
+import StrategyCompareChart from './StrategyCompareChart';
 import './backtests.css';
-
-const VIEWS = [
-  { id: 'cards', label: 'Cards' },
-  { id: 'ranking', label: 'Ranking' },
-];
 
 export default function BacktestsPage() {
   const navigate = useNavigate();
   const list = useBacktests();
-  const [view, setView] = useState('cards');
+  const compare = useStrategyEquityCompare(list.ranked);
   const [creating, setCreating] = useState(false);
   const [limitOpen, setLimitOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -34,9 +29,9 @@ export default function BacktestsPage() {
   let body;
   if (list.loading) {
     body = (
-      <div className="bt-grid" aria-busy="true" aria-live="polite">
+      <div aria-busy="true" aria-live="polite">
         <span className="sr-only">Loading strategies…</span>
-        {[0, 1, 2].map((i) => <Skeleton key={i} height={220} />)}
+        <Skeleton height={280} />
       </div>
     );
   } else if (list.error) {
@@ -65,15 +60,18 @@ export default function BacktestsPage() {
         </div>
       </GlassCard>
     );
-  } else if (view === 'ranking') {
-    body = <RankingTable rows={list.ranked} onOpen={open} onDelete={setDeleteTarget} />;
   } else {
     body = (
-      <div className="bt-grid">
-        {list.newest.map((row) => (
-          <StrategyCard key={row.id} row={row} onOpen={() => open(row.id)} onDelete={() => setDeleteTarget(row)} />
-        ))}
-      </div>
+      <>
+        <StrategyCompareChart
+          labels={compare.labels}
+          series={compare.series}
+          loading={compare.loading}
+          error={compare.error}
+          uploadedCount={compare.uploadedCount}
+        />
+        <RankingTable rows={list.ranked} onOpen={open} onDelete={setDeleteTarget} />
+      </>
     );
   }
 
@@ -85,11 +83,10 @@ export default function BacktestsPage() {
           <p className="bt-head__sub">
             {list.loading ? 'Loading strategies…' : null}
             {!list.loading && count === 0 ? 'Test an Expert Advisor on past data before you trust it with a live account.' : null}
-            {!list.loading && count > 0 ? `${count} of ${list.max} strategies · open one to see its report` : null}
+            {!list.loading && count > 0 ? `${count} of ${list.max} strategies · ranked by net profit` : null}
           </p>
         </div>
         <div className="bt-head__actions">
-          {count > 0 ? <Seg label="Strategy view" options={VIEWS} value={view} onChange={setView} /> : null}
           <Button disabled title="Coming soon">
             <LuSparkles aria-hidden="true" />
             Auto backtest · Coming soon
