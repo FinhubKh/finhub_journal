@@ -19,7 +19,8 @@ create policy "Users can upload own strategy EAs"
     and (storage.foldername(name))[1] = auth.uid()::text
     and exists (
       select 1 from public.strategy_backtests b
-      where b.id::text = (storage.foldername(name))[2]
+      -- objects.name, not name: strategy_backtests has its own name column.
+      where b.id::text = (storage.foldername(objects.name))[2]
         and b.user_id = auth.uid()
     )
   );
