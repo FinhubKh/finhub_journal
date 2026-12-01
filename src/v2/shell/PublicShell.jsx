@@ -9,7 +9,7 @@ import useDocumentScroll from '../lib/useDocumentScroll';
 import { IconButton } from '../ui/IconButton';
 import Spinner from '../ui/Spinner';
 import ThemeToggle from '../ui/ThemeToggle';
-import { V2_DASHBOARD, toClassicTarget } from './nav';
+import { V2_DASHBOARD } from './nav';
 
 /**
  * Frame for public v2 pages (leaderboard, shared account, shared backtest): a glass top bar
@@ -47,7 +47,7 @@ export default function PublicShell({ children }) {
         </nav>
       </header>
       <main className="v2-public__main">
-        <V2ErrorBoundary key={pathname} classicTarget={toClassicTarget(pathname)}>
+        <V2ErrorBoundary key={pathname}>
           <Suspense fallback={<Spinner />}>{children}</Suspense>
         </V2ErrorBoundary>
       </main>

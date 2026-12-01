@@ -1,5 +1,5 @@
 import { adminSectionPath } from '../../lib/adminView.js';
-import { V2_BASE, stripBase } from '../../lib/basePath.js';
+import { V2_BASE } from '../../lib/basePath.js';
 
 export const V2_DASHBOARD = `${V2_BASE}/dashboard`;
 export const V2_ADMIN = `${V2_BASE}/admin`;
@@ -76,23 +76,6 @@ export function legacyTabToV2Path(tab, section = null) {
   const id = TAB_ALIASES[tab] || tab;
   const item = ALL_NAV.find((n) => n.id === id);
   return item ? item.path : `${V2_DASHBOARD}/overview`;
-}
-
-/** Tabs classic renders from router state rather than the URL. */
-const CLASSIC_STATE_TABS = new Set(['overview', 'log', 'calendar', 'checklist', 'compound', 'leaderboard', 'settings']);
-
-/** v2-only pages: classic has no version, so they open the classic Overview. */
-const V2_ONLY_PAGES = new Set(['economic-calendar', 'macro', 'chart', 'journal-book']);
-
-/** Where "Open in classic" and "Back to classic" go for a v2 pathname. */
-export function toClassicTarget(pathname) {
-  const classic = stripBase(V2_BASE, pathname);
-  // Classic Admin keeps its section in component state, so every v2 admin section opens /admin.
-  if (/^\/admin(\/|$)/.test(classic)) return { to: '/admin', state: undefined };
-  const match = classic.match(/^\/dashboard\/([a-z-]+)\/?$/);
-  if (match && CLASSIC_STATE_TABS.has(match[1])) return { to: '/dashboard', state: { tab: match[1] } };
-  if (match && V2_ONLY_PAGES.has(match[1])) return { to: '/dashboard', state: { tab: 'overview' } };
-  return { to: classic, state: undefined };
 }
 
 export const NAV_PREF_KEY = 'finhub:v2:nav';

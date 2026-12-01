@@ -4,7 +4,7 @@ import { LuRefreshCw } from 'react-icons/lu';
 import { useAdminData, useAdminSearch } from '../../../hooks/useAdminData';
 import { ADMIN_COPY, DEFAULT_ADMIN_SECTION, adminSection, sectionHasRefresh } from '../../../lib/adminView';
 import V2ErrorBoundary from '../../ErrorBoundary';
-import { V2_ADMIN, toClassicTarget } from '../../shell/nav';
+import { V2_ADMIN } from '../../shell/nav';
 import { Button } from '../../ui/Button';
 import Skeleton from '../../ui/Skeleton';
 import Spinner from '../../ui/Spinner';
@@ -102,7 +102,7 @@ export default function AdminPage() {
 
   return (
     <AdminShell counts={data.navCounts} title={meta.title} subtitle={meta.subtitle} actions={actions}>
-      <V2ErrorBoundary key={pathname} classicTarget={toClassicTarget(pathname)}>
+      <V2ErrorBoundary key={pathname}>
         <Suspense fallback={<Spinner />}>
           <div className={`v2-page${FILL.has(section) ? ' v2-page--fill' : ''}`}>
             {data.error ? <p className="ad-error" role="alert">{data.error}</p> : null}

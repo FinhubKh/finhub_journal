@@ -1,19 +1,11 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { ToastContainer } from 'react-toastify';
 import { useAuth } from './context/AuthContext';
-import { AppDataProvider } from './context/AppDataContext';
-
 import { useTheme } from './context/ThemeContext';
-import { AdminRoute, GuestRoute, ProtectedRoute, RouteFallback } from './routes/guards';
+import { V2_BASE, joinBase } from './lib/basePath';
+import { RouteFallback } from './routes/guards';
 
-const LandingPage = lazy(() => import('./pages/LandingPage'));
-const AuthPage = lazy(() => import('./pages/AuthPage'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const AdminPage = lazy(() => import('./pages/AdminPage'));
-const PublicSharePage = lazy(() => import('./pages/PublicSharePage'));
-const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
-const PublicBacktestPage = lazy(() => import('./pages/PublicBacktestPage'));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const V2Routes = lazy(() => import('./v2/routes'));
 
@@ -38,6 +30,16 @@ function AppChrome({ children }) {
   );
 }
 
+/**
+ * The classic design is retired: every old URL (/, /login, /dashboard/*, /admin, /leaderboard,
+ * /share/*) opens the same page under /v2. Query, hash and router state are kept, so old
+ * bookmarks, share links, OAuth callbacks and classic `state.tab` navigations still land right.
+ */
+function ToV2({ to }) {
+  const { pathname, search, hash, state } = useLocation();
+  return <Navigate to={`${joinBase(V2_BASE, to ?? pathname)}${search}${hash}`} state={state} replace />;
+}
+
 export default function App() {
   const { ready } = useAuth();
 
@@ -47,33 +49,10 @@ export default function App() {
         <AppChrome>
           <Suspense fallback={<RouteFallback />}>
             <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/share/:token" element={<PublicSharePage />} />
-              <Route path="/share/backtest/:token" element={<PublicBacktestPage />} />
-              <Route path="/leaderboard" element={<LeaderboardPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="/login" element={<GuestRoute><AuthPage /></GuestRoute>} />
-              <Route
-                path="/dashboard/*"
-                element={(
-                  <ProtectedRoute>
-                    <AppDataProvider>
-                      <DashboardPage />
-                    </AppDataProvider>
-                  </ProtectedRoute>
-                )}
-              />
-              <Route
-                path="/admin"
-                element={(
-                  <AdminRoute>
-                    <AdminPage />
-                  </AdminRoute>
-                )}
-              />
               <Route path="/v2/*" element={<V2Routes />} />
-              <Route path="/app" element={<Navigate to="/dashboard" replace />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/app" element={<ToV2 to="/dashboard" />} />
+              <Route path="*" element={<ToV2 />} />
             </Routes>
           </Suspense>
         </AppChrome>

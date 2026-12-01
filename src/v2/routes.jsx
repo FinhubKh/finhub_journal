@@ -8,7 +8,6 @@ import V2ErrorBoundary from './ErrorBoundary';
 import useDocumentScroll from './lib/useDocumentScroll';
 import V2Root from './V2Root';
 import PublicShell from './shell/PublicShell';
-import { toClassicTarget } from './shell/nav';
 import Spinner from './ui/Spinner';
 
 const V2Dashboard = lazy(() => import('./V2Dashboard'));
@@ -24,9 +23,8 @@ const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
  * pathname: each section has its own, so the loaded admin data survives a section switch.
  */
 function AdminFrame({ children }) {
-  const { pathname } = useLocation();
   return (
-    <V2ErrorBoundary classicTarget={toClassicTarget(pathname)}>
+    <V2ErrorBoundary>
       <Suspense fallback={<Spinner />}>{children}</Suspense>
     </V2ErrorBoundary>
   );
@@ -37,7 +35,7 @@ function Bare({ children }) {
   const { pathname } = useLocation();
   useDocumentScroll();
   return (
-    <V2ErrorBoundary key={pathname} classicTarget={toClassicTarget(pathname)}>
+    <V2ErrorBoundary key={pathname}>
       <Suspense fallback={<Spinner />}>{children}</Suspense>
     </V2ErrorBoundary>
   );

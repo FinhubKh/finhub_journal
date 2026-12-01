@@ -86,7 +86,6 @@ export default function SettingsPage() {
           <div className="st-row">
             <div className="st-row__text">
               <p className="st-row__title">Theme</p>
-              <p className="st-row__sub">Shared with the classic design.</p>
             </div>
             <Seg label="Theme" options={THEMES} value={theme} onChange={setTheme} />
           </div>

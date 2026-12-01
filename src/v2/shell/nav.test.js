@@ -10,7 +10,6 @@ import {
   legacyTabToV2Path,
   navItemForPath,
   readNavPref,
-  toClassicTarget,
   v2AdminPath,
   writeNavPref,
 } from './nav.js';
@@ -107,34 +106,6 @@ describe('legacyTabToV2Path', () => {
   it('falls back to overview for missing or unknown tabs', () => {
     expect(legacyTabToV2Path(undefined)).toBe('/v2/dashboard/overview');
     expect(legacyTabToV2Path('nope')).toBe('/v2/dashboard/overview');
-  });
-});
-
-describe('toClassicTarget', () => {
-  it('turns state-driven tabs into classic router state', () => {
-    expect(toClassicTarget('/v2/dashboard/log')).toEqual({ to: '/dashboard', state: { tab: 'log' } });
-    expect(toClassicTarget('/v2/dashboard/settings/')).toEqual({ to: '/dashboard', state: { tab: 'settings' } });
-  });
-
-  it('keeps URL-driven pages as URLs', () => {
-    expect(toClassicTarget('/v2/dashboard/accounts/42')).toEqual({ to: '/dashboard/accounts/42', state: undefined });
-    expect(toClassicTarget('/v2/share/abc')).toEqual({ to: '/share/abc', state: undefined });
-  });
-
-  it('opens the classic Overview for v2-only pages', () => {
-    expect(toClassicTarget('/v2/dashboard/economic-calendar')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
-    expect(toClassicTarget('/v2/dashboard/macro')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
-    expect(toClassicTarget('/v2/dashboard/journal-book')).toEqual({ to: '/dashboard', state: { tab: 'overview' } });
-  });
-
-  it('maps the v2 root to the classic root', () => {
-    expect(toClassicTarget('/v2')).toEqual({ to: '/', state: undefined });
-  });
-
-  it('opens classic Admin for every admin section', () => {
-    expect(toClassicTarget('/v2/admin')).toEqual({ to: '/admin', state: undefined });
-    expect(toClassicTarget('/v2/admin/users')).toEqual({ to: '/admin', state: undefined });
-    expect(toClassicTarget('/v2/administrator')).toEqual({ to: '/administrator', state: undefined });
   });
 });
 
