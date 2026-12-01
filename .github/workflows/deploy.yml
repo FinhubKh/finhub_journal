@@ -35,15 +35,39 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Verify Vercel secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          missing=0
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is missing. Set it under Settings → Secrets (repo + production environment)."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          code="$(curl -sS -o /tmp/vercel-whoami.json -w '%{http_code}' \
+            -H "Authorization: Bearer $VERCEL_TOKEN" \
+            https://api.vercel.com/v2/user)"
+          if [ "$code" != "200" ]; then
+            echo "::error::VERCEL_TOKEN is invalid or expired (HTTP $code)."
+            echo "Create a new token at https://vercel.com/account/tokens and update the VERCEL_TOKEN secret."
+            exit 1
+          fi
+          echo "Vercel auth OK"
+
       - name: Pull Vercel env
-        run: npx vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+        run: npx vercel@41 pull --yes --environment=production --token="$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
       - name: Build (Vercel)
-        run: npx vercel build --prod --token="$VERCEL_TOKEN"
+        run: npx vercel@41 build --prod --token="$VERCEL_TOKEN"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -52,7 +76,7 @@ jobs:
       - name: Deploy (prebuilt)
         id: deploy
         run: |
-          url="$(npx vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")"
+          url="$(npx vercel@41 deploy --prebuilt --prod --token="$VERCEL_TOKEN")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed: $url"
         env:
