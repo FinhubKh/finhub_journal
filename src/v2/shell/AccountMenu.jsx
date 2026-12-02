@@ -1,14 +1,14 @@
 import { useNavigate } from 'react-router-dom';
-import { LuLogOut, LuSettings } from 'react-icons/lu';
+import { LuLayoutDashboard, LuLogOut, LuSettings, LuShield } from 'react-icons/lu';
 import { useAuth } from '../../context/AuthContext';
 import { V2_BASE } from '../../lib/basePath';
 import { userInitials } from '../lib/userInitials';
 import { Menu, MenuItem, MenuSeparator } from '../ui/Menu';
-import { V2_DASHBOARD } from './nav';
+import { V2_ADMIN, V2_DASHBOARD } from './nav';
 
 export default function AccountMenu({ name, email, admin = false }) {
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, isAdmin } = useAuth();
 
   async function handleSignOut() {
     await signOut();
@@ -22,11 +22,22 @@ export default function AccountMenu({ name, email, admin = false }) {
         <div className="v2-user__mail">{email}</div>
       </div>
       <MenuSeparator />
-      {!admin ? (
-        <MenuItem icon={<LuSettings aria-hidden="true" />} onClick={() => navigate(`${V2_DASHBOARD}/settings`)}>
-          Settings
+      {admin ? (
+        <MenuItem icon={<LuLayoutDashboard aria-hidden="true" />} onClick={() => navigate(V2_DASHBOARD)}>
+          Trader view
         </MenuItem>
-      ) : null}
+      ) : (
+        <>
+          {isAdmin ? (
+            <MenuItem icon={<LuShield aria-hidden="true" />} onClick={() => navigate(V2_ADMIN)}>
+              Admin console
+            </MenuItem>
+          ) : null}
+          <MenuItem icon={<LuSettings aria-hidden="true" />} onClick={() => navigate(`${V2_DASHBOARD}/settings`)}>
+            Settings
+          </MenuItem>
+        </>
+      )}
       <MenuItem danger icon={<LuLogOut aria-hidden="true" />} onClick={handleSignOut}>
         Sign out
       </MenuItem>

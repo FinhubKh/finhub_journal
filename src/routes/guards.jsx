@@ -16,11 +16,11 @@ export function RouteFallback() {
 
 /** Each guard shows `fallback` while auth or the profile loads; classic keeps RouteFallback, v2 passes its spinner. */
 export function ProtectedRoute({ children, fallback = <RouteFallback /> }) {
-  const { isAuthenticated, isAdmin, ready, profileLoading } = useAuth();
+  const { isAuthenticated, ready, profileLoading } = useAuth();
   const appPath = useAppPath();
   if (!ready || (isAuthenticated && profileLoading)) return fallback;
   if (!isAuthenticated) return <Navigate to={appPath('/login')} replace />;
-  if (isAdmin) return <Navigate to={appPath('/admin')} replace />;
+  // Admins may open the trader dashboard too; the account menu links between the two.
   return children;
 }
 
