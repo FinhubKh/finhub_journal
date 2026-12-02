@@ -17,6 +17,13 @@ export const config = {
   maxDuration: 30,
 };
 
+function sendResult(res, result) {
+  if (result?.headers) {
+    for (const [k, v] of Object.entries(result.headers)) res.setHeader(k, v);
+  }
+  res.status(result.status).json(result.body);
+}
+
 function resolveRoute(req) {
   const fromQuery = String(req.query?.route || '').trim();
   if (fromQuery) return fromQuery;
@@ -60,7 +67,7 @@ export default async function handler(req, res) {
         return;
       }
       const result = await handleBridgeSync(req, deps);
-      res.status(result.status).json(result.body);
+      sendResult(res, result);
       return;
     }
 
@@ -75,7 +82,7 @@ export default async function handler(req, res) {
         return;
       }
       const result = await handleSaveInvestorCredentials(req, deps);
-      res.status(result.status).json(result.body);
+      sendResult(res, result);
       return;
     }
 
@@ -96,7 +103,7 @@ export default async function handler(req, res) {
         return;
       }
       const result = await handleTriggerInvestorSync(req, deps);
-      res.status(result.status).json(result.body);
+      sendResult(res, result);
       return;
     }
 
@@ -111,7 +118,7 @@ export default async function handler(req, res) {
         return;
       }
       const result = await handleConnectInvestorCredentials(req, deps);
-      res.status(result.status).json(result.body);
+      sendResult(res, result);
       return;
     }
 
@@ -126,7 +133,7 @@ export default async function handler(req, res) {
         return;
       }
       const result = await handleInvestorVerifyStatus(req, deps);
-      res.status(result.status).json(result.body);
+      sendResult(res, result);
       return;
     }
 
@@ -144,7 +151,7 @@ export default async function handler(req, res) {
       }
       if (req.method === 'POST') {
         const result = await handleQueueStrategyBacktest(req, deps);
-        res.status(result.status).json(result.body);
+        sendResult(res, result);
         return;
       }
       if (req.method === 'GET') {
@@ -154,7 +161,7 @@ export default async function handler(req, res) {
           job_id: req.query?.job_id || '',
         };
         const result = await handleStrategyBacktestStatus(req, deps);
-        res.status(result.status).json(result.body);
+        sendResult(res, result);
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });

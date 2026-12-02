@@ -21,18 +21,15 @@ create table if not exists investor_credentials (
 
 alter table investor_credentials enable row level security;
 
--- Split policies + column REVOKE so clients cannot SELECT encrypted_password.
--- Full lockdown SQL: migrations/2026-12-02_investor_credentials_lockdown.sql
+-- Clients: SELECT metadata + DELETE only. Ciphertext writes = service_role.
+-- Migrations: 2026-12-02_investor_credentials_lockdown.sql,
+--             2026-12-03_investor_credentials_no_client_ciphertext_write.sql
 drop policy if exists "Users manage own investor credentials" on investor_credentials;
 drop policy if exists "Users select own investor credentials" on investor_credentials;
 create policy "Users select own investor credentials"
   on investor_credentials for select using (auth.uid() = user_id);
 drop policy if exists "Users insert own investor credentials" on investor_credentials;
-create policy "Users insert own investor credentials"
-  on investor_credentials for insert with check (auth.uid() = user_id);
 drop policy if exists "Users update own investor credentials" on investor_credentials;
-create policy "Users update own investor credentials"
-  on investor_credentials for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 drop policy if exists "Users delete own investor credentials" on investor_credentials;
 create policy "Users delete own investor credentials"
   on investor_credentials for delete using (auth.uid() = user_id);
@@ -43,15 +40,6 @@ grant select (
   id, user_id, trading_account_id, broker_server, login,
   last_synced_at, last_sync_error, sync_stage, cashflow_backfill_done_at,
   created_at, updated_at
-) on investor_credentials to authenticated;
-grant insert (
-  id, user_id, trading_account_id, broker_server, login, encrypted_password,
-  last_synced_at, last_sync_error, sync_stage, cashflow_backfill_done_at,
-  created_at, updated_at
-) on investor_credentials to authenticated;
-grant update (
-  broker_server, login, encrypted_password,
-  last_synced_at, last_sync_error, sync_stage, cashflow_backfill_done_at, updated_at
 ) on investor_credentials to authenticated;
 grant delete on investor_credentials to authenticated;
 

@@ -14,6 +14,9 @@ export default async function handler(req, res) {
 
   try {
     const result = await handleAuthReset(req);
+    if (result.headers) {
+      for (const [k, v] of Object.entries(result.headers)) res.setHeader(k, v);
+    }
     res.status(result.status).json(result.body);
   } catch (err) {
     res.status(500).json({ error: err.message || 'Reset failed' });

@@ -1,5 +1,6 @@
 // backend/api/investor-sync-handler.mjs
 import { verifySupabaseUser, readJsonBody } from './api-shared.mjs';
+import { consumeRateLimit } from './rate-limit.mjs';
 import { supabaseHeaders } from './trade-sync-shared.mjs';
 
 const BRIDGE_OFFLINE_MSG =
@@ -37,6 +38,11 @@ export async function handleTriggerInvestorSync(req, {
   const auth = await verifySupabaseUser({ supabaseUrl, anonKey, accessToken: bearerToken(req) });
   if (!auth.ok) {
     return { status: auth.status, body: { error: auth.error } };
+  }
+
+  const rl = consumeRateLimit(`investor-sync:${auth.user.id}`, { limit: 30, windowMs: 60 * 60 * 1000 });
+  if (!rl.ok) {
+    return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
   }
 
   if (!bridgeUrl || !bridgeServiceToken) {

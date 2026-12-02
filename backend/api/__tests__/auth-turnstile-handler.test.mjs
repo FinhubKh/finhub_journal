@@ -1,5 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
-import { handleAuthReset, handleAuthSignup } from '../auth-turnstile-handler.mjs';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  handleAuthRefresh,
+  handleAuthReset,
+  handleAuthSignIn,
+  handleAuthSignup,
+} from '../auth-turnstile-handler.mjs';
+import { resetRateLimits } from '../rate-limit.mjs';
 
 const ENV = {
   VITE_SUPABASE_URL: 'https://example.supabase.co',
@@ -7,6 +13,8 @@ const ENV = {
   TURNSTILE_SECRET: 'test-secret',
   TURNSTILE_HOSTNAMES: 'localhost,journal.finhubkh.com',
 };
+
+const allowRate = () => ({ ok: true });
 
 function makeReq(body, headers = {}) {
   return { body, headers };
@@ -19,11 +27,13 @@ function turnstileOk(action = 'signup', hostname = 'localhost') {
   };
 }
 
+beforeEach(() => resetRateLimits());
+
 describe('handleAuthSignup', () => {
   it('rejects missing turnstile token', async () => {
     const result = await handleAuthSignup(
       makeReq({ email: 'a@b.com', password: 'secret123' }),
-      { env: ENV, fetch: vi.fn() },
+      { env: ENV, fetch: vi.fn(), rateLimit: allowRate },
     );
     expect(result.status).toBe(403);
     expect(result.body.error).toMatch(/verification/i);
@@ -36,7 +46,7 @@ describe('handleAuthSignup', () => {
     });
     const result = await handleAuthSignup(
       makeReq({ email: 'a@b.com', password: 'secret123', turnstile_token: 'tok' }),
-      { env: ENV, fetch: fetchImpl },
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
     );
     expect(result.status).toBe(403);
   });
@@ -56,7 +66,7 @@ describe('handleAuthSignup', () => {
         display_name: 'Ada',
         turnstile_token: 'tok',
       }),
-      { env: ENV, fetch: fetchImpl },
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
     );
 
     expect(result.status).toBe(200);
@@ -69,6 +79,18 @@ describe('handleAuthSignup', () => {
       data: { display_name: 'Ada' },
     });
   });
+
+  it('rate-limits signup attempts', async () => {
+    const result = await handleAuthSignup(
+      makeReq({ email: 'a@b.com', password: 'x', turnstile_token: 'tok' }),
+      {
+        env: ENV,
+        fetch: vi.fn(),
+        rateLimit: () => ({ ok: false, status: 429, error: 'Too many requests. Please try again shortly.', retryAfterSec: 60 }),
+      },
+    );
+    expect(result.status).toBe(429);
+  });
 });
 
 describe('handleAuthReset', () => {
@@ -79,7 +101,7 @@ describe('handleAuthReset', () => {
 
     const result = await handleAuthReset(
       makeReq({ email: 'a@b.com', turnstile_token: 'tok' }),
-      { env: ENV, fetch: fetchImpl },
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
     );
 
     expect(result.status).toBe(200);
@@ -91,8 +113,52 @@ describe('handleAuthReset', () => {
     const fetchImpl = vi.fn().mockResolvedValue(turnstileOk('signup'));
     const result = await handleAuthReset(
       makeReq({ email: 'a@b.com', turnstile_token: 'tok' }),
-      { env: ENV, fetch: fetchImpl },
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
     );
     expect(result.status).toBe(403);
+  });
+});
+
+describe('handleAuthSignIn', () => {
+  it('proxies password grant', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ access_token: 'at', refresh_token: 'rt' }),
+    });
+    const result = await handleAuthSignIn(
+      makeReq({ email: 'a@b.com', password: 'secret123' }),
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(200);
+    expect(fetchImpl.mock.calls[0][0]).toContain('grant_type=password');
+  });
+
+  it('maps bad credentials to 401', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ error_description: 'Invalid login credentials' }),
+    });
+    const result = await handleAuthSignIn(
+      makeReq({ email: 'a@b.com', password: 'nope' }),
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.error).toMatch(/invalid/i);
+  });
+});
+
+describe('handleAuthRefresh', () => {
+  it('proxies refresh_token grant', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ access_token: 'at2', refresh_token: 'rt2' }),
+    });
+    const result = await handleAuthRefresh(
+      makeReq({ refresh_token: 'rt' }),
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(200);
+    expect(fetchImpl.mock.calls[0][0]).toContain('grant_type=refresh_token');
   });
 });

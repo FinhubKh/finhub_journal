@@ -1,10 +1,13 @@
 /**
- * Auth endpoints gated by Turnstile:
- *   POST /v1/auth/signup  — { email, password, display_name?, turnstile_token }
- *   POST /v1/auth/reset   — { email, turnstile_token }
+ * Auth endpoints (proxied so the browser does not hit Supabase Auth directly):
+ *   POST /v1/auth/signup   — Turnstile + rate limit
+ *   POST /v1/auth/reset    — Turnstile + rate limit
+ *   POST /v1/auth/signin   — rate limit (credential stuffing)
+ *   POST /v1/auth/refresh  — rate limit
  */
 
 import { readJsonBody } from './api-shared.mjs';
+import { clientIp, consumeRateLimit } from './rate-limit.mjs';
 import { getTurnstileDepsFromEnv, requireTurnstile } from './turnstile.mjs';
 
 function supabaseAuthConfig(env = process.env) {
@@ -21,12 +24,20 @@ async function parseBody(req) {
   return readJsonBody(req);
 }
 
+function rateLimitOrReject(req, bucket, { limit, windowMs }) {
+  const ip = clientIp(req);
+  return consumeRateLimit(`${bucket}:${ip}`, { limit, windowMs });
+}
+
 export async function handleAuthSignup(req, deps = {}) {
   const env = deps.env || process.env;
   const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
   if (!supabaseUrl || !anonKey) {
     return { status: 500, body: { error: 'Auth service is not configured' } };
   }
+
+  const rl = (deps.rateLimit || rateLimitOrReject)(req, 'auth-signup', { limit: 10, windowMs: 60 * 60 * 1000 });
+  if (!rl.ok) return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
 
   let body;
   try {
@@ -81,6 +92,9 @@ export async function handleAuthReset(req, deps = {}) {
     return { status: 500, body: { error: 'Auth service is not configured' } };
   }
 
+  const rl = (deps.rateLimit || rateLimitOrReject)(req, 'auth-reset', { limit: 8, windowMs: 60 * 60 * 1000 });
+  if (!rl.ok) return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
+
   let body;
   try {
     body = await parseBody(req);
@@ -115,4 +129,87 @@ export async function handleAuthReset(req, deps = {}) {
     };
   }
   return { status: 200, body: { ok: true } };
+}
+
+export async function handleAuthSignIn(req, deps = {}) {
+  const env = deps.env || process.env;
+  const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
+  if (!supabaseUrl || !anonKey) {
+    return { status: 500, body: { error: 'Auth service is not configured' } };
+  }
+
+  const rl = (deps.rateLimit || rateLimitOrReject)(req, 'auth-signin', { limit: 30, windowMs: 15 * 60 * 1000 });
+  if (!rl.ok) return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
+
+  let body;
+  try {
+    body = await parseBody(req);
+  } catch {
+    return { status: 400, body: { error: 'Invalid JSON body' } };
+  }
+
+  const email = String(body.email || '').trim();
+  const password = String(body.password || '');
+  if (!email || !password) {
+    return { status: 400, body: { error: 'email and password are required' } };
+  }
+
+  const res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: anonKey,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error || data.error_code || data.msg || !data.access_token) {
+    return {
+      status: res.status >= 400 ? res.status : 401,
+      body: {
+        error: data.error_description || data.msg || data.error || 'Invalid email or password.',
+      },
+    };
+  }
+  return { status: 200, body: data };
+}
+
+export async function handleAuthRefresh(req, deps = {}) {
+  const env = deps.env || process.env;
+  const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
+  if (!supabaseUrl || !anonKey) {
+    return { status: 500, body: { error: 'Auth service is not configured' } };
+  }
+
+  const rl = (deps.rateLimit || rateLimitOrReject)(req, 'auth-refresh', { limit: 120, windowMs: 15 * 60 * 1000 });
+  if (!rl.ok) return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
+
+  let body;
+  try {
+    body = await parseBody(req);
+  } catch {
+    return { status: 400, body: { error: 'Invalid JSON body' } };
+  }
+
+  const refreshToken = String(body.refresh_token || body.refreshToken || '').trim();
+  if (!refreshToken) {
+    return { status: 400, body: { error: 'refresh_token is required' } };
+  }
+
+  const res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: anonKey,
+    },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    return {
+      status: res.status >= 400 ? res.status : 401,
+      body: { error: data.msg || data.error_description || 'Refresh failed' },
+    };
+  }
+  return { status: 200, body: data };
 }

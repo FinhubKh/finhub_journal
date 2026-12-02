@@ -7,6 +7,7 @@
  *                              confirmed bad login, not on bridge hiccups
  */
 import { verifySupabaseUser, readJsonBody } from './api-shared.mjs';
+import { consumeRateLimit } from './rate-limit.mjs';
 import { encryptSecret } from './crypto-helper.mjs';
 import { supabaseHeaders } from './trade-sync-shared.mjs';
 
@@ -41,6 +42,11 @@ export async function handleConnectInvestorCredentials(req, {
   const auth = await verifySupabaseUser({ supabaseUrl, anonKey, accessToken: bearerToken(req) });
   if (!auth.ok) {
     return { status: auth.status, body: { error: auth.error } };
+  }
+
+  const rl = consumeRateLimit(`investor-connect:${auth.user.id}`, { limit: 10, windowMs: 60 * 60 * 1000 });
+  if (!rl.ok) {
+    return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
   }
 
   let body;

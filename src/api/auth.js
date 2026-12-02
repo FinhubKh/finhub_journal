@@ -172,14 +172,14 @@ export async function signUp(email, password, displayName = '', turnstileToken =
 }
 
 export async function signIn(email, password, remember = false) {
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+  const res = await fetch('/v1/auth/signin', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || data.error_code || data.msg || !data.access_token) {
-    throw new Error(data.error_description || data.msg || data.error || 'Invalid email or password.');
+    throw new Error(data.error || data.error_description || data.msg || 'Invalid email or password.');
   }
   clearSessionStorage();
   _rememberPreferred = Boolean(remember);
@@ -251,14 +251,14 @@ export async function refreshSession() {
   if (_refreshPromise) return _refreshPromise;
 
   _refreshPromise = (async () => {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+    const res = await fetch('/v1/auth/refresh', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: _session.refresh_token }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.access_token) {
-      throw new Error(data.msg || data.error_description || 'Refresh failed');
+      throw new Error(data.error || data.msg || data.error_description || 'Refresh failed');
     }
     _session = normalizeSession(data, _session);
     persistSession();

@@ -4,6 +4,7 @@
  *   GET  /v1/strategy-backtest  — poll job + row status
  */
 import { verifySupabaseUser, readJsonBody } from './api-shared.mjs';
+import { consumeRateLimit } from './rate-limit.mjs';
 import { supabaseHeaders } from './trade-sync-shared.mjs';
 
 const BRIDGE_OFFLINE_MSG =
@@ -49,6 +50,12 @@ export async function handleQueueStrategyBacktest(req, {
   if (!auth.ok) {
     return { status: auth.status, body: { error: auth.error } };
   }
+
+  const rl = consumeRateLimit(`strategy-backtest:${auth.user.id}`, { limit: 12, windowMs: 60 * 60 * 1000 });
+  if (!rl.ok) {
+    return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
+  }
+
   if (!bridgeUrl || !bridgeServiceToken) {
     return { status: 503, body: { error: BRIDGE_OFFLINE_MSG } };
   }
