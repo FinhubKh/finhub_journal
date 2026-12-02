@@ -199,8 +199,19 @@ export function landingCtas({ isAuthenticated, isAdmin }) {
   }
   const home = isAdmin ? '/admin' : '/dashboard';
   return {
-    header: [{ path: home, label: isAdmin ? 'Open Admin' : 'Open Journal' }],
-    hero: [{ path: home, label: isAdmin ? 'Open Admin' : 'Go to Journal' }],
+    // Admins get both: the console first, the trader journal as the outline button.
+    header: isAdmin
+      ? [
+          { path: '/dashboard', label: 'Open Journal', secondary: true },
+          { path: '/admin', label: 'Open Admin' },
+        ]
+      : [{ path: home, label: 'Open Journal' }],
+    hero: isAdmin
+      ? [
+          { path: '/admin', label: 'Open Admin' },
+          { path: '/dashboard', label: 'Open Journal', secondary: true },
+        ]
+      : [{ path: home, label: 'Go to Journal' }],
     install: isAdmin
       ? { path: '/admin', label: 'Open Admin' }
       : { path: '/dashboard/accounts?add=1', label: 'Connect MetaTrader' },
