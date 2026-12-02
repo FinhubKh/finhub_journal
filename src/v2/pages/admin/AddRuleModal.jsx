@@ -58,16 +58,16 @@ export default function AddRuleModal({ open, onClose, onAdd, existingTypes }) {
         </>
       )}
     >
-      <form id={formId} className="ad-form ad-rule-form" onSubmit={r.submit} noValidate>
-        <p className="ad-intro">{SIAC_COPY.addIntro}</p>
-        {r.error ? <p className="ad-error" role="alert">{r.error}</p> : null}
+      <form id={formId} className="adm-form adm-rule-form" onSubmit={r.submit} noValidate>
+        <p className="adm-intro">{SIAC_COPY.addIntro}</p>
+        {r.error ? <p className="adm-error" role="alert">{r.error}</p> : null}
 
         {r.templates.length > 0 ? (
-          <div className="ad-chips-block">
-            <p className="ad-hint" id={hintId}>{SIAC_COPY.quickStart}</p>
-            <div className="ad-chips" role="group" aria-labelledby={hintId}>
+          <div className="adm-chips-block">
+            <p className="adm-hint" id={hintId}>{SIAC_COPY.quickStart}</p>
+            <div className="adm-chips" role="group" aria-labelledby={hintId}>
               {r.templates.map((t) => (
-                <button key={t.key} type="button" className="ad-chip" onClick={() => r.applyTemplate(t)}>
+                <button key={t.key} type="button" className="adm-chip" onClick={() => r.applyTemplate(t)}>
                   {t.name}
                 </button>
               ))}
@@ -88,7 +88,7 @@ export default function AddRuleModal({ open, onClose, onAdd, existingTypes }) {
           <Field label="How it scores">
             <Select options={METRIC_SELECT_OPTIONS} value={form.metric} onChange={(e) => r.setMetric(e.target.value)} />
           </Field>
-          <p className="ad-hint ad-hint--below">{hints.scoreHint}</p>
+          <p className="adm-hint adm-hint--below">{hints.scoreHint}</p>
         </div>
 
         {hints.isFormula ? (
@@ -102,10 +102,10 @@ export default function AddRuleModal({ open, onClose, onAdd, existingTypes }) {
                 spellCheck={false}
               />
             </Field>
-            <p className="ad-hint ad-hint--below">{SIAC_COPY.formulaHint}</p>
-            <div className="ad-chips" role="group" aria-label="Insert a metric">
+            <p className="adm-hint adm-hint--below">{SIAC_COPY.formulaHint}</p>
+            <div className="adm-chips" role="group" aria-label="Insert a metric">
               {FORMULA_VAR_OPTIONS.map((v) => (
-                <button key={v.value} type="button" className="ad-chip mono" title={v.label} onClick={() => r.insertFormulaVar(v.value)}>
+                <button key={v.value} type="button" className="adm-chip mono" title={v.label} onClick={() => r.insertFormulaVar(v.value)}>
                   {v.value}
                 </button>
               ))}
@@ -119,7 +119,7 @@ export default function AddRuleModal({ open, onClose, onAdd, existingTypes }) {
           </SegField>
         ) : null}
 
-        <div className="ad-form__grid">
+        <div className="adm-form__grid">
           {hints.scored ? (
             <div>
               <Field label={hints.unit ? `${hints.limitLabel} (${hints.unit})` : hints.limitLabel}>
@@ -133,7 +133,7 @@ export default function AddRuleModal({ open, onClose, onAdd, existingTypes }) {
                   onChange={(e) => r.setLimitInput(e.target.value)}
                 />
               </Field>
-              {hints.specialHint ? <p className="ad-hint ad-hint--below">{hints.specialHint}</p> : null}
+              {hints.specialHint ? <p className="adm-hint adm-hint--below">{hints.specialHint}</p> : null}
             </div>
           ) : (
             <Field label="Note (optional)">
@@ -154,16 +154,16 @@ export default function AddRuleModal({ open, onClose, onAdd, existingTypes }) {
           />
         </SegField>
 
-        <section className="ad-preview ad-well" aria-label="Preview">
-          <p className="ad-preview__title">Preview</p>
-          <div className="ad-preview__chips">
-            <span className="ad-strong">{preview.name}</span>
+        <section className="adm-preview adm-well" aria-label="Preview">
+          <p className="adm-preview__title">Preview</p>
+          <div className="adm-preview__chips">
+            <span className="adm-strong">{preview.name}</span>
             <Badge>{preview.track}</Badge>
             <Badge>{preview.limit}</Badge>
             <Badge tone={preview.active ? 'accent' : 'neutral'}>{preview.status}</Badge>
           </div>
         </section>
-        <p className="ad-hint">{SIAC_COPY.addFooter}</p>
+        <p className="adm-hint">{SIAC_COPY.addFooter}</p>
       </form>
     </Modal>
   );

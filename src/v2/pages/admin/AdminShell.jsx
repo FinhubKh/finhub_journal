@@ -34,8 +34,8 @@ function SectionLink({ item, count, className }) {
       className={({ isActive }) => `${className}${isActive ? ' is-active' : ''}`}
     >
       <Icon aria-hidden="true" />
-      <span className="ad-nav__label">{item.label}</span>
-      {count != null ? <span className="ad-nav__count num">{count}</span> : null}
+      <span className="adm-nav__label">{item.label}</span>
+      {count != null ? <span className="adm-nav__count num">{count}</span> : null}
     </NavLink>
   );
 }
@@ -46,12 +46,12 @@ function AdminSidebar({ counts, name, email }) {
       <div className="v2-side__brand">
         <BrandLogo size="md" to={V2_ADMIN} tagline="Admin" />
       </div>
-      <nav className="v2-side__nav ad-nav" aria-label="Admin sections">
+      <nav className="v2-side__nav adm-nav" aria-label="Admin sections">
         {adminSectionGroups().map(([group, items]) => (
-          <div key={group} className="ad-nav__group">
-            <p className="ad-nav__heading">{group}</p>
+          <div key={group} className="adm-nav__group">
+            <p className="adm-nav__heading">{group}</p>
             {items.map((item) => (
-              <SectionLink key={item.id} item={item} count={counts[item.id]} className="v2-navlink ad-navlink" />
+              <SectionLink key={item.id} item={item} count={counts[item.id]} className="v2-navlink adm-navlink" />
             ))}
           </div>
         ))}
@@ -68,9 +68,9 @@ function AdminSidebar({ counts, name, email }) {
 
 function AdminTabs({ counts }) {
   return (
-    <nav className="ad-tabs v2-glass" aria-label="Admin sections">
+    <nav className="adm-tabs v2-glass" aria-label="Admin sections">
       {visibleAdminSections().map((item) => (
-        <SectionLink key={item.id} item={item} count={counts[item.id]} className="ad-tab" />
+        <SectionLink key={item.id} item={item} count={counts[item.id]} className="adm-tab" />
       ))}
     </nav>
   );
@@ -88,13 +88,13 @@ export default function AdminShell({ counts, title, subtitle, actions, children 
   const email = user?.email || '';
 
   return (
-    <div className="v2-app ad-app" data-nav={isDesktop ? 'side' : 'top'}>
+    <div className="v2-app adm-app" data-nav={isDesktop ? 'side' : 'top'}>
       {isDesktop ? <AdminSidebar counts={counts} name={name} email={email} /> : null}
       <div className="v2-main">
-        <header className="v2-top ad-top">
-          <div className="ad-top__text">
+        <header className="v2-top adm-top">
+          <div className="adm-top__text">
             <h1 className="v2-top__title">{title}</h1>
-            {subtitle ? <p className="ad-top__sub">{subtitle}</p> : null}
+            {subtitle ? <p className="adm-top__sub">{subtitle}</p> : null}
           </div>
           {actions}
           <ThemeToggle />

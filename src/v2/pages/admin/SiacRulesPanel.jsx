@@ -34,7 +34,7 @@ export default function SiacRulesPanel() {
 
   if (s.loading) {
     return (
-      <div className="ad-loading" aria-busy="true" aria-live="polite">
+      <div className="adm-loading" aria-busy="true" aria-live="polite">
         <span className="sr-only">{SIAC_COPY.loading}</span>
         <Skeleton height={320} />
       </div>
@@ -43,7 +43,7 @@ export default function SiacRulesPanel() {
 
   return (
     <GlassCard
-      className="ad-card ad-card--table"
+      className="adm-card adm-card--table"
       title="Rules"
       actions={(
         <>
@@ -57,8 +57,8 @@ export default function SiacRulesPanel() {
         </>
       )}
     >
-      {s.error ? <p className="ad-error" role="alert">{s.error}</p> : null}
-      {s.updatedLabel ? <p className="ad-sub ad-updated">{s.updatedLabel}</p> : null}
+      {s.error ? <p className="adm-error" role="alert">{s.error}</p> : null}
+      {s.updatedLabel ? <p className="adm-sub adm-updated">{s.updatedLabel}</p> : null}
 
       <Table label="SIAC rules" minWidth={960}>
         <thead>
@@ -74,13 +74,13 @@ export default function SiacRulesPanel() {
           {s.builtins.map(({ rule, enabled, label, limitInput }) => (
             <tr key={rule.id} data-off={enabled ? undefined : 'true'}>
               <td>
-                <div className="ad-strong">{rule.name}</div>
-                <div className="ad-sub">Core · {rule.id}</div>
+                <div className="adm-strong">{rule.name}</div>
+                <div className="adm-sub">Core · {rule.id}</div>
               </td>
               <td>{trackLabel(rule.tracks)}</td>
               <td>
                 <Input
-                  className="ad-rule__label"
+                  className="adm-rule__label"
                   aria-label={`${rule.name} display label`}
                   value={label}
                   onChange={(e) => s.setLabel(rule.id, e.target.value)}
@@ -88,7 +88,7 @@ export default function SiacRulesPanel() {
               </td>
               <td>
                 {rule.field ? (
-                  <span className="ad-rule__limit">
+                  <span className="adm-rule__limit">
                     <Input
                       type="number"
                       inputMode="decimal"
@@ -99,10 +99,10 @@ export default function SiacRulesPanel() {
                       onChange={(e) => s.setLimit(rule.field, rule.fieldKind, e.target.value)}
                       onBlur={() => s.blurLimit(rule.field)}
                     />
-                    <span className="ad-sub">{rule.unit}</span>
+                    <span className="adm-sub">{rule.unit}</span>
                   </span>
                 ) : (
-                  <span className="ad-sub">Auto</span>
+                  <span className="adm-sub">Auto</span>
                 )}
               </td>
               <td>
@@ -114,15 +114,15 @@ export default function SiacRulesPanel() {
           {s.customs.map(({ row, typeName, hint, limit, enabled, track }) => (
             <tr key={row.id} data-off={enabled ? undefined : 'true'}>
               <td>
-                <div className="ad-strong">{typeName}</div>
-                <div className="ad-sub">{hint}</div>
-                <Button variant="danger" className="ad-rule__remove" onClick={() => s.removeCustom(row.id)} aria-label={`Remove ${row.label || typeName}`}>
+                <div className="adm-strong">{typeName}</div>
+                <div className="adm-sub">{hint}</div>
+                <Button variant="danger" className="adm-rule__remove" onClick={() => s.removeCustom(row.id)} aria-label={`Remove ${row.label || typeName}`}>
                   <LuTrash2 aria-hidden="true" />
                   Remove
                 </Button>
               </td>
               <td>{track}</td>
-              <td className="ad-strong">{row.label}</td>
+              <td className="adm-strong">{row.label}</td>
               <td className="num">{limit}</td>
               <td>
                 <StatusSelect

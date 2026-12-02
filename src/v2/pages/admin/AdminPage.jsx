@@ -19,7 +19,7 @@ const FILL = new Set(['users', 'accounts', 'teams', 'siac']);
 
 function Loading() {
   return (
-    <div className="ad-loading" aria-busy="true" aria-live="polite">
+    <div className="adm-loading" aria-busy="true" aria-live="polite">
       <span className="sr-only">{ADMIN_COPY.loading}</span>
       <Skeleton height={56} />
       <Skeleton height={220} />
@@ -95,8 +95,8 @@ export default function AdminPage() {
 
   const actions = sectionHasRefresh(section) ? (
     <Button onClick={data.reload} disabled={data.loading} aria-label="Refresh" title="Refresh">
-      <LuRefreshCw className={data.loading ? 'ad-spin' : undefined} aria-hidden="true" />
-      <span className="ad-top__btn-label">Refresh</span>
+      <LuRefreshCw className={data.loading ? 'adm-spin' : undefined} aria-hidden="true" />
+      <span className="adm-top__btn-label">Refresh</span>
     </Button>
   ) : null;
 
@@ -105,7 +105,7 @@ export default function AdminPage() {
       <V2ErrorBoundary key={pathname}>
         <Suspense fallback={<Spinner />}>
           <div className={`v2-page${FILL.has(section) ? ' v2-page--fill' : ''}`}>
-            {data.error ? <p className="ad-error" role="alert">{data.error}</p> : null}
+            {data.error ? <p className="adm-error" role="alert">{data.error}</p> : null}
             {content}
           </div>
         </Suspense>

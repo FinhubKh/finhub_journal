@@ -14,16 +14,16 @@ const FIELDS = [
 export default function LimitsPanel({ limits, overrideCount, onSaved }) {
   const f = useAppLimitsForm({ limits, onSaved });
 
-  if (!limits) return <p className="ad-error" role="alert">{LIMITS_COPY.notConfigured}</p>;
+  if (!limits) return <p className="adm-error" role="alert">{LIMITS_COPY.notConfigured}</p>;
 
   return (
-    <GlassCard className="ad-card ad-card--narrow" title="Default limits per user">
-      <form className="ad-form" onSubmit={f.handleSave} noValidate>
-        <p className="ad-intro">
+    <GlassCard className="adm-card adm-card--narrow" title="Default limits per user">
+      <form className="adm-form" onSubmit={f.handleSave} noValidate>
+        <p className="adm-intro">
           {LIMITS_COPY.intro}
           {overrideCountNote(overrideCount)}
         </p>
-        <div className="ad-form__grid">
+        <div className="adm-form__grid">
           {FIELDS.map((field) => (
             <Field key={field.key} label={field.label}>
               <Input
@@ -38,9 +38,9 @@ export default function LimitsPanel({ limits, overrideCount, onSaved }) {
             </Field>
           ))}
         </div>
-        <p className="ad-hint">{LIMITS_COPY.lowering}</p>
-        <p className="ad-msg" role="status" data-tone={f.msg?.type === 'error' ? 'bad' : 'accent'}>{f.msg?.text || ''}</p>
-        <div className="ad-form__actions">
+        <p className="adm-hint">{LIMITS_COPY.lowering}</p>
+        <p className="adm-msg" role="status" data-tone={f.msg?.type === 'error' ? 'bad' : 'accent'}>{f.msg?.text || ''}</p>
+        <div className="adm-form__actions">
           <Button variant="primary" type="submit" disabled={f.busy}>{f.busy ? 'Saving…' : 'Save defaults'}</Button>
         </div>
       </form>

@@ -11,11 +11,11 @@ import Table from '../../ui/Table';
 /** The four Overview tiles; each opens its section. */
 export function AdminOverview({ tiles }) {
   return (
-    <div className="ad-tiles">
+    <div className="adm-tiles">
       {tiles.map((tile) => (
-        <Link key={tile.id} className="v2-glass ad-tile" to={v2AdminPath(tile.section)}>
-          <span className="ad-tile__label">{tile.label}</span>
-          <span className="ad-tile__value num">{tile.value}</span>
+        <Link key={tile.id} className="v2-glass adm-tile" to={v2AdminPath(tile.section)}>
+          <span className="adm-tile__label">{tile.label}</span>
+          <span className="adm-tile__value num">{tile.value}</span>
         </Link>
       ))}
     </div>
@@ -24,8 +24,8 @@ export function AdminOverview({ tiles }) {
 
 function SearchField({ label, value, onChange }) {
   return (
-    <div className="ad-search">
-      <LuSearch className="ad-search__icon" aria-hidden="true" />
+    <div className="adm-search">
+      <LuSearch className="adm-search__icon" aria-hidden="true" />
       <Input
         type="search"
         aria-label={label}
@@ -40,7 +40,7 @@ function SearchField({ label, value, onChange }) {
 function TableCard({ title, searchLabel, search, onSearch, children }) {
   return (
     <GlassCard
-      className="ad-card ad-card--table"
+      className="adm-card adm-card--table"
       title={title}
       actions={<SearchField label={searchLabel} value={search} onChange={onSearch} />}
     >
@@ -72,9 +72,9 @@ function stop(e) {
 
 function Usage({ usage }) {
   return (
-    <span className="ad-usage num">
+    <span className="adm-usage num">
       {usage.used}
-      {usage.limit != null ? <span className="ad-usage__limit">/ {usage.limit}</span> : null}
+      {usage.limit != null ? <span className="adm-usage__limit">/ {usage.limit}</span> : null}
       {usage.custom ? <span title={ADMIN_COPY.customLimit}><Badge tone="accent">custom</Badge></span> : null}
     </span>
   );
@@ -82,7 +82,7 @@ function Usage({ usage }) {
 
 function RowActions({ label, onView, onDelete, busy }) {
   return (
-    <div className="ad-actions">
+    <div className="adm-actions">
       {onView ? <Button onClick={onView} aria-label={`View ${label}`}>View</Button> : null}
       <Button variant="danger" onClick={onDelete} disabled={busy} aria-label={`Delete ${label}`}>Delete</Button>
     </div>
@@ -111,8 +111,8 @@ export function UsersTable({ rows, appLimits, search, onSearch, busyId, onOpen, 
               return (
                 <tr key={v.id} {...rowProps(() => onOpen(v.id))}>
                   <td>
-                    <div className="ad-strong">{v.name}</div>
-                    <div className="ad-sub">{v.email}</div>
+                    <div className="adm-strong">{v.name}</div>
+                    <div className="adm-sub">{v.email}</div>
                   </td>
                   <td><Badge tone={v.isAdmin ? 'accent' : 'neutral'}>{v.role}</Badge></td>
                   <td><Usage usage={v.accounts} /></td>
@@ -157,8 +157,8 @@ export function AccountsTable({ rows, userById, search, onSearch, busyId, onOpen
               return (
                 <tr key={v.id} {...rowProps(() => onOpen(v.id))}>
                   <td>
-                    <div className="ad-strong">{v.name}</div>
-                    {v.broker ? <div className="ad-sub">{v.broker}</div> : null}
+                    <div className="adm-strong">{v.name}</div>
+                    {v.broker ? <div className="adm-sub">{v.broker}</div> : null}
                   </td>
                   <td>{v.owner}</td>
                   <td>{v.type}</td>
@@ -202,8 +202,8 @@ export function TeamsTable({ rows, userById, search, onSearch, busyId, onDelete 
               return (
                 <tr key={v.id}>
                   <td>
-                    <div className="ad-strong">{v.name}</div>
-                    <div className="ad-sub">{v.tag}</div>
+                    <div className="adm-strong">{v.name}</div>
+                    <div className="adm-sub">{v.tag}</div>
                   </td>
                   <td>{v.creator}</td>
                   <td>{v.created}</td>

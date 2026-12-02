@@ -15,7 +15,7 @@ import Table from '../../ui/Table';
 
 function Loading({ label }) {
   return (
-    <div className="ad-loading" aria-busy="true" aria-live="polite">
+    <div className="adm-loading" aria-busy="true" aria-live="polite">
       <span className="sr-only">{label}</span>
       <Skeleton height={120} />
       <Skeleton height={160} />
@@ -25,8 +25,8 @@ function Loading({ label }) {
 
 function Section({ title, children }) {
   return (
-    <section className="ad-section">
-      <h3 className="ad-section__title">{title}</h3>
+    <section className="adm-section">
+      <h3 className="adm-section__title">{title}</h3>
       {children}
     </section>
   );
@@ -40,9 +40,9 @@ function UserLimits({ userId, limitRow, defaultLimits, onSaveLimits }) {
   ];
   return (
     <Section title="Limits">
-      <form className="ad-form ad-well" onSubmit={f.handleSave} noValidate>
-        <p className="ad-hint">{LIMITS_COPY.userHint}</p>
-        <div className="ad-form__grid">
+      <form className="adm-form adm-well" onSubmit={f.handleSave} noValidate>
+        <p className="adm-hint">{LIMITS_COPY.userHint}</p>
+        <div className="adm-form__grid">
           {fields.map((field) => (
             <Field key={field.key} label={`${field.label} (${field.used} used)`}>
               <Input
@@ -58,8 +58,8 @@ function UserLimits({ userId, limitRow, defaultLimits, onSaveLimits }) {
             </Field>
           ))}
         </div>
-        <p className="ad-msg" role="status" data-tone={f.msg?.type === 'error' ? 'bad' : 'accent'}>{f.msg?.text || ''}</p>
-        <div className="ad-form__actions">
+        <p className="adm-msg" role="status" data-tone={f.msg?.type === 'error' ? 'bad' : 'accent'}>{f.msg?.text || ''}</p>
+        <div className="adm-form__actions">
           {f.hasOverride ? (
             <Button disabled={f.busy} onClick={() => void f.resetToDefault()}>Reset to default</Button>
           ) : null}
@@ -101,13 +101,13 @@ export function UserDetailModal({
         </>
       )}
     >
-      {view.subtitle ? <p className="ad-detail__sub">{view.subtitle}</p> : null}
+      {view.subtitle ? <p className="adm-detail__sub">{view.subtitle}</p> : null}
       {loading ? <Loading label={DETAIL_COPY.loadingUser} /> : null}
-      {error ? <p className="ad-error" role="alert">{error}</p> : null}
+      {error ? <p className="adm-error" role="alert">{error}</p> : null}
 
       {!loading && profile ? (
-        <div className="ad-detail">
-          <div className="ad-well">
+        <div className="adm-detail">
+          <div className="adm-well">
             <StatGrid items={view.stats} />
           </div>
 
@@ -115,9 +115,9 @@ export function UserDetailModal({
 
           <Section title={`Accounts (${view.accounts.length})`}>
             {view.accounts.length === 0 ? (
-              <p className="ad-none">{DETAIL_COPY.noAccounts}</p>
+              <p className="adm-none">{DETAIL_COPY.noAccounts}</p>
             ) : (
-              <div className="ad-inset">
+              <div className="adm-inset">
                 <Table label="Accounts" minWidth={640}>
                   <thead>
                     <tr>
@@ -132,12 +132,12 @@ export function UserDetailModal({
                     {view.accounts.map((a) => (
                       <tr key={a.id}>
                         <td>
-                          <div className="ad-strong">{a.name}</div>
-                          <div className="ad-sub">{a.meta}</div>
+                          <div className="adm-strong">{a.name}</div>
+                          <div className="adm-sub">{a.meta}</div>
                         </td>
                         {SIAC_ENABLED ? <td>{a.siac}</td> : null}
                         <td className="is-num">{a.trades}</td>
-                        <td className="is-num"><span className="ad-pnl" data-tone={a.pnlTone}>{a.pnl}</span></td>
+                        <td className="is-num"><span className="adm-pnl" data-tone={a.pnlTone}>{a.pnl}</span></td>
                         <td className="is-num">
                           <Button onClick={() => onOpenAccount(a.id)} aria-label={`View ${a.name}`}>View</Button>
                         </td>
@@ -152,16 +152,16 @@ export function UserDetailModal({
           {TEAMS_ENABLED ? (
             <Section title={`Teams (${view.teams.length})`}>
               {view.teams.length === 0 ? (
-                <p className="ad-none">{DETAIL_COPY.noTeams}</p>
+                <p className="adm-none">{DETAIL_COPY.noTeams}</p>
               ) : (
-                <ul className="ad-list ad-inset">
+                <ul className="adm-list adm-inset">
                   {view.teams.map((t) => (
-                    <li key={t.id} className="ad-list__row">
+                    <li key={t.id} className="adm-list__row">
                       <div>
-                        <div className="ad-strong">{t.name}</div>
-                        <div className="ad-sub">{t.meta}</div>
+                        <div className="adm-strong">{t.name}</div>
+                        <div className="adm-sub">{t.meta}</div>
                       </div>
-                      <span className="ad-sub">{t.joined}</span>
+                      <span className="adm-sub">{t.joined}</span>
                     </li>
                   ))}
                 </ul>
@@ -195,7 +195,7 @@ export function AccountDetailModal({ accountId, busyId, onClose, onOpenOwner, on
           ) : (
             <Button onClick={onClose}>Close</Button>
           )}
-          <span className="ad-foot-gap" />
+          <span className="adm-foot-gap" />
           {account ? (
             <Button variant="danger" disabled={busyId === account.id} onClick={() => void onDeleteAccount(account)}>
               Delete account
@@ -204,32 +204,32 @@ export function AccountDetailModal({ accountId, busyId, onClose, onOpenOwner, on
         </>
       )}
     >
-      {view.subtitle ? <p className="ad-detail__sub">{view.subtitle}</p> : null}
+      {view.subtitle ? <p className="adm-detail__sub">{view.subtitle}</p> : null}
       {loading ? <Loading label={DETAIL_COPY.loadingAccount} /> : null}
-      {error ? <p className="ad-error" role="alert">{error}</p> : null}
+      {error ? <p className="adm-error" role="alert">{error}</p> : null}
 
       {!loading && account ? (
-        <div className="ad-detail">
-          <div className="ad-well">
+        <div className="adm-detail">
+          <div className="adm-well">
             <StatGrid items={view.info} />
           </div>
           <Section title="Performance">
-            <div className="ad-well">
+            <div className="adm-well">
               <StatGrid items={view.performance} />
             </div>
           </Section>
           {SIAC_ENABLED ? (
             <Section title="SIAC eligibility">
-              <div className="ad-well">
+              <div className="adm-well">
                 <StatGrid items={view.siac} />
               </div>
             </Section>
           ) : null}
           <Section title={`All trades (${view.trades.length})`}>
             {view.trades.length === 0 ? (
-              <p className="ad-none">{DETAIL_COPY.noTrades}</p>
+              <p className="adm-none">{DETAIL_COPY.noTrades}</p>
             ) : (
-              <div className="ad-inset ad-trades">
+              <div className="adm-inset adm-trades">
                 <Table label="All trades" minWidth={720}>
                   <thead>
                     <tr>
@@ -249,7 +249,7 @@ export function AccountDetailModal({ accountId, busyId, onClose, onOpenOwner, on
                         <td>{t.symbol}</td>
                         <td>{t.side}</td>
                         <td>{t.result}</td>
-                        <td className="is-num"><span className="ad-pnl" data-tone={t.pnlTone}>{t.pnl}</span></td>
+                        <td className="is-num"><span className="adm-pnl" data-tone={t.pnlTone}>{t.pnl}</span></td>
                         <td className="is-num">{t.r}</td>
                         <td className="is-num">{t.ticket}</td>
                       </tr>
