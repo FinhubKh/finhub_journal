@@ -1,0 +1,434 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { dispose, init } from 'klinecharts';
+import { registerCustomOverlays } from '../lib/chart/customOverlays';
+import { fetchCandles } from '../lib/chart/candles';
+import {
+  buildLayout,
+  normalizeLayout,
+  pickLayout,
+  readLocalLayout,
+  writeLocalLayout,
+} from '../lib/chart/drawings';
+import { chartSymbol, TIMEFRAMES, timeframe } from '../lib/chart/markets';
+import { fetchChartLayout, saveChartLayout } from '../api/chartLayouts';
+
+const SAVE_DELAY_MS = 800;
+const TEXT_TOOLS = new Set(['text', 'simpleAnnotation', 'simpleTag']);
+const INDICATOR_PANES = { MA: 'candle_pane', EMA: 'candle_pane', BOLL: 'candle_pane' };
+
+function timeframeOf(period) {
+  return TIMEFRAMES.find((t) => t.period.type === period.type && t.period.span === period.span) || timeframe();
+}
+
+function storage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Chart styles from the app theme tokens. */
+export function chartStyles(t, isDark) {
+  const grid = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(18,22,36,0.07)';
+  const text = t.muted;
+  const axis = { axisLine: { color: t.line }, tickLine: { color: t.line }, tickText: { color: text, family: t.font } };
+  return {
+    grid: { horizontal: { color: grid }, vertical: { color: grid } },
+    candle: {
+      bar: {
+        upColor: t.good, downColor: t.bad, noChangeColor: text,
+        upBorderColor: t.good, downBorderColor: t.bad, noChangeBorderColor: text,
+        upWickColor: t.good, downWickColor: t.bad, noChangeWickColor: text,
+      },
+      area: { lineColor: t.accent, backgroundColor: [{ offset: 0, color: `${t.accent}00` }, { offset: 1, color: `${t.accent}55` }] },
+      tooltip: { text: { color: text, family: t.font } },
+    },
+    indicator: { tooltip: { text: { color: text, family: t.font } } },
+    xAxis: axis,
+    yAxis: axis,
+    separator: { color: t.line },
+    crosshair: {
+      horizontal: { line: { color: text }, text: { backgroundColor: t.surface, color: t.text, borderColor: t.line } },
+      vertical: { line: { color: text }, text: { backgroundColor: t.surface, color: t.text, borderColor: t.line } },
+    },
+    overlay: {
+      point: { color: t.accent, borderColor: t.accent, activeColor: t.accent, activeBorderColor: `${t.accent}55` },
+      line: { color: t.accent },
+      rect: { color: `${t.accent}22`, borderColor: t.accent },
+      polygon: { color: `${t.accent}22`, borderColor: t.accent },
+      circle: { color: `${t.accent}22`, borderColor: t.accent },
+      arc: { color: t.accent },
+      text: { color: t.text, family: t.font },
+    },
+  };
+}
+
+/**
+ * KLineChart wrapper: candles, indicators, drawings and their persistence.
+ * Drawings are saved per user and per symbol (time + price points, so every timeframe shows
+ * them): debounced after each change, flushed on symbol change / hide / unmount, kept in
+ * localStorage always and synced to Supabase when the table exists.
+ */
+export default function useKlineChart({ containerRef, symbolId, tfId, userId, tokens, isDark }) {
+  const chartRef = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [status, setStatus] = useState('idle'); // idle | saving | saved | local | error
+  const [indicators, setIndicators] = useState([]);
+  const [chartType, setChartTypeState] = useState('candle_solid');
+  const [activeTool, setActiveTool] = useState(null);
+  const [selected, setSelected] = useState(null); // { id, name }
+  const [magnet, setMagnetState] = useState(false);
+  const [locked, setLockedState] = useState(false);
+  const [hidden, setHiddenState] = useState(false);
+
+  // Live values for callbacks created once.
+  const live = useRef({});
+  live.current = { symbolId, tfId, userId, magnet, locked, hidden, indicators };
+  const session = useRef({ symbol: null, epoch: 0, dataReady: false, layout: null, applied: false });
+  const saveTimer = useRef(null);
+  const busy = useRef(false); // true while overlays are being created/removed by code, not the user
+
+  const writeRemote = useCallback(async (symbol, layout, savedAt, keepalive) => {
+    try {
+      const ok = await saveChartLayout(symbol, layout, savedAt, { keepalive });
+      if (session.current.symbol === symbol) setStatus(ok ? 'saved' : 'local');
+    } catch {
+      if (session.current.symbol === symbol) setStatus('error');
+    }
+  }, []);
+
+  /** Save the current drawings now: local copy first, then Supabase. */
+  const flush = useCallback((keepalive = false) => {
+    clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const chart = chartRef.current;
+    const s = session.current;
+    if (!chart || !s.applied || !s.symbol) return;
+    const { locked: lk, hidden: hd, indicators: inds } = live.current;
+    // Global lock / hide are session toggles, never stored on the drawings.
+    const overlays = chart.getOverlays().map((o) => ({ ...o, lock: lk ? false : o.lock, visible: hd ? true : o.visible }));
+    const indicatorList = chart.getIndicators().filter((i) => inds.includes(i.name));
+    const layout = buildLayout({ overlays, indicators: indicatorList });
+    const now = Date.now();
+    writeLocalLayout(storage(), live.current.userId, s.symbol, layout, now);
+    setStatus('saving');
+    writeRemote(s.symbol, layout, now, keepalive);
+  }, [writeRemote]);
+
+  const scheduleSave = useCallback(() => {
+    if (busy.current || !session.current.applied) return;
+    setStatus('saving');
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => flush(), SAVE_DELAY_MS);
+  }, [flush]);
+
+  const handlers = useCallback(
+    () => ({
+      onDrawEnd: ({ overlay }) => {
+        setActiveTool(null);
+        if (TEXT_TOOLS.has(overlay.name)) {
+          const text = window.prompt('Text', overlay.extendData || '');
+          chartRef.current?.overrideOverlay({ id: overlay.id, extendData: text ?? overlay.extendData ?? '' });
+        }
+        scheduleSave();
+      },
+      onPressedMoveEnd: () => scheduleSave(),
+      onRemoved: ({ overlay }) => {
+        setSelected((s) => (s?.id === overlay.id ? null : s));
+        scheduleSave();
+      },
+      onSelected: ({ overlay }) => setSelected({ id: overlay.id, name: overlay.name }),
+      onDeselected: ({ overlay }) => setSelected((s) => (s?.id === overlay.id ? null : s)),
+      onDoubleClick: ({ overlay }) => {
+        if (!TEXT_TOOLS.has(overlay.name)) return;
+        const text = window.prompt('Text', overlay.extendData || '');
+        if (text == null) return;
+        chartRef.current?.overrideOverlay({ id: overlay.id, extendData: text });
+        scheduleSave();
+      },
+    }),
+    [scheduleSave],
+  );
+
+  const addIndicatorToChart = useCallback((name, calcParams) => {
+    const chart = chartRef.current;
+    if (!chart || chart.getIndicators({ name }).length) return;
+    const onMain = INDICATOR_PANES[name];
+    chart.createIndicator({ name, ...(calcParams ? { calcParams } : {}), ...(onMain ? { paneId: onMain } : {}) }, !!onMain);
+  }, []);
+
+  /** Both the candles and the saved layout are ready: put the drawings on the chart. */
+  const tryApply = useCallback(() => {
+    const chart = chartRef.current;
+    const s = session.current;
+    if (!chart || s.applied || !s.dataReady || !s.layout) return;
+    s.applied = true;
+    busy.current = true;
+    try {
+      const names = [];
+      for (const ind of s.layout.indicators) {
+        addIndicatorToChart(ind.name, ind.calcParams);
+        names.push(ind.name);
+      }
+      setIndicators(names);
+      for (const d of s.layout.drawings) {
+        chart.createOverlay({
+          name: d.name,
+          points: d.points,
+          styles: d.styles,
+          lock: live.current.locked ? true : !!d.lock,
+          visible: live.current.hidden ? false : d.visible !== false,
+          extendData: d.extendData,
+          ...handlers(),
+        });
+      }
+    } finally {
+      busy.current = false;
+    }
+    setStatus('saved');
+  }, [addIndicatorToChart, handlers]);
+
+  // Create the chart once.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    registerCustomOverlays();
+    const chart = init(el, { styles: chartStyles(tokens, isDark) });
+    if (!chart) return undefined;
+    chartRef.current = chart;
+    chart.setDataLoader({
+      getBars: async ({ type, timestamp, symbol, period, callback }) => {
+        const tf = timeframeOf(period);
+        try {
+          const rows = await fetchCandles(symbol.ticker, tf.id, { beforeTs: type === 'forward' ? timestamp : null });
+          if (symbol.ticker !== live.current.symbolId) return;
+          setLoadError('');
+          // Sample data has no real history limit; cap scrolling back to keep it light.
+          callback(rows, { forward: rows.length >= 500 && chartSymbol(symbol.ticker).provider === 'binance', backward: false });
+        } catch (e) {
+          if (symbol.ticker !== live.current.symbolId) return;
+          setLoadError(e?.message || 'Could not load market data');
+          callback([], false);
+        }
+        if (type === 'init' && symbol.ticker === live.current.symbolId) {
+          session.current.dataReady = true;
+          tryApply();
+        }
+      },
+    });
+    chart.createIndicator('VOL', false);
+    setReady(true);
+    const ro = new ResizeObserver(() => chart.resize());
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      flush(true);
+      dispose(el);
+      chartRef.current = null;
+      setReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Symbol: save the old one, load the new one's drawings + candles.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!ready || !chart) return undefined;
+    flush();
+    busy.current = true;
+    chart.removeOverlay();
+    for (const n of Object.keys(INDICATOR_PANES).concat(['RSI', 'MACD'])) chart.removeIndicator({ name: n });
+    busy.current = false;
+    setIndicators([]);
+    setSelected(null);
+    setActiveTool(null);
+    const epoch = session.current.epoch + 1;
+    session.current = { symbol: symbolId, epoch, dataReady: false, layout: null, applied: false };
+    setStatus('idle');
+    const sym = chartSymbol(symbolId);
+    chart.setPeriod(timeframe(tfId).period);
+    chart.setSymbol({ ticker: sym.id, pricePrecision: sym.decimals, volumePrecision: 0 });
+
+    const local = readLocalLayout(storage(), userId, symbolId);
+    // Local copy shows immediately; the server copy replaces it only if newer.
+    session.current.layout = pickLayout(local, null).layout;
+    let cancelled = false;
+    fetchChartLayout(symbolId)
+      .catch(() => null)
+      .then((remote) => {
+        if (cancelled || session.current.epoch !== epoch) return;
+        if (!session.current.applied) {
+          session.current.layout = normalizeLayout(pickLayout(local, remote).layout);
+          tryApply();
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, symbolId, userId]);
+
+  // Timeframe: same drawings, new candles.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!ready || !chart) return;
+    const p = timeframe(tfId).period;
+    const cur = chart.getPeriod();
+    if (!cur || cur.type !== p.type || cur.span !== p.span) chart.setPeriod(p);
+  }, [ready, tfId]);
+
+  // Theme.
+  useEffect(() => {
+    chartRef.current?.setStyles(chartStyles(tokens, isDark));
+  }, [tokens, isDark, ready]);
+
+  // Flush when the tab hides or closes; Delete removes the selected drawing; Esc cancels drawing.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush(true);
+    };
+    const onPageHide = () => flush(true);
+    const onKey = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      const chart = chartRef.current;
+      if (!chart) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        setSelected((sel) => {
+          if (sel) {
+            chart.removeOverlay({ id: sel.id });
+            e.preventDefault();
+          }
+          return sel;
+        });
+      } else if (e.key === 'Escape') {
+        for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+        setActiveTool(null);
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [flush]);
+
+  // ── Actions ────────────────────────────────────────────────
+  const startDrawing = useCallback(
+    (name) => {
+      const chart = chartRef.current;
+      if (!chart || !session.current.applied) return;
+      for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+      if (live.current.hidden) {
+        chart.overrideOverlay({ visible: true });
+        setHiddenState(false);
+      }
+      setActiveTool(name);
+      chart.createOverlay({
+        name,
+        mode: live.current.magnet ? 'weak_magnet' : 'normal',
+        extendData: TEXT_TOOLS.has(name) ? 'Text' : undefined,
+        ...handlers(),
+      });
+    },
+    [handlers],
+  );
+
+  const cancelDrawing = useCallback(() => {
+    const chart = chartRef.current;
+    if (chart) for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+    setActiveTool(null);
+  }, []);
+
+  const removeAll = useCallback(() => {
+    chartRef.current?.removeOverlay();
+    setSelected(null);
+    scheduleSave();
+  }, [scheduleSave]);
+
+  const removeSelected = useCallback(() => {
+    if (selected) chartRef.current?.removeOverlay({ id: selected.id });
+  }, [selected]);
+
+  const setMagnet = useCallback((on) => {
+    setMagnetState(on);
+    chartRef.current?.overrideOverlay({ mode: on ? 'weak_magnet' : 'normal' });
+  }, []);
+
+  const setLocked = useCallback((on) => {
+    setLockedState(on);
+    const chart = chartRef.current;
+    if (!chart) return;
+    for (const o of chart.getOverlays()) chart.overrideOverlay({ id: o.id, lock: on });
+  }, []);
+
+  const setHidden = useCallback((on) => {
+    setHiddenState(on);
+    const chart = chartRef.current;
+    if (!chart) return;
+    for (const o of chart.getOverlays()) chart.overrideOverlay({ id: o.id, visible: !on });
+  }, []);
+
+  const styleSelected = useCallback(
+    ({ color, size }) => {
+      const chart = chartRef.current;
+      if (!chart || !selected) return;
+      const styles = {};
+      if (color) {
+        styles.line = { color };
+        styles.arc = { color };
+        styles.rect = { borderColor: color, color: `${color}22` };
+        styles.polygon = { borderColor: color, color: `${color}22` };
+        styles.circle = { borderColor: color, color: `${color}22` };
+        styles.text = { color };
+      }
+      if (size) styles.line = { ...(styles.line || {}), size };
+      const prev = chart.getOverlays({ id: selected.id })[0]?.styles || {};
+      chart.overrideOverlay({ id: selected.id, styles: { ...prev, ...styles, line: { ...prev.line, ...styles.line } } });
+      scheduleSave();
+    },
+    [selected, scheduleSave],
+  );
+
+  const setChartType = useCallback((type) => {
+    setChartTypeState(type);
+    const area = type === 'line' || type === 'area';
+    chartRef.current?.setStyles({ candle: { type: area ? 'area' : type, area: { backgroundColor: type === 'line' ? [{ offset: 0, color: 'transparent' }, { offset: 1, color: 'transparent' }] : undefined } } });
+  }, []);
+
+  const toggleIndicator = useCallback(
+    (name) => {
+      const chart = chartRef.current;
+      if (!chart) return;
+      if (chart.getIndicators({ name }).length) {
+        chart.removeIndicator({ name });
+        setIndicators((l) => l.filter((n) => n !== name));
+      } else {
+        const onMain = INDICATOR_PANES[name];
+        chart.createIndicator({ name, ...(onMain ? { paneId: onMain } : {}) }, !!onMain);
+        setIndicators((l) => [...l, name]);
+      }
+      live.current.indicators = chart.getIndicators().map((i) => i.name);
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  const toggleVolume = useCallback(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    if (chart.getIndicators({ name: 'VOL' }).length) chart.removeIndicator({ name: 'VOL' });
+    else chart.createIndicator('VOL', false);
+  }, []);
+
+  return {
+    ready, loadError, status, indicators, chartType, activeTool, selected, magnet, locked, hidden,
+    startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
+    styleSelected, setChartType, toggleIndicator, toggleVolume, flush,
+  };
+}

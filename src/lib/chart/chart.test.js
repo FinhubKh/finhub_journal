@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
+import { sampleCandles, parseBinanceKlines, binanceKlinesUrl } from './candles.js';
+import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
+import { symbolGroups, timeframe, chartSymbol } from './markets.js';
+
+const done = (extra = {}) => ({ name: 'segment', currentStep: -1, points: [{ timestamp: 1, value: 2 }], ...extra });
+
+describe('serializeOverlays', () => {
+  it('keeps only finished overlays', () => {
+    const out = serializeOverlays([done(), done({ currentStep: 2 }), null]);
+    expect(out).toHaveLength(1);
+  });
+  it('drops non-finite points and empty overlays', () => {
+    expect(serializeOverlays([done({ points: [{ timestamp: 1 }] })])).toEqual([]);
+  });
+  it('keeps lock, hidden and styles', () => {
+    const [o] = serializeOverlays([done({ lock: true, visible: false, styles: { line: { color: 'red' } } })]);
+    expect(o).toMatchObject({ lock: true, visible: false, styles: { line: { color: 'red' } } });
+  });
+});
+
+describe('layouts', () => {
+  it('normalizes garbage', () => {
+    expect(normalizeLayout('x').drawings).toEqual([]);
+    expect(normalizeLayout({ drawings: [{ name: 'a', points: [] }, { name: 'b', points: [{}] }] }).drawings).toHaveLength(1);
+  });
+  it('buildLayout drops VOL indicator', () => {
+    const l = buildLayout({ overlays: [], indicators: [{ name: 'VOL' }, { name: 'MA', paneId: 'candle_pane' }] });
+    expect(l.indicators.map((i) => i.name)).toEqual(['MA']);
+  });
+  it('compares equal layouts', () => {
+    expect(layoutsEqual(null, { drawings: [] })).toBe(true);
+  });
+  it('round-trips local storage', () => {
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    const layout = buildLayout({ overlays: [done()], indicators: [] });
+    expect(writeLocalLayout(storage, 'u', 'XAUUSD', layout, 5)).toBe(true);
+    expect(readLocalLayout(storage, 'u', 'XAUUSD').savedAt).toBe(5);
+    expect(readLocalLayout(storage, 'u', 'EURUSD')).toBeNull();
+  });
+  it('pickLayout prefers the newer copy', () => {
+    const l = (n) => ({ layout: { drawings: [{ name: n, points: [{ timestamp: 1, value: 1 }] }] }, savedAt: 0 });
+    const local = { ...l('local'), savedAt: 10 };
+    const remote = { ...l('remote'), savedAt: 20 };
+    expect(pickLayout(local, remote).source).toBe('remote');
+    expect(pickLayout({ ...local, savedAt: 30 }, remote).source).toBe('local');
+    expect(pickLayout(null, remote).source).toBe('remote');
+    expect(pickLayout(local, null).source).toBe('local');
+    expect(pickLayout(null, null).source).toBe('none');
+  });
+});
+
+describe('candles and markets', () => {
+  it('sampleCandles are deterministic and window-independent', () => {
+    const a = sampleCandles('EURUSD', '15m', { endTs: 1_700_000_000_000, count: 10 });
+    const b = sampleCandles('EURUSD', '15m', { endTs: 1_700_000_000_000, count: 5 });
+    expect(a).toHaveLength(10);
+    expect(a.slice(-5)).toEqual(b);
+    expect(a.every((c) => c.high >= Math.max(c.open, c.close) && c.low <= Math.min(c.open, c.close))).toBe(true);
+  });
+  it('parses binance rows', () => {
+    const c = parseBinanceKlines([[1, '2', '3', '1', '2.5', '10'], ['bad']]);
+    expect(c).toEqual([{ timestamp: 1, open: 2, high: 3, low: 1, close: 2.5, volume: 10 }]);
+    expect(binanceKlinesUrl('h', 'BTCUSDT', '1D', { limit: 5, endTime: 9 })).toContain('interval=1d');
+  });
+  it('groups symbols and falls back', () => {
+    expect(symbolGroups().map(([g]) => g)).toContain('Forex');
+    expect(chartSymbol('nope').id).toBe('XAUUSD');
+    expect(timeframe('nope').id).toBe('15m');
+  });
+});
+
+describe('custom overlay math', () => {
+  it('take profit is 2R opposite the stop', () => {
+    expect(takeProfitPrice(100, 95)).toBe(110);
+    expect(takeProfitPrice(100, 105)).toBe(90);
+    expect(riskReward(100, 95, 110)).toBe(2);
+    expect(riskReward(100, 100, 110)).toBe(0);
+  });
+  it('formats change', () => {
+    expect(changeText(100, 110)).toBe('+10.00 (+10.00%)');
+    expect(changeText(100, 90)).toBe('-10.00 (-10.00%)');
+  });
+  it('arrowHead ends at the tip', () => {
+    const h = arrowHead({ x: 0, y: 0 }, { x: 10, y: 0 });
+    expect(h[1]).toEqual({ x: 10, y: 0 });
+    expect(h[0].x).toBeLessThan(10);
+  });
+});

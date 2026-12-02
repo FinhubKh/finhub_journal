@@ -1,0 +1,22 @@
+.kc { display: flex; flex-direction: column; gap: 8px; height: calc(100dvh - 120px); min-height: 460px; }
+.kc--full { position: fixed; inset: 0; z-index: 60; height: auto; padding: 10px; background: var(--bg); }
+.kc__top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kc__spacer { flex: 1; }
+.kc__sym { font-weight: 700; font-size: var(--fs-md); }
+.kc__name { margin-left: 8px; color: var(--faint); font-size: var(--fs-xs); }
+.kc__group { padding: 6px 12px 2px; color: var(--faint); font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.06em; }
+.kc__badge { padding: 3px 9px; border-radius: var(--r-pill); background: var(--well-2); color: var(--warn); font-size: var(--fs-xs); font-weight: 600; }
+.kc__err { color: var(--bad); font-size: var(--fs-xs); }
+.kc__status { color: var(--faint); font-size: var(--fs-xs); min-width: 90px; text-align: right; }
+.kc__body { flex: 1; display: flex; gap: 8px; min-height: 0; }
+.kc__tools { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-inner); background: var(--glass-2); overflow-y: auto; }
+.kc__toolmenu .v2-menu__trigger { width: 36px; height: 36px; padding: 0; justify-content: center; }
+.kc__toolmenu svg { width: 18px; height: 18px; }
+.kc__sep { width: 24px; height: 1px; margin: 4px 0; background: var(--line); }
+.kc__chartwrap { position: relative; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-inner); overflow: hidden; background: var(--solid); }
+.kc__chart { position: absolute; inset: 0; }
+.kc__style { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: var(--r-inner); background: var(--float); box-shadow: var(--shadow-pop); }
+.kc__swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--float); outline: 1px solid var(--line-2); cursor: pointer; }
+.kc__w { border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font-size: var(--fs-2xs); padding: 3px 6px; cursor: pointer; }
+.kc__w:hover { background: var(--well); color: var(--text); }
+@media (max-width: 700px) { .kc__body { flex-direction: column; } .kc__tools { flex-direction: row; overflow-x: auto; } .kc__sep { width: 1px; height: 24px; } }

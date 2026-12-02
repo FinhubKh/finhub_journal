@@ -1,10 +1,148 @@
-import MarketPanel from '../checklist/MarketPanel';
-import '../checklist/checklist.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  LuArrowUpRight, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
+  LuMinus, LuMousePointer2, LuPencil, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
+} from 'react-icons/lu';
+import { getUserId } from '../../../api/auth';
+import { useTheme } from '../../../context/ThemeContext';
+import useKlineChart from '../../../hooks/useKlineChart';
+import { DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe, symbolGroups } from '../../../lib/chart/markets';
+import useChartTokens from '../../lib/useChartTokens';
+import { IconButton } from '../../ui/IconButton';
+import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
+import Seg from '../../ui/Seg';
+import './chart.css';
+
+const TOOL_GROUPS = [
+  { id: 'lines', label: 'Lines', icon: <LuMinus />, tools: [
+    ['segment', 'Trend line'], ['rayLine', 'Ray'], ['straightLine', 'Extended line'], ['horizontalStraightLine', 'Horizontal line'],
+    ['verticalStraightLine', 'Vertical line'], ['horizontalRayLine', 'Horizontal ray'], ['priceLine', 'Price line'],
+    ['parallelStraightLine', 'Parallel channel'], ['priceChannelLine', 'Price channel'], ['arrow', 'Arrow'],
+  ] },
+  { id: 'fib', label: 'Fibonacci', icon: <LuRuler />, tools: [['fibonacciLine', 'Fib retracement'], ['fibExtension', 'Fib extension']] },
+  { id: 'shapes', label: 'Shapes', icon: <LuSquare />, tools: [
+    ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['polygon', 'Polygon'], ['arc', 'Arc'],
+  ] },
+  { id: 'brush', label: 'Brush', icon: <LuPencil />, tools: [['brush', 'Brush'], ['path', 'Path']] },
+  { id: 'text', label: 'Annotation', icon: <LuType />, tools: [['text', 'Text'], ['simpleAnnotation', 'Annotation'], ['simpleTag', 'Tag']] },
+  { id: 'measure', label: 'Position & measure', icon: <LuArrowUpRight />, tools: [
+    ['longPosition', 'Long position'], ['shortPosition', 'Short position'], ['priceRange', 'Price range'], ['dateRange', 'Date range'], ['measure', 'Measure'],
+  ] },
+];
+
+const CHART_TYPES = [
+  { id: 'candle_solid', label: 'Candles' },
+  { id: 'line', label: 'Line' },
+  { id: 'area', label: 'Area' },
+];
+const INDICATORS = ['MA', 'EMA', 'BOLL', 'RSI', 'MACD'];
+const COLORS = ['#7c3aed', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
+const STATUS_TEXT = { idle: '', saving: 'Saving…', saved: 'Saved', local: 'Saved on this device', error: 'Save failed (kept on this device)' };
+
+function readParams() {
+  const q = new URLSearchParams(window.location.search);
+  const sym = q.get('symbol');
+  const tf = q.get('tf');
+  return { symbol: isChartSymbol(sym) ? sym : DEFAULT_CHART_SYMBOL, tf: isTimeframe(tf) ? tf : DEFAULT_TIMEFRAME };
+}
 
 export default function ChartPage() {
+  const initial = useMemo(readParams, []);
+  const [symbolId, setSymbolId] = useState(initial.symbol);
+  const [tfId, setTfId] = useState(initial.tf);
+  const [full, setFull] = useState(false);
+  const containerRef = useRef(null);
+  const { isDark } = useTheme();
+  const tokens = useChartTokens();
+  const c = useKlineChart({ containerRef, symbolId, tfId, userId: getUserId(), tokens, isDark });
+  const sym = chartSymbol(symbolId);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('symbol', symbolId);
+    url.searchParams.set('tf', tfId);
+    window.history.replaceState(null, '', url);
+  }, [symbolId, tfId]);
+
+  useEffect(() => {
+    if (!full) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => e.key === 'Escape' && setFull(false);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [full]);
+
   return (
-    <div className="ck-layout" data-market="off">
-      <MarketPanel />
+    <div className={`kc${full ? ' kc--full' : ''}`}>
+      <div className="kc__top">
+        <Menu label="Symbol" align="start" trigger={<span className="kc__sym">{sym.label}</span>}>
+          {symbolGroups().map(([group, list]) => (
+            <div key={group}>
+              <div className="kc__group">{group}</div>
+              {list.map((s) => (
+                <MenuItem key={s.id} onClick={() => setSymbolId(s.id)}>
+                  {s.label} <span className="kc__name">{s.name}</span>
+                </MenuItem>
+              ))}
+            </div>
+          ))}
+        </Menu>
+        <Seg label="Timeframe" options={TIMEFRAMES.map((t) => ({ id: t.id, label: t.label }))} value={tfId} onChange={setTfId} />
+        <Seg label="Chart type" options={CHART_TYPES} value={c.chartType} onChange={c.setChartType} />
+        <Menu label="Indicators" trigger={<span>Indicators{c.indicators.length ? ` (${c.indicators.length})` : ''}</span>}>
+          {INDICATORS.map((n) => (
+            <MenuCheckboxItem key={n} checked={c.indicators.includes(n)} onChange={() => c.toggleIndicator(n)}>{n}</MenuCheckboxItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem onClick={c.toggleVolume}>Toggle volume</MenuItem>
+        </Menu>
+        <span className="kc__spacer" />
+        {!isLiveSymbol(symbolId) ? <span className="kc__badge" title="Live feed for this market is not connected yet">Sample data</span> : null}
+        {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
+        <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
+        <IconButton label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => setFull((v) => !v)}>
+          {full ? <LuMinimize2 /> : <LuMaximize2 />}
+        </IconButton>
+      </div>
+      <div className="kc__body">
+        <div className="kc__tools" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+          <IconButton label="Cursor (cancel drawing)" active={!c.activeTool} onClick={c.cancelDrawing}><LuMousePointer2 /></IconButton>
+          {TOOL_GROUPS.map((g) => (
+            <Menu key={g.id} label={g.label} align="start" className="kc__toolmenu" trigger={g.icon}>
+              {g.tools.map(([name, label]) => (
+                <MenuItem key={name} onClick={() => c.startDrawing(name)}>{label}</MenuItem>
+              ))}
+            </Menu>
+          ))}
+          <span className="kc__sep" />
+          <IconButton label="Magnet mode" active={c.magnet} onClick={() => c.setMagnet(!c.magnet)}><LuMagnet /></IconButton>
+          <IconButton label={c.locked ? 'Unlock drawings' : 'Lock drawings'} active={c.locked} onClick={() => c.setLocked(!c.locked)}>
+            {c.locked ? <LuLock /> : <LuLockOpen />}
+          </IconButton>
+          <IconButton label={c.hidden ? 'Show drawings' : 'Hide drawings'} active={c.hidden} onClick={() => c.setHidden(!c.hidden)}>
+            {c.hidden ? <LuEyeOff /> : <LuEye />}
+          </IconButton>
+          <IconButton label="Remove all drawings" onClick={() => window.confirm('Remove all drawings on this symbol?') && c.removeAll()}><LuTrash2 /></IconButton>
+        </div>
+        <div className="kc__chartwrap">
+          <div ref={containerRef} className="kc__chart" data-testid="kline-chart" />
+          {c.selected ? (
+            <div className="kc__style" role="group" aria-label="Selected drawing">
+              {COLORS.map((col) => (
+                <button key={col} type="button" className="kc__swatch" style={{ background: col }} aria-label={`Colour ${col}`} onClick={() => c.styleSelected({ color: col })} />
+              ))}
+              {[1, 2, 3].map((n) => (
+                <button key={n} type="button" className="kc__w" aria-label={`Line width ${n}`} onClick={() => c.styleSelected({ size: n })}>{n}px</button>
+              ))}
+              <IconButton label="Delete drawing" onClick={c.removeSelected}><LuX /></IconButton>
+            </div>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
