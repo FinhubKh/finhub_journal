@@ -51,6 +51,9 @@ export default function TurnstileWidget({ action, onToken, className = '' }) {
         widgetIdRef.current = window.turnstile.render(hostRef.current, {
           sitekey,
           action,
+          // Always show the checkbox — managed mode otherwise auto-passes invisibly.
+          appearance: 'always',
+          size: 'flexible',
           callback: (token) => onTokenRef.current?.(token || null),
           'expired-callback': () => onTokenRef.current?.(null),
           'error-callback': () => onTokenRef.current?.(null),
