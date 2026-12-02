@@ -19,6 +19,7 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.2",
     "chart.js": "^4.5.1",
+    "klinecharts": "^10.1.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-icons": "^5.7.0",
