@@ -99,3 +99,27 @@ export function pickLayout(local, remote) {
     ? { layout: normalizeLayout(remote.layout), source: 'remote' }
     : { layout: local.layout, source: 'local' };
 }
+
+/** Most drawings one user may keep, across all symbols. */
+export const MAX_DRAWINGS_PER_USER = 20;
+
+/** Drawings stored in this browser for the user's other symbols. */
+export function countStoredDrawings(storage, userId, exceptSymbol) {
+  const prefix = `${STORAGE_PREFIX}${userId || 'anon'}:`;
+  let total = 0;
+  try {
+    for (let i = 0; i < (storage?.length ?? 0); i += 1) {
+      const key = storage.key(i);
+      if (!key || !key.startsWith(prefix) || key === layoutStorageKey(userId, exceptSymbol)) continue;
+      total += normalizeLayout(JSON.parse(storage.getItem(key)).layout).drawings.length;
+    }
+  } catch {
+    /* unreadable storage: count what we have */
+  }
+  return total;
+}
+
+/** Can the user add one more drawing, given how many are on this chart and stored elsewhere? */
+export function canAddDrawing(currentCount, otherSymbolsCount) {
+  return currentCount + otherSymbolsCount < MAX_DRAWINGS_PER_USER;
+}

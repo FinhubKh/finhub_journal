@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
+import { canAddDrawing, countStoredDrawings, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
 import { sampleCandles, parseBinanceKlines, binanceKlinesUrl } from './candles.js';
 import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
 import { symbolGroups, timeframe, chartSymbol } from './markets.js';
@@ -87,5 +87,27 @@ describe('custom overlay math', () => {
     const h = arrowHead({ x: 0, y: 0 }, { x: 10, y: 0 });
     expect(h[1]).toEqual({ x: 10, y: 0 });
     expect(h[0].x).toBeLessThan(10);
+  });
+});
+
+describe('drawing limit', () => {
+  it('allows up to 20 in total', () => {
+    expect(canAddDrawing(19, 0)).toBe(true);
+    expect(canAddDrawing(10, 10)).toBe(false);
+    expect(canAddDrawing(5, 15)).toBe(false);
+  });
+  it('counts other symbols only', () => {
+    const store = new Map();
+    const storage = {
+      get length() { return store.size; },
+      key: (i) => [...store.keys()][i],
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+    };
+    const l = buildLayout({ overlays: [done(), done()], indicators: [] });
+    writeLocalLayout(storage, 'u', 'XAUUSD', l);
+    writeLocalLayout(storage, 'u', 'EURUSD', l);
+    writeLocalLayout(storage, 'other', 'EURUSD', l);
+    expect(countStoredDrawings(storage, 'u', 'XAUUSD')).toBe(2);
   });
 });

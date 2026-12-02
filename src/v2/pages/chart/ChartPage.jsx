@@ -102,6 +102,7 @@ export default function ChartPage() {
         </Menu>
         <span className="kc__spacer" />
         {!isLiveSymbol(symbolId) ? <span className="kc__badge" title="Live feed for this market is not connected yet">Sample data</span> : null}
+        {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
         <IconButton label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => setFull((v) => !v)}>

@@ -4,6 +4,9 @@ import { registerCustomOverlays } from '../lib/chart/customOverlays';
 import { fetchCandles } from '../lib/chart/candles';
 import {
   buildLayout,
+  canAddDrawing,
+  countStoredDrawings,
+  MAX_DRAWINGS_PER_USER,
   normalizeLayout,
   pickLayout,
   readLocalLayout,
@@ -82,6 +85,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [magnet, setMagnetState] = useState(false);
   const [locked, setLockedState] = useState(false);
   const [hidden, setHiddenState] = useState(false);
+  const [limitHit, setLimitHit] = useState(false);
 
   // Live values for callbacks created once.
   const live = useRef({});
@@ -324,6 +328,13 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
       const chart = chartRef.current;
       if (!chart || !session.current.applied) return;
       for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+      const here = chart.getOverlays().length;
+      const elsewhere = countStoredDrawings(storage(), live.current.userId, session.current.symbol);
+      if (!canAddDrawing(here, elsewhere)) {
+        setLimitHit(true);
+        return;
+      }
+      setLimitHit(false);
       if (live.current.hidden) {
         chart.overrideOverlay({ visible: true });
         setHiddenState(false);
@@ -427,7 +438,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   return {
-    ready, loadError, status, indicators, chartType, activeTool, selected, magnet, locked, hidden,
+    ready, loadError, status, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
     styleSelected, setChartType, toggleIndicator, toggleVolume, flush,
   };
