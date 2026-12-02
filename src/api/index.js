@@ -63,6 +63,17 @@ export async function insertTrade(trade) {
   return res.json();
 }
 
+/** Insert many trades for the signed-in user in one request. */
+export async function insertTrades(trades) {
+  const uid = getUserId();
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/trades`, {
+    method: 'POST',
+    headers: { ...authHeaders(getToken()), Prefer: 'return=minimal' },
+    body: JSON.stringify(trades.map((t) => ({ ...t, user_id: uid }))),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
 // ── TRADING ACCOUNTS ──
 export async function fetchTradingAccounts() {
   const uid = getUserId();
