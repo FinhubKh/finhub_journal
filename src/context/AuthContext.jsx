@@ -64,10 +64,10 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback((email, pass, remember) => apiSignIn(email, pass, remember), []);
   const quickSignIn = useCallback(() => apiQuickSignIn(), []);
-  const signUp = useCallback((email, pass, displayName) => apiSignUp(email, pass, displayName), []);
+  const signUp = useCallback((email, pass, displayName, turnstileToken) => apiSignUp(email, pass, displayName, turnstileToken), []);
   const signOut = useCallback(() => apiSignOut(), []);
   const setDisplayName = useCallback((name) => updateUserDisplayName(name), []);
-  const resetPassword = useCallback((email) => requestPasswordReset(email), []);
+  const resetPassword = useCallback((email, turnstileToken) => requestPasswordReset(email, turnstileToken), []);
   const signInWithGoogle = useCallback(() => apiSignInWithGoogle('/login'), []);
 
   const value = {

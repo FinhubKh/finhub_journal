@@ -138,16 +138,21 @@ export async function updateUserDisplayName(name) {
  * `profiles` row gets it too; with email confirmation on, only the metadata
  * is set here.
  */
-export async function signUp(email, password, displayName = '') {
+export async function signUp(email, password, displayName = '', turnstileToken = '') {
   const name = String(displayName || '').trim();
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+  const res = await fetch('/v1/auth/signup', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
-    body: JSON.stringify(name ? { email, password, data: { display_name: name } } : { email, password }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      password,
+      display_name: name || undefined,
+      turnstile_token: turnstileToken,
+    }),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || data.error_code || data.msg) {
-    throw new Error(data.error_description || data.msg || data.error?.message || data.error || 'Sign up failed');
+    throw new Error(data.error || data.error_description || data.msg || data.error?.message || 'Sign up failed');
   }
   if (data.access_token) {
     clearSessionStorage();
@@ -391,14 +396,14 @@ export function signInWithGoogle(redirectPath = '/login') {
   window.location.assign(`${SUPABASE_URL}/auth/v1/authorize?${params}`);
 }
 
-export async function requestPasswordReset(email) {
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
+export async function requestPasswordReset(email, turnstileToken = '') {
+  const res = await fetch('/v1/auth/reset', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
-    body: JSON.stringify({ email }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, turnstile_token: turnstileToken }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.msg || data.error_description || 'Could not send reset email.');
+    throw new Error(data.error || data.msg || data.error_description || 'Could not send reset email.');
   }
 }

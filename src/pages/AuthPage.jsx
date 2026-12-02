@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { btnAuthGoogle, btnAuthSubmit, btnAuthTab, btnText } from '../lib/ui';
 import { AUTH_PERKS } from '../lib/authView';
 import { BrandLogo } from '../components/BrandLogo';
+import TurnstileWidget from '../components/TurnstileWidget';
 import { useAppPath } from '../context/BasePathContext';
 import { useAuthForms } from '../hooks/useAuthForms';
 
@@ -103,7 +104,8 @@ export default function AuthPage() {
     mode, setMode, showReset, setShowReset, remembered, quickLoading,
     siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
     suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
-    resetEmail, setResetEmail, resetLoading,
+    setSuTurnstile, suTurnstileKey,
+    resetEmail, setResetEmail, resetLoading, setResetTurnstile, resetTurnstileKey,
     handleQuickSignIn, forgetMe, handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
   } = useAuthForms({ initialMode: searchParams.get('mode') === 'signup' ? 'signup' : 'signin' });
 
@@ -253,6 +255,12 @@ export default function AuthPage() {
                       value={suPass2}
                       onChange={(e) => setSuPass2(e.target.value)}
                     />
+                    <TurnstileWidget
+                      key={suTurnstileKey}
+                      action="signup"
+                      className="pt-1"
+                      onToken={setSuTurnstile}
+                    />
                     <div className="pt-2">
                       <button type="submit" className={submitBtn} disabled={suLoading}>
                         {suLoading ? 'Creating...' : 'Sign Up'}
@@ -274,6 +282,12 @@ export default function AuthPage() {
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
                   icon={iconMail}
+                />
+                <TurnstileWidget
+                  key={resetTurnstileKey}
+                  action="password_reset"
+                  className="pt-1"
+                  onToken={setResetTurnstile}
                 />
                 <button type="button" className={submitBtn} disabled={resetLoading} onClick={handleReset}>
                   {resetLoading ? 'Sending...' : 'Send link'}

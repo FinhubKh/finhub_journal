@@ -2,12 +2,13 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { aiDevApiPlugin } from './vite-ai-api.mjs'
+import { authDevApiPlugin } from './vite-auth-api.mjs'
 import { bridgeDevApiPlugin } from './vite-bridge-api.mjs'
 import { marketDevApiPlugin } from './vite-market-api.mjs'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), aiDevApiPlugin(), bridgeDevApiPlugin(), marketDevApiPlugin()],
+  plugins: [react(), tailwindcss(), aiDevApiPlugin(), authDevApiPlugin(), bridgeDevApiPlugin(), marketDevApiPlugin()],
   test: {
     // Worktrees of parallel sessions live in .claude/worktrees: don't run their copies of the tests.
     exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],

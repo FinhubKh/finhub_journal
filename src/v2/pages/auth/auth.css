@@ -43,6 +43,7 @@
 .au-title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .au-sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); }
 .au-form { display: flex; flex-direction: column; gap: 14px; }
+.au-turnstile { min-height: 65px; }
 .au-check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
 .au-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .au-submit { width: 100%; }

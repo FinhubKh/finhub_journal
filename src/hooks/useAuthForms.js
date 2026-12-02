@@ -25,9 +25,23 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   const [suPass, setSuPass] = useState('');
   const [suPass2, setSuPass2] = useState('');
   const [suLoading, setSuLoading] = useState(false);
+  const [suTurnstile, setSuTurnstile] = useState(null);
+  const [suTurnstileKey, setSuTurnstileKey] = useState(0);
 
   const [resetEmail, setResetEmail] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
+  const [resetTurnstile, setResetTurnstile] = useState(null);
+  const [resetTurnstileKey, setResetTurnstileKey] = useState(0);
+
+  function clearSuTurnstile() {
+    setSuTurnstile(null);
+    setSuTurnstileKey((k) => k + 1);
+  }
+
+  function clearResetTurnstile() {
+    setResetTurnstile(null);
+    setResetTurnstileKey((k) => k + 1);
+  }
 
   async function handleQuickSignIn() {
     setQuickLoading(true);
@@ -63,13 +77,15 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   async function handleSignUp() {
     const problem = validateSignUp({ name: suName, email: suEmail, password: suPass, confirm: suPass2, configured });
     if (problem) return toast.error(problem);
+    if (!suTurnstile) return toast.error('Complete the bot check before signing up.');
     setSuLoading(true);
     try {
-      const data = await signUp(suEmail.trim(), suPass, suName.trim());
+      const data = await signUp(suEmail.trim(), suPass, suName.trim(), suTurnstile);
       setSuName('');
       setSuEmail('');
       setSuPass('');
       setSuPass2('');
+      clearSuTurnstile();
       if (signedInAfterSignUp(data)) {
         toast.success('Account created. Welcome!');
       } else {
@@ -79,6 +95,7 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
       }
     } catch (e) {
       toast.error(e.message);
+      clearSuTurnstile();
     } finally {
       setSuLoading(false);
     }
@@ -88,12 +105,15 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   async function handleReset() {
     const problem = validateReset({ email: resetEmail });
     if (problem) return toast.error(problem);
+    if (!resetTurnstile) return toast.error('Complete the bot check before sending a reset link.');
     setResetLoading(true);
     try {
-      await resetPassword(resetEmail.trim());
+      await resetPassword(resetEmail.trim(), resetTurnstile);
       toast.success('Reset link sent! Check your inbox.');
+      clearResetTurnstile();
     } catch (e) {
       toast.error(e.message);
+      clearResetTurnstile();
     } finally {
       setResetLoading(false);
     }
@@ -108,7 +128,8 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
     mode, setMode, showReset, setShowReset, remembered, quickLoading,
     siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
     suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
-    resetEmail, setResetEmail, resetLoading,
+    setSuTurnstile, suTurnstileKey,
+    resetEmail, setResetEmail, resetLoading, setResetTurnstile, resetTurnstileKey,
     handleQuickSignIn, forgetMe, handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
   };
 }

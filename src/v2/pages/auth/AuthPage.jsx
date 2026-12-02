@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LuCircleCheck } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
+import TurnstileWidget from '../../../components/TurnstileWidget';
 import { useAuthForms } from '../../../hooks/useAuthForms';
 import { AUTH_PERKS } from '../../../lib/authView';
 import { V2_BASE } from '../../../lib/basePath';
@@ -123,6 +124,12 @@ export default function AuthPage() {
                 </Field>
                 <PasswordField label="Password" autoComplete="new-password" value={f.suPass} onChange={(e) => f.setSuPass(e.target.value)} />
                 <PasswordField label="Confirm password" autoComplete="new-password" value={f.suPass2} onChange={(e) => f.setSuPass2(e.target.value)} />
+                <TurnstileWidget
+                  key={f.suTurnstileKey}
+                  action="signup"
+                  className="au-turnstile"
+                  onToken={f.setSuTurnstile}
+                />
                 <Button variant="primary" size="lg" type="submit" className="au-submit" disabled={f.suLoading}>
                   {f.suLoading ? 'Creating…' : 'Sign up'}
                 </Button>
@@ -134,6 +141,12 @@ export default function AuthPage() {
                 <Field label="Email">
                   <Input type="email" autoComplete="email" value={f.resetEmail} onChange={(e) => f.setResetEmail(e.target.value)} />
                 </Field>
+                <TurnstileWidget
+                  key={f.resetTurnstileKey}
+                  action="password_reset"
+                  className="au-turnstile"
+                  onToken={f.setResetTurnstile}
+                />
                 <Button variant="primary" size="lg" type="submit" className="au-submit" disabled={f.resetLoading}>
                   {f.resetLoading ? 'Sending…' : 'Send link'}
                 </Button>
