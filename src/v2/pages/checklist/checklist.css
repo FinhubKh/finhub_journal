@@ -62,16 +62,21 @@
   margin-top: auto;
 }
 
-.ck-tool--danger:hover {
-  border-color: color-mix(in oklab, var(--bad) 40%, transparent);
-  color: var(--bad);
-}
-
 @media (hover: hover) {
   .ck-tool:hover {
     border-color: var(--line-2);
     color: var(--text);
   }
+
+  .ck-tool--danger:hover {
+    border-color: color-mix(in oklab, var(--bad) 40%, transparent);
+    color: var(--bad);
+  }
+}
+
+@media (pointer: coarse) {
+  .ck-market__rail { width: 52px; }
+  .ck-tool { width: 40px; height: 40px; }
 }
 
 .ck-market__stage {
