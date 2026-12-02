@@ -25,6 +25,8 @@
 }
 
 .ck-market__rail {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;

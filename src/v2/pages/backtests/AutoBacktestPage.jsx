@@ -20,10 +20,6 @@ export default function AutoBacktestPage() {
               Strategy Lab
             </Button>
           </div>
-          <h2 className="bt-head__title">
-            <LuSparkles aria-hidden="true" className="bt-head__spark" />
-            Auto backtest
-          </h2>
           <p className="bt-head__sub">Cloud MetaTrader Strategy Tester runs from the journal.</p>
         </div>
       </header>

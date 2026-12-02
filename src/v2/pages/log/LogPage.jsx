@@ -49,42 +49,39 @@ export default function LogPage() {
   }
 
   return (
-    <>
-      <header className="lg-head">
-        <div className="lg-head__main">
-          <h2 className="lg-head__title">
-            Trade history
-            {log.unannotatedCount > 0 ? <Badge tone="warn">{log.unannotatedCount} need review</Badge> : null}
-          </h2>
-          <p className="lg-head__sub">{subtitle}</p>
+    <section className="v2-glass lg-card" aria-busy={log.listLoading}>
+      <header className="lg-toolbar">
+        <LogFilters log={log} />
+        <div className="lg-toolbar__meta">
+          {log.unannotatedCount > 0 ? (
+            <Badge tone="warn">{log.unannotatedCount} need review</Badge>
+          ) : null}
+          <p className="lg-toolbar__sub">{subtitle}</p>
         </div>
       </header>
 
-      <LogFilters log={log} />
+      {body}
 
-      <section className="v2-glass lg-card" aria-busy={log.listLoading}>
-        {body}
-        {log.total > 0 ? (
-          <footer className="lg-foot">
-            <span>
-              {pagerText({
-                total: log.total,
-                pageStart: log.pageStart,
-                pageEnd: log.pageEnd,
-                pageSize: log.pageSize,
-                noun: log.noun,
-              })}
-            </span>
-            {log.total > log.pageSize ? (
-              <div className="lg-pager">
-                <Button onClick={() => log.goToPage(log.page - 1)} disabled={log.page <= 1}>Previous</Button>
-                <span className="lg-pager__label">Page {log.page} / {log.totalPages}</span>
-                <Button onClick={() => log.goToPage(log.page + 1)} disabled={log.page >= log.totalPages}>Next</Button>
-              </div>
-            ) : null}
-          </footer>
-        ) : null}
-      </section>
-    </>
+      {log.total > 0 ? (
+        <footer className="lg-foot">
+          <span>
+            {pagerText({
+              total: log.total,
+              pageStart: log.pageStart,
+              pageEnd: log.pageEnd,
+              pageSize: log.pageSize,
+              noun: log.noun,
+            })}
+          </span>
+          {log.total > log.pageSize ? (
+            <div className="lg-pager">
+              <Button onClick={() => log.goToPage(log.page - 1)} disabled={log.page <= 1}>Previous</Button>
+              <span className="lg-pager__label">Page {log.page} / {log.totalPages}</span>
+              <Button onClick={() => log.goToPage(log.page + 1)} disabled={log.page >= log.totalPages}>Next</Button>
+            </div>
+          ) : null}
+        </footer>
+      ) : null}
+    </section>
   );
 }

@@ -53,7 +53,8 @@ describe('nav items', () => {
   it('marks the same routes as fill-height as classic DashboardPage does', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'backtests/*', 'chart', 'checklist', 'compound', 'journal-book', 'log', 'overview',
+      'backtests/*', 'calendar', 'chart', 'checklist', 'compound', 'economic-calendar/:eventId',
+      'journal-book', 'log', 'overview',
       'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare',
     ]);
   });
@@ -64,6 +65,11 @@ describe('topbarTitleForPath', () => {
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab')).toBe('Strategy Lab');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/compare')).toBe('Equity comparison');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/auto')).toBe('Auto backtest');
+  });
+
+  it('uses Trade history for the log route', () => {
+    expect(navItemForPath('/v2/dashboard/log')?.label).toBe('Trade history');
+    expect(topbarTitleForPath('/v2/dashboard/log')).toBe('Trade history');
   });
 });
 

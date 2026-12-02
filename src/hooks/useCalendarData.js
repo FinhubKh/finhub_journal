@@ -23,6 +23,7 @@ export function useCalendarData() {
   // Start "loading" in portfolio view so the first paint shows skeletons, not a flash of data.
   const [loadingOverrides, setLoadingOverrides] = useState(() => viewMode === 'portfolio');
   const [editDay, setEditDay] = useState(null);
+  const [viewDay, setViewDay] = useState(null);
 
   const yearDays = useMemo(
     () => (dataLoading ? EMPTY_YEAR_BUCKETS : bucketDailyByMonth(journalDaily, year)),
@@ -85,6 +86,7 @@ export function useCalendarData() {
     denomination,
     loading: dataLoading || (useOverrides && loadingOverrides),
     editDay,
+    viewDay,
     openMonth: useCallback((m) => {
       setMonth(m);
       setScreen('detail');
@@ -92,6 +94,12 @@ export function useCalendarData() {
     backToYear: useCallback(() => setScreen('year'), []),
     prevMonth: useCallback(() => moveMonth(-1), [moveMonth]),
     nextMonth: useCallback(() => moveMonth(1), [moveMonth]),
+    openDay: useCallback((date, row) => setViewDay({
+      date,
+      pnl: Number(row?.pnl) || 0,
+      trades: Number(row?.trades) || 0,
+    }), []),
+    closeDay: useCallback(() => setViewDay(null), []),
     openDayEditor: useCallback((date, row, override) => setEditDay({
       date,
       tradesSum: Number(row?.pnl) || 0,

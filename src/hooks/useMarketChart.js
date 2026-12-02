@@ -70,34 +70,60 @@ function themeStyles(dark) {
   };
 }
 
-function persistChartOverlays(chart, symbolId, intervalId) {
-  if (!chart) return;
+function persistChartOverlays(chart, symbolId, intervalId, skipped) {
+  if (!chart || skipped?.()) return;
   const overlays = chart.getOverlays({ groupId: DRAW_GROUP })
     .map(serializeOverlay)
     .filter(Boolean);
   saveDrawings(symbolId, intervalId, overlays);
 }
 
-function restoreChartOverlays(chart, symbolId, intervalId) {
+function overlayHandlers(chart, getSymbol, getInterval, skipped, selectedIdRef) {
+  return {
+    onDrawEnd: () => {
+      persistChartOverlays(chart, getSymbol(), getInterval(), skipped);
+      return true;
+    },
+    onPressedMoveEnd: () => {
+      persistChartOverlays(chart, getSymbol(), getInterval(), skipped);
+      return true;
+    },
+    onSelected: ({ overlay }) => {
+      if (overlay?.id) selectedIdRef.current = overlay.id;
+      return false;
+    },
+    onDeselected: ({ overlay }) => {
+      if (selectedIdRef.current === overlay?.id) selectedIdRef.current = null;
+      return false;
+    },
+    onRemoved: ({ overlay }) => {
+      if (selectedIdRef.current === overlay?.id) selectedIdRef.current = null;
+      // Removal fires before getOverlays updates; persist on next tick.
+      queueMicrotask(() => persistChartOverlays(chart, getSymbol(), getInterval(), skipped));
+      return true;
+    },
+  };
+}
+
+function restoreChartOverlays(chart, symbolId, intervalId, skipped, selectedIdRef) {
   const saved = loadDrawings(symbolId, intervalId);
   if (!saved.length) return;
   chart.createOverlay(saved.map((o) => ({
     ...o,
     groupId: DRAW_GROUP,
-    onDrawEnd: () => {
-      persistChartOverlays(chart, symbolId, intervalId);
-      return true;
-    },
-    onPressedMoveEnd: () => {
-      persistChartOverlays(chart, symbolId, intervalId);
-      return true;
-    },
-    onRemoved: () => {
-      // Removal fires before getOverlays updates; persist on next tick.
-      queueMicrotask(() => persistChartOverlays(chart, symbolId, intervalId));
-      return true;
-    },
+    ...overlayHandlers(chart, () => symbolId, () => intervalId, skipped, selectedIdRef),
   })));
+}
+
+function wipeChartOverlays(chart) {
+  if (!chart) return;
+  const all = chart.getOverlays() || [];
+  for (const overlay of all) {
+    try { overlay.forceComplete?.(); } catch { /* ignore */ }
+    if (overlay?.id) chart.removeOverlay({ id: overlay.id });
+  }
+  chart.removeOverlay({ groupId: DRAW_GROUP });
+  chart.removeOverlay({});
 }
 
 /**
@@ -108,6 +134,9 @@ export function useMarketChart() {
   const hostRef = useRef(null);
   const chartRef = useRef(null);
   const drawingIdRef = useRef(null);
+  const selectedIdRef = useRef(null);
+  // Blocks persist/restore while trash is wiping (onRemoved + getBars race).
+  const clearingRef = useRef(false);
   const symbolRef = useRef(readSavedSymbol());
   const intervalRef = useRef(readSavedInterval());
   const [symbolId, setSymbolId] = useState(readSavedSymbol);
@@ -162,8 +191,10 @@ export function useMarketChart() {
           callback(bars, false);
           // Restore drawings after bars are on the chart.
           queueMicrotask(() => {
+            if (clearingRef.current) return;
+            selectedIdRef.current = null;
             chart.removeOverlay({ groupId: DRAW_GROUP });
-            restoreChartOverlays(chart, sym, iv);
+            restoreChartOverlays(chart, sym, iv, () => clearingRef.current, selectedIdRef);
           });
         } catch (err) {
           setError(err?.message || 'Could not load market data.');
@@ -180,11 +211,30 @@ export function useMarketChart() {
     const onResize = () => chart.resize?.();
     window.addEventListener('resize', onResize);
 
+    // TradingView-style: Delete/Backspace removes the selected drawing.
+    const onKeyDown = (e) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const el = e.target;
+      if (el instanceof HTMLElement) {
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return;
+      }
+      const id = selectedIdRef.current;
+      if (!id || !chartRef.current) return;
+      e.preventDefault();
+      if (drawingIdRef.current === id) drawingIdRef.current = null;
+      chartRef.current.removeOverlay({ id });
+      selectedIdRef.current = null;
+    };
+    window.addEventListener('keydown', onKeyDown);
+
     return () => {
       mo.disconnect();
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKeyDown);
       dispose(chart);
       chartRef.current = null;
+      selectedIdRef.current = null;
     };
   }, [syncTheme]);
 
@@ -194,6 +244,7 @@ export function useMarketChart() {
     if (!chart) return;
     chart.removeOverlay({ groupId: DRAW_GROUP });
     drawingIdRef.current = null;
+    selectedIdRef.current = null;
     setActiveTool(null);
     chart.setSymbol({ ticker: symbolId, pricePrecision: 5, volumePrecision: 0 });
     chart.setPeriod(chartInterval(intervalId).period);
@@ -210,22 +261,21 @@ export function useMarketChart() {
     const id = chart.createOverlay({
       name: toolName,
       groupId: DRAW_GROUP,
+      ...overlayHandlers(
+        chart,
+        () => symbolRef.current,
+        () => intervalRef.current,
+        () => clearingRef.current,
+        selectedIdRef,
+      ),
       onDrawEnd: () => {
         drawingIdRef.current = null;
-        persistChartOverlays(chart, symbolRef.current, intervalRef.current);
+        persistChartOverlays(chart, symbolRef.current, intervalRef.current, () => clearingRef.current);
         setActiveTool(null);
         return true;
       },
-      onPressedMoveEnd: () => {
-        persistChartOverlays(chart, symbolRef.current, intervalRef.current);
-        return true;
-      },
-      onRemoved: () => {
-        queueMicrotask(() => persistChartOverlays(chart, symbolRef.current, intervalRef.current));
-        return true;
-      },
     });
-    drawingIdRef.current = typeof id === 'string' ? id : null;
+    drawingIdRef.current = typeof id === 'string' ? id : Array.isArray(id) ? id[0] : null;
   }, []);
 
   const cancelDrawing = useCallback(() => {
@@ -240,10 +290,20 @@ export function useMarketChart() {
   const clearAllDrawings = useCallback(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    clearingRef.current = true;
     drawingIdRef.current = null;
-    chart.removeOverlay({ groupId: DRAW_GROUP });
-    clearDrawings(symbolRef.current, intervalRef.current);
+    selectedIdRef.current = null;
     setActiveTool(null);
+    wipeChartOverlays(chart);
+    clearDrawings(symbolRef.current, intervalRef.current);
+    saveDrawings(symbolRef.current, intervalRef.current, []);
+    // onRemoved persist runs as microtasks — keep the guard up, then wipe again.
+    queueMicrotask(() => {
+      wipeChartOverlays(chart);
+      clearDrawings(symbolRef.current, intervalRef.current);
+      saveDrawings(symbolRef.current, intervalRef.current, []);
+      clearingRef.current = false;
+    });
   }, []);
 
   return {

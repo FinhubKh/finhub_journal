@@ -175,7 +175,6 @@ export async function handleQueueStrategyBacktest(req, {
       body: {
         error: msg,
         bridge_status: bridgeRes.status,
-        bridge_detail: String(detail || '').slice(0, 300) || null,
       },
     };
   }
@@ -213,7 +212,7 @@ export async function handleStrategyBacktestStatus(req, {
   }
 
   const backtestId = String(req.query?.backtest_id || '').trim();
-  const jobId = String(req.query?.job_id || '').trim();
+  // Ignore client job_id — only poll the job stored on this owned backtest row (IDOR guard).
   if (!backtestId) return { status: 400, body: { error: 'backtest_id is required' } };
 
   const rowRes = await fetch(
@@ -228,7 +227,7 @@ export async function handleStrategyBacktestStatus(req, {
   if (!row) return { status: 404, body: { error: 'Strategy not found' } };
 
   let bridge = null;
-  const lookupJob = jobId || row.auto_job_id;
+  const lookupJob = row.auto_job_id;
   if (lookupJob && bridgeUrl && bridgeServiceToken) {
     try {
       const bridgeRes = await fetch(`${bridgeUrl}/jobs/${encodeURIComponent(lookupJob)}/result`, {

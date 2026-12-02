@@ -16,9 +16,9 @@ import { FF_WEEK_URL } from '../_shared/markets/feed.js';
 import { secretMatches } from '../_shared/markets/secret.js';
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405, req);
   if (!secretMatches(req.headers.get('x-sync-secret'), Deno.env.get('MARKETS_SYNC_SECRET'))) {
-    return jsonResponse({ error: 'Unauthorized' }, 401);
+    return jsonResponse({ error: 'Unauthorized' }, 401, req);
   }
 
   const db = serviceClient();
@@ -32,5 +32,5 @@ Deno.serve(async (req) => {
     recordStatus: statusRecorder(db, 'economic-calendar'),
   });
   // The run never throws and records its outcome in market_sync_status; the body repeats it.
-  return jsonResponse(result);
+  return jsonResponse(result, 200, req);
 });

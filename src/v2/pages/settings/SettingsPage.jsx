@@ -40,7 +40,6 @@ export default function SettingsPage() {
   return (
     <>
       <header className="st-head">
-        <h2 className="st-head__title">Settings</h2>
         <p className="st-head__sub">Profile, appearance and data export.</p>
       </header>
 

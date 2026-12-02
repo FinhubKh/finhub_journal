@@ -11,7 +11,7 @@ function storage() {
 }
 
 /**
- * The News filter ({ currencies, impacts }), remembered in localStorage. The Overview card
+ * The News filter ({ currencies, impacts, day }), remembered in localStorage. The Overview card
  * reads the same currencies. Missing or throwing storage falls back to the defaults.
  */
 export function useCalendarFilter() {

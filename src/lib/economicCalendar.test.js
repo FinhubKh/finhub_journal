@@ -145,6 +145,12 @@ describe('filters', () => {
     expect(filterEvents([usdHigh], { currencies: [], impacts: [] })).toEqual([]);
   });
 
+  it('can keep only today\'s events', () => {
+    const now = new Date('2026-11-25T12:00:00Z');
+    expect(filterEvents([usdHigh, audHigh, eurLow], { currencies: [], impacts: ['high', 'low'], day: 'today' }, { now, timeZone: NY }))
+      .toEqual([usdHigh]);
+  });
+
   it('labels the currency trigger', () => {
     expect(currencyFilterLabel([])).toBe('All currencies');
     expect(currencyFilterLabel(['USD', 'EUR'])).toBe('USD, EUR');
@@ -243,25 +249,39 @@ describe('stale check', () => {
 
 describe('remembered filter', () => {
   it('defaults to all currencies and every impact', () => {
-    expect(readCalendarFilter(memoryStorage())).toEqual({ currencies: [], impacts: ['high', 'medium', 'low', 'holiday'] });
-    expect(readCalendarFilter(null)).toEqual({ currencies: [], impacts: ['high', 'medium', 'low', 'holiday'] });
+    expect(readCalendarFilter(memoryStorage())).toEqual({
+      currencies: [],
+      impacts: ['high', 'medium', 'low', 'holiday'],
+      day: 'all',
+    });
+    expect(readCalendarFilter(null)).toEqual({
+      currencies: [],
+      impacts: ['high', 'medium', 'low', 'holiday'],
+      day: 'all',
+    });
   });
 
   it('round-trips a filter', () => {
     const s = memoryStorage();
-    writeCalendarFilter(s, { currencies: ['JPY', 'USD'], impacts: ['high'] });
-    expect(JSON.parse(s.data[CALENDAR_FILTER_KEY])).toEqual({ currencies: ['USD', 'JPY'], impacts: ['high'] });
-    expect(readCalendarFilter(s)).toEqual({ currencies: ['USD', 'JPY'], impacts: ['high'] });
+    writeCalendarFilter(s, { currencies: ['JPY', 'USD'], impacts: ['high'], day: 'today' });
+    expect(JSON.parse(s.data[CALENDAR_FILTER_KEY])).toEqual({
+      currencies: ['USD', 'JPY'],
+      impacts: ['high'],
+      day: 'today',
+    });
+    expect(readCalendarFilter(s)).toEqual({ currencies: ['USD', 'JPY'], impacts: ['high'], day: 'today' });
   });
 
   it('drops unknown values and bad JSON', () => {
-    expect(sanitiseCalendarFilter({ currencies: ['USD', 'XXX'], impacts: 'high' })).toEqual({
+    expect(sanitiseCalendarFilter({ currencies: ['USD', 'XXX'], impacts: 'high', day: 'nope' })).toEqual({
       currencies: ['USD'],
       impacts: ['high', 'medium', 'low', 'holiday'],
+      day: 'all',
     });
     expect(readCalendarFilter(memoryStorage({ [CALENDAR_FILTER_KEY]: '{oops' }))).toEqual({
       currencies: [],
       impacts: ['high', 'medium', 'low', 'holiday'],
+      day: 'all',
     });
   });
 

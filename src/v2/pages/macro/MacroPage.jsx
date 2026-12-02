@@ -47,7 +47,6 @@ export default function MacroPage() {
   return (
     <>
       <header className="mc-head">
-        <p className="mc-eyebrow">Macro</p>
         <h2 className="mc-head__title">Key indicators</h2>
         <p className="mc-head__sub">Policy rate, inflation, growth and unemployment for the eight major currencies.</p>
       </header>

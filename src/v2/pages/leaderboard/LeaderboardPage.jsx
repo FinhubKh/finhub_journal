@@ -35,9 +35,6 @@ export default function LeaderboardPage({ embedded = false }) {
   const [joinOpen, setJoinOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const teamsMode = TEAMS_ENABLED && lb.mode === 'teams';
-  // The dashboard topbar already carries the page's h1; the public page has no other.
-  const Title = embedded ? 'h2' : 'h1';
-
   let body;
   if (lb.loading) {
     body = (
@@ -67,8 +64,8 @@ export default function LeaderboardPage({ embedded = false }) {
     <>
       <header className="lb-head">
         <div>
+          {embedded ? null : <h1 className="lb-head__title">Leaderboard</h1>}
           <p className="lb-eyebrow">Community rankings</p>
-          <Title className="lb-head__title">Leaderboard</Title>
           <p className="lb-head__sub">{leaderboardSubtitle(lb.mode)}</p>
         </div>
         <div className="lb-controls">

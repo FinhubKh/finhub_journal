@@ -1,13 +1,16 @@
 /* ── Page stack (matches .v2-page / Accounts spacing) ─── */
 .bt-page {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
 }
 
 /* ── Header (list + detail) ───────────────────────────── */
 .bt-head {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
@@ -342,11 +345,23 @@
   gap: 8px;
 }
 
-.bt-detail,
+.bt-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
 .bt-overview {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.bt-detail > .cal-page {
+  flex: 1;
+  min-height: 0;
 }
 
 /* ── Heatmap ──────────────────────────────────────────── */

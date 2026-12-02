@@ -86,7 +86,7 @@ export default function LogTable({ items, onOpen, onDelete }) {
               <td><span className="lg-session">{view.session}</span></td>
               <td><span className="lg-notes" title={view.notes === '—' ? undefined : view.notes}>{view.notes}</span></td>
               <td className="is-num">
-                {view.deletable ? (
+                {view.deletable && onDelete ? (
                   <IconButton
                     className="lg-del"
                     label="Delete trade"

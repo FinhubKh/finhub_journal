@@ -87,18 +87,19 @@ export default function MonthDetail({ cal, header = null }) {
   const best = bestWeek(weeks);
   const label = `${MONTHS[cal.month - 1]} ${cal.year}`;
   const tone = (n) => (n >= 0 ? 'good' : 'bad');
-  // Portfolio view edits manual PnL on any day; a read-only calendar (cal.openDay) opens days with trades.
+  // Days with trades open the trade-history popup; empty days in portfolio view edit manual PnL.
   const actionFor = (cell) => {
+    if (cell.active && cal.openDay) return 'view';
     if (cal.useOverrides) return 'edit';
-    return cal.openDay && cell.active ? 'view' : null;
+    return null;
   };
   const onDayAction = (action, cell) => {
     if (action === 'edit') cal.openDayEditor(cell.ds, cell.row, cell.override);
-    else cal.openDay(cell.ds, cell.row);
+    else cal.openDay?.(cell.ds, cell.row);
   };
   let hint = null;
-  if (cal.useOverrides) hint = 'Click any day to set or edit manual PnL.';
-  else if (cal.openDay) hint = 'Click a day with trades to see them.';
+  if (cal.openDay) hint = 'Click a day with trades to see them.';
+  else if (cal.useOverrides) hint = 'Click any day to set or edit manual PnL.';
 
   return (
     <>

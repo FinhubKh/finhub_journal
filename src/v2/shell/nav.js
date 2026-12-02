@@ -11,7 +11,7 @@ export function v2AdminPath(section) {
 
 export const PRIMARY_NAV = [
   { id: 'overview', label: 'Overview', path: `${V2_DASHBOARD}/overview` },
-  { id: 'log', label: 'Log', path: `${V2_DASHBOARD}/log` },
+  { id: 'log', label: 'Trade history', path: `${V2_DASHBOARD}/log` },
   { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
@@ -37,9 +37,9 @@ export const DASHBOARD_ROUTES = [
   { path: 'overview', page: 'overview', fill: true },
   { path: 'log', page: 'log', fill: true },
   { path: 'journal-book', page: 'journalBook', fill: true },
-  { path: 'calendar', page: 'calendar', fill: false },
+  { path: 'calendar', page: 'calendar', fill: true },
   { path: 'economic-calendar', page: 'news', fill: false },
-  { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: false },
+  { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
   { path: 'chart', page: 'chart', fill: true },
   // Old bookmarks / classic tab alias.
@@ -62,7 +62,7 @@ export function navItemForPath(pathname) {
   return ALL_NAV.find((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)) || null;
 }
 
-/** Topbar title for the current dashboard URL (subpages of Strategy Lab get their own label). */
+/** Topbar title for the current dashboard URL (some routes use a clearer label than the nav). */
 export function topbarTitleForPath(pathname) {
   if (pathname.includes('/strategy-lab/compare')) return 'Equity comparison';
   if (pathname.includes('/strategy-lab/auto')) return 'Auto backtest';

@@ -10,12 +10,10 @@ export default function OverviewHeader({ isAccountView, activeAccount, denominat
       <div className="ov-head__main">
         <h2 className="ov-head__name">{isAccountView ? activeAccount.name : 'Portfolio'}</h2>
         <p className="ov-head__sub">
-          <span>{subtitle}</span>
-          {denomination ? (
-            <span className="ov-chip" title={isAccountView ? 'Account currency' : 'Portfolio totals are shown in USD'}>
-              {denomination}
-            </span>
-          ) : null}
+          <span>
+            {subtitle}
+            {denomination ? ` · ${denomination}` : ''}
+          </span>
         </p>
       </div>
     </header>

@@ -59,7 +59,7 @@ export default function YearGrid({ cal, header = null }) {
   const nextYear = stepYear(cal.year, 1, cal.years);
 
   return (
-    <>
+    <div className="cal-year">
       <div className="cal-bar cal-bar--year">
         {header ? <div className="cal-bar__center">{header}</div> : null}
         <div className="cal-bar__group cal-bar__year-nav">
@@ -75,9 +75,9 @@ export default function YearGrid({ cal, header = null }) {
 
       <div className="cal-months">
         {MONTHS.map((name, i) => (cal.loading
-          ? <Skeleton key={name} height={196} />
+          ? <Skeleton key={name} height={120} />
           : <MonthCard key={name} cal={cal} month={i + 1} today={today} />))}
       </div>
-    </>
+    </div>
   );
 }

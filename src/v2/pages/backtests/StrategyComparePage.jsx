@@ -63,16 +63,6 @@ export default function StrategyComparePage() {
         </Button>
       </div>
 
-      <header className="bt-compare-page__head">
-        <h2 className="bt-compare-page__title">
-          <LuChartLine aria-hidden="true" className="bt-head__spark" />
-          Equity comparison
-        </h2>
-        <p className="bt-compare-page__sub">
-          Cumulative PnL (USD) for every strategy that has a tester report, aligned by date.
-        </p>
-      </header>
-
       <div className="bt-compare-page__body">
         {body}
       </div>

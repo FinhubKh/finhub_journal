@@ -21,9 +21,39 @@ create table if not exists investor_credentials (
 
 alter table investor_credentials enable row level security;
 
+-- Split policies + column REVOKE so clients cannot SELECT encrypted_password.
+-- Full lockdown SQL: migrations/2026-12-02_investor_credentials_lockdown.sql
 drop policy if exists "Users manage own investor credentials" on investor_credentials;
-create policy "Users manage own investor credentials"
-  on investor_credentials for all using (auth.uid() = user_id);
+drop policy if exists "Users select own investor credentials" on investor_credentials;
+create policy "Users select own investor credentials"
+  on investor_credentials for select using (auth.uid() = user_id);
+drop policy if exists "Users insert own investor credentials" on investor_credentials;
+create policy "Users insert own investor credentials"
+  on investor_credentials for insert with check (auth.uid() = user_id);
+drop policy if exists "Users update own investor credentials" on investor_credentials;
+create policy "Users update own investor credentials"
+  on investor_credentials for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "Users delete own investor credentials" on investor_credentials;
+create policy "Users delete own investor credentials"
+  on investor_credentials for delete using (auth.uid() = user_id);
+
+revoke all on table investor_credentials from anon;
+revoke all on table investor_credentials from authenticated;
+grant select (
+  id, user_id, trading_account_id, broker_server, login,
+  last_synced_at, last_sync_error, sync_stage, cashflow_backfill_done_at,
+  created_at, updated_at
+) on investor_credentials to authenticated;
+grant insert (
+  id, user_id, trading_account_id, broker_server, login, encrypted_password,
+  last_synced_at, last_sync_error, sync_stage, cashflow_backfill_done_at,
+  created_at, updated_at
+) on investor_credentials to authenticated;
+grant update (
+  broker_server, login, encrypted_password,
+  last_synced_at, last_sync_error, sync_stage, cashflow_backfill_done_at, updated_at
+) on investor_credentials to authenticated;
+grant delete on investor_credentials to authenticated;
 
 -- Note: /v1/investor-credentials and /v1/bridge/sync use the service_role
 -- key, which bypasses RLS, to write/patch across users — same pattern as

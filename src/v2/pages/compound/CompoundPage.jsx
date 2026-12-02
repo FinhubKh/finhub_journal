@@ -98,12 +98,9 @@ export default function CompoundPage() {
     <>
       <header ref={rootRef} className="cp-head">
         <div>
-          <h2 className="cp-head__title">
-            Compounding engine
-            <Badge>Simulator &amp; strategy</Badge>
-          </h2>
           <p className="cp-head__sub">
-            Build exponential growth plans, model multi-tier risk de-escalation schedules, and track compounding milestones.
+            <Badge>Simulator &amp; strategy</Badge>
+            {' '}Build exponential growth plans, model multi-tier risk de-escalation schedules, and track compounding milestones.
           </p>
         </div>
         <Seg

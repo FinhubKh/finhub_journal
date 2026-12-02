@@ -31,9 +31,9 @@ const PREDICTION_CLEAR = {
 };
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405, req);
   if (!secretMatches(req.headers.get('x-sync-secret'), Deno.env.get('MARKETS_SYNC_SECRET'))) {
-    return jsonResponse({ error: 'Unauthorized' }, 401);
+    return jsonResponse({ error: 'Unauthorized' }, 401, req);
   }
 
   const apiKey = (Deno.env.get('GEMINI_API_KEY') ?? '').trim();
@@ -159,5 +159,5 @@ Deno.serve(async (req) => {
     recordStatus: statusRecorder(db, 'economic-calendar-predict'),
   });
 
-  return jsonResponse(result);
+  return jsonResponse(result, 200, req);
 });

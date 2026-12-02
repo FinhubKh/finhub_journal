@@ -79,7 +79,6 @@ export default function AccountsPage() {
     <>
       <header className="ac-head">
         <div>
-          <h2 className="ac-head__title">Trading accounts</h2>
           <p className="ac-head__sub">
             {count > 0 ? `${count} of ${max} accounts` : 'Connect MetaTrader to start journaling.'}
           </p>

@@ -68,14 +68,15 @@ export default function JournalBookPage() {
 
   return (
     <>
-      <div className="jb-toolbar">
-        <Button variant="primary" onClick={() => setAdding(true)}>
-          <LuPlus aria-hidden="true" />
-          New entry
-        </Button>
-      </div>
-
       <section className="v2-glass jb-card-shell" aria-busy={book.loading}>
+        {items.length > 0 ? (
+          <div className="jb-toolbar">
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <LuPlus aria-hidden="true" />
+              New entry
+            </Button>
+          </div>
+        ) : null}
         {body}
         {book.total > 0 ? (
           <footer className="jb-foot">

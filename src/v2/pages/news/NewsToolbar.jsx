@@ -1,10 +1,13 @@
-import { LuChevronDown, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
+import { LuCheck, LuChevronDown, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import {
   CALENDAR_CURRENCIES,
+  CALENDAR_DAY_SCOPES,
   CALENDAR_IMPACTS,
   canGoBack,
   canGoForward,
   currencyFilterLabel,
+  dayFilterLabel,
+  impactFilterLabel,
   shiftWeek,
   toggleInOrder,
   weekLabel,
@@ -15,16 +18,38 @@ import { Menu, MenuCheckboxItem, MenuSeparator } from '../../ui/Menu';
 
 const IMPACT_IDS = CALENDAR_IMPACTS.map((i) => i.id);
 
-/** Week arrows + "This week", the Currencies dropdown and the Impact toggles. */
+function FilterRadio({ selected, label, onSelect }) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={selected}
+      className="v2-menu__item v2-menu__item--check"
+      onClick={onSelect}
+    >
+      <span className="v2-menu__check" aria-hidden="true">{selected ? <LuCheck /> : null}</span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/** Week arrows + dropdowns for day scope, currencies and impact. */
 export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek, filter, onFilter, now }) {
   const currencyText = currencyFilterLabel(filter.currencies);
+  const impactText = impactFilterLabel(filter.impacts);
+  const dayText = dayFilterLabel(filter.day);
+
+  function setDay(day) {
+    onFilter({ ...filter, day });
+    if (day === 'today' && weekStart !== currentWeek) onWeek(currentWeek);
+  }
 
   return (
     <div className="nw-head__bar">
       <div className="nw-week">
         <IconButton
           label="Previous week"
-          disabled={!canGoBack(weekStart, firstWeek)}
+          disabled={!canGoBack(weekStart, firstWeek) || filter.day === 'today'}
           onClick={() => onWeek(shiftWeek(weekStart, -1))}
         >
           <LuChevronLeft aria-hidden="true" />
@@ -32,7 +57,7 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
         <h2 className="nw-week__label" aria-live="polite">{weekLabel(weekStart, now)}</h2>
         <IconButton
           label="Next week"
-          disabled={!canGoForward(weekStart, currentWeek)}
+          disabled={!canGoForward(weekStart, currentWeek) || filter.day === 'today'}
           onClick={() => onWeek(shiftWeek(weekStart, 1))}
         >
           <LuChevronRight aria-hidden="true" />
@@ -44,12 +69,35 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
 
       <div className="nw-controls">
         <Menu
-          className="nw-cur"
+          className="nw-dd"
+          align="start"
+          label={`Day: ${dayText}`}
+          trigger={(
+            <span className="nw-dd__btn" data-active={filter.day !== 'all' || undefined}>
+              <span className="nw-dd__eyebrow">Day</span>
+              <span className="nw-dd__val">{dayText}</span>
+              <LuChevronDown aria-hidden="true" />
+            </span>
+          )}
+        >
+          {CALENDAR_DAY_SCOPES.map((scope) => (
+            <FilterRadio
+              key={scope.id}
+              selected={filter.day === scope.id}
+              label={scope.label}
+              onSelect={() => setDay(scope.id)}
+            />
+          ))}
+        </Menu>
+
+        <Menu
+          className="nw-dd"
           align="start"
           label={`Currencies: ${currencyText}`}
           trigger={(
-            <span className="nw-cur__btn">
-              {currencyText}
+            <span className="nw-dd__btn" data-active={filter.currencies.length > 0 || undefined}>
+              <span className="nw-dd__eyebrow">Currencies</span>
+              <span className="nw-dd__val">{currencyText}</span>
               <LuChevronDown aria-hidden="true" />
             </span>
           )}
@@ -72,20 +120,44 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
           ))}
         </Menu>
 
-        <div className="nw-impacts" role="group" aria-label="Impact">
-          {CALENDAR_IMPACTS.map((impact) => (
-            <button
-              key={impact.id}
-              type="button"
-              className="nw-toggle"
-              aria-pressed={filter.impacts.includes(impact.id)}
-              onClick={() => onFilter({ ...filter, impacts: toggleInOrder(filter.impacts, impact.id, IMPACT_IDS) })}
+        <Menu
+          className="nw-dd"
+          align="start"
+          label={`Impact: ${impactText}`}
+          trigger={(
+            <span
+              className="nw-dd__btn"
+              data-active={filter.impacts.length !== CALENDAR_IMPACTS.length || undefined}
             >
-              <span className="nw-swatch" data-impact={impact.id} aria-hidden="true" />
-              {impact.label}
-            </button>
+              <span className="nw-dd__eyebrow">Impact</span>
+              <span className="nw-dd__val">{impactText}</span>
+              <LuChevronDown aria-hidden="true" />
+            </span>
+          )}
+        >
+          <MenuCheckboxItem
+            checked={filter.impacts.length === CALENDAR_IMPACTS.length}
+            onChange={() => onFilter({ ...filter, impacts: IMPACT_IDS.slice() })}
+          >
+            All impacts
+          </MenuCheckboxItem>
+          <MenuSeparator />
+          {CALENDAR_IMPACTS.map((impact) => (
+            <MenuCheckboxItem
+              key={impact.id}
+              checked={filter.impacts.includes(impact.id)}
+              onChange={() => onFilter({
+                ...filter,
+                impacts: toggleInOrder(filter.impacts, impact.id, IMPACT_IDS),
+              })}
+            >
+              <span className="nw-dd__impact">
+                <span className="nw-swatch" data-impact={impact.id} aria-hidden="true" />
+                {impact.label}
+              </span>
+            </MenuCheckboxItem>
           ))}
-        </div>
+        </Menu>
       </div>
     </div>
   );

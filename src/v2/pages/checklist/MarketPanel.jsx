@@ -123,7 +123,7 @@ export default function MarketPanel({ onHide }) {
             className="ck-tool ck-tool--danger"
             title="Clear drawings"
             aria-label="Clear drawings"
-            onClick={chart.clearAllDrawings}
+            onClick={() => chart.clearAllDrawings()}
           >
             <LuTrash2 aria-hidden="true" />
           </button>

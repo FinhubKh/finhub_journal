@@ -21,9 +21,9 @@ import { postgrestInList, runMacroSync } from '../_shared/markets/macroSync.js';
 import { secretMatches } from '../_shared/markets/secret.js';
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405, req);
   if (!secretMatches(req.headers.get('x-sync-secret'), Deno.env.get('MARKETS_SYNC_SECRET'))) {
-    return jsonResponse({ error: 'Unauthorized' }, 401);
+    return jsonResponse({ error: 'Unauthorized' }, 401, req);
   }
   const apiKey = Deno.env.get('FRED_API_KEY') ?? '';
 
@@ -64,5 +64,5 @@ Deno.serve(async (req) => {
     recordStatus: statusRecorder(db, 'macro'),
   });
   // The run never throws and records its outcome in market_sync_status; the body repeats it.
-  return jsonResponse(result);
+  return jsonResponse(result, 200, req);
 });

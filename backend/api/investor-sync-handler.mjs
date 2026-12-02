@@ -92,7 +92,6 @@ export async function handleTriggerInvestorSync(req, {
       body: {
         error: bridgeErrorMessage(bridgeRes.status, detail),
         bridge_status: bridgeRes.status,
-        bridge_detail: String(detail || '').slice(0, 300) || null,
       },
     };
   }

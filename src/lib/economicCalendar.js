@@ -19,9 +19,15 @@ export const CALENDAR_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'C
 export const FF_TIME_ZONE = 'America/New_York';
 export const STALE_AFTER_MS = 60 * 60 * 1000;
 export const CALENDAR_FILTER_KEY = 'finhub:v2:calendar-filter';
+export const CALENDAR_DAY_SCOPES = [
+  { id: 'all', label: 'All days' },
+  { id: 'today', label: 'Today only' },
+];
+
 export const DEFAULT_CALENDAR_FILTER = Object.freeze({
   currencies: [],
   impacts: CALENDAR_IMPACTS.map((i) => i.id),
+  day: 'all',
 });
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -279,11 +285,17 @@ export function groupEventsByDay(events, timeZone) {
   }));
 }
 
-/** currencies: [] means all. */
-export function filterEvents(events, { currencies, impacts }) {
+/** currencies: [] means all. `day: 'today'` keeps only events on the viewer's local calendar day. */
+export function filterEvents(events, { currencies, impacts, day = 'all' }, { now = null, timeZone = null } = {}) {
   const cur = new Set(currencies);
   const imp = new Set(impacts);
-  return events.filter((e) => (cur.size === 0 || cur.has(e.currency)) && imp.has(e.impact));
+  const todayKey = day === 'today' && now && timeZone ? ymdInZone(now, timeZone) : null;
+  return events.filter((e) => {
+    if (cur.size > 0 && !cur.has(e.currency)) return false;
+    if (!imp.has(e.impact)) return false;
+    if (todayKey && eventDayKey(e, timeZone) !== todayKey) return false;
+    return true;
+  });
 }
 
 const byStart = (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at) || (a.id < b.id ? -1 : 1);
@@ -380,6 +392,18 @@ export function currencyFilterLabel(currencies) {
   return `${currencies.length} currencies`;
 }
 
+export function impactFilterLabel(impacts) {
+  const all = CALENDAR_IMPACTS.length;
+  if (impacts.length === 0) return 'No impacts';
+  if (impacts.length === all) return 'All impacts';
+  if (impacts.length <= 2) return impacts.map(impactLabel).join(', ');
+  return `${impacts.length} impacts`;
+}
+
+export function dayFilterLabel(day) {
+  return CALENDAR_DAY_SCOPES.find((s) => s.id === day)?.label ?? 'All days';
+}
+
 /** Adds or removes `value`, keeping the order of `order`. */
 export function toggleInOrder(list, value, order) {
   const next = new Set(list);
@@ -393,9 +417,11 @@ export function sanitiseCalendarFilter(raw) {
   const pick = (list, allowed) => (Array.isArray(list) ? allowed.filter((v) => list.includes(v)) : null);
   const currencies = pick(raw?.currencies, CALENDAR_CURRENCIES);
   const impacts = pick(raw?.impacts, CALENDAR_IMPACTS.map((i) => i.id));
+  const day = CALENDAR_DAY_SCOPES.some((s) => s.id === raw?.day) ? raw.day : DEFAULT_CALENDAR_FILTER.day;
   return {
     currencies: currencies ?? [...DEFAULT_CALENDAR_FILTER.currencies],
     impacts: impacts ?? [...DEFAULT_CALENDAR_FILTER.impacts],
+    day,
   };
 }
 

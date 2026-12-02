@@ -30,7 +30,10 @@ export default function NewsPage() {
   const [weekStart, setWeekStart] = useState(currentWeek);
   const [filter, setFilter] = useCalendarFilter();
   const cal = useEconomicCalendar(weekStart);
-  const visible = useMemo(() => filterEvents(cal.events, filter), [cal.events, filter]);
+  const visible = useMemo(
+    () => filterEvents(cal.events, filter, { now, timeZone: TIME_ZONE }),
+    [cal.events, filter, now],
+  );
   const days = useMemo(() => groupEventsByDay(visible, TIME_ZONE), [visible]);
   const nextAt = nextUpcomingEvent(visible, now)?.starts_at ?? null;
   const zone = zoneLabel(TIME_ZONE, now);
@@ -78,7 +81,6 @@ export default function NewsPage() {
   return (
     <>
       <header className="nw-head">
-        <p className="nw-eyebrow">Economic calendar</p>
         <NewsToolbar
           weekStart={weekStart}
           currentWeek={currentWeek}
