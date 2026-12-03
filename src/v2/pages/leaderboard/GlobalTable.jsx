@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { accountTypeLabel, riskTrackLabel } from '../../../lib/accounts';
 import { V2_BASE } from '../../../lib/basePath';
-import { fmtPnlStrict } from '../../../lib/format';
-import { formatLeaderboardPf, leaderboardEmptyCopy } from '../../../lib/leaderboardView';
+import { fmtPnlStrict, moneySymbol } from '../../../lib/format';
+import { formatLeaderboardPf, leaderboardEmptyCopy, leaderboardPnlText } from '../../../lib/leaderboardView';
 import { V2_DASHBOARD } from '../../shell/nav';
 import Badge from '../../ui/Badge';
 import GlassCard from '../../ui/GlassCard';
@@ -71,8 +71,12 @@ export default function GlobalTable({ entries, sort, siacMode, embedded }) {
                   </span>
                 </td>
                 <td className={`is-num${sort === 'pnl' ? '' : ' lb-hide-sm'}`}>
-                  <span className="lb-tone" data-tone={e.totalPnl >= 0 ? 'good' : 'bad'}>
-                    {fmtPnlStrict(e.totalPnl, e.pnlDenomination)}
+                  <span
+                    className="lb-tone"
+                    data-tone={e.totalPnl >= 0 ? 'good' : 'bad'}
+                    title={moneySymbol(e.pnlDenomination) === '¢' ? `Cent account: ${fmtPnlStrict(e.totalPnl, 'cent')}` : undefined}
+                  >
+                    {leaderboardPnlText(e)}
                   </span>
                 </td>
                 <td className={`is-num${sort === 'wr' ? '' : ' lb-hide-sm'}`}>{e.winRate}%</td>

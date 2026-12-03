@@ -1,6 +1,14 @@
 import { useId } from 'react';
 import { LuCheck, LuMinus } from 'react-icons/lu';
-import { MOCK_CALENDAR, MOCK_CHECKLIST, MOCK_STATS, MOCK_TRADES, SIAC_MOCK_RULES } from '../../../lib/landingContent';
+import {
+  MOCK_CALENDAR,
+  MOCK_CALENDAR_MONTH,
+  MOCK_CHECKLIST,
+  MOCK_HERO_KPIS,
+  MOCK_STATS,
+  MOCK_TRADES,
+  SIAC_MOCK_RULES,
+} from '../../../lib/landingContent';
 import Badge from '../../ui/Badge';
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -26,7 +34,7 @@ export function MockJournal() {
 }
 
 export function MockAnalytics() {
-  // MockAnalytics renders twice on the page, so each copy needs its own gradient id.
+  // Each SVG gradient on the page needs its own id.
   const gradientId = useId();
   return (
     <div className="v2-glass ld-mock" aria-hidden="true">
@@ -58,7 +66,7 @@ export function MockAnalytics() {
 export function MockCalendar() {
   return (
     <div className="v2-glass ld-mock" aria-hidden="true">
-      <div className="ld-mock__head">March 2026 <span className="ld-tone" data-tone="good">+$840 month</span></div>
+      <div className="ld-mock__head">{MOCK_CALENDAR_MONTH} <span className="ld-tone" data-tone="good">+$840 month</span></div>
       <div className="ld-cal">
         {DOW.map((d, i) => <span key={`${d}-${i}`} className="ld-cal__dow">{d}</span>)}
         {MOCK_CALENDAR.map((c, i) => (
@@ -82,6 +90,65 @@ export function MockChecklist() {
           <span>{item}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+const HERO_CURVE = 'M0 150 L30 144 L60 148 L90 132 L120 136 L150 118 L180 122 L210 104 L240 110 L270 90 L300 96 L330 78 L360 70 L390 76 L420 56 L450 48 L480 52 L510 34 L540 26';
+
+/**
+ * Hero product preview, drawn with the live theme (so it follows light / dark and uses the same
+ * profit / loss colours as the app) from sample data. One image to assistive tech.
+ */
+export function MockHero() {
+  const gradientId = useId();
+  return (
+    <div className="v2-glass ld-hero-mock" role="img" aria-label="Preview of the journal overview: net PnL, win rate, profit factor, equity curve and recent trades (sample data)">
+      <div className="ld-hero-mock__bar" aria-hidden="true">
+        <span className="ld-hero-mock__dots"><i /><i /><i /></span>
+        <span>Overview · All accounts</span>
+      </div>
+      <div className="ld-hero-mock__body" aria-hidden="true">
+        <div className="ld-hero-mock__kpis">
+          {MOCK_HERO_KPIS.map((k) => (
+            <div key={k.l} className="ld-stat">
+              <div className="ld-stat__l">{k.l}</div>
+              <div className="ld-stat__v ld-tone num" data-tone={k.tone}>{k.v}</div>
+              <div className="ld-mock__meta">{k.sub}</div>
+            </div>
+          ))}
+        </div>
+        <div className="ld-hero-mock__main">
+          <div className="ld-spark ld-hero-mock__curve">
+            <div className="ld-mock__head">
+              <span className="ld-stat__l">Equity curve</span>
+              <span className="ld-tone num" data-tone="good">{MOCK_HERO_KPIS[0].v}</span>
+            </div>
+            <svg viewBox="0 0 540 170" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--good)" stopOpacity="0.3" />
+                  <stop offset="100%" stopColor="var(--good)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              <path d={`${HERO_CURVE} L540 170 L0 170 Z`} fill={`url(#${gradientId})`} />
+              <path d={HERO_CURVE} fill="none" stroke="var(--good)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+          <div className="ld-hero-mock__trades">
+            <div className="ld-stat__l">Recent trades</div>
+            {MOCK_TRADES.map((t) => (
+              <div key={t.sym} className="ld-mock__row">
+                <div>
+                  <div className="ld-mock__sym">{t.sym}</div>
+                  <div className="ld-mock__meta">{t.r}</div>
+                </div>
+                <div className="ld-tone num" data-tone={t.res === 'win' ? 'good' : 'bad'}>{t.pnl}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

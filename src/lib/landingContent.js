@@ -6,13 +6,12 @@
  */
 import { SIAC_ENABLED } from './siacView.js';
 
+// Page order. #install keeps its id (old links) but the section says "nothing to install".
 const ALL_NAV_LINKS = [
-  { href: '#platform', label: 'Platform' },
-  { href: '#leaderboard', label: 'Leaderboard' },
   { href: '#features', label: 'Features' },
   { href: '#siac', label: 'SIAC' },
-  { href: '#how-it-works', label: 'How it works' },
-  { href: '#install', label: 'Install' },
+  { href: '#install', label: 'MT5 sync' },
+  { href: '#leaderboard', label: 'Leaderboard' },
   { href: '#faq', label: 'FAQ' },
 ];
 
@@ -47,6 +46,7 @@ export const SIAC_MOCK_RULES = [
   { label: 'Losing streak control (no 3+)', pass: false, actual: '3+ streak found', limit: 'No 3+ streak' },
 ];
 
+/** Used only by the retired classic landing page (src/pages/LandingPage.jsx). */
 export const PLATFORM_TOOLS = [
   { title: 'Automated journaling', desc: 'Sync MT5 trades on terminal start. No manual copy-paste.' },
   { title: 'Deep analytics', desc: 'Win rate, profit factor, expectancy, and R-multiple in one view.' },
@@ -91,6 +91,7 @@ export const FEATURE_SECTIONS = [
   },
 ];
 
+/** Used only by the retired classic landing page (src/pages/LandingPage.jsx). */
 export const STEPS = [
   { n: '01', title: 'Create your account', desc: 'Sign up free and set your display name and checklist steps.' },
   { n: '02', title: 'Log or sync trades', desc: 'Add trades manually or connect MT4 / MT5 with your read-only investor password to import closed history automatically.' },
@@ -120,19 +121,23 @@ export const INSTALL_STEPS = [
   },
 ];
 
+// Most-asked worry first: is it safe to hand over a MetaTrader password?
 const ALL_FAQS = [
-  { q: 'Is FinhubKH Journal free?', a: 'Yes. Create an account and start journaling at no cost. Your data is private to your account.' },
-  { q: 'What is SIAC?', a: 'SIAC is the Securities Investors Association of Cambodia — an association focused on securities trading education (including forex and digital assets), member representation, and collaboration with regulators such as SERC. Learn more at siac.org.kh.' },
-  { q: 'What is SIAC Eligibility in the journal?', a: 'FinhubKH Journal auto-checks Master or EA capital-protection rules from your trade history — history length, daily and overall loss, drawdown, risk per trade, plus streak control (Master) or a performance report (EA). Status shows Eligible, Open items, or Building history.' },
-  { q: 'How does MetaTrader sync work?', a: 'Add your MT4 or MT5 account and enter its investor (read-only) password. We import your full closed-trade history, then keep it updated automatically every few hours — nothing to install, and your PC can be off.' },
   { q: 'Is the investor password safe to share?', a: 'The investor password is read-only by design: it can view history but can never place, modify or close trades or withdraw funds. We encrypt it before storing it, and you can disconnect it anytime.' },
+  { q: 'How does MetaTrader sync work?', a: 'Add your MT4 or MT5 account and enter its investor (read-only) password. We import your full closed-trade history, then keep it updated automatically every few hours — nothing to install, and your PC can be off.' },
+  { q: 'Is FinhubKH Journal free?', a: 'Yes. Create an account and start journaling at no cost. Your data is private to your account.' },
   { q: 'Can I use multiple accounts?', a: 'Yes. Add each MT4 or MT5 account with its own investor password and filter the journal by account.' },
   { q: 'Is my data shared publicly?', a: 'By default, no — trades and stats are private. If you publish a trading account in Settings, anyone with the share link can view that account’s stats and trade history (notes stay private), and it may appear on the public leaderboard. You can unpublish or regenerate the link anytime.' },
+  { q: 'What is SIAC?', a: 'SIAC is the Securities Investors Association of Cambodia — an association focused on securities trading education (including forex and digital assets), member representation, and collaboration with regulators such as SERC. Learn more at siac.org.kh.' },
+  { q: 'What is SIAC Eligibility in the journal?', a: 'FinhubKH Journal auto-checks Master or EA capital-protection rules from your trade history — history length, daily and overall loss, drawdown, risk per trade, plus streak control (Master) or a performance report (EA). Status shows Eligible, Open items, or Building history.' },
 ];
 
 export const FAQS = SIAC_ENABLED
   ? ALL_FAQS
   : ALL_FAQS.filter((f) => !f.q.includes('SIAC'));
+
+/** Short trust line under the hero buttons: the answer to the investor-password worry. */
+export const HERO_TRUST = ['Read-only investor password', 'Encrypted before storage', 'Cannot place trades'];
 
 const ALL_TICKER_ITEMS = ['MT5 auto-sync', 'SIAC Cambodia', 'Pre-trade checklist', 'Equity analytics', 'Multi-account', 'CSV export'];
 
@@ -140,6 +145,7 @@ export const TICKER_ITEMS = SIAC_ENABLED
   ? ALL_TICKER_ITEMS
   : ALL_TICKER_ITEMS.filter((t) => !t.includes('SIAC'));
 
+/** Used only by the retired classic landing page (src/pages/LandingPage.jsx). */
 export const STAT_TILES = [
   { v: '58%', l: 'Avg win rate tracked' },
   { v: '1.7x', l: 'Profit factor visibility' },
@@ -154,24 +160,32 @@ export const MOCK_TRADES = [
   { sym: 'EURUSD', r: '+1.5R', pnl: '+$180', res: 'win' },
 ];
 
+/** KPI tiles of the hero preview (sample numbers, not a real account). */
+export const MOCK_HERO_KPIS = [
+  { l: 'Net PnL', v: '+$4,218.60', sub: '212 closed trades', tone: 'good' },
+  { l: 'Win rate', v: '58%', sub: '123W · 89L', tone: 'accent' },
+  { l: 'Profit factor', v: '1.84', sub: 'Gross wins ÷ losses', tone: 'neutral' },
+  { l: 'Avg R', v: '+0.42R', sub: 'Per trade', tone: 'good' },
+];
+
 export const MOCK_STATS = [
   { l: 'Net PnL', v: '+$1,240', tone: 'good' },
   { l: 'Win rate', v: '62%', tone: 'accent' },
   { l: 'Profit factor', v: '1.84', tone: 'neutral' },
 ];
 
+export const MOCK_CALENDAR_MONTH = 'June 2026';
+
 /**
- * March 2026 sample, Monday-first: 2 leading blanks, then days 1–20.
- * tone: 'win' | 'loss' | 'win-soft' | 'loss-soft' | 'flat' | null (no trades).
+ * June 2026 sample, Monday-first (June 1 is a Monday, so no leading blanks): days 1–21.
+ * Weekends have no trades (FX is closed). tone: 'win' | 'loss' | 'win-soft' | 'loss-soft' | 'flat' | null.
  */
-export const MOCK_CALENDAR = [
-  { day: '', tone: null }, { day: '', tone: null },
-  { day: '1', tone: 'win' }, { day: '2', tone: 'loss' }, { day: '3', tone: 'win' }, { day: '4', tone: null },
-  { day: '5', tone: 'win-soft' }, { day: '6', tone: 'loss-soft' }, { day: '7', tone: null }, { day: '8', tone: 'win' },
-  { day: '9', tone: 'flat' }, { day: '10', tone: 'win' }, { day: '11', tone: null }, { day: '12', tone: 'loss' },
-  { day: '13', tone: 'win' }, { day: '14', tone: 'win-soft' }, { day: '15', tone: null }, { day: '16', tone: null },
-  { day: '17', tone: 'loss-soft' }, { day: '18', tone: 'win' }, { day: '19', tone: 'win' }, { day: '20', tone: null },
+const CAL_TONES = [
+  'win', 'loss', 'win', 'win-soft', 'loss-soft', null, null,
+  'win', 'flat', 'win', 'loss', 'win', null, null,
+  'win-soft', 'win', 'loss-soft', 'win', 'win', null, null,
 ];
+export const MOCK_CALENDAR = CAL_TONES.map((tone, i) => ({ day: String(i + 1), tone }));
 
 export const MOCK_CHECKLIST = {
   items: ['Market structure confirmed', 'Risk defined (1R)', 'News checked', 'Entry plan written'],

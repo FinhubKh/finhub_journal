@@ -1,28 +1,31 @@
 import { Link } from 'react-router-dom';
 import { useLeaderboard } from '../../../hooks/useLeaderboard';
 import { V2_BASE } from '../../../lib/basePath';
-import { fmtPnlStrict } from '../../../lib/format';
+import { landingTopTraders, leaderboardPnlText } from '../../../lib/leaderboardView';
 import Skeleton from '../../ui/Skeleton';
 import '../leaderboard/leaderboard.css';
 
-/** Top 10 published accounts (global, by net PnL), linking to the full leaderboard. */
+/**
+ * Top published accounts (global, by net PnL) as a landing teaser: profitable ones only, one per
+ * trader, amounts in USD. Links to the full leaderboard.
+ */
 export default function TopTraders() {
   const lb = useLeaderboard();
-  const top = lb.entries.slice(0, 10);
+  const top = landingTopTraders(lb.entries, 5);
 
   let body;
   if (lb.loading) {
     body = (
       <div aria-busy="true" aria-live="polite">
         <span className="sr-only">Loading top traders…</span>
-        <Skeleton height={610} />
+        <Skeleton height={310} />
       </div>
     );
   } else if (lb.error) body = <p className="v2-empty">Leaderboard is unavailable right now.</p>;
   else if (top.length === 0) body = <p className="v2-empty">No published accounts qualify yet. Be the first to publish and claim the top spot.</p>;
   else {
     body = (
-      <ol className="v2-glass ld-traders" aria-label="Top traders by net PnL">
+      <ol className="v2-glass ld-traders" aria-label="Top profitable traders by net PnL">
         {top.map((e) => (
           <li key={e.accountId} className="ld-trader">
             <span className="lb-rank" data-rank={e.displayRank <= 3 ? e.displayRank : undefined}>{e.displayRank}</span>
@@ -35,7 +38,7 @@ export default function TopTraders() {
               <span className="ld-trader__acct">{e.accountName}</span>
             </span>
             <span className="ld-trader__wr">{e.winRate}% WR</span>
-            <span className="ld-tone num" data-tone={e.totalPnl >= 0 ? 'good' : 'bad'}>{fmtPnlStrict(e.totalPnl, e.pnlDenomination)}</span>
+            <span className="ld-tone num" data-tone="good">{leaderboardPnlText(e)}</span>
           </li>
         ))}
       </ol>

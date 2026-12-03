@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuCircleCheck, LuPlus } from 'react-icons/lu';
+import { LuCircleCheck, LuMenu, LuPlus, LuShieldCheck, LuX } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
 import { ScrollReveal } from '../../../components/common/ScrollReveal';
 import SiacLogo from '../../../components/common/SiacLogo';
@@ -9,18 +9,17 @@ import { V2_BASE } from '../../../lib/basePath';
 import {
   FAQS,
   FEATURE_SECTIONS,
+  HERO_TRUST,
   INSTALL_STEPS,
   NAV_LINKS,
-  PLATFORM_TOOLS,
   SIAC_STEPS,
-  STAT_TILES,
-  STEPS,
   TICKER_ITEMS,
   landingCtas,
 } from '../../../lib/landingContent';
 import { SIAC_ENABLED } from '../../../lib/siacView';
-import { FeatureMock, MockAnalytics, MockSiacCard } from './LandingMocks';
+import { FeatureMock, MockHero, MockSiacCard } from './LandingMocks';
 import TopTraders from './TopTraders';
+import { IconButton } from '../../ui/IconButton';
 import ThemeToggle from '../../ui/ThemeToggle';
 import './landing.css';
 
@@ -53,6 +52,10 @@ export default function LandingPage() {
   const { isAuthenticated, isAdmin } = useAuth();
   const ctas = landingCtas({ isAuthenticated, isAdmin });
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const headerRef = useRef(null);
+  const menuBtnRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -61,9 +64,30 @@ export default function LandingPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Phone / tablet section menu: closes on Escape (focus back to its button) or a tap outside.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuBtnRef.current?.focus();
+    };
+    const onDown = (e) => {
+      if (!headerRef.current?.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [menuOpen]);
+
+  const closeMenu = () => setMenuOpen(false);
+
   return (
     <div className="ld">
-      <header className="ld-wrap ld-top" data-scrolled={scrolled || undefined}>
+      <header ref={headerRef} className="ld-wrap ld-top" data-scrolled={scrolled || undefined}>
         <div className="v2-glass ld-top__inner">
           <BrandLogo size="md" />
           <nav className="ld-nav" aria-label="Sections">
@@ -72,8 +96,24 @@ export default function LandingPage() {
           <div className="ld-ctas">
             <ThemeToggle />
             {ctas.header.map((c) => <Cta key={c.label} cta={c} className={c.secondary ? 'ld-hide-sm' : ''} />)}
+            <IconButton
+              ref={menuBtnRef}
+              label={menuOpen ? 'Close menu' : 'Open menu'}
+              className="ld-menu-btn"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {menuOpen ? <LuX aria-hidden="true" /> : <LuMenu aria-hidden="true" />}
+            </IconButton>
           </div>
         </div>
+        <nav id={menuId} className="v2-glass ld-menu" aria-label="Menu" hidden={!menuOpen}>
+          {NAV_LINKS.map((l) => <a key={l.href} href={l.href} onClick={closeMenu}>{l.label}</a>)}
+          {ctas.header.filter((c) => c.secondary).map((c) => (
+            <Link key={c.label} className="ld-menu__cta" to={to(c.path)} onClick={closeMenu}>{c.label}</Link>
+          ))}
+        </nav>
       </header>
 
       <main>
@@ -86,11 +126,12 @@ export default function LandingPage() {
             <div className="ld-hero__ctas">
               {ctas.hero.map((c) => <Cta key={c.label} cta={c} size="lg" />)}
             </div>
-            <p className="ld-hero__note">No credit card. Private by default.</p>
+            <ul className="ld-trust" aria-label="MetaTrader connection">
+              {HERO_TRUST.map((t) => <li key={t}><LuShieldCheck aria-hidden="true" />{t}</li>)}
+            </ul>
+            <p className="ld-hero__note">Free. No credit card. Private by default.</p>
           </div>
-          <div className="v2-glass ld-shot">
-            <img src="/image/heroSection.png" alt="FinhubKH Journal overview dashboard" width={3024} height={1964} decoding="async" fetchPriority="high" />
-          </div>
+          <MockHero />
         </section>
 
         <div className="ld-ticker" role="group" aria-label="Highlights">
@@ -101,32 +142,10 @@ export default function LandingPage() {
           </div>
         </div>
 
-        <TopTraders />
-
-        <section id="platform" className="ld-section">
-          <div className="ld-wrap">
-            <ScrollReveal className="ld-center">
-              <p className="ld-eyebrow">Meet FinhubKH Journal</p>
-              <h2 className="ld-h2">The one platform that lets you do it all</h2>
-              <p className="ld-lead">All the tools you need to journal, analyze, and improve — without spreadsheets or scattered notes.</p>
-            </ScrollReveal>
-            <div className="ld-grid2">
-              {PLATFORM_TOOLS.map((t, i) => (
-                <ScrollReveal key={t.title} delay={i * 100}>
-                  <article className="v2-glass ld-card">
-                    <div className="ld-card__bar" />
-                    <h3>{t.title}</h3>
-                    <p>{t.desc}</p>
-                  </article>
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        </section>
-
         <section id="features" className="ld-section">
           <div className="ld-wrap">
             <ScrollReveal className="ld-center">
+              <p className="ld-eyebrow">Meet FinhubKH Journal</p>
               <h2 className="ld-h2">Built for serious review sessions</h2>
               <p className="ld-lead">Deep dives into every part of the journal — the same tools you get inside the app.</p>
             </ScrollReveal>
@@ -188,26 +207,6 @@ export default function LandingPage() {
           </section>
         ) : null}
 
-        <section id="how-it-works" className="ld-section">
-          <div className="ld-wrap">
-            <ScrollReveal className="ld-center">
-              <h2 className="ld-h2">How it works</h2>
-              <p className="ld-lead">Up and running in minutes, not hours.</p>
-            </ScrollReveal>
-            <div className="ld-grid3">
-              {STEPS.map((s, i) => (
-                <ScrollReveal key={s.n} delay={i * 120}>
-                  <article className="v2-glass ld-card">
-                    <div className="ld-card__n">{s.n}</div>
-                    <h3>{s.title}</h3>
-                    <p>{s.desc}</p>
-                  </article>
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        </section>
-
         <section id="install" className="ld-section">
           <div className="ld-wrap">
             <ScrollReveal className="ld-center">
@@ -235,30 +234,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="ld-section">
-          <div className="ld-wrap">
-            <div className="v2-glass ld-band ld-split">
-              <ScrollReveal direction="left">
-                <h2 className="ld-h2">Stats that help you trade better</h2>
-                <p className="ld-lead">
-                  Review every session, tag your setups, and track growth over time. Get the insights you need to refine
-                  strategy and stay disciplined.
-                </p>
-                <div className="ld-tiles">
-                  {STAT_TILES.map((s) => (
-                    <div key={s.l} className="ld-tile">
-                      <div className="ld-tile__v">{s.v}</div>
-                      <div className="ld-tile__l">{s.l}</div>
-                    </div>
-                  ))}
-                </div>
-              </ScrollReveal>
-              <ScrollReveal direction="right" delay={150}>
-                <MockAnalytics />
-              </ScrollReveal>
-            </div>
-          </div>
-        </section>
+        <TopTraders />
 
         <section id="faq" className="ld-section">
           <div className="ld-wrap">
@@ -289,12 +265,10 @@ export default function LandingPage() {
           <p className="v2-dim ld-foot__tag">Private trading journal for FinhubKH traders.</p>
         </div>
         <nav className="ld-foot__links" aria-label="Footer">
-          <a href="#platform">Platform</a>
-          <a href="#features">Features</a>
-          {SIAC_ENABLED ? <a href="#siac">SIAC</a> : null}
-          <a href="#install">Install</a>
-          <a href="#faq">FAQ</a>
-          <Link to={to('/login')}>Sign in</Link>
+          {NAV_LINKS.map((l) => <a key={l.href} href={l.href}>{l.label}</a>)}
+          {/* /privacy is outside the v2 router: a plain link, full page load. */}
+          <a href="/privacy">Privacy</a>
+          {isAuthenticated ? null : <Link to={to('/login')}>Sign in</Link>}
         </nav>
       </footer>
     </div>

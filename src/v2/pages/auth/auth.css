@@ -33,6 +33,11 @@
 
 .au-welcome__title { margin-top: 32px; font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; }
 .au-welcome__text { margin-top: 10px; color: rgba(255, 255, 255, 0.9); font-size: var(--fs-sm); line-height: 1.6; }
+.au-safe { display: flex; gap: 12px; padding: 16px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: var(--r-inner); background: rgba(255, 255, 255, 0.08); }
+.au-safe > svg { flex-shrink: 0; width: 22px; height: 22px; }
+.au-safe__title { font-size: var(--fs-md); font-weight: 700; }
+.au-safe__text { margin-top: 4px; color: rgba(255, 255, 255, 0.9); font-size: var(--fs-sm); line-height: 1.55; }
+[data-theme="dark"] .au-safe__text { color: #fff; }
 .au-perks { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .au-perks li { display: flex; align-items: flex-start; gap: 10px; }
 .au-perks svg { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; }
@@ -57,6 +62,7 @@
 .au-welcome-back strong { color: var(--text); }
 .au-text-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .au-text-btn:hover { text-decoration: underline; }
+a.au-text-btn { text-decoration: none; }
 .au-foot { color: var(--faint); font-size: var(--fs-sm); text-align: center; }
 
 @media (max-width: 767px) {

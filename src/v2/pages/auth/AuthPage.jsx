@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { LuCircleCheck } from 'react-icons/lu';
+import { LuCircleCheck, LuShieldCheck } from 'react-icons/lu';
 import { BrandLogo } from '../../../components/BrandLogo';
 import TurnstileWidget from '../../../components/TurnstileWidget';
 import { useAuthForms } from '../../../hooks/useAuthForms';
@@ -14,8 +14,11 @@ import Seg from '../../ui/Seg';
 import ThemeToggle from '../../ui/ThemeToggle';
 import './auth.css';
 
+/** Google sign-in is not live yet: hidden rather than shown disabled. Flip when it is. */
+const GOOGLE_SIGN_IN_ENABLED = false;
+
 const MODES = [
-  { id: 'signin', label: 'Login' },
+  { id: 'signin', label: 'Sign in' },
   { id: 'signup', label: 'Sign up' },
 ];
 
@@ -29,11 +32,12 @@ const GOOGLE = (
 );
 
 function GoogleButton({ onClick }) {
+  if (!GOOGLE_SIGN_IN_ENABLED) return null;
   return (
     <>
-      <Button className="au-google" disabled onClick={onClick} aria-label="Continue with Google (coming soon)">
+      <Button className="au-google" onClick={onClick}>
         {GOOGLE}
-        Coming soon
+        Continue with Google
       </Button>
       <div className="au-divider">or</div>
     </>
@@ -44,6 +48,7 @@ export default function AuthPage() {
   const [searchParams] = useSearchParams();
   const f = useAuthForms({ initialMode: searchParams.get('mode') === 'signup' ? 'signup' : 'signin' });
   const rememberId = useId();
+  const signingUp = f.mode === 'signup' && !f.showReset;
 
   let title = f.mode === 'signup' ? 'Create your account' : 'Sign in';
   let sub = f.mode === 'signup' ? 'Start journaling in a minute.' : 'Sign in to your trading journal.';
@@ -63,15 +68,28 @@ export default function AuthPage() {
 
       <main className="au-main">
         <div className="v2-glass au-card">
-          <aside className="au-welcome" aria-hidden="true">
+          <aside className="au-welcome">
             <div>
               <BrandLogo size="lg" as="div" tone="onDark" />
-              <p className="au-welcome__title">Welcome</p>
-              <p className="au-welcome__text">Your trading journal is ready. Sign in and pick up where you left off.</p>
+              <p className="au-welcome__title">{signingUp ? 'Start your journal' : 'Welcome back'}</p>
+              <p className="au-welcome__text">
+                {signingUp
+                  ? 'Free, private by default, and ready in a minute.'
+                  : 'Your trading journal is ready. Pick up where you left off.'}
+              </p>
+            </div>
+            <div className="au-safe">
+              <LuShieldCheck aria-hidden="true" />
+              <div>
+                <p className="au-safe__title">Read-only MetaTrader sync</p>
+                <p className="au-safe__text">
+                  We only ask for your investor password. It can view history but can never place, modify or close trades.
+                </p>
+              </div>
             </div>
             <ul className="au-perks">
               {AUTH_PERKS.map((perk) => (
-                <li key={perk}><LuCircleCheck />{perk}</li>
+                <li key={perk}><LuCircleCheck aria-hidden="true" />{perk}</li>
               ))}
             </ul>
           </aside>
@@ -108,7 +126,7 @@ export default function AuthPage() {
                   Remember me
                 </label>
                 <Button variant="primary" size="lg" type="submit" className="au-submit" disabled={f.siLoading}>
-                  {f.siLoading ? 'Signing in…' : 'Login'}
+                  {f.siLoading ? 'Signing in…' : 'Sign in'}
                 </Button>
               </form>
             ) : null}
@@ -155,18 +173,14 @@ export default function AuthPage() {
 
             <p className="au-foot">
               {f.showReset ? (
-                <button type="button" className="au-text-btn" onClick={() => f.setShowReset(false)}>Back to login</button>
+                <button type="button" className="au-text-btn" onClick={() => f.setShowReset(false)}>Back to sign in</button>
               ) : f.mode === 'signin' ? (
-                <>
-                  No account?{' '}
-                  <button type="button" className="au-text-btn" onClick={() => f.setMode('signup')}>Sign up</button>
-                  {' · '}
-                  <button type="button" className="au-text-btn" onClick={() => f.setShowReset(true)}>Forgot password?</button>
-                </>
+                <button type="button" className="au-text-btn" onClick={() => f.setShowReset(true)}>Forgot password?</button>
               ) : (
                 <>
-                  Already have an account?{' '}
-                  <button type="button" className="au-text-btn" onClick={() => f.setMode('signin')}>Sign in</button>
+                  Your trades stay private unless you publish an account.{' '}
+                  {/* /privacy is outside the v2 router: a plain link, full page load. */}
+                  <a className="au-text-btn" href="/privacy">Privacy policy</a>
                 </>
               )}
             </p>

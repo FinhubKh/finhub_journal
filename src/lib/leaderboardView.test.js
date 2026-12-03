@@ -3,8 +3,10 @@ import {
   LEADERBOARD_MODES,
   LEADERBOARD_SORTS,
   formatLeaderboardPf,
+  landingTopTraders,
   leaderboardEmptyCopy,
   leaderboardLoadingLabel,
+  leaderboardPnlText,
   leaderboardSubtitle,
   pfSortValue,
   rankLeaderboard,
@@ -89,5 +91,39 @@ describe('copy', () => {
     expect(leaderboardLoadingLabel('teams')).toBe('Loading teams…');
     expect(leaderboardLoadingLabel('siac')).toBe('Loading SIAC rankings…');
     expect(leaderboardLoadingLabel('global')).toBe('Loading traders…');
+  });
+});
+
+describe('leaderboardPnlText', () => {
+  it('shows every account in USD so rows compare at a glance', () => {
+    expect(leaderboardPnlText({ totalPnl: 9980, pnlDenomination: 'cent' })).toBe('+$99.80');
+    expect(leaderboardPnlText({ totalPnl: -313.29, pnlDenomination: 'cent' })).toBe('-$3.13');
+    expect(leaderboardPnlText({ totalPnl: 148.33, pnlDenomination: 'usd' })).toBe('+$148.33');
+  });
+});
+
+describe('landingTopTraders', () => {
+  const row = (accountId, displayName, totalPnl, pnlDenomination = 'usd') => ({ accountId, displayName, totalPnl, pnlDenomination });
+
+  it('keeps only profitable accounts, one per trader, renumbered', () => {
+    const ranked = [
+      row('a1', 'oudewynn', 148.33),
+      row('b1', 'nXuu', 9980, 'cent'),
+      row('a2', 'OUDEWYNN', 120),
+      row('c1', 'holy', -313.29, 'cent'),
+      row('a3', 'oudewynn', -186.63),
+    ];
+    expect(landingTopTraders(ranked).map((e) => [e.accountId, e.displayRank])).toEqual([['a1', 1], ['b1', 2]]);
+  });
+
+  it('does not merge different people who kept the default name', () => {
+    const ranked = [row('x', 'Trader', 50), row('y', 'Trader', 40)];
+    expect(landingTopTraders(ranked).map((e) => e.accountId)).toEqual(['x', 'y']);
+  });
+
+  it('stops at the limit and tolerates no data', () => {
+    const ranked = Array.from({ length: 8 }, (_, i) => row(`id${i}`, `t${i}`, 100 - i));
+    expect(landingTopTraders(ranked, 5)).toHaveLength(5);
+    expect(landingTopTraders(undefined)).toEqual([]);
   });
 });

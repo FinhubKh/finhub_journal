@@ -1,4 +1,4 @@
-import { toUsdPnl } from './format.js';
+import { fmtPnlStrict, toUsdPnl } from './format.js';
 
 import { SIAC_ENABLED } from './siacView.js';
 import { TEAMS_ENABLED } from './teams.js';
@@ -52,6 +52,33 @@ export function rankLeaderboard(entries, { sort = 'pnl', siacOnly = false } = {}
     list.sort((a, b) => pnlUsd(b) - pnlUsd(a) || b.tradeCount - a.tradeCount);
   }
   return list.map((e, i) => ({ ...e, displayRank: i + 1 }));
+}
+
+/**
+ * Net PnL as public rankings show it: always in USD (cent accounts divided by 100), the unit the
+ * ranking itself compares in, so a cent account's ¢9980.00 never reads as more than $148.
+ */
+export function leaderboardPnlText(e) {
+  return fmtPnlStrict(toUsdPnl(e?.totalPnl, e?.pnlDenomination), 'usd');
+}
+
+/**
+ * Landing-page teaser from ranked entries: profitable accounts only, one per trader (by display
+ * name; the default name "Trader" is never merged, it is not one person), renumbered from 1.
+ */
+export function landingTopTraders(ranked, limit = 5) {
+  const seen = new Set();
+  const out = [];
+  for (const e of ranked || []) {
+    if (out.length >= limit) break;
+    if (toUsdPnl(e.totalPnl, e.pnlDenomination) <= 0) continue;
+    const name = String(e.displayName || '').trim().toLowerCase();
+    const key = name && name !== 'trader' ? `name:${name}` : `acct:${e.accountId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...e, displayRank: out.length + 1 });
+  }
+  return out;
 }
 
 export function leaderboardSubtitle(mode) {

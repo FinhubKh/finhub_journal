@@ -41,7 +41,7 @@ export default function PublicShell({ children }) {
           ) : (
             <>
               <Link className="v2-btn v2-btn--ghost v2-public__secondary" to={`${V2_BASE}/login`}>Sign in</Link>
-              <Link className="v2-btn v2-btn--primary" to={`${V2_BASE}/login`}>Open your journal</Link>
+              <Link className="v2-btn v2-btn--primary" to={`${V2_BASE}/login?mode=signup`}>Get started</Link>
             </>
           )}
         </nav>
