@@ -34,24 +34,15 @@
     { "source": "/v1/ai/performance/reports", "destination": "/api/v1/ai/performance/reports" },
     { "source": "/v1/ai/performance/chat/history", "destination": "/api/v1/ai/performance/chat/history" },
     { "source": "/v1/market/candles", "destination": "/api/v1/market-candles" },
-    { "source": "/v1/auth/signup", "destination": "/api/v1/auth-signup" },
-    { "source": "/v1/auth/reset", "destination": "/api/v1/auth-reset" },
-    { "source": "/v1/auth/signin", "destination": "/api/v1/auth-signin" },
-    { "source": "/v1/auth/refresh", "destination": "/api/v1/auth-refresh" },
+    { "source": "/v1/auth/signup", "destination": "/api/v1/auth?route=signup" },
+    { "source": "/v1/auth/reset", "destination": "/api/v1/auth?route=reset" },
+    { "source": "/v1/auth/signin", "destination": "/api/v1/auth?route=signin" },
+    { "source": "/v1/auth/refresh", "destination": "/api/v1/auth?route=refresh" },
     { "source": "/health", "destination": "/api/health" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/v1/auth-signup.js": {
-      "maxDuration": 15
-    },
-    "api/v1/auth-reset.js": {
-      "maxDuration": 15
-    },
-    "api/v1/auth-signin.js": {
-      "maxDuration": 15
-    },
-    "api/v1/auth-refresh.js": {
+    "api/v1/auth.js": {
       "maxDuration": 15
     },
     "api/v1/mt5-bridge.js": {
