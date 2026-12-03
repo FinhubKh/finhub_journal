@@ -4,6 +4,7 @@
  * Internal paths use the key `path` (relative to the app base); callers prefix them
  * with appPath() / V2_BASE.
  */
+import { adminAbsoluteUrl } from './adminHost.js';
 import { SIAC_ENABLED } from './siacView.js';
 
 // Page order. #install keeps its id (old links) but the section says "nothing to install".
@@ -187,6 +188,54 @@ const CAL_TONES = [
 ];
 export const MOCK_CALENDAR = CAL_TONES.map((tone, i) => ({ day: String(i + 1), tone }));
 
+/** Sample equity points for the landing hero desk chart. */
+export const MOCK_EQUITY = [9200, 9340, 9180, 9450, 9520, 9410, 9680, 9750, 9620, 9880, 10020, 9920, 10140, 10280, 10190, 10340, 10480, 10620, 10540, 10740];
+
+/** Day drill-down for the interactive hero calendar (keys = day numbers as strings). */
+export const MOCK_DAY_DETAILS = {
+  1: {
+    pnl: 240,
+    note: 'London open — waited for structure, took XAU once.',
+    trades: [{ sym: 'XAUUSD', pnl: '+$240', res: 'win', r: '+2.0R' }],
+  },
+  2: {
+    pnl: -120,
+    note: 'Chased NAS after news. Cut when plan broke.',
+    trades: [{ sym: 'NAS100', pnl: '-$120', res: 'loss', r: '-1.0R' }],
+  },
+  3: {
+    pnl: 180,
+    note: 'Clean EUR pullback. Risk capped at 1R.',
+    trades: [{ sym: 'EURUSD', pnl: '+$180', res: 'win', r: '+1.5R' }],
+  },
+  8: {
+    pnl: 310,
+    note: 'Two A+ setups only. Skipped the afternoon chop.',
+    trades: [
+      { sym: 'XAUUSD', pnl: '+$190', res: 'win', r: '+1.6R' },
+      { sym: 'GBPUSD', pnl: '+$120', res: 'win', r: '+1.0R' },
+    ],
+  },
+  12: {
+    pnl: -95,
+    note: 'Overtraded mid-session. Journal flag: stop after −1R.',
+    trades: [{ sym: 'US30', pnl: '-$95', res: 'loss', r: '-0.8R' }],
+  },
+  18: {
+    pnl: 420,
+    note: 'Best session this month — process first, size second.',
+    trades: [
+      { sym: 'XAUUSD', pnl: '+$260', res: 'win', r: '+2.2R' },
+      { sym: 'NAS100', pnl: '+$160', res: 'win', r: '+1.3R' },
+    ],
+  },
+  19: {
+    pnl: 155,
+    note: 'One trade. Hit checklist, walked away.',
+    trades: [{ sym: 'EURUSD', pnl: '+$155', res: 'win', r: '+1.3R' }],
+  },
+};
+
 export const MOCK_CHECKLIST = {
   items: ['Market structure confirmed', 'Risk defined (1R)', 'News checked', 'Entry plan written'],
   done: 3,
@@ -195,7 +244,12 @@ export const MOCK_CHECKLIST = {
 /**
  * Where each landing call to action goes (path relative to the app base) and its label.
  * `secondary` marks the outline / ghost button of a pair.
+ * Admin CTAs use `href` (absolute admin host in production) so journal never deep-links /admin.
  */
+function adminCta(label) {
+  return { href: adminAbsoluteUrl('/v2/admin'), label };
+}
+
 export function landingCtas({ isAuthenticated, isAdmin }) {
   if (!isAuthenticated) {
     return {
@@ -211,24 +265,25 @@ export function landingCtas({ isAuthenticated, isAdmin }) {
       final: { path: '/login?mode=signup', label: 'Get started free' },
     };
   }
-  const home = isAdmin ? '/admin' : '/dashboard';
   return {
     // Admins get both: the console first, the trader journal as the outline button.
     header: isAdmin
       ? [
           { path: '/dashboard', label: 'Open Journal', secondary: true },
-          { path: '/admin', label: 'Open Admin' },
+          adminCta('Open Admin'),
         ]
-      : [{ path: home, label: 'Open Journal' }],
+      : [{ path: '/dashboard', label: 'Open Journal' }],
     hero: isAdmin
       ? [
-          { path: '/admin', label: 'Open Admin' },
+          adminCta('Open Admin'),
           { path: '/dashboard', label: 'Open Journal', secondary: true },
         ]
-      : [{ path: home, label: 'Go to Journal' }],
+      : [{ path: '/dashboard', label: 'Go to Journal' }],
     install: isAdmin
-      ? { path: '/admin', label: 'Open Admin' }
+      ? adminCta('Open Admin')
       : { path: '/dashboard/accounts?add=1', label: 'Connect MetaTrader' },
-    final: { path: home, label: isAdmin ? 'Open Admin Panel' : 'Open your journal' },
+    final: isAdmin
+      ? adminCta('Open Admin Panel')
+      : { path: '/dashboard', label: 'Open your journal' },
   };
 }

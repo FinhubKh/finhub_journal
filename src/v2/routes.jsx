@@ -1,7 +1,12 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppDataProvider } from '../context/AppDataContext';
 import { BasePathProvider } from '../context/BasePathContext';
+import {
+  adminAbsoluteUrl,
+  isAdminHost,
+  shouldRedirectAdminOffJournal,
+} from '../lib/adminHost';
 import { V2_BASE } from '../lib/basePath';
 import { AdminRoute, GuestRoute, ProtectedRoute } from '../routes/guards';
 import V2ErrorBoundary from './ErrorBoundary';
@@ -9,6 +14,7 @@ import useDocumentScroll from './lib/useDocumentScroll';
 import V2Root from './V2Root';
 import PublicShell from './shell/PublicShell';
 import Spinner from './ui/Spinner';
+import { V2_ADMIN } from './shell/nav';
 
 const V2Dashboard = lazy(() => import('./V2Dashboard'));
 const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
@@ -41,32 +47,65 @@ function Bare({ children }) {
   );
 }
 
+/** Journal host: bounce /v2/admin* to admin.finhubkh.com. */
+function JournalAdminRedirect() {
+  const { pathname, search, hash } = useLocation();
+  useEffect(() => {
+    window.location.replace(adminAbsoluteUrl(`${pathname}${search}${hash}`));
+  }, [pathname, search, hash]);
+  return <Spinner />;
+}
+
+function AdminHostRoutes() {
+  return (
+    <Routes>
+      <Route path="login" element={<GuestRoute fallback={<Spinner />}><Bare><AuthPage /></Bare></GuestRoute>} />
+      <Route
+        path="admin/:section?"
+        element={<AdminRoute fallback={<Spinner />}><AdminFrame><AdminPage /></AdminFrame></AdminRoute>}
+      />
+      <Route path="*" element={<Navigate to={V2_ADMIN} replace />} />
+    </Routes>
+  );
+}
+
+function JournalHostRoutes() {
+  const bounceAdmin = shouldRedirectAdminOffJournal();
+  return (
+    <Routes>
+      <Route index element={<Bare><LandingPage /></Bare>} />
+      <Route path="login" element={<GuestRoute fallback={<Spinner />}><Bare><AuthPage /></Bare></GuestRoute>} />
+      <Route path="leaderboard" element={<PublicShell><LeaderboardPage /></PublicShell>} />
+      <Route path="share/:token" element={<PublicShell><SharedAccountPage /></PublicShell>} />
+      <Route path="share/backtest/:token" element={<PublicShell><SharedBacktestPage /></PublicShell>} />
+      <Route
+        path="dashboard/*"
+        element={(
+          <ProtectedRoute fallback={<Spinner />}>
+            <AppDataProvider>
+              <V2Dashboard />
+            </AppDataProvider>
+          </ProtectedRoute>
+        )}
+      />
+      {bounceAdmin ? (
+        <Route path="admin/*" element={<JournalAdminRedirect />} />
+      ) : (
+        <Route
+          path="admin/:section?"
+          element={<AdminRoute fallback={<Spinner />}><AdminFrame><AdminPage /></AdminFrame></AdminRoute>}
+        />
+      )}
+      <Route path="*" element={<Navigate to={V2_BASE} replace />} />
+    </Routes>
+  );
+}
+
 export default function V2Routes() {
   return (
     <BasePathProvider base={V2_BASE}>
       <V2Root>
-        <Routes>
-          <Route index element={<Bare><LandingPage /></Bare>} />
-          <Route path="login" element={<GuestRoute fallback={<Spinner />}><Bare><AuthPage /></Bare></GuestRoute>} />
-          <Route path="leaderboard" element={<PublicShell><LeaderboardPage /></PublicShell>} />
-          <Route path="share/:token" element={<PublicShell><SharedAccountPage /></PublicShell>} />
-          <Route path="share/backtest/:token" element={<PublicShell><SharedBacktestPage /></PublicShell>} />
-          <Route
-            path="dashboard/*"
-            element={(
-              <ProtectedRoute fallback={<Spinner />}>
-                <AppDataProvider>
-                  <V2Dashboard />
-                </AppDataProvider>
-              </ProtectedRoute>
-            )}
-          />
-          <Route
-            path="admin/:section?"
-            element={<AdminRoute fallback={<Spinner />}><AdminFrame><AdminPage /></AdminFrame></AdminRoute>}
-          />
-          <Route path="*" element={<Navigate to={V2_BASE} replace />} />
-        </Routes>
+        {isAdminHost() ? <AdminHostRoutes /> : <JournalHostRoutes />}
       </V2Root>
     </BasePathProvider>
   );

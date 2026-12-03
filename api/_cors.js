@@ -4,6 +4,7 @@
 
 const ALLOWED_ORIGINS = new Set([
   'https://journal.finhubkh.com',
+  'https://admin.finhubkh.com',
   'https://finhubjournal.vercel.app',
   'http://localhost:5173',
   'http://localhost:4173',

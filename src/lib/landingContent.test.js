@@ -78,15 +78,15 @@ describe('landingCtas', () => {
     expect(t.final).toEqual({ path: '/dashboard', label: 'Open your journal' });
 
     const a = landingCtas({ isAuthenticated: true, isAdmin: true });
-    expect(a.header).toEqual([
-      { path: '/dashboard', label: 'Open Journal', secondary: true },
-      { path: '/admin', label: 'Open Admin' },
-    ]);
-    expect(a.hero).toEqual([
-      { path: '/admin', label: 'Open Admin' },
-      { path: '/dashboard', label: 'Open Journal', secondary: true },
-    ]);
-    expect(a.install).toEqual({ path: '/admin', label: 'Open Admin' });
-    expect(a.final).toEqual({ path: '/admin', label: 'Open Admin Panel' });
+    expect(a.header[0]).toEqual({ path: '/dashboard', label: 'Open Journal', secondary: true });
+    expect(a.header[1]).toMatchObject({ label: 'Open Admin' });
+    expect(a.header[1].href).toMatch(/\/v2\/admin$/);
+    expect(a.hero[0]).toMatchObject({ label: 'Open Admin' });
+    expect(a.hero[0].href).toMatch(/\/v2\/admin$/);
+    expect(a.hero[1]).toEqual({ path: '/dashboard', label: 'Open Journal', secondary: true });
+    expect(a.install).toMatchObject({ label: 'Open Admin' });
+    expect(a.install.href).toMatch(/\/v2\/admin$/);
+    expect(a.final).toMatchObject({ label: 'Open Admin Panel' });
+    expect(a.final.href).toMatch(/\/v2\/admin$/);
   });
 });

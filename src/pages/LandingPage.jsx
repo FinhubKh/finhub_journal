@@ -26,6 +26,13 @@ import {
 } from '../lib/landingContent';
 import { SIAC_ENABLED } from '../lib/siacView';
 
+/** Landing CTA: `href` for absolute admin links, else in-app `path`. */
+function CtaLink({ cta, className, children }) {
+  const appPath = useAppPath();
+  if (cta.href) return <a href={cta.href} className={className}>{children ?? cta.label}</a>;
+  return <Link to={appPath(cta.path)} className={className}>{children ?? cta.label}</Link>;
+}
+
 const STAT_TONE_CLASS = {
   good: 'text-emerald-600 dark:text-emerald-400',
   accent: 'text-violet-600 dark:text-violet-400',
@@ -257,7 +264,7 @@ export default function LandingPage() {
           </nav>
           <div className="flex items-center gap-2">
             {ctas.header.map((c) => (
-              <Link key={c.label} to={appPath(c.path)} className={c.secondary ? `${btnOutline} hidden sm:inline-flex` : btnPrimary}>{c.label}</Link>
+              <CtaLink key={c.label} cta={c} className={c.secondary ? `${btnOutline} hidden sm:inline-flex` : btnPrimary} />
             ))}
           </div>
         </div>
@@ -278,7 +285,7 @@ export default function LandingPage() {
             </p>
             <div className="landing-hero-in landing-hero-in-d2 mt-8 flex flex-wrap gap-3">
               {ctas.hero.map((c) => (
-                <Link key={c.label} to={appPath(c.path)} className={c.secondary ? `${btnOutline} px-8 py-3.5 text-[15px]` : btnPrimaryLg}>{c.label}</Link>
+                <CtaLink key={c.label} cta={c} className={c.secondary ? `${btnOutline} px-8 py-3.5 text-[15px]` : btnPrimaryLg} />
               ))}
             </div>
             <p className="landing-hero-in landing-hero-in-d3 mt-4 text-sm text-zinc-400 dark:text-zinc-500">No credit card. Private by default.</p>
@@ -478,9 +485,7 @@ export default function LandingPage() {
           </div>
 
           <ScrollReveal delay={80} className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link to={appPath(ctas.install.path)} className={btnPrimaryLg}>
-              {ctas.install.label}
-            </Link>
+            <CtaLink cta={ctas.install} className={btnPrimaryLg} />
             <a href="#faq" className={`${btnOutline} px-8 py-3.5 text-[15px]`}>
               Read FAQ
             </a>
@@ -542,9 +547,7 @@ export default function LandingPage() {
           <p className="mx-auto mt-4 max-w-xl text-lg text-violet-100">
             The one journal that brings logging, analytics, and discipline together. Get started today.
           </p>
-          <Link to={appPath(ctas.final.path)} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50">
-            {ctas.final.label}
-          </Link>
+          <CtaLink cta={ctas.final} className="mt-8 inline-flex rounded-xl bg-white px-8 py-3.5 text-[15px] font-semibold text-violet-700 transition hover:bg-violet-50" />
           </div>
         </ScrollReveal>
       </section>

@@ -2,6 +2,18 @@
 
 Trading journal for MT4/MT5 traders. React 19 + Vite frontend, Supabase for auth and data, Vercel serverless functions for the API.
 
+## Hosts
+- **Journal (traders):** `https://journal.finhubkh.com`
+- **Admin console:** `https://admin.finhubkh.com` (same Vercel project + build; host-based routing)
+
+### Attach `admin.finhubkh.com` (one-time)
+1. Vercel → journal project → **Domains** → add `admin.finhubkh.com`
+2. DNS (Cloudflare or your registrar): CNAME `admin` → the Vercel target shown in the Domains UI (or A/ALIAS as Vercel instructs)
+3. Cloudflare Turnstile dashboard: allow hostname `admin.finhubkh.com` (also listed in `TURNSTILE_HOSTNAMES`)
+4. Deploy once so CORS includes `https://admin.finhubkh.com`
+
+Local: journal + admin both work on `localhost`. Force admin-only routes with `?adminHost=1` (persists for the tab via sessionStorage). Clear with `?adminHost=0`.
+
 ## Run
 ```bash
 cp .env.example .env   # fill in Supabase + API keys

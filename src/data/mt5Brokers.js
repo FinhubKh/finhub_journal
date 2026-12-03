@@ -154,7 +154,7 @@ export const MT5_BROKERS = [
     id: 'alphagold',
     name: 'Alpha Gold Futures',
     region: 'Cambodia',
-    logo: brokerLogo('alphagold'),
+    logo: brokerLogo('alphagold', 'png'),
     pinned: true,
     pinRank: 50,
     allowCustomServer: true,
@@ -165,7 +165,7 @@ export const MT5_BROKERS = [
     id: 'bfx',
     name: 'BFX Capital',
     region: 'Cambodia',
-    logo: brokerLogo('bfx'),
+    logo: brokerLogo('bfx', 'png'),
     pinned: true,
     pinRank: 60,
     allowCustomServer: true,
@@ -176,7 +176,7 @@ export const MT5_BROKERS = [
     id: 'brokerjet',
     name: 'Broker Jet',
     region: 'Cambodia',
-    logo: brokerLogo('brokerjet'),
+    logo: brokerLogo('brokerjet', 'png'),
     pinned: true,
     pinRank: 70,
     allowCustomServer: true,
@@ -187,7 +187,7 @@ export const MT5_BROKERS = [
     id: 'xaumerlion',
     name: 'XAU Merlion Financial',
     region: 'Cambodia',
-    logo: brokerLogo('xaumerlion'),
+    logo: brokerLogo('xaumerlion', 'png'),
     pinned: true,
     pinRank: 80,
     allowCustomServer: true,
@@ -198,7 +198,7 @@ export const MT5_BROKERS = [
     id: 'tridentpro',
     name: 'TridentPro Future',
     region: 'Cambodia',
-    logo: brokerLogo('tridentpro'),
+    logo: brokerLogo('tridentpro', 'png'),
     pinned: true,
     pinRank: 90,
     allowCustomServer: true,
@@ -209,7 +209,7 @@ export const MT5_BROKERS = [
     id: 'pplink',
     name: 'PP Link Securities',
     region: 'Cambodia',
-    logo: brokerLogo('pplink'),
+    logo: brokerLogo('pplink', 'png'),
     pinned: true,
     pinRank: 100,
     allowCustomServer: true,
@@ -220,7 +220,7 @@ export const MT5_BROKERS = [
     id: 'yai',
     name: 'YAI Trading',
     region: 'Cambodia',
-    logo: brokerLogo('yai'),
+    logo: brokerLogo('yai', 'png'),
     pinned: true,
     pinRank: 110,
     allowCustomServer: true,
@@ -233,7 +233,7 @@ export const MT5_BROKERS = [
     id: 'exness',
     name: 'Exness',
     region: 'Global',
-    logo: brokerLogo('exness'),
+    logo: brokerLogo('exness', 'png'),
     pinned: true,
     pinRank: 200,
     allowCustomServer: true,
@@ -244,7 +244,7 @@ export const MT5_BROKERS = [
     id: 'xm',
     name: 'XM',
     region: 'Global',
-    logo: brokerLogo('xm'),
+    logo: brokerLogo('xm', 'png'),
     pinned: true,
     pinRank: 210,
     allowCustomServer: true,
@@ -255,7 +255,7 @@ export const MT5_BROKERS = [
     id: 'icmarkets',
     name: 'IC Markets',
     region: 'Global',
-    logo: brokerLogo('icmarkets'),
+    logo: brokerLogo('icmarkets', 'png'),
     pinned: true,
     pinRank: 220,
     allowCustomServer: true,
@@ -306,7 +306,7 @@ export const MT5_BROKERS = [
     id: 'pepperstone',
     name: 'Pepperstone',
     region: 'Global',
-    logo: brokerLogo('pepperstone'),
+    logo: brokerLogo('pepperstone', 'png'),
     allowCustomServer: true,
     // Company directory nodes are EdgeNN (not "Pepperstone-Live" / "Pepperstone-MT5-Live").
     servers: [
@@ -345,7 +345,7 @@ export const MT5_BROKERS = [
     id: 'fbs',
     name: 'FBS',
     region: 'Global',
-    logo: brokerLogo('fbs'),
+    logo: brokerLogo('fbs', 'png'),
     allowCustomServer: true,
     servers: [
       { name: 'FBS-Real', type: 'live' },
@@ -362,7 +362,7 @@ export const MT5_BROKERS = [
     id: 'roboforex',
     name: 'RoboForex',
     region: 'Global',
-    logo: brokerLogo('roboforex'),
+    logo: brokerLogo('roboforex', 'png'),
     allowCustomServer: true,
     servers: [
       ...live([
@@ -415,7 +415,7 @@ export const MT5_BROKERS = [
     id: 'tickmill',
     name: 'Tickmill',
     region: 'Global',
-    logo: brokerLogo('tickmill'),
+    logo: brokerLogo('tickmill', 'png'),
     allowCustomServer: true,
     servers: [
       ...live([
@@ -454,7 +454,7 @@ export const MT5_BROKERS = [
     id: 'fxpro',
     name: 'FxPro',
     region: 'Global',
-    logo: brokerLogo('fxpro'),
+    logo: brokerLogo('fxpro', 'png'),
     allowCustomServer: true,
     servers: [
       ...live([
@@ -484,7 +484,7 @@ export const MT5_BROKERS = [
     id: 'fusionmarkets',
     name: 'Fusion Markets',
     region: 'Global',
-    logo: brokerLogo('fusionmarkets'),
+    logo: brokerLogo('fusionmarkets', 'png'),
     allowCustomServer: true,
     servers: live(['FusionMarketsAU-Live', 'GlobalPrime-Live', 'GlobalPrime-Trade']),
     serversMt4: [
@@ -496,7 +496,7 @@ export const MT5_BROKERS = [
     id: 'litefinance',
     name: 'LiteFinance',
     region: 'Global',
-    logo: brokerLogo('litefinance'),
+    logo: brokerLogo('litefinance', 'png'),
     allowCustomServer: true,
     servers: [
       ...live([
@@ -533,7 +533,7 @@ export const MT5_BROKERS = [
     id: 'alpari',
     name: 'Alpari',
     region: 'Global',
-    logo: brokerLogo('alpari'),
+    logo: brokerLogo('alpari', 'png'),
     allowCustomServer: true,
     servers: [
       ...live(['Alpari-MT5']),
@@ -556,7 +556,7 @@ export const MT5_BROKERS = [
     id: 'forextime',
     name: 'ForexTime / FXTM',
     region: 'Global',
-    logo: brokerLogo('forextime'),
+    logo: brokerLogo('forextime', 'png'),
     allowCustomServer: true,
     servers: [
       ...live([

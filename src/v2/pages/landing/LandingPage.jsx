@@ -16,6 +16,7 @@ import {
   TICKER_ITEMS,
   landingCtas,
 } from '../../../lib/landingContent';
+import { listMt5BrokersSorted, OTHER_BROKER_ID } from '../../../data/mt5Brokers';
 import { SIAC_ENABLED } from '../../../lib/siacView';
 import { FeatureMock, MockHero, MockSiacCard } from './LandingMocks';
 import TopTraders from './TopTraders';
@@ -25,10 +26,22 @@ import './landing.css';
 
 const to = (path) => `${V2_BASE}${path}`;
 
+const SUPPORTED_BROKERS = listMt5BrokersSorted().filter(
+  (b) => b.id !== OTHER_BROKER_ID && b.logo,
+);
+
 function Cta({ cta, size = 'md', className = '' }) {
   const variant = cta.secondary ? 'ghost' : 'primary';
+  const classNameFull = `v2-btn v2-btn--${variant}${size === 'lg' ? ' v2-btn--lg' : ''} ${className}`;
+  if (cta.href) {
+    return (
+      <a className={classNameFull} href={cta.href}>
+        {cta.label}
+      </a>
+    );
+  }
   return (
-    <Link className={`v2-btn v2-btn--${variant}${size === 'lg' ? ' v2-btn--lg' : ''} ${className}`} to={to(cta.path)}>
+    <Link className={classNameFull} to={to(cta.path)}>
       {cta.label}
     </Link>
   );
@@ -110,18 +123,20 @@ export default function LandingPage() {
         </div>
         <nav id={menuId} className="v2-glass ld-menu" aria-label="Menu" hidden={!menuOpen}>
           {NAV_LINKS.map((l) => <a key={l.href} href={l.href} onClick={closeMenu}>{l.label}</a>)}
-          {ctas.header.filter((c) => c.secondary).map((c) => (
+          {ctas.header.filter((c) => c.secondary).map((c) => (c.href ? (
+            <a key={c.label} className="ld-menu__cta" href={c.href}>{c.label}</a>
+          ) : (
             <Link key={c.label} className="ld-menu__cta" to={to(c.path)} onClick={closeMenu}>{c.label}</Link>
-          ))}
+          )))}
         </nav>
       </header>
 
       <main>
         <section className="ld-wrap ld-hero">
           <div>
-            <h1 className="ld-h1">Everything you need to <em>trade better.</em></h1>
+            <h1 className="ld-h1">Your MT5 trades,<br />journaled automatically.</h1>
             <p className="ld-hero__sub">
-              One platform for journaling, analytics, calendar review, and MT5 sync. Stop guessing. Start improving with data.
+              Sync closed trades with a read-only investor password, then review them with analytics, a calendar, and a pre-session checklist.
             </p>
             <div className="ld-hero__ctas">
               {ctas.hero.map((c) => <Cta key={c.label} cta={c} size="lg" />)}
@@ -142,12 +157,39 @@ export default function LandingPage() {
           </div>
         </div>
 
+        <section className="ld-section ld-section--tight" aria-labelledby="ld-brokers-heading">
+          <div className="ld-wrap">
+            <ScrollReveal className="ld-center">
+              <p className="ld-eyebrow">Brokers</p>
+              <h2 id="ld-brokers-heading" className="ld-h2">Works with the brokers you already use</h2>
+              <p className="ld-lead">
+                Pick your broker and server when you connect — or type a custom server if yours isn&apos;t listed.
+              </p>
+            </ScrollReveal>
+            <ul className="ld-brokers">
+              {SUPPORTED_BROKERS.map((b) => (
+                <li key={b.id} className="ld-broker">
+                  <img
+                    src={b.logo}
+                    alt=""
+                    width={48}
+                    height={48}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <span>{b.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         <section id="features" className="ld-section">
           <div className="ld-wrap">
             <ScrollReveal className="ld-center">
               <p className="ld-eyebrow">Meet FinhubKH Journal</p>
               <h2 className="ld-h2">Built for serious review sessions</h2>
-              <p className="ld-lead">Deep dives into every part of the journal — the same tools you get inside the app.</p>
+              <p className="ld-lead">The same tools you get inside the app.</p>
             </ScrollReveal>
             <div className="ld-features">
               {FEATURE_SECTIONS.map((f) => (
@@ -213,7 +255,7 @@ export default function LandingPage() {
               <p className="ld-eyebrow">MT4 &amp; MT5 sync</p>
               <h2 className="ld-h2">Connect with your investor password</h2>
               <p className="ld-lead">
-                Free, read-only sync — nothing to install. An investor password can view history but can never place or modify trades.
+                Read-only sync — nothing to install. An investor password can view history but cannot place or modify trades.
               </p>
             </ScrollReveal>
             <div className="ld-grid4">
@@ -251,9 +293,13 @@ export default function LandingPage() {
         <section className="ld-wrap">
           <ScrollReveal direction="scale">
             <div className="ld-final">
-              <h2 className="ld-h2">Ready to become a more disciplined trader?</h2>
-              <p>The one journal that brings logging, analytics, and discipline together. Get started today.</p>
-              <Link className="ld-white" to={to(ctas.final.path)}>{ctas.final.label}</Link>
+              <h2 className="ld-h2">Start journaling your trades</h2>
+              <p>Connect MetaTrader, sync history, and review from one place.</p>
+              {ctas.final.href ? (
+                <a className="ld-final__cta" href={ctas.final.href}>{ctas.final.label}</a>
+              ) : (
+                <Link className="ld-final__cta" to={to(ctas.final.path)}>{ctas.final.label}</Link>
+              )}
             </div>
           </ScrollReveal>
         </section>

@@ -20,9 +20,13 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!session?.user?.id) {
       setProfile(null);
-      return;
+      setProfileLoading(false);
+      return undefined;
     }
     let cancelled = false;
+    // Drop any previous user's profile immediately so GuestRoute cannot redirect
+    // with a stale isAdmin=false before the fetch effect flips profileLoading.
+    setProfile(null);
     setProfileLoading(true);
     fetchMyProfile()
       .then((p) => { if (!cancelled) setProfile(p); })
