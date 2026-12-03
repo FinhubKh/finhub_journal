@@ -8,11 +8,13 @@ const SRC = join(dirname(HERE), '..');
 const V2 = join(SRC, 'v2');
 
 /**
- * Classic components v2 may still import: brand marks and a behaviour wrapper, shared on purpose
- * so the logos and the scroll reveal stay identical in both designs. No page UI.
+ * Classic components v2 may still import: brand marks and behaviour wrappers, shared on purpose
+ * so the logos, the scroll reveal and the Cloudflare Turnstile bot check (one implementation of a
+ * security control, not two) stay identical in both designs. No page UI.
  */
 const ALLOWED_COMPONENTS = [
   'components/BrandLogo.jsx',
+  'components/TurnstileWidget.jsx',
   'components/common/ScrollReveal.jsx',
   'components/common/SiacLogo.jsx',
 ];
