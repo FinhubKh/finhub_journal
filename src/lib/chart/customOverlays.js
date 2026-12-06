@@ -51,6 +51,37 @@ function positionFigures(side, { coordinates, overlay }) {
 
 export const CUSTOM_OVERLAYS = [
   {
+    name: 'rect',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    createPointFigures: ({ coordinates }) => {
+      if (coordinates.length < 2) return [];
+      const [a, b] = coordinates;
+      return [{
+        type: 'rect',
+        attrs: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) },
+        styles: { style: 'stroke_fill' },
+      }];
+    },
+  },
+  {
+    name: 'circle',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    createPointFigures: ({ coordinates }) => {
+      if (coordinates.length < 2) return [];
+      const [a, b] = coordinates;
+      return [{ type: 'circle', attrs: { x: a.x, y: a.y, r: Math.hypot(b.x - a.x, b.y - a.y) }, styles: { style: 'stroke_fill' } }];
+    },
+  },
+  {
+    name: 'text',
+    totalStep: 2,
+    needDefaultPointFigure: true,
+    createPointFigures: ({ coordinates, overlay }) =>
+      coordinates.length < 1 ? [] : [{ type: 'text', attrs: { x: coordinates[0].x, y: coordinates[0].y, text: String(overlay.extendData || 'Text'), align: 'left', baseline: 'bottom' }, styles: { backgroundColor: 'transparent', size: 14 } }],
+  },
+  {
     name: 'arrow',
     totalStep: 3,
     needDefaultPointFigure: true,

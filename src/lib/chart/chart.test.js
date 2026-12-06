@@ -111,3 +111,19 @@ describe('drawing limit', () => {
     expect(countStoredDrawings(storage, 'u', 'XAUUSD')).toBe(2);
   });
 });
+
+import { readFileSync } from 'node:fs';
+
+// KLineChart v10 ships only these built-in overlays; anything else in the toolbar must be custom.
+const BUILTIN = ['fibonacciLine', 'horizontalRayLine', 'horizontalSegment', 'horizontalStraightLine', 'parallelStraightLine', 'priceChannelLine', 'priceLine', 'rayLine', 'segment', 'straightLine', 'verticalRayLine', 'verticalSegment', 'verticalStraightLine', 'simpleAnnotation', 'simpleTag', 'brush'];
+
+describe('toolbar tools exist', () => {
+  it('every tool offered is built in or registered as custom', () => {
+    const page = readFileSync(new URL('../../v2/pages/chart/ChartPage.jsx', import.meta.url), 'utf8');
+    const custom = [...readFileSync(new URL('./customOverlays.js', import.meta.url), 'utf8').matchAll(/^\s{4}name: '(\w+)'/gm)].map((m) => m[1]);
+    const tools = [...page.matchAll(/\['(\w+)', '[^']+'\]/g)].map((m) => m[1]);
+    expect(tools.length).toBeGreaterThan(20);
+    const missing = tools.filter((n) => !BUILTIN.includes(n) && !custom.includes(n));
+    expect(missing).toEqual([]);
+  });
+});

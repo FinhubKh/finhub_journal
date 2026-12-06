@@ -340,12 +340,14 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         setHiddenState(false);
       }
       setActiveTool(name);
-      chart.createOverlay({
+      const id = chart.createOverlay({
         name,
         mode: live.current.magnet ? 'weak_magnet' : 'normal',
         extendData: TEXT_TOOLS.has(name) ? 'Text' : undefined,
         ...handlers(),
       });
+      // An unknown tool name returns null: do not leave the toolbar waiting for clicks.
+      if (!id) setActiveTool(null);
     },
     [handlers],
   );

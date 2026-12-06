@@ -21,9 +21,9 @@ const TOOL_GROUPS = [
   ] },
   { id: 'fib', label: 'Fibonacci', icon: <LuRuler />, tools: [['fibonacciLine', 'Fib retracement'], ['fibExtension', 'Fib extension']] },
   { id: 'shapes', label: 'Shapes', icon: <LuSquare />, tools: [
-    ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'], ['polygon', 'Polygon'], ['arc', 'Arc'],
+    ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'],
   ] },
-  { id: 'brush', label: 'Brush', icon: <LuPencil />, tools: [['brush', 'Brush'], ['path', 'Path']] },
+  { id: 'brush', label: 'Brush', icon: <LuPencil />, tools: [['brush', 'Brush']] },
   { id: 'text', label: 'Annotation', icon: <LuType />, tools: [['text', 'Text'], ['simpleAnnotation', 'Annotation'], ['simpleTag', 'Tag']] },
   { id: 'measure', label: 'Position & measure', icon: <LuArrowUpRight />, tools: [
     ['longPosition', 'Long position'], ['shortPosition', 'Short position'], ['priceRange', 'Price range'], ['dateRange', 'Date range'], ['measure', 'Measure'],
@@ -51,6 +51,8 @@ export default function ChartPage() {
   const [symbolId, setSymbolId] = useState(initial.symbol);
   const [tfId, setTfId] = useState(initial.tf);
   const [full, setFull] = useState(false);
+  const [openGroup, setOpenGroup] = useState(null);
+  const bodyRef = useRef(null);
   const containerRef = useRef(null);
   const { isDark } = useTheme();
   const tokens = useChartTokens();
@@ -63,6 +65,20 @@ export default function ChartPage() {
     url.searchParams.set('tf', tfId);
     window.history.replaceState(null, '', url);
   }, [symbolId, tfId]);
+
+  useEffect(() => {
+    if (!openGroup) return undefined;
+    const onDown = (e) => {
+      if (!e.target.closest?.('.kc__fly, .kc__tools')) setOpenGroup(null);
+    };
+    const onKey = (e) => e.key === 'Escape' && setOpenGroup(null);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openGroup]);
 
   useEffect(() => {
     if (!full) return undefined;
@@ -109,15 +125,20 @@ export default function ChartPage() {
           {full ? <LuMinimize2 /> : <LuMaximize2 />}
         </IconButton>
       </div>
-      <div className="kc__body">
+      <div className="kc__body" ref={bodyRef}>
         <div className="kc__tools" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
           <IconButton label="Cursor (cancel drawing)" active={!c.activeTool} onClick={c.cancelDrawing}><LuMousePointer2 /></IconButton>
           {TOOL_GROUPS.map((g) => (
-            <Menu key={g.id} label={g.label} align="start" className="kc__toolmenu" trigger={g.icon}>
-              {g.tools.map(([name, label]) => (
-                <MenuItem key={name} onClick={() => c.startDrawing(name)}>{label}</MenuItem>
-              ))}
-            </Menu>
+            <IconButton
+              key={g.id}
+              label={g.label}
+              active={openGroup === g.id}
+              aria-haspopup="true"
+              aria-expanded={openGroup === g.id}
+              onClick={() => setOpenGroup((cur) => (cur === g.id ? null : g.id))}
+            >
+              {g.icon}
+            </IconButton>
           ))}
           <span className="kc__sep" />
           <IconButton label="Magnet mode" active={c.magnet} onClick={() => c.setMagnet(!c.magnet)}><LuMagnet /></IconButton>
@@ -129,6 +150,24 @@ export default function ChartPage() {
           </IconButton>
           <IconButton label="Remove all drawings" onClick={() => window.confirm('Remove all drawings on this symbol?') && c.removeAll()}><LuTrash2 /></IconButton>
         </div>
+        {openGroup ? (
+          <div className="kc__fly" role="menu" aria-label={TOOL_GROUPS.find((g) => g.id === openGroup)?.label}>
+            {TOOL_GROUPS.find((g) => g.id === openGroup)?.tools.map(([name, label]) => (
+              <button
+                key={name}
+                type="button"
+                role="menuitem"
+                className="kc__flyitem"
+                onClick={() => {
+                  setOpenGroup(null);
+                  c.startDrawing(name);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="kc__chartwrap">
           <div ref={containerRef} className="kc__chart" data-testid="kline-chart" />
           {c.selected ? (
