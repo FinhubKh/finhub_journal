@@ -1,6 +1,5 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuShare2 } from 'react-icons/lu';
-import { useAppData } from '../../../context/AppDataContext';
 import {
   MONTHS,
   WEEKDAY_COLUMNS,
@@ -11,7 +10,6 @@ import {
 import { bestWeek, dayCell, monthSummary, todayString } from '../../../lib/calendarView';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel } from '../../../lib/tradeLogView';
-import ShareCardModal from '../../shared/shareCard/ShareCardModal';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import Kpi from '../../ui/Kpi';
@@ -72,9 +70,11 @@ function DayCell({ cell, denomination, action, onAction }) {
   return <div {...attrs}>{content}</div>;
 }
 
-export default function MonthDetail({ cal, header = null }) {
-  const { viewMode, activeAccount } = useAppData();
-  const [sharing, setSharing] = useState(false);
+/**
+ * onShare: optional. When given, a share icon opens it for months with real trades. The journal
+ * calendar passes it; backtest and shared calendars don't, and this component stays free of app data.
+ */
+export default function MonthDetail({ cal, header = null, onShare = null }) {
   const today = todayString();
   const d = cal.denomination;
   const { weeks, dayMap } = useMemo(() => {
@@ -90,7 +90,6 @@ export default function MonthDetail({ cal, header = null }) {
   });
   const best = bestWeek(weeks);
   const label = `${MONTHS[cal.month - 1]} ${cal.year}`;
-  const monthFirst = `${cal.year}-${String(cal.month).padStart(2, '0')}-01`;
   const tone = (n) => (n >= 0 ? 'good' : 'bad');
   // Days with trades open the trade-history popup; empty days in portfolio view edit manual PnL.
   const actionFor = (cell) => {
@@ -124,8 +123,8 @@ export default function MonthDetail({ cal, header = null }) {
           <IconButton label="Next month" onClick={cal.nextMonth}>
             <LuChevronRight aria-hidden="true" />
           </IconButton>
-          {summary.hasActivity ? (
-            <IconButton label="Share this month" onClick={() => setSharing(true)}>
+          {onShare && summary.actualTrades > 0 ? (
+            <IconButton label="Share this month" onClick={onShare}>
               <LuShare2 aria-hidden="true" />
             </IconButton>
           ) : null}
@@ -186,14 +185,6 @@ export default function MonthDetail({ cal, header = null }) {
           tone={best ? tone(best.weekPnl) : 'neutral'}
         />
       </div>
-
-      <ShareCardModal
-        open={sharing}
-        onClose={() => setSharing(false)}
-        kind="month"
-        date={monthFirst}
-        accountId={viewMode === 'portfolio' ? null : activeAccount?.id || null}
-      />
     </>
   );
 }

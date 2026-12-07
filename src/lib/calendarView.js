@@ -46,7 +46,10 @@ export function stepYear(year, delta, years = null) {
   return i >= 0 && i < oldestFirst.length ? oldestFirst[i] : null;
 }
 
-/** PnL / trades / win rate for one month. winRate is null when no real trades were closed. */
+/**
+ * PnL / trades / win rate for one month. winRate is null when no real trades were closed.
+ * `trades` follows the manual-PnL counts in portfolio view; `actualTrades` is real trades only.
+ */
 export function monthSummary({ year, month, days, overrideMap = {}, useOverrides = false }) {
   const prefix = monthPrefix(year, month);
   const totals = periodTotals(days, overrideMap, useOverrides, prefix);
@@ -55,6 +58,7 @@ export function monthSummary({ year, month, days, overrideMap = {}, useOverrides
   return {
     pnl: totals.pnl,
     trades: totals.trades,
+    actualTrades: totals.actualTrades,
     hasActivity,
     winRate: totals.actualTrades > 0 ? Math.round((totals.wins / totals.actualTrades) * 100) : null,
   };

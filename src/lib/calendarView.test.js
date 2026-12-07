@@ -56,6 +56,7 @@ describe('monthSummary', () => {
     expect(monthSummary({ year: 2026, month: 3, days: MARCH })).toEqual({
       pnl: 90,
       trades: 6,
+      actualTrades: 6,
       hasActivity: true,
       winRate: 67,
     });
@@ -64,7 +65,28 @@ describe('monthSummary', () => {
   it('counts manual overrides in portfolio view', () => {
     const overrideMap = { '2026-03-20': { date: '2026-03-20', pnl_usd: 50, trade_count: 1 } };
     const s = monthSummary({ year: 2026, month: 3, days: [], overrideMap, useOverrides: true });
-    expect(s).toEqual({ pnl: 50, trades: 1, hasActivity: true, winRate: null });
+    expect(s).toEqual({ pnl: 50, trades: 1, actualTrades: 0, hasActivity: true, winRate: null });
+  });
+
+  it('keeps real trades apart from manual-PnL counts (the share card needs real trades)', () => {
+    const overrideMap = {
+      '2026-03-20': { date: '2026-03-20', pnl_usd: 50, trade_count: 4 },
+      '2026-03-02': { date: '2026-03-02', pnl_usd: 10, trade_count: 9 },
+    };
+    // 2026-03-02 has 2 real trades but its override says 9: the month counts 9 + 4, 3 are real.
+    const days = [{ date: '2026-03-02', pnl: 100, trades: 2, wins: 2 }, { date: '2026-03-03', pnl: -40, trades: 1, wins: 0 }];
+    const s = monthSummary({ year: 2026, month: 3, days, overrideMap, useOverrides: true });
+    expect(s.trades).toBe(9 + 4 + 1);
+    expect(s.actualTrades).toBe(3);
+    const noOverrides = monthSummary({ year: 2026, month: 3, days, overrideMap, useOverrides: false });
+    expect(noOverrides.actualTrades).toBe(3);
+  });
+
+  it('has no real trades in a month that only has overrides', () => {
+    const overrideMap = { '2026-03-20': { date: '2026-03-20', pnl_usd: 50 } };
+    const s = monthSummary({ year: 2026, month: 3, days: [], overrideMap, useOverrides: true });
+    expect(s.hasActivity).toBe(true);
+    expect(s.actualTrades).toBe(0);
   });
 
   it('ignores overrides when not in portfolio view', () => {
@@ -76,6 +98,7 @@ describe('monthSummary', () => {
     expect(monthSummary({ year: 2026, month: 4, days: [] })).toEqual({
       pnl: 0,
       trades: 0,
+      actualTrades: 0,
       hasActivity: false,
       winRate: null,
     });
