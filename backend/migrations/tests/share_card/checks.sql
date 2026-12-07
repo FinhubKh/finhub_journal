@@ -263,3 +263,63 @@ begin
   assert refused = 3, format('only %s of 3 calls were refused', refused);
   raise notice 'ok 14: nonexistent trade and account';
 end $$;
+
+-- 15. R falls back like the journal: the stored R when it is more than 0.01 away from 0, else
+--     P&L / the account's average losing trade (all time), else null.
+--     "RFall": losses -40 and -60 -> average loss = (40 + 60) / 2 = 50, counting the Nov 15 loss
+--     for the Nov 2 cards too (the average is not cut off at the card's date).
+--     position +100, no stored R:        100 / 50 = 2.0
+--     position +25, stored R 1.5:        1.5
+--     position +10, stored R 0.005:      treated as unset, 10 / 50 = 0.2
+--     position -40, no stored R:         -40 / 50 = -0.8
+--     day Nov 2 = 2.0 + 1.5 + 0.2 = 3.7 (rows in P&L order 100, 25, 10; nothing past the top 3)
+--     month Nov = -0.8 + -60 / 50 (= -1.2) + 3.7 = 1.7, P&L = -40 - 60 + 100 + 25 + 10 = 35
+--     Legacy trades (no account): average loss = 40 (only the -40 legacy loss), so
+--     legacy +20 -> 20 / 40 = 0.5 and legacy -40 -> -40 / 40 = -1.0.
+do $$
+declare
+  p_big jsonb := public.get_my_share_card('position', null, null, 'aaaaaaaa-0000-0000-0000-000000000003');
+  p_stored jsonb := public.get_my_share_card('position', null, null, 'aaaaaaaa-0000-0000-0000-000000000004');
+  p_tiny jsonb := public.get_my_share_card('position', null, null, 'aaaaaaaa-0000-0000-0000-000000000005');
+  p_loss jsonb := public.get_my_share_card('position', null, null, 'aaaaaaaa-0000-0000-0000-000000000001');
+  d jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000007', '2026-11-02');
+  m jsonb := public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000007', '2026-11-20');
+  l_win jsonb := public.get_my_share_card('position', null, null, '44444444-0000-0000-0000-000000000003');
+  l_loss jsonb := public.get_my_share_card('position', null, null, '44444444-0000-0000-0000-000000000002');
+begin
+  assert (p_big->>'r')::numeric = 2.0, p_big::text;
+  assert (p_stored->>'r')::numeric = 1.5, p_stored::text;
+  assert (p_tiny->>'r')::numeric = 0.2, p_tiny::text;
+  assert (p_loss->>'r')::numeric = -0.8, p_loss::text;
+  assert (d->>'r')::numeric = 3.7, d::text;
+  assert d->'trades'->0->>'symbol' = 'XAUUSD' and (d->'trades'->0->>'r')::numeric = 2.0, d::text;
+  assert d->'trades'->1->>'symbol' = 'GBPUSD' and (d->'trades'->1->>'r')::numeric = 1.5, d::text;
+  assert d->'trades'->2->>'symbol' = 'USDJPY' and (d->'trades'->2->>'r')::numeric = 0.2, d::text;
+  assert (d->>'more_count')::int = 0 and d->'more_r' = 'null'::jsonb, d::text;
+  assert (m->>'pnl_usd')::numeric = 35 and (m->>'r')::numeric = 1.7, m::text;
+  assert (l_win->>'r')::numeric = 0.5, l_win::text;
+  assert (l_loss->>'r')::numeric = -1.0, l_loss::text;
+  raise notice 'ok 15: R falls back to P&L over average loss';
+end $$;
+
+-- 16. No stored R and no losing trade: R is null, never 0. "NoLoss", Nov 2: 40, 30, 20, 10.
+--     Top 3 are 40, 30, 20; "more" is the 10. Every R is null, so the sums are null too.
+--     Empty day / empty month: no trades, so R is null while P&L stays 0.
+do $$
+declare
+  p jsonb := public.get_my_share_card('position', null, null, 'bbbbbbbb-0000-0000-0000-000000000001');
+  d jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000008', '2026-11-02');
+  m jsonb := public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000008', '2026-11-02');
+  e jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000008', '2026-11-10');
+begin
+  assert p->'r' = 'null'::jsonb and (p->>'pnl_usd')::numeric = 40, p::text;
+  assert d->'r' = 'null'::jsonb and (d->>'pnl_usd')::numeric = 100, d::text;
+  assert jsonb_array_length(d->'trades') = 3, d::text;
+  assert d->'trades'->0->'r' = 'null'::jsonb and d->'trades'->1->'r' = 'null'::jsonb
+     and d->'trades'->2->'r' = 'null'::jsonb, d::text;
+  assert (d->>'more_count')::int = 1 and (d->>'more_pnl_usd')::numeric = 10, d::text;
+  assert d->'more_r' = 'null'::jsonb, d::text;
+  assert m->'r' = 'null'::jsonb and (m->>'pnl_usd')::numeric = 100, m::text;
+  assert e->'r' = 'null'::jsonb and (e->>'pnl_usd')::numeric = 0 and d->'more_r' = 'null'::jsonb, e::text;
+  raise notice 'ok 16: R is null without stored R or losses';
+end $$;

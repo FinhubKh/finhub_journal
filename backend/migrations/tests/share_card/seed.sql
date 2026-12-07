@@ -94,3 +94,41 @@ insert into public.trades (id, user_id, account_id, account, date, pnl_usd, r_va
 insert into public.trades (id, user_id, account_id, account, date, pnl_usd, r_value, symbol, direction) values
   ('44444444-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
    null, 'Old', '2026-11-07', 12, 0.4, 'EURUSD', 'buy');
+
+-- R fallback additions (checks 15-16). Trades here set `result`, because the average losing trade
+-- is taken over result = 'loss'. Existing seed trades keep the default 'be' and a stored R.
+insert into public.trading_accounts (id, user_id, name, starting_balance, is_default, pnl_denomination) values
+  ('a1000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-0000000000a1', 'RFall', 1000, false, 'usd'),
+  ('a1000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-0000000000a1', 'NoLoss', 1000, false, 'usd');
+
+insert into public.trades (id, user_id, account_id, account, date, result, pnl_usd, r_value, symbol, direction, close_time) values
+  -- "RFall": losses -40 (Nov 1) and -60 (Nov 15), so the average losing trade is 50 over ALL of the
+  -- account's trades (the Nov 15 loss counts for Nov 2 too). Three winners on Nov 2: no stored R,
+  -- stored R 1.5, and a stored R of 0.005 (not more than 0.01, so treated as unset).
+  ('aaaaaaaa-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000007', 'RFall', '2026-11-01', 'loss', -40, null, 'EURUSD', 'sell', '2026-11-01 15:00Z'),
+  ('aaaaaaaa-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000007', 'RFall', '2026-11-15', 'loss', -60, null, 'EURUSD', 'sell', '2026-11-15 15:00Z'),
+  ('aaaaaaaa-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000007', 'RFall', '2026-11-02', 'win', 100, null, 'XAUUSD', 'buy', '2026-11-02 10:00Z'),
+  ('aaaaaaaa-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000007', 'RFall', '2026-11-02', 'win', 25, 1.5, 'GBPUSD', 'buy', '2026-11-02 11:00Z'),
+  ('aaaaaaaa-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000007', 'RFall', '2026-11-02', 'win', 10, 0.005, 'USDJPY', 'buy', '2026-11-02 12:00Z'),
+  -- "NoLoss": four winners on Nov 2, no stored R and no losing trade, so there is no R at all.
+  ('bbbbbbbb-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000008', 'NoLoss', '2026-11-02', 'win', 40, null, 'XAUUSD', 'buy', '2026-11-02 08:00Z'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000008', 'NoLoss', '2026-11-02', 'win', 30, null, 'EURUSD', 'buy', '2026-11-02 09:00Z'),
+  ('bbbbbbbb-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000008', 'NoLoss', '2026-11-02', 'win', 20, null, 'GBPUSD', 'buy', '2026-11-02 10:00Z'),
+  ('bbbbbbbb-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000008', 'NoLoss', '2026-11-02', 'win', 10, null, 'USDJPY', 'buy', '2026-11-02 11:00Z');
+
+-- Legacy trades (no account): their average loss comes from user A's trades without an account only.
+-- The only legacy loss is -40, so it is 40 (RFall's 50 must not leak in).
+insert into public.trades (id, user_id, account_id, account, date, result, pnl_usd, r_value, symbol, direction) values
+  ('44444444-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   null, 'Old', '2026-11-08', 'loss', -40, null, 'EURUSD', 'sell'),
+  ('44444444-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1',
+   null, 'Old', '2026-11-09', 'win', 20, null, 'EURUSD', 'buy');
