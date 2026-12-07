@@ -37,7 +37,7 @@
 }
 
 .v2-public__main:has(.sh-page--fill) {
-  width: min(1600px, calc(100% - 24px));
+  width: min(1280px, calc(100% - 32px));
   flex: 1;
   min-height: 0;
   margin-top: 12px;
