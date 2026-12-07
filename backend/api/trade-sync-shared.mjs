@@ -141,8 +141,6 @@ export function cashflowsToRows(cashflows, userId, matchedAccount, source) {
 const UPSERT_CHUNK = 200;
 
 async function postUpsertRows({ supabaseUrl, serviceKey, table, rows }) {
-  if (!rows.length) return [];
-  const saved = [];
   for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
     const chunk = rows.slice(i, i + UPSERT_CHUNK);
     const res = await fetch(
@@ -150,7 +148,7 @@ async function postUpsertRows({ supabaseUrl, serviceKey, table, rows }) {
       {
         method: 'POST',
         headers: supabaseHeaders(serviceKey, {
-          Prefer: 'resolution=merge-duplicates,return=representation',
+          Prefer: 'resolution=merge-duplicates,return=minimal',
         }),
         body: JSON.stringify(chunk),
       },
@@ -159,20 +157,55 @@ async function postUpsertRows({ supabaseUrl, serviceKey, table, rows }) {
       const text = await res.text();
       throw new Error(text || `Failed to save ${table}`);
     }
-    const body = await res.json();
-    if (Array.isArray(body)) saved.push(...body);
   }
-  return saved;
+  return rows.length;
 }
 
+/** Rows per ingest_synced_trades call; each call rebuilds the account's stats once. */
+const INGEST_CHUNK = 1000;
+
+/**
+ * Save trades through the ingest_synced_trades RPC (one statement per chunk, unchanged rows
+ * skipped, one stats rebuild). Returns null when the RPC is not deployed yet (PGRST202), so the
+ * caller can fall back to the plain upsert.
+ */
+async function ingestViaRpc({ supabaseUrl, serviceKey, accountId, rows }) {
+  let written = 0;
+  for (let i = 0; i < rows.length; i += INGEST_CHUNK) {
+    const chunk = rows.slice(i, i + INGEST_CHUNK);
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/ingest_synced_trades`, {
+      method: 'POST',
+      headers: supabaseHeaders(serviceKey),
+      body: JSON.stringify({ p_account_id: accountId, p_rows: chunk }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      if (i === 0 && res.status === 404 && text.includes('PGRST202')) return null;
+      throw new Error(text || 'Failed to save trades');
+    }
+    const body = await res.json();
+    written += Number(body?.written) || 0;
+  }
+  return { received: rows.length, written };
+}
+
+/** Returns { received, written }; written is null on the fallback path (not reported). */
 export async function upsertSyncedTrades({ trades, userId, matchedAccount, source, supabaseUrl, serviceKey }) {
   const rows = tradesToRows(trades, userId, matchedAccount, source);
+  if (!rows.length) return { received: 0, written: 0 };
+
+  const ingested = await ingestViaRpc({
+    supabaseUrl, serviceKey, accountId: matchedAccount.id, rows,
+  });
+  if (ingested) return ingested;
+
+  // Fallback until ingest_synced_trades is deployed.
   // PostgREST PGRST102: every object in a bulk upsert must have the same keys.
   // Keep r_value off the base payload so a 0 cannot wipe a stored R, then
   // write R in a second uniform batch for trades that actually have it.
   const withoutR = rows.map(({ r_value: _r, ...rest }) => rest);
   const withR = rows.filter((row) => row.r_value != null);
-  const saved = await postUpsertRows({
+  await postUpsertRows({
     supabaseUrl, serviceKey, table: 'trades', rows: withoutR,
   });
   if (withR.length > 0) {
@@ -180,9 +213,10 @@ export async function upsertSyncedTrades({ trades, userId, matchedAccount, sourc
       supabaseUrl, serviceKey, table: 'trades', rows: withR,
     });
   }
-  return saved;
+  return { received: rows.length, written: null };
 }
 
+/** Returns the number of cash-flow rows saved. */
 export async function upsertSyncedCashflows({ cashflows, userId, matchedAccount, source, supabaseUrl, serviceKey }) {
   const rows = cashflowsToRows(cashflows, userId, matchedAccount, source);
   return postUpsertRows({

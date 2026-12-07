@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteTrade,
   fetchCashflows,
@@ -37,6 +37,8 @@ export function useTradeLog() {
   const [total, setTotal] = useState(0);
   const [listLoading, setListLoading] = useState(true);
   const [unannotatedCount, setUnannotatedCount] = useState(0);
+  // The query the current total was counted for: paging through it skips the count.
+  const countedKeyRef = useRef(null);
 
   const setFilter = useCallback((key, value) => setFilters((f) => ({ ...f, [key]: value })), []);
   const clearFilters = useCallback(() => setFilters(LOG_EMPTY_FILTERS), []);
@@ -85,12 +87,15 @@ export function useTradeLog() {
             pageSize: TRADE_PAGE_SIZE,
           });
           if (cancelled) return;
+          countedKeyRef.current = null;
           setPageTrades([]);
           setCashflows(nextCash);
           setTotal(nextTotal);
           return;
         }
 
+        const countKey = JSON.stringify([filters, scopedAccountId, tradesEpoch]);
+        const withCount = countedKeyRef.current !== countKey;
         const [{ trades, total: nextTotal }, cashResult] = await Promise.all([
           fetchTradesPage({
             accountId: scopedAccountId || undefined,
@@ -100,6 +105,7 @@ export function useTradeLog() {
             to: range.to || undefined,
             page: pageSafe,
             pageSize: TRADE_PAGE_SIZE,
+            withCount,
           }),
           isTradeResult || filters.session
             ? Promise.resolve({ cashflows: [] })
@@ -112,8 +118,12 @@ export function useTradeLog() {
         if (cancelled) return;
         setPageTrades(trades);
         setCashflows(cashResult.cashflows || []);
-        setTotal(nextTotal);
+        if (nextTotal != null) {
+          countedKeyRef.current = countKey;
+          setTotal(nextTotal);
+        }
       } catch {
+        countedKeyRef.current = null;
         if (!cancelled) {
           setPageTrades([]);
           setCashflows([]);

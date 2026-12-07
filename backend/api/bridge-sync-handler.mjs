@@ -68,8 +68,8 @@ export async function handleBridgeSync(req, { supabaseUrl, serviceKey, bridgeSer
     return { status: 404, body: { error: 'Trading account not found' } };
   }
 
-  let saved = [];
-  let savedCash = [];
+  let saved = { received: 0, written: 0 };
+  let savedCash = 0;
   try {
     if (trades.length > 0) {
       saved = await upsertSyncedTrades({
@@ -109,8 +109,9 @@ export async function handleBridgeSync(req, { supabaseUrl, serviceKey, bridgeSer
     status: 200,
     body: {
       received: trades.length,
-      inserted: saved.length,
-      cashflows: savedCash.length,
+      inserted: saved.received,
+      changed: saved.written,
+      cashflows: savedCash,
       account: matchedAccount.name,
       last_synced_at: syncedAt,
     },

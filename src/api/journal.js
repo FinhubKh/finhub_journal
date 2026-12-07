@@ -60,6 +60,33 @@ export async function fetchJournalBundle(accountId) {
   };
 }
 
+let journalVersionUnsupported = false;
+
+/**
+ * Cheap fingerprint of the user's journal (stats, cash flows, accounts, sync status).
+ * Background refreshes compare it before re-downloading the bundle. Returns null when it
+ * cannot tell (RPC not deployed yet, or a failed request): callers then refresh as before.
+ */
+export async function fetchJournalVersion(accountId) {
+  if (journalVersionUnsupported) return null;
+  try {
+    const res = await authFetch(`${SUPABASE_URL}/rest/v1/rpc/get_my_journal_version`, {
+      method: 'POST',
+      headers: authHeaders(getToken()),
+      body: JSON.stringify({ p_account_id: accountId || null }),
+    });
+    if (res.status === 404) {
+      journalVersionUnsupported = true;
+      return null;
+    }
+    if (!res.ok) return null;
+    const version = await res.json();
+    return typeof version === 'string' && version ? version : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchTradesPage({
   accountId,
   result,
@@ -69,6 +96,7 @@ export async function fetchTradesPage({
   to,
   page = 1,
   pageSize = TRADE_PAGE_SIZE,
+  withCount = true,
 } = {}) {
   const uid = getUserId();
   const params = new URLSearchParams({
@@ -94,15 +122,18 @@ export async function fetchTradesPage({
     headers: {
       ...authHeaders(getToken()),
       Range: `${fromIdx}-${toIdx}`,
-      Prefer: 'count=exact',
+      ...(withCount ? { Prefer: 'count=exact' } : {}),
     },
   });
   if (res.status === 416) {
-    return { trades: [], total: 0, page, pageSize };
+    return { trades: [], total: withCount ? 0 : null, page, pageSize };
   }
   if (!res.ok) throw new Error(await readError(res));
   const trades = await res.json();
-  const total = parseContentRangeTotal(res) ?? (Array.isArray(trades) ? trades.length : 0);
+  // total is null without withCount: the caller keeps the count from the first page.
+  const total = withCount
+    ? parseContentRangeTotal(res) ?? (Array.isArray(trades) ? trades.length : 0)
+    : null;
   return { trades: Array.isArray(trades) ? trades : [], total, page, pageSize };
 }
 
@@ -174,10 +205,10 @@ export async function fetchTradeExtremes(accountId, { accounts = [] } = {}) {
 
   try {
     const [bestRes, worstRes] = await Promise.all([
-      authFetch(`${base}${acct}&order=pnl_usd.desc.nullslast&limit=${limit}`, {
+      authFetch(`${base}${acct}&pnl_usd=not.is.null&order=pnl_usd.desc.nullsfirst&limit=${limit}`, {
         headers: authHeaders(getToken()),
       }),
-      authFetch(`${base}${acct}&order=pnl_usd.asc.nullslast&limit=${limit}`, {
+      authFetch(`${base}${acct}&pnl_usd=not.is.null&order=pnl_usd.asc.nullslast&limit=${limit}`, {
         headers: authHeaders(getToken()),
       }),
     ]);
