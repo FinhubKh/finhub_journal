@@ -17,7 +17,8 @@
 -- else P&L / the account's average losing trade, else null. The average loss is taken over ALL
 -- the account's trades with result = 'loss' (not only those before the card); for a legacy trade
 -- without an account it is taken over the user's trades without an account. Totals are sums of
--- that per-trade R, null when every one of them is null. Rounded to 4 decimals.
+-- that per-trade R, null when any of them is null (a partial sum would understate the day).
+-- Empty days and months are null too. Rounded to 4 decimals.
 
 begin;
 
@@ -154,13 +155,17 @@ begin
     );
   end if;
 
-  select count(*), coalesce(sum(t.pnl_usd), 0),
-         sum(case when abs(coalesce(t.r_value, 0)) > 0.01 then t.r_value
-                  when v_avg_loss is not null then coalesce(t.pnl_usd, 0) / v_avg_loss end),
-         count(*) filter (where t.pnl_usd > 0)
+  select count(*), coalesce(sum(x.pnl_usd), 0),
+         case when count(x.eff_r) = count(*) then sum(x.eff_r) end,
+         count(*) filter (where x.pnl_usd > 0)
     into v_count, v_pnl, v_r, v_wins
-  from public.trades t
-  where t.account_id = v_acc.id and t.date >= v_from and t.date < v_to;
+  from (
+    select t.pnl_usd,
+           case when abs(coalesce(t.r_value, 0)) > 0.01 then t.r_value
+                when v_avg_loss is not null then coalesce(t.pnl_usd, 0) / v_avg_loss end as eff_r
+    from public.trades t
+    where t.account_id = v_acc.id and t.date >= v_from and t.date < v_to
+  ) x;
 
   v_out := v_out || jsonb_build_object(
     'pnl_usd', v_pnl,
@@ -194,7 +199,8 @@ begin
         'more_pnl_usd', coalesce(sum(r.pnl_usd) filter (where r.rn > 3), 0),
         'more_pct', case when v_balance is not null
                          then round(coalesce(sum(r.pnl_usd) filter (where r.rn > 3), 0) / v_balance * 100, 4) end,
-        'more_r', round(sum(r.eff_r) filter (where r.rn > 3), 4)
+        'more_r', case when count(r.eff_r) filter (where r.rn > 3) = count(*) filter (where r.rn > 3)
+                       then round(sum(r.eff_r) filter (where r.rn > 3), 4) end
       )
       from ranked r
     );
