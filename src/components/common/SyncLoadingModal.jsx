@@ -1,44 +1,16 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { syncFootnote, syncProgressCopy, syncSteps } from '../../lib/syncNow';
+import { syncFootnote, syncProgressCopy, syncStageLabel } from '../../lib/syncNow';
 import { btnGhost, card } from '../../lib/ui';
-
-function StepIcon({ status }) {
-  if (status === 'done') {
-    return (
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
-        <svg viewBox="0 0 20 20" fill="currentColor" className="h-3 w-3">
-          <path
-            fillRule="evenodd"
-            d="M16.704 5.29a1 1 0 010 1.415l-7.004 7a1 1 0 01-1.414 0l-3.004-3a1 1 0 111.414-1.415l2.297 2.297 6.297-6.296a1 1 0 011.414 0z"
-            clipRule="evenodd"
-          />
-        </svg>
-      </span>
-    );
-  }
-  if (status === 'active') {
-    return (
-      <span
-        className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-zinc-200 border-t-violet-600 dark:border-zinc-700 dark:border-t-emerald-400"
-        aria-hidden
-      />
-    );
-  }
-  return (
-    <span className="h-5 w-5 shrink-0 rounded-full border-2 border-zinc-200 dark:border-zinc-700" aria-hidden />
-  );
-}
 
 /**
  * Loading overlay shown while investor MetaTrader sync is in progress.
- * `stage` mirrors investor_credentials.sync_stage, patched live by the bridge worker.
- * Pass `onBackground` to allow dismissing the overlay while sync continues.
+ * Opaque on purpose — no internal pipeline / terminal steps for end users.
  * Portaled to document.body so dashboard overflow/transform parents cannot clip it.
  */
 export default function SyncLoadingModal({ open, accountName, stage, platform, onBackground, kind = 'sync' }) {
   const copy = syncProgressCopy(accountName, platform, kind);
-  const steps = syncSteps(stage, platform);
+  const status = syncStageLabel(stage, platform);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -61,43 +33,31 @@ export default function SyncLoadingModal({ open, accountName, stage, platform, o
       aria-describedby="sync-loading-message"
     >
       <div className={`${card} w-full max-w-sm overflow-hidden shadow-2xl dark:bg-zinc-900`}>
-        <div className="flex max-h-[min(85vh,32rem)] flex-col overflow-y-auto px-6 py-7 text-center">
+        <div className="flex max-h-[min(85vh,32rem)] flex-col overflow-y-auto px-6 py-7">
           <h2
             id="sync-loading-title"
             className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
           >
             {copy.title}
           </h2>
-          <p
-            id="sync-loading-message"
-            className="mt-1.5 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400"
-          >
-            {copy.lead}
-          </p>
 
-          <ol className="mt-6 w-full space-y-3 text-left">
-            {steps.map((step) => {
-              const { status } = step;
-              return (
-                <li key={step.stage} className="flex items-center gap-3">
-                  <StepIcon status={status} />
-                  <span
-                    className={
-                      status === 'pending'
-                        ? 'text-sm text-zinc-400 dark:text-zinc-600'
-                        : status === 'active'
-                          ? 'text-sm font-medium text-zinc-900 dark:text-zinc-100'
-                          : 'text-sm text-zinc-500 dark:text-zinc-400'
-                    }
-                  >
-                    {step.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="mt-5 flex items-center gap-4 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-4 dark:border-zinc-700 dark:bg-zinc-800/50">
+            <span
+              className="h-9 w-9 shrink-0 animate-spin rounded-full border-[3px] border-violet-200 border-t-violet-600 dark:border-emerald-900 dark:border-t-emerald-400"
+              aria-hidden
+            />
+            <div className="min-w-0">
+              <p
+                id="sync-loading-message"
+                className="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400"
+              >
+                {copy.lead}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">{status}</p>
+            </div>
+          </div>
 
-          <p className="mt-6 text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+          <p className="mt-5 text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
             {syncFootnote(stage, platform)}
           </p>
 

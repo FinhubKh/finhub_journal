@@ -12,7 +12,26 @@
 .sh-card { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-card); }
 .sh-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
 .sh-card__title { font-size: var(--fs-lg); font-weight: 600; }
-.sh-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
+.sh-cal { overflow: hidden; }
+.sh-cal .cal-page { margin-top: 4px; }
+.sh-cal .sh-gated--tall {
+  min-height: 420px;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+.sh-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
 .sh-pager { display: flex; align-items: center; gap: 8px; }
 .sh-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sh-tone[data-tone="good"] { color: var(--good); font-weight: 600; }

@@ -101,36 +101,65 @@
 .hc-dot[data-tone="eligible"] { background: var(--accent); }
 .hc-dot[data-tone="unconfigured"] { background: var(--line-2); }
 
-/* ── Sync progress dialog ─────────────────────────────── */
-.hc-lead { color: var(--muted); font-size: var(--fs-md); }
-
-.hc-steps {
+/* ── Sync progress dialog (opaque — no pipeline steps) ─ */
+.hc-sync-progress {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
+  gap: 18px;
+  padding-top: 4px;
 }
 
-.hc-step { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: var(--fs-md); }
-.hc-step[data-status="done"] { color: var(--muted); }
-.hc-step[data-status="active"] { color: var(--text); font-weight: 600; }
-.hc-step__icon { flex-shrink: 0; width: 20px; height: 20px; }
-.hc-step[data-status="done"] .hc-step__icon { color: var(--accent); }
+.hc-sync-progress__hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner, 14px);
+  background: var(--well);
+}
 
-.hc-step__spin {
+.hc-sync-progress__orb {
+  position: relative;
+  display: grid;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--line-2);
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.hc-sync-progress__ring {
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  border: 3px solid color-mix(in oklab, var(--accent) 22%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: hc-rotate 0.9s linear infinite;
+  animation: hc-rotate 0.85s linear infinite;
+}
+
+.hc-sync-progress__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hc-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.hc-sync-progress__status {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .hc-foot {
-  margin-top: 18px;
+  margin: 0;
   color: var(--faint);
   font-size: var(--fs-2xs);
   font-weight: 600;
@@ -142,5 +171,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hc-spin,
-  .hc-step__spin { animation: none; }
+  .hc-sync-progress__ring { animation: none; }
 }

@@ -1,4 +1,5 @@
 import { chartSymbol, timeframe } from './markets.js';
+import { chartRelayHttpBase } from './relay.js';
 
 /** One chart candle: { timestamp (ms), open, high, low, close, volume }. */
 
@@ -100,6 +101,32 @@ async function fetchBinance(symbolId, tfId, { limit, endTime }) {
 
 export const CANDLES_PER_REQUEST = 500;
 
+async function fetchRelayCandles(symbolId, tfId, { count }) {
+  const base = chartRelayHttpBase();
+  const q = new URLSearchParams({
+    symbol: symbolId,
+    tf: tfId,
+    count: String(count),
+  });
+  const res = await fetch(`${base}/v1/candles?${q.toString()}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Relay candles failed (${res.status})`);
+  }
+  const body = await res.json();
+  const rows = Array.isArray(body?.candles) ? body.candles : [];
+  return rows
+    .map((c) => ({
+      timestamp: Number(c.timestamp),
+      open: Number(c.open),
+      high: Number(c.high),
+      low: Number(c.low),
+      close: Number(c.close),
+      volume: Number(c.volume || 0),
+    }))
+    .filter((c) => [c.timestamp, c.open, c.high, c.low, c.close].every(Number.isFinite));
+}
+
 /**
  * Candles for a symbol and timeframe, oldest first. `beforeTs` loads bars older than that
  * timestamp (scrolling back); without it, the latest bars.
@@ -112,5 +139,40 @@ export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CA
     const rows = await fetchBinance(sym.id, tf.id, { limit: count, endTime: beforeTs != null ? endTs : null });
     return rows;
   }
+  if (sym.provider === 'relay') {
+    // Relay returns the latest window; scrolling older history falls back to sample join for now.
+    if (beforeTs != null) {
+      return sampleCandles(sym.id, tf.id, { endTs, count });
+    }
+    try {
+      return await fetchRelayCandles(sym.id, tf.id, { count });
+    } catch {
+      // Offline relay → still show a chart.
+      return sampleCandles(sym.id, tf.id, { endTs, count });
+    }
+  }
   return sampleCandles(sym.id, tf.id, { endTs, count });
+}
+
+/** Roll a live tick into the current OHLC bar for klinecharts.updateData. */
+export function candleFromTick(prev, price, ts, tfMs) {
+  const barTs = Math.floor(ts / tfMs) * tfMs;
+  if (prev && prev.timestamp === barTs) {
+    return {
+      timestamp: barTs,
+      open: prev.open,
+      high: Math.max(prev.high, price),
+      low: Math.min(prev.low, price),
+      close: price,
+      volume: prev.volume || 0,
+    };
+  }
+  return {
+    timestamp: barTs,
+    open: price,
+    high: price,
+    low: price,
+    close: price,
+    volume: 0,
+  };
 }

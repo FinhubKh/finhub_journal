@@ -20,50 +20,39 @@ describe('stages', () => {
     expect(parseSyncStage(null)).toEqual({ name: null, queueAhead: null });
   });
 
-  it('labels each stage', () => {
-    expect(syncStageLabel('queued:0', 'mt5')).toBe('Next in line for a free terminal…');
-    expect(syncStageLabel('queued:2', 'mt5')).toBe('Waiting for a free terminal — about 2 ahead');
-    expect(syncStageLabel('queued', 'mt5')).toBe('Waiting for a free terminal…');
-    expect(syncStageLabel('connecting', 'mt4')).toBe('Connecting to MT4…');
-    expect(syncStageLabel('fetching_history', 'mt5')).toBe('Fetching history…');
-    expect(syncStageLabel('saving_trades', 'mt5')).toBe('Saving trades…');
+  it('labels stages without exposing internals', () => {
+    expect(syncStageLabel('queued:0', 'mt5')).toBe('Starting sync…');
+    expect(syncStageLabel('queued:2', 'mt5')).toBe('Starting sync…');
+    expect(syncStageLabel('queued', 'mt5')).toBe('Starting sync…');
+    expect(syncStageLabel('connecting', 'mt4')).toBe('Updating MT4 trades…');
+    expect(syncStageLabel('fetching_history', 'mt5')).toBe('Updating MT5 trades…');
+    expect(syncStageLabel('saving_trades', 'mt5')).toBe('Updating MT5 trades…');
     expect(syncStageLabel(null, 'mt5')).toBe('Syncing MT5…');
   });
 });
 
 describe('syncSteps', () => {
-  it('starts on the first step without a stage', () => {
-    expect(syncSteps(null, 'mt5').map((s) => s.status)).toEqual(['active', 'pending', 'pending', 'pending']);
-  });
-
-  it('marks earlier steps done', () => {
-    const steps = syncSteps('fetching_history', 'mt4');
-    expect(steps.map((s) => s.status)).toEqual(['done', 'done', 'active', 'pending']);
-    expect(steps.map((s) => s.label)).toEqual([
-      'Waiting for free terminal', 'Connecting to MT4', 'Fetching trade history', 'Saving trades',
+  it('returns a single opaque active step', () => {
+    expect(syncSteps('fetching_history', 'mt4')).toEqual([
+      { stage: 'sync', label: 'Updating MT4 trades…', status: 'active' },
     ]);
-  });
-
-  it('shows the queue position', () => {
-    expect(syncSteps('queued:0', 'mt5')[0].label).toBe('Waiting for free terminal (next up)');
-    expect(syncSteps('queued:4', 'mt5')[0].label).toBe('Waiting for free terminal (4 ahead)');
   });
 });
 
 describe('copy', () => {
   it('words the footnote', () => {
     expect(syncFootnote('queued:1', 'mt4')).toBe('You can leave — sync continues in the background');
-    expect(syncFootnote('connecting', 'mt4')).toBe('MT4 can take up to a few minutes');
+    expect(syncFootnote('connecting', 'mt4')).toBe('This can take up to a few minutes');
     expect(syncFootnote(null, 'mt5')).toBe('Usually finishes in under a minute');
   });
 
   it('words the progress heading', () => {
     expect(syncProgressCopy('Gold', 'mt5')).toEqual({ title: 'Syncing MT5 trades', lead: '“Gold”' });
-    expect(syncProgressCopy('', 'mt4')).toEqual({ title: 'Syncing MT4 trades', lead: 'Pulling closed trades from MetaTrader 4.' });
+    expect(syncProgressCopy('', 'mt4')).toEqual({ title: 'Syncing MT4 trades', lead: 'Updating closed trades from MetaTrader 4.' });
     expect(syncProgressCopy('Gold', 'mt5', 'verify')).toEqual({ title: 'Connecting MT5', lead: '“Gold”' });
     expect(syncProgressCopy('', 'mt4', 'verify')).toEqual({
       title: 'Connecting MT4',
-      lead: 'Checking investor login with the cloud bridge.',
+      lead: 'Verifying your investor login.',
     });
   });
 
@@ -99,16 +88,16 @@ describe('syncStatusSummary', () => {
     });
   });
 
-  it('shows the live stage while busy', () => {
+  it('shows opaque busy copy while syncing', () => {
     expect(syncStatusSummary({ ...base, busy: true, status: { sync_stage: 'saving_trades' } })).toEqual({
-      tone: 'busy', text: 'Saving trades…', title: null, short: 'Saving trades…',
+      tone: 'busy', text: 'Updating MT5 trades…', title: null, short: 'Updating MT5 trades…',
     });
   });
 
   it('separates retrying from failed', () => {
     const retry = "Our sync server couldn't start MetaTrader (code 5)";
     expect(syncStatusSummary({ ...base, status: { last_sync_error: retry } })).toEqual({
-      tone: 'retry', text: 'Sync server hiccup — retrying automatically', title: retry, short: 'Retrying',
+      tone: 'retry', text: 'Temporary sync issue — retrying automatically', title: retry, short: 'Retrying',
     });
     expect(syncStatusSummary({ ...base, status: { last_sync_error: 'Bad password' } })).toEqual({
       tone: 'failed', text: 'Last failed: Bad password', title: 'Bad password', short: 'Failed',

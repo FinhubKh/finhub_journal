@@ -4,8 +4,13 @@ Purpose: a small always-on Node service that keeps ONE connection to the market-
 (AllTick) and fans live ticks out to browsers running the FinhubKH Journal chart. The provider
 token lives only on this server, never in the browser.
 
-Status: the relay application code is NOT written yet (needs the provider's API docs and a
-token). This file covers only what can be prepared on the VPS now.
+Status: relay application code lives in `finhubkh-chart-relay/` (see that README).
+
+**Live deployment (Dec 2026):** GCP **Cloud Run** `finhubkh-chart-relay` in `asia-southeast1`
+(project `project-ea5b541d-4e8a-4905-be8`). Public `https://relay.finhubkh.com` via Cloudflare
+Worker `finhubkh-relay-proxy` → Cloud Run. Token in Secret Manager `alltick-token`.
+
+The Ubuntu/Caddy sections below remain a valid alternate to Cloud Run.
 
 ## 1. What we need from you (the VPS owner)
 - A VPS with a public IP, Ubuntu 22.04/24.04 (or Debian 12), 1 vCPU / 1 GB RAM is enough.
@@ -100,7 +105,17 @@ Browser connects to `wss://relay.finhubkh.com/ws`, sends
 `{"type":"tick","symbol":"XAUUSD","price":2650.12,"ts":1764720000000}`.
 The relay keeps one upstream connection and a symbol → subscribers map.
 
-## 9. Still needed from the app owner before this can go live
-- AllTick API token and the docs for its WebSocket/REST endpoints.
-- Then: the relay code (`server.mjs`) is added to the repo and deployed to
-  `/home/chartrelay/relay` on this VPS.
+## 9. Deploy the app code
+```bash
+# on the VPS, as a sudo user — example rsync from your laptop:
+# rsync -avz --delete finhubkh-chart-relay/ chartrelay@relay.finhubkh.com:/home/chartrelay/relay/
+sudo -u chartrelay bash -lc 'cd /home/chartrelay/relay && npm ci --omit=dev'
+# put ALLTICK_TOKEN in /etc/chart-relay.env, then:
+sudo systemctl restart chart-relay
+curl -sS http://127.0.0.1:8787/health
+```
+
+## 10. Still needed before live market data
+- AllTick API token in `/etc/chart-relay.env` (`MOCK_UPSTREAM=0`).
+- DNS + Caddy for `relay.finhubkh.com` (sections 1 and 4).
+- Journal env: `VITE_CHART_RELAY_URL=wss://relay.finhubkh.com/ws`.

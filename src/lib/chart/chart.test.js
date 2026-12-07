@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { canAddDrawing, countStoredDrawings, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
-import { sampleCandles, parseBinanceKlines, binanceKlinesUrl } from './candles.js';
+import { sampleCandles, parseBinanceKlines, binanceKlinesUrl, candleFromTick } from './candles.js';
 import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
-import { symbolGroups, timeframe, chartSymbol } from './markets.js';
+import { symbolGroups, timeframe, chartSymbol, isLiveSymbol } from './markets.js';
 
 const done = (extra = {}) => ({ name: 'segment', currentStep: -1, points: [{ timestamp: 1, value: 2 }], ...extra });
 
@@ -69,6 +69,20 @@ describe('candles and markets', () => {
     expect(symbolGroups().map(([g]) => g)).toContain('Forex');
     expect(chartSymbol('nope').id).toBe('XAUUSD');
     expect(timeframe('nope').id).toBe('15m');
+  });
+  it('marks FX/metals as live via relay', () => {
+    expect(chartSymbol('XAUUSD').provider).toBe('relay');
+    expect(isLiveSymbol('XAUUSD')).toBe(true);
+    expect(isLiveSymbol('BTCUSDT')).toBe(true);
+  });
+  it('rolls ticks into the current candle', () => {
+    const tf = 60_000;
+    const t0 = 1_700_000_000_000;
+    const first = candleFromTick(null, 100, t0 + 5_000, tf);
+    expect(first).toMatchObject({ open: 100, high: 100, low: 100, close: 100 });
+    const next = candleFromTick(first, 101, t0 + 10_000, tf);
+    expect(next.timestamp).toBe(first.timestamp);
+    expect(next).toMatchObject({ open: 100, high: 101, low: 100, close: 101 });
   });
 });
 

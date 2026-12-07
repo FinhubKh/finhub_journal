@@ -1,20 +1,24 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBacktestCalendar } from '../../../hooks/useBacktestCalendar';
 import { useSharedAccount } from '../../../hooks/useSharedAccount';
 import { V2_BASE } from '../../../lib/basePath';
-import { startingEquityFromStats } from '../../../lib/equityChart';
 import { normalizePnlDenomination } from '../../../lib/accounts';
-import { fmtPnlStrict } from '../../../lib/format';
+import { computeOverviewMetrics } from '../../../lib/overviewMetrics';
 import { SHARE_PAGE_SIZE, riskBadgeLabel, shareSubtitle } from '../../../lib/shareView';
+import { breakdownFromTrades, tradeExtremesFromTrades } from '../../../lib/shareOverview';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
-import Kpi from '../../ui/Kpi';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import BacktestCalendar from '../backtests/BacktestCalendar';
+import BreakdownCard from '../overview/BreakdownCard';
 import EquityCard from '../overview/EquityCard';
+import HighlightsCard from '../overview/HighlightsCard';
+import KpiRow from '../overview/KpiRow';
+import RiskCard from '../overview/RiskCard';
+import WinRateCard from '../overview/WinRateCard';
 import Gate from './Gate';
 import ShareTradesTable from './ShareTradesTable';
 import '../overview/overview.css';
@@ -52,6 +56,16 @@ export default function SharedAccountPage() {
     denomination,
   });
 
+  const tradeExtremes = useMemo(() => tradeExtremesFromTrades(share.trades), [share.trades]);
+  const breakdown = useMemo(() => breakdownFromTrades(share.trades), [share.trades]);
+  const m = useMemo(() => computeOverviewMetrics({
+    stats: share.stats,
+    daily: share.daily,
+    tradeExtremes,
+    isAccountView: true,
+    startingBalance: share.account?.starting_balance,
+  }), [share.stats, share.daily, tradeExtremes, share.account?.starting_balance]);
+
   if (share.loading) {
     return (
       <div aria-busy="true" aria-live="polite">
@@ -74,6 +88,7 @@ export default function SharedAccountPage() {
   const { account, owner, stats, trades, isLoggedIn } = share;
   const risk = riskBadgeLabel(account);
   const recent = trades.slice(0, 3);
+  const hasActivity = Boolean(stats) || trades.length > 0;
 
   return (
     <>
@@ -91,7 +106,7 @@ export default function SharedAccountPage() {
         <Seg label="Shared account views" options={TABS} value={tab} onChange={setTab} />
       </header>
 
-      {!stats && !trades.length ? (
+      {!hasActivity ? (
         <GlassCard><p className="v2-empty">No trades on this account yet.</p></GlassCard>
       ) : (
         <>
@@ -104,48 +119,57 @@ export default function SharedAccountPage() {
 
           {tab === 'overview' && stats ? (
             <>
-              <div className="sh-kpis">
-                <Kpi label="Net result" value={fmtPnlStrict(stats.totalPnl, denomination)} tone={stats.totalPnl >= 0 ? 'good' : 'bad'} />
-                <Kpi label="Win rate" value={`${stats.wr}%`} />
-                <Kpi label="Profit factor" value={String(stats.pf)} />
-                <Kpi label="Trades" value={String(stats.total)} />
+              <KpiRow m={m} denomination={denomination} />
+              <div className="ov-row">
+                <EquityCard daily={share.daily} denomination={denomination} />
+                <WinRateCard rate={m.trades > 0 ? Math.round(m.wr) : 0} wins={m.wins} losses={m.losses} />
               </div>
-              <EquityCard daily={share.daily} denomination={denomination} initialDeposit={startingEquityFromStats(stats)} />
+              <div className="ov-row ov-row--3">
+                <RiskCard m={m} denomination={denomination} />
+                <HighlightsCard m={m} daily={share.daily} sessions={breakdown.session} denomination={denomination} />
+                <BreakdownCard breakdown={breakdown} denomination={denomination} />
+              </div>
               {!isLoggedIn ? (
-                <section className="v2-glass sh-card" aria-labelledby="sh-recent">
-                  <div className="sh-card__head">
-                    <h2 id="sh-recent" className="sh-card__title">Recent trades</h2>
+                <GlassCard
+                  title="Recent trades"
+                  actions={(
                     <button type="button" className="sh-link" onClick={() => setTab('log')}>
                       View all {share.tradeCount} trades →
                     </button>
-                  </div>
+                  )}
+                >
                   <ShareTradesTable label="Recent trades" trades={recent} denomination={denomination} avgLoss={share.avgLoss} showSession={false} />
                   <Gated gate={<Gate feature="trade log" tradeCount={share.tradeCount} ownerName={owner.display_name} />}>
                     <ShareTradesTable placeholder denomination={denomination} showSession={false} />
                   </Gated>
-                </section>
+                </GlassCard>
               ) : null}
             </>
           ) : null}
 
           {tab === 'calendar' ? (
             isLoggedIn ? (
-              <BacktestCalendar cal={cal} />
-            ) : (
-              <Gated tall gate={<Gate feature="calendar" ownerName={owner.display_name} />}>
+              <GlassCard className="sh-cal" title="Calendar">
                 <BacktestCalendar cal={cal} />
-              </Gated>
+              </GlassCard>
+            ) : (
+              <GlassCard className="sh-cal" title="Calendar">
+                <Gated tall gate={<Gate feature="calendar" ownerName={owner.display_name} />}>
+                  <BacktestCalendar cal={cal} />
+                </Gated>
+              </GlassCard>
             )
           ) : null}
 
           {tab === 'log' ? (
-            <section className="v2-glass sh-card" aria-labelledby="sh-log">
-              <div className="sh-card__head">
-                <h2 id="sh-log" className="sh-card__title">Trade history</h2>
+            <GlassCard
+              title="Trade history"
+              actions={(
                 <span className="v2-dim">
                   {share.tradesCapped ? `${trades.length} shown · ${share.tradeCount} total` : `${trades.length} trades`}
                 </span>
-              </div>
+              )}
+            >
               {isLoggedIn ? (
                 <>
                   <ShareTradesTable label="Trade history" trades={share.pageTrades} denomination={denomination} avgLoss={share.avgLoss} />
@@ -172,7 +196,7 @@ export default function SharedAccountPage() {
                   </Gated>
                 </>
               )}
-            </section>
+            </GlassCard>
           ) : null}
         </>
       )}

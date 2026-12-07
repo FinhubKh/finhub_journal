@@ -117,7 +117,22 @@ export default function ChartPage() {
           <MenuItem onClick={c.toggleVolume}>Toggle volume</MenuItem>
         </Menu>
         <span className="kc__spacer" />
-        {!isLiveSymbol(symbolId) ? <span className="kc__badge" title="Live feed for this market is not connected yet">Sample data</span> : null}
+        {(() => {
+          const live = isLiveSymbol(symbolId);
+          if (!live) {
+            return <span className="kc__badge" title="Live feed for this market is not connected yet">Sample data</span>;
+          }
+          if (chartSymbol(symbolId).provider === 'relay') {
+            if (c.feedStatus === 'live') {
+              return <span className="kc__badge kc__badge--live" title="Streaming via chart relay">Live</span>;
+            }
+            if (c.feedStatus === 'connecting' || c.feedStatus === 'idle') {
+              return <span className="kc__badge" title="Connecting to chart relay">Connecting…</span>;
+            }
+            return <span className="kc__badge" title="Chart relay unreachable — showing fallback candles">Relay offline</span>;
+          }
+          return <span className="kc__badge kc__badge--live" title="Live market data">Live</span>;
+        })()}
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>

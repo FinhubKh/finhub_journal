@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispose, init } from 'klinecharts';
 import { registerCustomOverlays } from '../lib/chart/customOverlays';
-import { fetchCandles } from '../lib/chart/candles';
+import { candleFromTick, fetchCandles } from '../lib/chart/candles';
 import {
   buildLayout,
   canAddDrawing,
@@ -13,6 +13,7 @@ import {
   writeLocalLayout,
 } from '../lib/chart/drawings';
 import { chartSymbol, TIMEFRAMES, timeframe } from '../lib/chart/markets';
+import { getSharedChartRelay } from '../lib/chart/relay';
 import { fetchChartLayout, saveChartLayout } from '../api/chartLayouts';
 
 const SAVE_DELAY_MS = 800;
@@ -86,6 +87,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [locked, setLockedState] = useState(false);
   const [hidden, setHiddenState] = useState(false);
   const [limitHit, setLimitHit] = useState(false);
+  /** idle | connecting | live | offline — relay WebSocket for FX/metals/indices. */
+  const [feedStatus, setFeedStatus] = useState('idle');
 
   // Live values for callbacks created once.
   const live = useRef({});
@@ -210,7 +213,11 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           if (symbol.ticker !== live.current.symbolId) return;
           setLoadError('');
           // Sample data has no real history limit; cap scrolling back to keep it light.
-          callback(rows, { forward: rows.length >= 500 && chartSymbol(symbol.ticker).provider === 'binance', backward: false });
+          const provider = chartSymbol(symbol.ticker).provider;
+          callback(rows, {
+            forward: rows.length >= 500 && (provider === 'binance' || provider === 'relay'),
+            backward: false,
+          });
         } catch (e) {
           if (symbol.ticker !== live.current.symbolId) return;
           setLoadError(e?.message || 'Could not load market data');
@@ -282,6 +289,41 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const cur = chart.getPeriod();
     if (!cur || cur.type !== p.type || cur.span !== p.span) chart.setPeriod(p);
   }, [ready, tfId]);
+
+  // Live ticks from chart relay (AllTick fan-out).
+  useEffect(() => {
+    if (!ready) return undefined;
+    const sym = chartSymbol(symbolId);
+    if (sym.provider !== 'relay') {
+      setFeedStatus('idle');
+      return undefined;
+    }
+    const relay = getSharedChartRelay();
+    setFeedStatus(relay.getStatus() === 'live' ? 'live' : 'connecting');
+    relay.connect?.();
+    const unsubStatus = (() => {
+      // Poll status lightly — shared client may reconnect in the background.
+      const id = setInterval(() => {
+        const s = relay.getStatus();
+        setFeedStatus(s === 'live' ? 'live' : s === 'connecting' ? 'connecting' : 'offline');
+      }, 1500);
+      return () => clearInterval(id);
+    })();
+    const unsubTick = relay.subscribe(symbolId, (tick) => {
+      const chart = chartRef.current;
+      if (!chart || live.current.symbolId !== tick.symbol) return;
+      const tf = timeframe(live.current.tfId);
+      const list = chart.getDataList?.() || [];
+      const prev = list[list.length - 1] || null;
+      if (prev && tick.ts < prev.timestamp) return;
+      chart.updateData(candleFromTick(prev, tick.price, tick.ts, tf.ms));
+      setFeedStatus('live');
+    });
+    return () => {
+      unsubTick();
+      unsubStatus();
+    };
+  }, [ready, symbolId]);
 
   // Theme.
   useEffect(() => {
@@ -440,7 +482,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   return {
-    ready, loadError, status, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
+    ready, loadError, status, feedStatus, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
     styleSelected, setChartType, toggleIndicator, toggleVolume, flush,
   };

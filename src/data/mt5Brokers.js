@@ -147,7 +147,7 @@ export const MT5_BROKERS = [
     pinned: true,
     pinRank: 40,
     allowCustomServer: true,
-    servers: live(['LirunexLimited-Live-MT5', 'LirunexLimited-Live2']),
+    servers: live(['LirunexLimited-Live-MT5', 'LirunexLimited-Live-MT5-2', 'LirunexLimited-Live2']),
     serversMt4: live(['LirunexLimited-Live', 'LirunexLimited-Live2']),
   },
   {

@@ -1,12 +1,12 @@
 /** Symbols and timeframes of the v2 chart. Pure data, shared by the chart page and its tests. */
 
 export const CHART_SYMBOLS = Object.freeze([
-  { id: 'XAUUSD', label: 'XAUUSD', name: 'Gold / US Dollar', group: 'Metals', provider: 'sample', decimals: 2, base: 2650, vol: 0.0012 },
-  { id: 'EURUSD', label: 'EURUSD', name: 'Euro / US Dollar', group: 'Forex', provider: 'sample', decimals: 5, base: 1.085, vol: 0.0004 },
-  { id: 'GBPUSD', label: 'GBPUSD', name: 'British Pound / US Dollar', group: 'Forex', provider: 'sample', decimals: 5, base: 1.27, vol: 0.0005 },
-  { id: 'USDJPY', label: 'USDJPY', name: 'US Dollar / Japanese Yen', group: 'Forex', provider: 'sample', decimals: 3, base: 150.2, vol: 0.0004 },
-  { id: 'NAS100', label: 'NAS100', name: 'Nasdaq 100', group: 'Indices', provider: 'sample', decimals: 1, base: 21000, vol: 0.0009 },
-  { id: 'US30', label: 'US30', name: 'Dow Jones 30', group: 'Indices', provider: 'sample', decimals: 1, base: 43000, vol: 0.0007 },
+  { id: 'XAUUSD', label: 'XAUUSD', name: 'Gold / US Dollar', group: 'Metals', provider: 'relay', decimals: 2, base: 2650, vol: 0.0012 },
+  { id: 'EURUSD', label: 'EURUSD', name: 'Euro / US Dollar', group: 'Forex', provider: 'relay', decimals: 5, base: 1.085, vol: 0.0004 },
+  { id: 'GBPUSD', label: 'GBPUSD', name: 'British Pound / US Dollar', group: 'Forex', provider: 'relay', decimals: 5, base: 1.27, vol: 0.0005 },
+  { id: 'USDJPY', label: 'USDJPY', name: 'US Dollar / Japanese Yen', group: 'Forex', provider: 'relay', decimals: 3, base: 150.2, vol: 0.0004 },
+  { id: 'NAS100', label: 'NAS100', name: 'Nasdaq 100', group: 'Indices', provider: 'relay', decimals: 1, base: 21000, vol: 0.0009 },
+  { id: 'US30', label: 'US30', name: 'Dow Jones 30', group: 'Indices', provider: 'relay', decimals: 1, base: 43000, vol: 0.0007 },
   { id: 'BTCUSDT', label: 'BTCUSDT', name: 'Bitcoin / Tether', group: 'Crypto', provider: 'binance', decimals: 2, base: 95000, vol: 0.002 },
   { id: 'ETHUSDT', label: 'ETHUSDT', name: 'Ethereum / Tether', group: 'Crypto', provider: 'binance', decimals: 2, base: 3500, vol: 0.0025 },
 ]);

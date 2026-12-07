@@ -32,49 +32,29 @@ export function parseSyncStage(stage) {
   return { name: stage, queueAhead: null };
 }
 
-/** One-line progress text for a stage, e.g. "Fetching history…". */
+/**
+ * One-line progress text for the toolbar / modal.
+ * Kept opaque on purpose — never mention terminals, queues, or bridge internals.
+ */
 export function syncStageLabel(stage, platform) {
   const short = platformShort(platform);
-  const { name, queueAhead } = parseSyncStage(stage);
-  if (name === 'queued') {
-    if (queueAhead === 0) return 'Next in line for a free terminal…';
-    if (queueAhead != null) return `Waiting for a free terminal — about ${queueAhead} ahead`;
-    return 'Waiting for a free terminal…';
+  const { name } = parseSyncStage(stage);
+  if (name === 'queued') return 'Starting sync…';
+  if (name === 'connecting' || name === 'fetching_history' || name === 'saving_trades') {
+    return `Updating ${short} trades…`;
   }
-  if (name === 'fetching_history') return 'Fetching history…';
-  if (name === 'saving_trades') return 'Saving trades…';
-  if (name === 'connecting') return `Connecting to ${short}…`;
   return `Syncing ${short}…`;
 }
 
-function stepStatus(stepIndex, currentIndex) {
-  if (currentIndex === -1) return stepIndex === 0 ? 'active' : 'pending';
-  if (stepIndex < currentIndex) return 'done';
-  if (stepIndex === currentIndex) return 'active';
-  return 'pending';
-}
-
-/** The four progress steps with a status each: 'done' | 'active' | 'pending'. */
+/** @deprecated Steps are no longer shown in the UI; kept for any leftover imports. */
 export function syncSteps(stage, platform) {
-  const short = platformShort(platform);
-  const { name, queueAhead } = parseSyncStage(stage);
-  let queueLabel = 'Waiting for free terminal';
-  if (queueAhead === 0) queueLabel = 'Waiting for free terminal (next up)';
-  else if (queueAhead != null) queueLabel = `Waiting for free terminal (${queueAhead} ahead)`;
-  const steps = [
-    { stage: 'queued', label: queueLabel },
-    { stage: 'connecting', label: `Connecting to ${short}` },
-    { stage: 'fetching_history', label: 'Fetching trade history' },
-    { stage: 'saving_trades', label: 'Saving trades' },
-  ];
-  const current = name ? steps.findIndex((s) => s.stage === name) : -1;
-  return steps.map((s, i) => ({ ...s, status: stepStatus(i, current) }));
+  return [{ stage: 'sync', label: syncStageLabel(stage, platform), status: 'active' }];
 }
 
-/** The note under the steps. */
+/** The note under the progress status. */
 export function syncFootnote(stage, platform) {
   if (parseSyncStage(stage).name === 'queued') return 'You can leave — sync continues in the background';
-  return platformShort(platform) === 'MT4' ? 'MT4 can take up to a few minutes' : 'Usually finishes in under a minute';
+  return platformShort(platform) === 'MT4' ? 'This can take up to a few minutes' : 'Usually finishes in under a minute';
 }
 
 /**
@@ -87,12 +67,12 @@ export function syncProgressCopy(accountName, platform, kind = 'sync') {
       title: `Connecting ${platformShort(platform)}`,
       lead: accountName
         ? `“${accountName}”`
-        : `Checking investor login with the cloud bridge.`,
+        : `Verifying your investor login.`,
     };
   }
   return {
     title: `Syncing ${platformShort(platform)} trades`,
-    lead: accountName ? `“${accountName}”` : `Pulling closed trades from ${platformLabel(platform)}.`,
+    lead: accountName ? `“${accountName}”` : `Updating closed trades from ${platformLabel(platform)}.`,
   };
 }
 
@@ -119,7 +99,7 @@ export function syncStatusSummary({ singleAccount, hasInvestor, loadingStatus, b
       return { tone: 'busy', text: label, title: null, short: label };
     }
     if (error && isAutoRetryError(error)) {
-      return { tone: 'retry', text: 'Sync server hiccup — retrying automatically', title: error, short: 'Retrying' };
+      return { tone: 'retry', text: 'Temporary sync issue — retrying automatically', title: error, short: 'Retrying' };
     }
     if (error) {
       return { tone: 'failed', text: `Last failed: ${error}`, title: error, short: 'Failed' };

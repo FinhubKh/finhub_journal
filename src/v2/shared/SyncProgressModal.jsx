@@ -1,20 +1,20 @@
 import { useId } from 'react';
-import { LuCircle, LuCircleCheck } from 'react-icons/lu';
-import { syncFootnote, syncProgressCopy, syncSteps } from '../../lib/syncNow';
+import { syncFootnote, syncProgressCopy, syncStageLabel } from '../../lib/syncNow';
 import { Button } from '../ui/Button';
 import Modal from '../ui/Modal';
 import './controls.css';
 
 /**
- * Investor-sync / connect-verify progress. `stage` mirrors investor_credentials.sync_stage
- * (or `connecting` while Connect verifies the login). Escape, the scrim, the close button and
- * "Continue in background" all call onBackground: the job keeps running.
+ * Investor-sync / connect-verify progress. Escape, scrim, close, and
+ * "Continue in background" all call onBackground — the job keeps running.
  * `kind`: 'sync' | 'verify'.
+ *
+ * Intentionally opaque: no pipeline / terminal / queue steps for end users.
  */
 export default function SyncProgressModal({ open, accountName, stage, platform, onBackground, kind = 'sync' }) {
   const leadId = useId();
   const copy = syncProgressCopy(accountName, platform, kind);
-  const steps = syncSteps(stage, platform);
+  const status = syncStageLabel(stage, platform);
 
   return (
     <Modal
@@ -25,20 +25,18 @@ export default function SyncProgressModal({ open, accountName, stage, platform, 
       describedBy={leadId}
       footer={<Button className="hc-grow" onClick={onBackground} data-autofocus>Continue in background</Button>}
     >
-      <p id={leadId} className="hc-lead">{copy.lead}</p>
-      <ol className="hc-steps" aria-busy="true">
-        {steps.map((s) => (
-          <li key={s.stage} className="hc-step" data-status={s.status}>
-            {s.status === 'done' ? <LuCircleCheck className="hc-step__icon" aria-hidden="true" /> : null}
-            {s.status === 'active' ? <span className="hc-step__spin" aria-hidden="true" /> : null}
-            {s.status === 'pending' ? <LuCircle className="hc-step__icon" aria-hidden="true" /> : null}
-            <span>{s.label}</span>
-            {s.status === 'active' ? <span className="sr-only"> (in progress)</span> : null}
-            {s.status === 'done' ? <span className="sr-only"> (done)</span> : null}
-          </li>
-        ))}
-      </ol>
-      <p className="hc-foot">{syncFootnote(stage, platform)}</p>
+      <div className="hc-sync-progress" aria-busy="true">
+        <div className="hc-sync-progress__hero">
+          <span className="hc-sync-progress__orb" aria-hidden="true">
+            <span className="hc-sync-progress__ring" />
+          </span>
+          <div className="hc-sync-progress__copy">
+            <p id={leadId} className="hc-lead">{copy.lead}</p>
+            <p className="hc-sync-progress__status">{status}</p>
+          </div>
+        </div>
+        <p className="hc-foot">{syncFootnote(stage, platform)}</p>
+      </div>
     </Modal>
   );
 }
