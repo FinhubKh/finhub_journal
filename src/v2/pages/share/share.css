@@ -30,13 +30,13 @@
 .sh-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
 .sh-card__title { font-size: var(--fs-lg); font-weight: 600; }
 
-/* Calendar tab: fill the viewport under the public top bar (same idea as dashboard fill). */
-.v2-public:has(.sh-page--cal) {
+/* All share tabs: fill the viewport under the public top bar. */
+.v2-public:has(.sh-page--fill) {
   height: 100dvh;
   overflow: hidden;
 }
 
-.v2-public__main:has(.sh-page--cal) {
+.v2-public__main:has(.sh-page--fill) {
   width: min(1600px, calc(100% - 24px));
   flex: 1;
   min-height: 0;
@@ -45,10 +45,64 @@
   overflow: hidden;
 }
 
-.sh-page--cal {
+.sh-page--fill {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Overview: scroll the body; stretch the equity row when space allows. */
+.sh-overview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+
+.sh-overview__hero {
+  flex: 1 1 auto;
+  align-items: stretch;
+  min-height: 360px;
+}
+
+.sh-overview__hero > .ov-equity,
+.sh-overview__hero > .v2-glass {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.sh-overview__hero .ov-equity__canvas {
+  flex: 1;
+  min-height: 260px;
+}
+
+/* Trade log: card + table fill remaining height; rows scroll inside. */
+.sh-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sh-log .v2-table-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.sh-log .sh-foot {
+  flex-shrink: 0;
+}
+
+.sh-log .sh-gated {
+  flex: 1;
+  min-height: 220px;
 }
 
 .sh-cal--fill {

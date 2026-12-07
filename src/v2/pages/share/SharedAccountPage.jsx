@@ -91,7 +91,7 @@ export default function SharedAccountPage() {
   const hasActivity = Boolean(stats) || trades.length > 0;
 
   return (
-    <div className={`sh-page${tab === 'calendar' ? ' sh-page--cal' : ''}`}>
+    <div className={`sh-page sh-page--fill sh-page--${tab}`}>
       <header className="sh-head">
         <div>
           <p className="sh-eyebrow">Shared trading account</p>
@@ -110,7 +110,7 @@ export default function SharedAccountPage() {
         <GlassCard><p className="v2-empty">No trades on this account yet.</p></GlassCard>
       ) : (
         <>
-          {share.tradesCapped && tab !== 'calendar' ? (
+          {share.tradesCapped && tab === 'log' ? (
             <p className="v2-glass sh-note">
               Showing the latest {trades.length.toLocaleString()} of {share.tradeCount.toLocaleString()} trades in the
               log. Summary stats and equity use the full account history.
@@ -118,9 +118,9 @@ export default function SharedAccountPage() {
           ) : null}
 
           {tab === 'overview' && stats ? (
-            <>
+            <div className="sh-overview">
               <KpiRow m={m} denomination={denomination} />
-              <div className="ov-row">
+              <div className="ov-row sh-overview__hero">
                 <EquityCard daily={share.daily} denomination={denomination} />
                 <WinRateCard rate={m.trades > 0 ? Math.round(m.wr) : 0} wins={m.wins} losses={m.losses} />
               </div>
@@ -144,7 +144,7 @@ export default function SharedAccountPage() {
                   </Gated>
                 </GlassCard>
               ) : null}
-            </>
+            </div>
           ) : null}
 
           {tab === 'calendar' ? (
@@ -161,6 +161,7 @@ export default function SharedAccountPage() {
 
           {tab === 'log' ? (
             <GlassCard
+              className="sh-log"
               title="Trade history"
               actions={(
                 <span className="v2-dim">
