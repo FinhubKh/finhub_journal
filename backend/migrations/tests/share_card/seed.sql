@@ -47,3 +47,50 @@ insert into public.trades (id, user_id, account_id, account, date, pnl_usd, r_va
 insert into public.trades (id, user_id, account_id, account, date, pnl_usd, r_value, symbol, direction, close_time) values
   ('33333333-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000b2',
    'b1000000-0000-0000-0000-000000000001', 'Other', '2026-11-10', 99, 1, 'XAUUSD', 'buy', '2026-11-10 15:00Z');
+
+-- Review additions (checks 8+). New accounts for user A, so the numbers behind checks 1-7 do not change.
+insert into public.trading_accounts (id, user_id, name, starting_balance, is_default, pnl_denomination) values
+  ('a1000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1', 'Late deposit', null, false, 'usd'),
+  ('a1000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000a1', 'NoClose', 1000, false, 'usd'),
+  ('a1000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000a1', 'Blown', 100, false, 'usd'),
+  ('a1000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-0000000000a1', 'Ties', 1000, false, 'usd');
+
+insert into public.account_cashflows (user_id, account_id, amount, occurred_at, date) values
+  -- "Late deposit": the only cash flow comes long after the trades below.
+  ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000003', 5000, '2026-11-25 10:00Z', '2026-11-25'),
+  -- "NoClose"
+  ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000004', 500, '2026-11-01 10:00Z', '2026-11-01');
+
+insert into public.trades (id, user_id, account_id, account, date, pnl_usd, r_value, symbol, direction, close_time) values
+  -- "Late deposit": no starting balance; the +5 and +20 happen before the 5000 deposit.
+  ('66666666-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000003', 'Late deposit', '2026-11-01', 5, 0.1, 'EURUSD', 'buy', null),
+  ('66666666-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000003', 'Late deposit', '2026-11-02', 20, 0.4, 'EURUSD', 'buy', '2026-11-02 15:00Z'),
+  -- "NoClose": two trades without a close time, then one with.
+  ('55555555-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000004', 'NoClose', '2026-11-01', 100, 1.0, 'XAUUSD', 'buy', null),
+  ('55555555-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000004', 'NoClose', '2026-11-03', 50, 0.5, 'XAUUSD', 'buy', null),
+  ('55555555-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000004', 'NoClose', '2026-11-05', 10, 0.1, 'XAUUSD', 'buy', '2026-11-05 15:00Z'),
+  -- "Blown": 100 - 150 leaves a negative balance before the next day.
+  ('77777777-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000005', 'Blown', '2026-11-01', -150, -1.5, 'XAUUSD', 'sell', null),
+  ('77777777-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000005', 'Blown', '2026-11-02', 10, 0.1, 'XAUUSD', 'buy', null),
+  -- "Ties": one day, two trades with the same absolute P&L (20) competing for the last two top-3 places.
+  -- Close times and ids sort differently on purpose (id order would be GBPUSD, USDJPY, XAUUSD).
+  ('88888888-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000006', 'Ties', '2026-11-02', 20, 0.2, 'GBPUSD', 'buy', '2026-11-02 12:00Z'),
+  ('88888888-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000006', 'Ties', '2026-11-02', -20, -0.2, 'USDJPY', 'sell', '2026-11-02 09:00Z'),
+  ('88888888-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000006', 'Ties', '2026-11-02', 20, 0.2, 'XAUUSD', 'buy', '2026-11-02 10:00Z'),
+  ('88888888-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000006', 'Ties', '2026-11-02', 30, 0.3, 'EURUSD', 'buy', '2026-11-02 08:00Z');
+
+-- Legacy manual trade: linked to no account, only a name.
+insert into public.trades (id, user_id, account_id, account, date, pnl_usd, r_value, symbol, direction) values
+  ('44444444-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   null, 'Old', '2026-11-07', 12, 0.4, 'EURUSD', 'buy');

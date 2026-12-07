@@ -143,3 +143,123 @@ begin
   assert has_function_privilege('authenticated', 'public.get_my_share_card(text, uuid, date, uuid)', 'execute'), 'authenticated cannot execute';
   raise notice 'ok 7: grants';
 end $$;
+
+-- Checks 8+ (review additions). Check 7 signed the caller out, so sign user A in again.
+do $$ begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+end $$;
+
+-- 8. Earlier P&L alone is never a balance: "Late deposit" has no starting balance and its only
+--    cash flow (5000, Nov 25) comes after the trades, so before them the balance is unknown.
+--    Day Nov 2: cash flows dated before Nov 2 = none (count 0), starting balance null -> null.
+--    Position (+20, closes Nov 2 15:00Z): cash flows before that = none -> null.
+--    After the deposit it is known: day Nov 26 = 0 + 5000 + (5 + 20) = 5025.
+do $$
+declare
+  d jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000003', '2026-11-02');
+  p jsonb := public.get_my_share_card('position', null, null, '66666666-0000-0000-0000-000000000002');
+  l jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000003', '2026-11-26');
+begin
+  assert (d->>'pnl_usd')::numeric = 20 and (d->>'r')::numeric = 0.4, d::text;
+  assert d->'balance_before' = 'null'::jsonb and d->'pct' = 'null'::jsonb, d::text;
+  assert d->'trades'->0->'pct' = 'null'::jsonb, d::text;
+  assert (p->>'pnl_usd')::numeric = 20, p::text;
+  assert p->'balance_before' = 'null'::jsonb and p->'pct' = 'null'::jsonb, p::text;
+  assert (l->>'balance_before')::numeric = 5025, l::text;
+  raise notice 'ok 8: earlier P&L alone is not a balance';
+end $$;
+
+-- 9. Legacy trade without an account: name from the trade, usd, no balance.
+do $$
+declare
+  p jsonb := public.get_my_share_card('position', null, null, '44444444-0000-0000-0000-000000000001');
+begin
+  assert p->>'account_name' = 'Old' and p->>'denomination' = 'usd', p::text;
+  assert p->'balance_before' = 'null'::jsonb and p->'pct' = 'null'::jsonb, p::text;
+  assert (p->>'pnl_usd')::numeric = 12 and (p->>'r')::numeric = 0.4, p::text;
+  assert p->>'symbol' = 'EURUSD' and p->>'trade_date' = '2026-11-07', p::text;
+  raise notice 'ok 9: legacy trade without an account';
+end $$;
+
+-- 10. Position without a close time (everything by date). "NoClose", +50 on Nov 3:
+--     balance_before = 1000 (start) + 500 (cash flow Nov 1) + 100 (trade Nov 1) = 1600
+--     pct = 50 / 1600 * 100 = 3.1250
+do $$
+declare
+  p jsonb := public.get_my_share_card('position', null, null, '55555555-0000-0000-0000-000000000002');
+begin
+  assert p->>'account_name' = 'NoClose', p::text;
+  assert (p->>'balance_before')::numeric = 1600, p::text;
+  assert (p->>'pct')::numeric = 3.125, p::text;
+  assert p->'close_time' = 'null'::jsonb, p::text;
+  raise notice 'ok 10: position without a close time';
+end $$;
+
+-- 11. Position with a close time still counts earlier trades that have none (by date).
+--     "NoClose", +10 closing Nov 5 15:00Z:
+--     cash flows with occurred_at before that: 500
+--     other trades: Nov 1 (+100) and Nov 3 (+50) have no close time and a date before Nov 5 -> 150
+--     balance_before = 1000 + 500 + 150 = 1650
+--     pct = 10 / 1650 * 100 = 0.60606... -> 0.6061
+do $$
+declare
+  p jsonb := public.get_my_share_card('position', null, null, '55555555-0000-0000-0000-000000000003');
+begin
+  assert (p->>'balance_before')::numeric = 1650, p::text;
+  assert (p->>'pct')::numeric = 0.6061, p::text;
+  raise notice 'ok 11: close-time position counts trades without a close time';
+end $$;
+
+-- 12. A balance of zero or less is unknown. "Blown": 100 (start) - 150 (trade Nov 1) = -50 before
+--     Nov 2, so the +10 on Nov 2 has no balance and no %, but its P&L and R are still there.
+do $$
+declare
+  d jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000005', '2026-11-02');
+begin
+  assert d->'balance_before' = 'null'::jsonb and d->'pct' = 'null'::jsonb, d::text;
+  assert d->'trades'->0->'pct' = 'null'::jsonb and d->'more_pct' = 'null'::jsonb, d::text;
+  assert (d->>'pnl_usd')::numeric = 10 and (d->>'r')::numeric = 0.1, d::text;
+  raise notice 'ok 12: balance <= 0 is unknown';
+end $$;
+
+-- 13. Top 3 tie-break follows close_time (earlier first), also at the cut-off. "Ties", Nov 2,
+--     balance_before = 1000. Trades: EURUSD +30 (08:00Z), USDJPY -20 (09:00Z), XAUUSD +20 (10:00Z),
+--     GBPUSD +20 (12:00Z). By |P&L| then close time: EURUSD, USDJPY, XAUUSD; GBPUSD is "more".
+--     pnl = 30 - 20 + 20 + 20 = 50, pct = 50 / 1000 * 100 = 5.0, 3 of 4 won -> 0.75
+--     pcts: 3.0, -2.0, 2.0. more: 1 trade, +20, pct 2.0, r 0.2
+do $$
+declare
+  c jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000006', '2026-11-02');
+  t jsonb := c->'trades';
+begin
+  assert (c->>'balance_before')::numeric = 1000, c::text;
+  assert (c->>'pnl_usd')::numeric = 50 and (c->>'pct')::numeric = 5, c::text;
+  assert (c->>'trade_count')::int = 4 and (c->>'win_rate')::numeric = 0.75, c::text;
+  assert t->0->>'symbol' = 'EURUSD' and (t->0->>'pct')::numeric = 3, t::text;
+  assert t->1->>'symbol' = 'USDJPY' and (t->1->>'pct')::numeric = -2, t::text;
+  assert t->2->>'symbol' = 'XAUUSD' and (t->2->>'pct')::numeric = 2, t::text;
+  assert (c->>'more_count')::int = 1 and (c->>'more_pnl_usd')::numeric = 20, c::text;
+  assert (c->>'more_pct')::numeric = 2 and (c->>'more_r')::numeric = 0.2, c::text;
+  raise notice 'ok 13: top 3 tie-break by close time';
+end $$;
+
+-- 14. A trade or account that does not exist is refused like another user's (42501).
+do $$
+declare
+  refused int := 0;
+begin
+  begin
+    perform public.get_my_share_card('position', null, null, '99999999-0000-0000-0000-000000000001');
+  exception when insufficient_privilege then refused := refused + 1;
+  end;
+  begin
+    perform public.get_my_share_card('day', 'a9999999-0000-0000-0000-000000000001', '2026-11-10');
+  exception when insufficient_privilege then refused := refused + 1;
+  end;
+  begin
+    perform public.get_my_share_card('month', 'a9999999-0000-0000-0000-000000000001', '2026-11-10');
+  exception when insufficient_privilege then refused := refused + 1;
+  end;
+  assert refused = 3, format('only %s of 3 calls were refused', refused);
+  raise notice 'ok 14: nonexistent trade and account';
+end $$;
