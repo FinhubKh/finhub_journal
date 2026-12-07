@@ -4,14 +4,16 @@
 -- %  = P&L / balance just before the trade or period, as a percent rounded to 4 decimals.
 -- Balance before = starting_balance (0 when null) + cash flows before that point + P&L of
 -- trades before that point. The balance is unknown (null) when the account has neither a
--- starting balance > 0 nor any cash flow, or when the sum is <= 0; then every pct is null and
--- the apps show R instead.
+-- starting balance > 0 nor any cash flow before that point, or when the sum is <= 0; then every
+-- pct is null and the apps show R instead. Earlier P&L alone never counts as a balance.
 --   position: cash flows with occurred_at < close_time; other trades with close_time <
 --             close_time (trades without close_time count when date < this trade's date).
 --             A trade without close_time uses date < its date for everything.
 --   day:      everything dated before p_date.
 --   month:    everything dated before the 1st of p_date's month.
 -- Day and month buckets use trades.date, the column the calendar uses.
+
+begin;
 
 create or replace function public.get_my_share_card(
   p_kind text,
@@ -33,6 +35,8 @@ declare
   v_from date;
   v_to date; -- exclusive
   v_balance numeric;
+  v_flows numeric;
+  v_flow_count int;
   v_pnl numeric;
   v_r numeric;
   v_count int;
@@ -49,12 +53,12 @@ begin
       raise exception 'p_trade_id is required' using errcode = '22023';
     end if;
     select * into v_trade from public.trades where id = p_trade_id;
-    if v_trade.id is null or v_trade.user_id <> v_uid then
+    if v_trade.id is null or v_trade.user_id is distinct from v_uid then
       raise exception 'trade not found' using errcode = '42501';
     end if;
     if v_trade.account_id is not null then
       select * into v_acc from public.trading_accounts where id = v_trade.account_id;
-      if v_acc.id is null or v_acc.user_id <> v_uid then
+      if v_acc.id is null or v_acc.user_id is distinct from v_uid then
         raise exception 'account not found' using errcode = '42501';
       end if;
     end if;
@@ -64,7 +68,7 @@ begin
       raise exception 'p_account_id and p_date are required' using errcode = '22023';
     end if;
     select * into v_acc from public.trading_accounts where id = p_account_id;
-    if v_acc.id is null or v_acc.user_id <> v_uid then
+    if v_acc.id is null or v_acc.user_id is distinct from v_uid then
       raise exception 'account not found' using errcode = '42501';
     end if;
     v_account_name := v_acc.name;
@@ -82,24 +86,25 @@ begin
   -- Balance before the trade or period.
   if v_acc.id is not null then
     if p_kind = 'position' and v_trade.close_time is not null then
-      v_balance := coalesce(v_acc.starting_balance, 0)
-        + coalesce((select sum(c.amount) from public.account_cashflows c
-                    where c.account_id = v_acc.id and c.occurred_at < v_trade.close_time), 0)
+      select coalesce(sum(c.amount), 0), count(*) into v_flows, v_flow_count
+      from public.account_cashflows c
+      where c.account_id = v_acc.id and c.occurred_at < v_trade.close_time;
+      v_balance := coalesce(v_acc.starting_balance, 0) + v_flows
         + coalesce((select sum(t.pnl_usd) from public.trades t
                     where t.account_id = v_acc.id and t.id <> v_trade.id
                       and ((t.close_time is not null and t.close_time < v_trade.close_time)
                            or (t.close_time is null and t.date < v_trade.date))), 0);
     else
       v_from := coalesce(v_from, v_trade.date);
-      v_balance := coalesce(v_acc.starting_balance, 0)
-        + coalesce((select sum(c.amount) from public.account_cashflows c
-                    where c.account_id = v_acc.id and c.date < v_from), 0)
+      select coalesce(sum(c.amount), 0), count(*) into v_flows, v_flow_count
+      from public.account_cashflows c
+      where c.account_id = v_acc.id and c.date < v_from;
+      v_balance := coalesce(v_acc.starting_balance, 0) + v_flows
         + coalesce((select sum(t.pnl_usd) from public.trades t
                     where t.account_id = v_acc.id and t.date < v_from
                       and (v_trade.id is null or t.id <> v_trade.id)), 0);
     end if;
-    if (coalesce(v_acc.starting_balance, 0) <= 0
-        and not exists (select 1 from public.account_cashflows c where c.account_id = v_acc.id))
+    if (coalesce(v_acc.starting_balance, 0) <= 0 and v_flow_count = 0)
        or v_balance <= 0 then
       v_balance := null;
     end if;
@@ -204,3 +209,5 @@ grant execute on function public.get_my_share_card(text, uuid, date, uuid) to au
 
 comment on function public.get_my_share_card(text, uuid, date, uuid) is
   'Share P&L card data (position | day | month) for the caller''s own trade or account.';
+
+commit;
