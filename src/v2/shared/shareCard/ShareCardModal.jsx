@@ -8,7 +8,7 @@ import Modal from '../../ui/Modal';
 import Select from '../../ui/Select';
 import Switch from '../../ui/Switch';
 import { PRESETS, loadBackground, photoToDataUrl, saveBackground } from './backgrounds';
-import { cardStatus } from './cardStatus';
+import { cardStatus, currentRender } from './cardStatus';
 import { CARD_H, CARD_W, drawShareCard, ensureCardFonts } from './drawShareCard';
 import qrUrl from './finhubkh-qr.png';
 import { createImageCache } from './imageCache';
@@ -54,7 +54,8 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   const uid = useId();
   const needsAccount = kind !== 'position';
   const [selected, setSelected] = useState(() => initialAccountId(tradingAccounts, accountId));
-  const [data, setData] = useState(null);
+  // The card data with the request it answers, so data for another account or trade is never shown.
+  const [loaded, setLoaded] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [drawError, setDrawError] = useState(false);
@@ -64,8 +65,11 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   const [showName, setShowName] = useState(true);
   const [background, setBackground] = useState(() => loadBackground());
   const [processing, setProcessing] = useState(false);
-  const [blob, setBlob] = useState(null);
+  // The last PNG with the text and background it was drawn from (see currentRender).
+  const [rendered, setRendered] = useState(null);
   const canvasRef = useRef(null);
+  const requestKey = [kind, tradeId, date, needsAccount ? selected : null].join('|');
+  const data = loaded && loaded.key === requestKey ? loaded.data : null;
   const imagesRef = useRef(null);
 
   // Decided once: whether this browser can share PNG files at all.
@@ -86,8 +90,8 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   useEffect(() => {
     // Whatever the previous card was, it is gone: its text, and any PNG still being rendered for it
     // (the draw effect is cancelled once the text goes), so Copy and Share never send a stale card.
-    setData(null);
-    setBlob(null);
+    setLoaded(null);
+    setRendered(null);
     setLoadError(false);
     setDrawError(false);
     if (needsAccount && !selected) {
@@ -97,7 +101,7 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     let cancelled = false;
     setLoading(true);
     fetchShareCard({ kind, tradeId, date, accountId: needsAccount ? selected : null })
-      .then((d) => { if (!cancelled) setData(d); })
+      .then((d) => { if (!cancelled) setLoaded({ key: requestKey, data: d }); })
       .catch(() => { if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -113,7 +117,7 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   useEffect(() => {
     if (!text) return undefined;
     let cancelled = false;
-    setBlob(null);
+    setRendered(null);
     setDrawError(false);
     (async () => {
       await ensureCardFonts();
@@ -126,12 +130,15 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
       if (cancelled || !canvas) return;
       drawShareCard(canvas.getContext('2d'), text, { background, images: { logo, qr, photo } });
       const png = await canvasToBlob(canvas);
-      if (!cancelled) setBlob(png);
+      if (!cancelled) setRendered({ blob: png, text, background });
     })().catch(() => {
       if (!cancelled) setDrawError(true);
     });
     return () => { cancelled = true; };
   }, [text, background, drawAttempt]);
+
+  // Only a PNG drawn from this very text and background counts: no frame with the previous card's buttons.
+  const blob = currentRender(rendered, text, background);
 
   const status = cardStatus({
     needsAccount, accountId: selected, loading, loadError, drawError, hasBlob: Boolean(blob),
