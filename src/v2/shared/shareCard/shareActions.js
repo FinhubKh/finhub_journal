@@ -13,6 +13,18 @@ export function canShareFile(file, env = globalThis) {
   }
 }
 
+/**
+ * Whether this browser can share PNG files at all, asked once with a stand-in file so the Share
+ * button doesn't have to wait for the card to exist before it can be shown.
+ */
+export function canShareImages(env = globalThis) {
+  try {
+    return canShareFile(new env.File([''], 'x.png', { type: 'image/png' }), env);
+  } catch {
+    return false;
+  }
+}
+
 export function cardFileName(kind, stamp) {
   return stamp ? `finhubkh-${kind}-${stamp}.png` : `finhubkh-${kind}.png`;
 }

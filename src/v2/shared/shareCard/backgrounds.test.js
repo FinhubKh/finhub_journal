@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { DEFAULT_BACKGROUND, PRESETS, loadBackground, saveBackground } from './backgrounds.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_BACKGROUND,
+  MAX_PHOTO_BYTES,
+  PRESETS,
+  loadBackground,
+  photoToDataUrl,
+  saveBackground,
+} from './backgrounds.js';
 
 function memoryStorage(initial = {}) {
   const data = { ...initial };
@@ -56,5 +63,17 @@ describe('backgrounds', () => {
       removeItem: () => { throw new Error('SecurityError'); },
     };
     expect(saveBackground({ type: 'photo', dataUrl: 'data:image/jpeg;base64,NEW' }, blocked)).toBe(false);
+  });
+
+  it('refuses a photo over 25 MB before trying to decode it', async () => {
+    expect(MAX_PHOTO_BYTES).toBe(25 * 1024 * 1024);
+    const decode = vi.fn();
+    vi.stubGlobal('createImageBitmap', decode);
+    try {
+      await expect(photoToDataUrl({ size: MAX_PHOTO_BYTES + 1 })).rejects.toThrow(/too large/i);
+      expect(decode).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

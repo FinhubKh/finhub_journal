@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canCopyImage, canShareFile, cardFileName, shareFile } from './shareActions.js';
+import { canCopyImage, canShareFile, canShareImages, cardFileName, shareFile } from './shareActions.js';
 
 describe('capabilities', () => {
   it('copies only when ClipboardItem and clipboard.write exist', () => {
@@ -15,6 +15,27 @@ describe('capabilities', () => {
     expect(canShareFile(file, { navigator: {} })).toBe(false);
     expect(canShareFile(null, { navigator: { canShare: () => true } })).toBe(false);
     expect(canShareFile(file, { navigator: { canShare: () => { throw new Error('bad'); } } })).toBe(false);
+  });
+});
+
+describe('canShareImages', () => {
+  class FakeFile {
+    constructor(parts, name, opts) { Object.assign(this, { parts, name, type: opts?.type }); }
+  }
+
+  it('asks the browser about a stand-in PNG, before any card exists', () => {
+    const canShare = vi.fn(() => true);
+    expect(canShareImages({ File: FakeFile, navigator: { canShare } })).toBe(true);
+    const [{ files }] = canShare.mock.calls[0];
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatchObject({ name: 'x.png', type: 'image/png' });
+  });
+
+  it('is false when the browser cannot share files, has no File, or throws', () => {
+    expect(canShareImages({ File: FakeFile, navigator: { canShare: () => false } })).toBe(false);
+    expect(canShareImages({ File: FakeFile, navigator: {} })).toBe(false);
+    expect(canShareImages({ navigator: { canShare: () => true } })).toBe(false);
+    expect(canShareImages({ File: FakeFile, navigator: { canShare: () => { throw new Error('bad'); } } })).toBe(false);
   });
 });
 

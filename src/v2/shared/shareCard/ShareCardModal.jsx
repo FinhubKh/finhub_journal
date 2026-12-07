@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { LuCopy, LuDownload, LuImagePlus, LuShare2 } from 'react-icons/lu';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LuCheck, LuCopy, LuDownload, LuImagePlus, LuShare2 } from 'react-icons/lu';
 import { toast } from 'react-toastify';
 import { useAppData } from '../../../context/AppDataContext';
 import { Button } from '../../ui/Button';
@@ -8,11 +8,13 @@ import Modal from '../../ui/Modal';
 import Select from '../../ui/Select';
 import Switch from '../../ui/Switch';
 import { PRESETS, loadBackground, photoToDataUrl, saveBackground } from './backgrounds';
+import { cardStatus } from './cardStatus';
 import { CARD_H, CARD_W, drawShareCard, ensureCardFonts } from './drawShareCard';
 import qrUrl from './finhubkh-qr.png';
+import { createImageCache } from './imageCache';
 import {
   canCopyImage,
-  canShareFile,
+  canShareImages,
   canvasToBlob,
   cardFileName,
   copyBlob,
@@ -38,6 +40,7 @@ function loadImage(src) {
 /**
  * kind 'position' needs tradeId; 'day' and 'month' need date (any day in the month for 'month')
  * and start on accountId (or the default account when it is null, e.g. in portfolio view).
+ * Needs AppDataProvider (the user's accounts): render it only inside the signed-in dashboard.
  *
  * The dialog mounts only while open, so every opening starts clean: no card, blob or account
  * choice left over from the last one, and the saved background is read again.
@@ -48,17 +51,32 @@ export default function ShareCardModal({ open, ...props }) {
 
 function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId = null }) {
   const { tradingAccounts } = useAppData();
+  const uid = useId();
   const needsAccount = kind !== 'position';
   const [selected, setSelected] = useState(() => initialAccountId(tradingAccounts, accountId));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [drawError, setDrawError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [drawAttempt, setDrawAttempt] = useState(0);
   const [showMoney, setShowMoney] = useState(false);
   const [showName, setShowName] = useState(true);
   const [background, setBackground] = useState(() => loadBackground());
+  const [processing, setProcessing] = useState(false);
   const [blob, setBlob] = useState(null);
   const canvasRef = useRef(null);
+  const imagesRef = useRef(null);
+
+  // Decided once: whether this browser can share PNG files at all.
+  const canShare = useMemo(() => canShareImages(), []);
+  const canCopy = useMemo(() => canCopyImage(), []);
+
+  // Logo, QR and photo are decoded once per dialog, not on every toggle.
+  function getImage(src) {
+    if (!imagesRef.current) imagesRef.current = createImageCache(loadImage);
+    return imagesRef.current(src);
+  }
 
   // Accounts that arrive after the dialog opened. Never overrides a choice the user already made.
   useEffect(() => {
@@ -66,24 +84,21 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   }, [needsAccount, selected, tradingAccounts, accountId]);
 
   useEffect(() => {
+    // Whatever the previous card was, it is gone: its text, and any PNG still being rendered for it
+    // (the draw effect is cancelled once the text goes), so Copy and Share never send a stale card.
+    setData(null);
+    setBlob(null);
+    setLoadError(false);
+    setDrawError(false);
     if (needsAccount && !selected) {
-      setData(null);
       setLoading(false);
-      setError('Add a trading account to share this.');
       return undefined;
     }
     let cancelled = false;
     setLoading(true);
-    setError(null);
-    setBlob(null);
     fetchShareCard({ kind, tradeId, date, accountId: needsAccount ? selected : null })
       .then((d) => { if (!cancelled) setData(d); })
-      .catch(() => {
-        if (!cancelled) {
-          setData(null);
-          setError("Couldn't load this card");
-        }
-      })
+      .catch(() => { if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [kind, tradeId, date, selected, needsAccount, attempt]);
@@ -99,12 +114,13 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     if (!text) return undefined;
     let cancelled = false;
     setBlob(null);
+    setDrawError(false);
     (async () => {
       await ensureCardFonts();
       const [logo, qr, photo] = await Promise.all([
-        loadImage(LOGO_URL).catch(() => null),
-        loadImage(qrUrl).catch(() => null),
-        background.type === 'photo' ? loadImage(background.dataUrl).catch(() => null) : null,
+        getImage(LOGO_URL).catch(() => null),
+        getImage(qrUrl).catch(() => null),
+        background.type === 'photo' ? getImage(background.dataUrl).catch(() => null) : null,
       ]);
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
@@ -112,19 +128,20 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
       const png = await canvasToBlob(canvas);
       if (!cancelled) setBlob(png);
     })().catch(() => {
-      if (!cancelled) setError("Couldn't draw this card");
+      if (!cancelled) setDrawError(true);
     });
     return () => { cancelled = true; };
-  }, [text, background]);
+  }, [text, background, drawAttempt]);
+
+  const status = cardStatus({
+    needsAccount, accountId: selected, loading, loadError, drawError, hasBlob: Boolean(blob),
+  });
 
   const fileName = cardFileName(kind, data?.date || data?.month || data?.trade_date || null);
   const file = useMemo(
     () => (blob ? new File([blob], fileName, { type: 'image/png' }) : null),
     [blob, fileName],
   );
-  const canShare = canShareFile(file);
-  const canCopy = canCopyImage();
-  const ready = Boolean(blob) && !error;
 
   function choosePreset(id) {
     const bg = { type: 'preset', preset: id };
@@ -136,6 +153,7 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     const picked = e.target.files?.[0];
     e.target.value = '';
     if (!picked) return;
+    setProcessing(true);
     try {
       const dataUrl = await photoToDataUrl(picked);
       const bg = { type: 'photo', dataUrl };
@@ -143,6 +161,8 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
       if (!saveBackground(bg)) toast.info("This photo won't be remembered: browser storage is full.");
     } catch {
       toast.error("Couldn't use that photo");
+    } finally {
+      setProcessing(false);
     }
   }
 
@@ -163,57 +183,71 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     }
   }
 
+  const bgLabelId = `${uid}-bg`;
+  const moneyLabelId = `${uid}-money`;
+  const nameLabelId = `${uid}-name`;
+  let photoLabel = 'Upload photo';
+  if (processing) photoLabel = 'Processing…';
+  else if (background.type === 'photo') photoLabel = 'Change photo';
+
   return (
     <Modal
       open
       onClose={onClose}
       title={TITLES[kind] || 'Share'}
       size="lg"
+      className="shc-scrim"
       footer={(
         <>
           {canCopy ? (
-            <Button onClick={() => void onCopy()} disabled={!ready}>
-              <LuCopy aria-hidden="true" /> Copy image
+            <Button onClick={() => void onCopy()} disabled={!status.ready} title="Copy image" aria-label="Copy image">
+              <LuCopy aria-hidden="true" /> Copy
             </Button>
           ) : null}
-          <Button onClick={() => downloadBlob(blob, fileName)} disabled={!ready}>
-            <LuDownload aria-hidden="true" /> Download PNG
+          <Button onClick={() => downloadBlob(blob, fileName)} disabled={!status.ready} title="Download PNG" aria-label="Download PNG">
+            <LuDownload aria-hidden="true" /> Download
           </Button>
           {canShare ? (
-            <Button variant="primary" onClick={() => void onShare()} disabled={!ready}>
+            <Button variant="primary" onClick={() => void onShare()} disabled={!status.ready}>
               <LuShare2 aria-hidden="true" /> Share
             </Button>
           ) : null}
         </>
       )}
     >
-      <div className="sc-modal">
-        <div className="sc-preview">
+      <div className="shc-modal">
+        <div className="shc-preview">
           <canvas
             ref={canvasRef}
             width={CARD_W}
             height={CARD_H}
-            className="sc-canvas"
-            hidden={!text || Boolean(error)}
+            className="shc-canvas"
+            hidden={!text || Boolean(status.message)}
             role="img"
             aria-label="Share card preview"
           />
           {loading ? <p className="v2-empty">Loading card…</p> : null}
-          {error ? (
-            <div className="sc-error" role="alert">
-              <p>{error}</p>
-              <Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
+          {status.message ? (
+            <div className="shc-error" role="alert">
+              <p>{status.message}</p>
+              {status.retry ? (
+                <Button
+                  onClick={() => (status.retry === 'load' ? setAttempt((n) => n + 1) : setDrawAttempt((n) => n + 1))}
+                >
+                  Retry
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
 
-        <div className="sc-controls">
+        <div className="shc-controls">
           {/* Preview-only: the note is never drawn on the card itself. */}
-          {text?.note ? <p className="v2-dim sc-note">{text.note}</p> : null}
+          {text?.note ? <p className="v2-dim shc-note">{text.note}</p> : null}
 
           {needsAccount && tradingAccounts.length > 1 ? (
-            <label className="sc-field">
-              <span className="sc-label">Account</span>
+            <label className="shc-field">
+              <span className="shc-label">Account</span>
               <Select
                 value={selected || ''}
                 onChange={(e) => setSelected(e.target.value)}
@@ -222,36 +256,40 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
             </label>
           ) : null}
 
-          <div className="sc-field">
-            <span className="sc-label" id="sc-bg-label">Background</span>
-            <div className="sc-swatches" role="radiogroup" aria-labelledby="sc-bg-label">
-              {PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={background.type === 'preset' && background.preset === p.id}
-                  aria-label={p.label}
-                  title={p.label}
-                  className="sc-swatch"
-                  style={{ background: `linear-gradient(150deg, ${p.stops.join(', ')})` }}
-                  onClick={() => choosePreset(p.id)}
-                />
-              ))}
+          <div className="shc-field">
+            <span className="shc-label" id={bgLabelId}>Background</span>
+            <div className="shc-swatches" role="group" aria-labelledby={bgLabelId}>
+              {PRESETS.map((p) => {
+                const chosen = background.type === 'preset' && background.preset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={chosen}
+                    aria-label={p.label}
+                    title={p.label}
+                    className="shc-swatch"
+                    style={{ background: `linear-gradient(150deg, ${p.stops.join(', ')})` }}
+                    onClick={() => choosePreset(p.id)}
+                  >
+                    {chosen ? <LuCheck aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
             </div>
-            <FileButton accept="image/*" onChange={(e) => void choosePhoto(e)}>
+            <FileButton accept="image/*" onChange={(e) => void choosePhoto(e)} disabled={processing}>
               <LuImagePlus aria-hidden="true" />
-              {background.type === 'photo' ? 'Change photo' : 'Upload photo'}
+              {photoLabel}
             </FileButton>
           </div>
 
-          <div className="sc-toggle">
-            <span id="sc-money-label">Show $ amounts</span>
-            <Switch checked={showMoney} onChange={setShowMoney} labelledBy="sc-money-label" />
+          <div className="shc-toggle">
+            <span id={moneyLabelId}>Show $ amounts</span>
+            <Switch checked={showMoney} onChange={setShowMoney} labelledBy={moneyLabelId} />
           </div>
-          <div className="sc-toggle">
-            <span id="sc-name-label">Show my name</span>
-            <Switch checked={showName} onChange={setShowName} labelledBy="sc-name-label" />
+          <div className="shc-toggle">
+            <span id={nameLabelId}>Show my name</span>
+            <Switch checked={showName} onChange={setShowName} labelledBy={nameLabelId} />
           </div>
         </div>
       </div>

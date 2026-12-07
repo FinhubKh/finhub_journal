@@ -48,8 +48,15 @@ export function saveBackground(background, storage = globalThis.localStorage) {
   }
 }
 
-/** Decode a picked image and cover-crop it to 1080×1350 JPEG (quality 0.85). Rejects on files the browser can't decode. */
+/** Photos above this are refused before decoding: a huge image can exhaust the tab's memory. */
+export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Decode a picked image and cover-crop it to 1080×1350 JPEG (quality 0.85).
+ * Rejects on files over MAX_PHOTO_BYTES and on files the browser can't decode.
+ */
 export async function photoToDataUrl(file, { width = 1080, height = 1350 } = {}) {
+  if (file.size > MAX_PHOTO_BYTES) throw new Error('This photo is too large');
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement('canvas');
