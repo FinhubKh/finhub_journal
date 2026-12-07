@@ -110,6 +110,27 @@ function winText(rate) {
   return hasNum(rate) ? `${Math.round(Number(rate) * 100)}%` : null;
 }
 
+/** Sign of a value after it is rounded the way it is shown, so a shown zero is 'flat' (white). */
+function toneOfShown(v, decimals) {
+  return toneOf(Number(num(v).toFixed(decimals)));
+}
+
+/** The amount with its currency symbol; rounded to cents first so a shown zero has no sign. */
+function fmtMoney(v, denom) {
+  return fmtPnlStrict(Number(num(v).toFixed(2)), denom, { group: true });
+}
+
+/**
+ * The one figure a card or row leads with, as { text, tone, kind }:
+ * the % when the balance is known, else the R multiple, else the P&L amount itself.
+ * The tone is the sign of that shown figure, not of the P&L.
+ */
+function leadValue({ pct, r, pnl, denom, usePct = true }) {
+  if (usePct && hasNum(pct)) return { text: fmtPct(pct), tone: toneOfShown(pct, 2), kind: 'pct' };
+  if (hasNum(r)) return { text: fmtRShort(r), tone: toneOfShown(r, 1), kind: 'r' };
+  return { text: fmtMoney(pnl, denom), tone: toneOfShown(pnl, 2), kind: 'money' };
+}
+
 /** Monday-first month grid: leading { blank: true } cells, then { day, level } (level null = no trades). */
 export function heatmapCells(monthIso, days) {
   const { y, m } = parseIsoDate(monthIso);
@@ -139,16 +160,17 @@ export function initialAccountId(accounts, requestedId) {
 export function buildCardText(data, { showMoney = false, showName = true } = {}) {
   const denom = data.denomination || 'usd';
   const hasPct = hasNum(data.pct);
-  const money = (v) => (showMoney ? fmtPnlStrict(num(v), denom, { group: true }) : null);
+  const hasR = hasNum(data.r);
+  const money = (v) => (showMoney ? fmtMoney(v, denom) : null);
+  const lead = leadValue({ pct: data.pct, r: data.r, pnl: data.pnl_usd, denom });
   const base = {
     kind: data.kind,
     side: null,
     subtitle: null,
-    big: hasPct
-      ? { text: fmtPct(data.pct), tone: toneOf(data.pct) }
-      : { text: fmtRShort(data.r), tone: toneOf(data.r) },
-    bigSub: hasPct ? fmtRShort(data.r) : null,
-    money: money(data.pnl_usd),
+    big: { text: lead.text, tone: lead.tone },
+    // The R line only backs up a % headline; the amount line would repeat the big number.
+    bigSub: hasPct && hasR ? fmtRShort(data.r) : null,
+    money: lead.kind === 'money' ? null : money(data.pnl_usd),
     stats: [],
     rows: [],
     heat: null,
@@ -178,21 +200,24 @@ export function buildCardText(data, { showMoney = false, showName = true } = {})
   if (data.kind === 'day') {
     const count = num(data.trade_count);
     const win = winText(data.win_rate);
-    const rows = (data.trades || []).map((t) => ({
-      label: [t.symbol || 'Trade', sideLabel(t.direction)].filter(Boolean).join(' '),
-      value: hasPct ? fmtPct(t.pct) : fmtRShort(t.r),
-      tone: toneOf(t.pnl_usd),
-      money: money(t.pnl_usd),
-      muted: false,
-    }));
+    // A row leads with the same kind of figure as the card does, and always has something to show.
+    const row = (label, v, muted) => {
+      const shown = leadValue({ pct: v.pct, r: v.r, pnl: v.pnl_usd, denom, usePct: hasPct });
+      return {
+        label,
+        value: shown.text,
+        tone: shown.tone,
+        money: shown.kind === 'money' ? null : money(v.pnl_usd),
+        muted,
+      };
+    };
+    const rows = (data.trades || []).map((t) => (
+      row([t.symbol || 'Trade', sideLabel(t.direction)].filter(Boolean).join(' '), t, false)
+    ));
     if (num(data.more_count) > 0) {
-      rows.push({
-        label: `+${num(data.more_count)} more`,
-        value: hasPct ? fmtPct(data.more_pct) : fmtRShort(data.more_r),
-        tone: toneOf(data.more_pnl_usd),
-        money: money(data.more_pnl_usd),
-        muted: true,
-      });
+      rows.push(row(`+${num(data.more_count)} more`, {
+        pct: data.more_pct, r: data.more_r, pnl_usd: data.more_pnl_usd,
+      }, true));
     }
     return {
       ...base,
@@ -204,7 +229,7 @@ export function buildCardText(data, { showMoney = false, showName = true } = {})
 
   // month: R and win rate sit under the big number; the heatmap fills the body.
   const win = winText(data.win_rate);
-  const sub = [hasPct ? fmtRShort(data.r) : null, win && `${win} win`].filter(Boolean).join(' · ');
+  const sub = [hasPct && hasR ? fmtRShort(data.r) : null, win && `${win} win`].filter(Boolean).join(' · ');
   return {
     ...base,
     heading: monthLong(data.month),

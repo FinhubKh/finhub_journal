@@ -51,6 +51,16 @@ const MONTH = {
   ],
 };
 
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The expected "Closed ..." subtitle for an instant, in the machine's own time zone. */
+function localClosedLabel(iso) {
+  const d = new Date(iso);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `Closed ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · ${hh}:${mm}`;
+}
+
 describe('formatters', () => {
   it('formats percents with a sign and 2 decimals', () => {
     expect(fmtPct(2.4)).toBe('+2.40%');
@@ -87,6 +97,16 @@ describe('formatters', () => {
 });
 
 describe('heatmapCells', () => {
+  it('has no blanks when the month starts on a Monday', () => {
+    // 1 Jun 2026 is a Monday: no padding, 30 days.
+    const cells = heatmapCells('2026-06-01', [{ date: '2026-06-02', pnl_usd: 0, level: 0 }]);
+    expect(cells).toHaveLength(30);
+    expect(cells.some((c) => c.blank)).toBe(false);
+    expect(cells[0]).toEqual({ day: 1, level: null });
+    expect(cells[1]).toEqual({ day: 2, level: 0 });
+    expect(cells[29]).toEqual({ day: 30, level: null });
+  });
+
   it('pads to Monday and marks trading days with their level', () => {
     const cells = heatmapCells('2026-11-01', MONTH.days);
     // 1 Nov 2026 is a Sunday: 6 blanks, then 30 days.
@@ -103,7 +123,7 @@ describe('buildCardText', () => {
     const t = buildCardText(POSITION);
     expect(t.heading).toBe('XAUUSD');
     expect(t.side).toBe('Short');
-    expect(t.subtitle).toMatch(/^Closed 20 Nov 2026 · \d{2}:\d{2}$/);
+    expect(t.subtitle).toBe(localClosedLabel(POSITION.close_time));
     expect(t.big).toEqual({ text: '-2.64%', tone: 'bad' });
     expect(t.bigSub).toBe('-1.2R');
     expect(t.money).toBe(null);
@@ -172,6 +192,132 @@ describe('buildCardText', () => {
     expect(t.bigSub).toBe('+3.0R · 56% win');
     expect(t.heat).toHaveLength(36);
     expect(t.stats).toEqual([]);
+  });
+});
+
+describe('buildCardText: what is shown when % or R is missing', () => {
+  const NO_PCT_NO_R = { pct: null, r: null };
+
+  it('shows the P&L as the big number when there is neither % nor R, even with Show $ off', () => {
+    const t = buildCardText({ ...POSITION, ...NO_PCT_NO_R, pnl_usd: -60 });
+    expect(t.big).toEqual({ text: '-$60.00', tone: 'bad' });
+    expect(t.bigSub).toBe(null);
+    expect(t.money).toBe(null);
+    expect(t.note).toBe(NO_BALANCE_NOTE);
+  });
+
+  it('does not print the amount twice when Show $ is on', () => {
+    const t = buildCardText({ ...POSITION, ...NO_PCT_NO_R, pnl_usd: 1234 }, { showMoney: true });
+    expect(t.big).toEqual({ text: '+$1,234.00', tone: 'good' });
+    expect(t.money).toBe(null);
+  });
+
+  it('uses the account denomination for the money fallback', () => {
+    const t = buildCardText({ ...DAY_NO_BALANCE, r: null, trades: [{ ...DAY_NO_BALANCE.trades[0], r: null }] });
+    expect(t.big).toEqual({ text: '+¢30.00', tone: 'good' });
+    expect(t.rows).toEqual([{ label: 'EURUSD Long', value: '+¢30.00', tone: 'good', money: null, muted: false }]);
+  });
+
+  it('shows R as the big number without a repeat under it when % is unknown', () => {
+    const t = buildCardText({ ...POSITION, pct: null, r: -1.2 });
+    expect(t.big).toEqual({ text: '-1.2R', tone: 'bad' });
+    expect(t.bigSub).toBe(null);
+  });
+
+  it('leaves the R sub line out when % is known but R is not', () => {
+    const t = buildCardText({ ...POSITION, r: null });
+    expect(t.big).toEqual({ text: '-2.64%', tone: 'bad' });
+    expect(t.bigSub).toBe(null);
+    expect(t.note).toBe(null);
+  });
+
+  it('falls back row by row on a day: % first, then R, then the amount', () => {
+    const t = buildCardText({
+      ...DAY_NO_BALANCE,
+      trade_count: 3, more_count: 1, more_pnl_usd: -4, more_r: null,
+      trades: [
+        { symbol: 'EURUSD', direction: 'buy', pnl_usd: 30, pct: null, r: 1.5 },
+        { symbol: 'GBPUSD', direction: 'sell', pnl_usd: -10, pct: null, r: null },
+      ],
+    });
+    expect(t.rows).toEqual([
+      { label: 'EURUSD Long', value: '+1.5R', tone: 'good', money: null, muted: false },
+      { label: 'GBPUSD Short', value: '-¢10.00', tone: 'bad', money: null, muted: false },
+      { label: '+1 more', value: '-¢4.00', tone: 'bad', money: null, muted: true },
+    ]);
+  });
+
+  it('keeps showing $ beside rows that show a % or an R', () => {
+    const t = buildCardText({
+      ...DAY_NO_BALANCE,
+      trades: [
+        { symbol: 'EURUSD', direction: 'buy', pnl_usd: 30, pct: null, r: 1.5 },
+        { symbol: 'GBPUSD', direction: 'sell', pnl_usd: -10, pct: null, r: null },
+      ],
+    }, { showMoney: true });
+    expect(t.rows.map((r) => r.money)).toEqual(['+¢30.00', null]);
+  });
+
+  it('leaves the R out of the month sub line when % is unknown or R is unknown', () => {
+    expect(buildCardText({ ...MONTH, pct: null }).bigSub).toBe('56% win');
+    expect(buildCardText({ ...MONTH, r: null }).bigSub).toBe('56% win');
+    expect(buildCardText({ ...MONTH, r: null, win_rate: null }).bigSub).toBe(null);
+    expect(buildCardText({ ...MONTH, pct: null, r: null }).big).toEqual({ text: '+$315.00', tone: 'good' });
+  });
+});
+
+describe('buildCardText: tone follows the value that is shown', () => {
+  it('is flat for a % that rounds to zero', () => {
+    expect(buildCardText({ ...POSITION, pct: 0.003, pnl_usd: 5 }).big).toEqual({ text: '0.00%', tone: 'flat' });
+    expect(buildCardText({ ...POSITION, pct: -0.004, pnl_usd: -5 }).big).toEqual({ text: '0.00%', tone: 'flat' });
+  });
+
+  it('is flat for an R that rounds to zero when R is the big number', () => {
+    expect(buildCardText({ ...POSITION, pct: null, r: -0.04, pnl_usd: -3 }).big).toEqual({ text: '0.0R', tone: 'flat' });
+    expect(buildCardText({ ...POSITION, pct: null, r: 0.04, pnl_usd: 3 }).big).toEqual({ text: '0.0R', tone: 'flat' });
+  });
+
+  it('is flat for money that rounds to zero, and shows it as zero', () => {
+    const t = buildCardText({ ...POSITION, pct: null, r: null, pnl_usd: 0.004 });
+    expect(t.big).toEqual({ text: '$0.00', tone: 'flat' });
+  });
+
+  it('is the sign of the shown % even when the P&L has the other sign', () => {
+    const t = buildCardText({ ...POSITION, pct: 1.2, pnl_usd: -1 });
+    expect(t.big.tone).toBe('good');
+  });
+
+  it('gives each day row the tone of the value shown on that row', () => {
+    const t = buildCardText({
+      ...DAY,
+      trades: [
+        { symbol: 'A', direction: 'buy', pnl_usd: 5, pct: 0.003, r: 0.2 },
+        { symbol: 'B', direction: 'buy', pnl_usd: 5, pct: -0.4, r: 0.2 },
+      ],
+      more_count: 1, more_pnl_usd: -9, more_pct: 0.002, more_r: -1,
+    });
+    expect(t.rows.map((r) => [r.value, r.tone])).toEqual([
+      ['0.00%', 'flat'],
+      ['-0.40%', 'bad'],
+      ['0.00%', 'flat'],
+    ]);
+  });
+
+  it('uses the R tone for rows that show R, and the money tone for rows that show money', () => {
+    const t = buildCardText({
+      ...DAY_NO_BALANCE,
+      trades: [
+        { symbol: 'A', direction: 'buy', pnl_usd: 5, pct: null, r: -0.04 },
+        { symbol: 'B', direction: 'buy', pnl_usd: -0.003, pct: null, r: null },
+        { symbol: 'C', direction: 'buy', pnl_usd: 7, pct: null, r: null },
+      ],
+      more_count: 0,
+    });
+    expect(t.rows.map((r) => [r.value, r.tone])).toEqual([
+      ['0.0R', 'flat'],
+      ['¢0.00', 'flat'],
+      ['+¢7.00', 'good'],
+    ]);
   });
 });
 
