@@ -148,17 +148,17 @@ export default function SharedAccountPage() {
           ) : null}
 
           {tab === 'calendar' ? (
-            isLoggedIn ? (
-              <GlassCard className="sh-cal" title="Calendar">
+            // Do not wrap the year grid in GlassCard: cal-page--year uses flex + 1fr rows
+            // that collapse inside an overflow-hidden card and smear the day cells.
+            <div className="sh-cal">
+              {isLoggedIn ? (
                 <BacktestCalendar cal={cal} />
-              </GlassCard>
-            ) : (
-              <GlassCard className="sh-cal" title="Calendar">
+              ) : (
                 <Gated tall gate={<Gate feature="calendar" ownerName={owner.display_name} />}>
                   <BacktestCalendar cal={cal} />
                 </Gated>
-              </GlassCard>
-            )
+              )}
+            </div>
           ) : null}
 
           {tab === 'log' ? (

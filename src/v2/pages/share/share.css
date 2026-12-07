@@ -12,13 +12,45 @@
 .sh-card { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-card); }
 .sh-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
 .sh-card__title { font-size: var(--fs-lg); font-weight: 600; }
-.sh-cal { overflow: hidden; }
-.sh-cal .cal-page { margin-top: 4px; }
+/* Share pages scroll; year calendar must size by content (not fill a flex viewport). */
+.sh-cal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sh-cal .cal-page,
+.sh-cal .cal-page--year {
+  flex: none;
+  overflow: visible;
+  min-height: auto;
+}
+
+.sh-cal .cal-year {
+  flex: none;
+  min-height: auto;
+}
+
+.sh-cal .cal-months {
+  flex: none;
+  grid-template-rows: repeat(3, auto);
+  min-height: auto;
+}
+
+.sh-cal .cal-month {
+  min-height: 168px;
+}
+
+.sh-cal .cal-mini {
+  flex: none;
+  grid-auto-rows: 18px;
+  min-height: 110px;
+}
+
 .sh-cal .sh-gated--tall {
-  min-height: 420px;
+  min-height: 520px;
   max-height: none;
-  border: 0;
-  border-radius: 0;
 }
 .sh-foot {
   display: flex;
