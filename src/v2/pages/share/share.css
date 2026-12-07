@@ -1,4 +1,21 @@
-.sh-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.sh-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sh-head {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 0;
+}
 .sh-eyebrow { color: var(--accent); font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
 .sh-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .sh-sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
@@ -12,45 +29,90 @@
 .sh-card { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-card); }
 .sh-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
 .sh-card__title { font-size: var(--fs-lg); font-weight: 600; }
-/* Share pages scroll; year calendar must size by content (not fill a flex viewport). */
-.sh-cal {
+
+/* Calendar tab: fill the viewport under the public top bar (same idea as dashboard fill). */
+.v2-public:has(.sh-page--cal) {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.v2-public__main:has(.sh-page--cal) {
+  width: min(1600px, calc(100% - 24px));
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+
+.sh-page--cal {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sh-cal--fill {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.sh-cal .cal-page,
-.sh-cal .cal-page--year {
-  flex: none;
-  overflow: visible;
-  min-height: auto;
+.sh-cal--fill .cal-page,
+.sh-cal--fill .cal-page--year {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.sh-cal .cal-year {
-  flex: none;
-  min-height: auto;
+.sh-cal--fill .cal-year {
+  flex: 1;
+  min-height: 0;
 }
 
-.sh-cal .cal-months {
-  flex: none;
-  grid-template-rows: repeat(3, auto);
-  min-height: auto;
+.sh-cal--fill .cal-months {
+  flex: 1;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  min-height: 0;
 }
 
-.sh-cal .cal-month {
-  min-height: 168px;
+.sh-cal--fill .cal-month {
+  min-height: 0;
 }
 
-.sh-cal .cal-mini {
-  flex: none;
-  grid-auto-rows: 18px;
-  min-height: 110px;
+.sh-cal--fill .cal-mini {
+  flex: 1;
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 0;
 }
 
-.sh-cal .sh-gated--tall {
-  min-height: 520px;
+.sh-cal--fill .sh-gated--tall {
+  flex: 1;
+  min-height: 0;
   max-height: none;
+  height: 100%;
+}
+
+@media (max-width: 1023px) {
+  .sh-cal--fill .cal-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(6, minmax(120px, 1fr));
+    overflow: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .sh-cal--fill .cal-months {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    overflow: auto;
+  }
+
+  .sh-cal--fill .cal-month { min-height: 160px; }
+  .sh-cal--fill .cal-mini { grid-auto-rows: 18px; min-height: 110px; }
 }
 .sh-foot {
   display: flex;

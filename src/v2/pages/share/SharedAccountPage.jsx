@@ -91,7 +91,7 @@ export default function SharedAccountPage() {
   const hasActivity = Boolean(stats) || trades.length > 0;
 
   return (
-    <>
+    <div className={`sh-page${tab === 'calendar' ? ' sh-page--cal' : ''}`}>
       <header className="sh-head">
         <div>
           <p className="sh-eyebrow">Shared trading account</p>
@@ -110,7 +110,7 @@ export default function SharedAccountPage() {
         <GlassCard><p className="v2-empty">No trades on this account yet.</p></GlassCard>
       ) : (
         <>
-          {share.tradesCapped ? (
+          {share.tradesCapped && tab !== 'calendar' ? (
             <p className="v2-glass sh-note">
               Showing the latest {trades.length.toLocaleString()} of {share.tradeCount.toLocaleString()} trades in the
               log. Summary stats and equity use the full account history.
@@ -148,9 +148,7 @@ export default function SharedAccountPage() {
           ) : null}
 
           {tab === 'calendar' ? (
-            // Do not wrap the year grid in GlassCard: cal-page--year uses flex + 1fr rows
-            // that collapse inside an overflow-hidden card and smear the day cells.
-            <div className="sh-cal">
+            <div className="sh-cal sh-cal--fill">
               {isLoggedIn ? (
                 <BacktestCalendar cal={cal} />
               ) : (
@@ -200,6 +198,6 @@ export default function SharedAccountPage() {
           ) : null}
         </>
       )}
-    </>
+    </div>
   );
 }
