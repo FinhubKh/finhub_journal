@@ -5,6 +5,7 @@ import { useTradeModal } from '../../../context/TradeModalContext';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel, tradeRowView } from '../../../lib/tradeLogView';
 import ShareCardTrigger from '../../shared/shareCard/ShareCardTrigger';
+import { preferredAccountForTrades } from '../../shared/shareCard/shareCardText';
 import Modal from '../../ui/Modal';
 import LogTable from '../log/LogTable';
 import '../log/log.css';
@@ -28,6 +29,8 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
 
   const accountId = viewMode === 'portfolio' ? null : activeAccount?.id || null;
   const avgLoss = journalStats?.avgLoss;
+  // One account selected: share that one. All accounts: open the card on the account that traded most today.
+  const shareAccountId = accountId || preferredAccountForTrades(trades, resolveTradeAccount);
 
   useEffect(() => {
     if (!open || !date) {
@@ -86,7 +89,7 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
             </p>
             {/* Real trades only: a day that has just a manual-PnL entry has no card to share. */}
             {!loading && trades.length > 0 ? (
-              <ShareCardTrigger iconOnly label="Share this day" kind="day" date={date} accountId={accountId} />
+              <ShareCardTrigger iconOnly label="Share this day" kind="day" date={date} accountId={shareAccountId} />
             ) : null}
           </div>
 

@@ -1,4 +1,4 @@
-import { fmtPnlStrict } from '../../../lib/format';
+import { fmtPnlStrict, toUsdPnl } from '../../../lib/format';
 
 /** Display text for one share card, built from get_my_share_card data. Pure: no DOM, no React. */
 
@@ -150,6 +150,37 @@ export function initialAccountId(accounts, requestedId) {
   const list = accounts || [];
   if (requestedId && list.some((a) => a.id === requestedId)) return requestedId;
   return (list.find((a) => a.is_default) || list[0])?.id || null;
+}
+
+/**
+ * The account a day card should open on in the all-accounts view: the one with the most of the
+ * day's trades, ties broken by the larger total |P&L| (in dollars, so cent accounts compare fairly),
+ * then by the lower id so the answer never depends on row order. resolveAccount(trade) returns the
+ * trade's account ({ id, pnl_denomination }) or null. Null when no trade has a known account.
+ */
+export function preferredAccountForTrades(trades, resolveAccount) {
+  if (typeof resolveAccount !== 'function') return null;
+  const stats = new Map();
+  for (const trade of trades || []) {
+    const account = resolveAccount(trade);
+    if (!account?.id) continue;
+    const entry = stats.get(account.id) || { id: account.id, count: 0, abs: 0 };
+    entry.count += 1;
+    entry.abs += Math.abs(toUsdPnl(trade.pnl_usd, account.pnl_denomination));
+    stats.set(account.id, entry);
+  }
+  let best = null;
+  for (const entry of stats.values()) {
+    if (
+      !best
+      || entry.count > best.count
+      || (entry.count === best.count && (entry.abs > best.abs
+        || (entry.abs === best.abs && String(entry.id) < String(best.id))))
+    ) {
+      best = entry;
+    }
+  }
+  return best ? best.id : null;
 }
 
 /**
