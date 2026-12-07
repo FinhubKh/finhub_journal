@@ -37,4 +37,24 @@ describe('backgrounds', () => {
     const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
     expect(saveBackground({ type: 'preset', preset: 'violet' }, full)).toBe(false);
   });
+
+  it('drops the old saved choice when the new one does not fit, so it is not restored next visit', () => {
+    const data = { 'finhubkh.shareCard.background': JSON.stringify({ type: 'photo', dataUrl: 'data:image/jpeg;base64,OLD' }) };
+    const full = {
+      getItem: (k) => (k in data ? data[k] : null),
+      setItem: () => { throw new Error('QuotaExceededError'); },
+      removeItem: (k) => { delete data[k]; },
+    };
+    expect(saveBackground({ type: 'photo', dataUrl: 'data:image/jpeg;base64,NEW' }, full)).toBe(false);
+    expect(loadBackground(full)).toEqual(DEFAULT_BACKGROUND);
+  });
+
+  it('still reports false when the storage cannot remove the old value either', () => {
+    const blocked = {
+      getItem: () => null,
+      setItem: () => { throw new Error('QuotaExceededError'); },
+      removeItem: () => { throw new Error('SecurityError'); },
+    };
+    expect(saveBackground({ type: 'photo', dataUrl: 'data:image/jpeg;base64,NEW' }, blocked)).toBe(false);
+  });
 });

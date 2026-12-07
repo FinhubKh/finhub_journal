@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CARD_H, CARD_W, drawShareCard } from './drawShareCard.js';
 import { buildCardText } from './shareCardText.js';
 
-/** A 2D context that records what was drawn. measureText: 20px per character. */
-function fakeContext() {
+/**
+ * A 2D context that records what was drawn. measureText: 20px per character, or whatever `measure`
+ * says for the string and the font set at that moment.
+ */
+function fakeContext(measure = () => 20) {
   const texts = [];
   const images = [];
   const ctx = {
@@ -25,8 +28,10 @@ function fakeContext() {
     stroke() {},
     save() {},
     restore() {},
-    measureText: (s) => ({ width: String(s).length * 20 }),
-    fillText(s, x, y) { texts.push({ s: String(s), x, y, font: ctx.font, color: ctx.fillStyle }); },
+    measureText: (s) => ({ width: String(s).length * measure(ctx.font) }),
+    fillText(s, x, y) {
+      texts.push({ s: String(s), x, y, font: ctx.font, color: ctx.fillStyle, align: ctx.textAlign });
+    },
     drawImage(img, x, y, w, h) { images.push({ img, x, y, w, h }); },
     createLinearGradient: () => ({ addColorStop() {} }),
   };
@@ -45,6 +50,19 @@ const DAY = {
 };
 
 const strings = (ctx) => ctx.texts.map((t) => t.s);
+const VIOLET = { background: { type: 'preset', preset: 'violet' } };
+
+/** Width per character grows with the font size, like a real font: 0.625 em (exact in binary). */
+const pxOf = (font) => Number(/(\d+)px/.exec(font)[1]);
+const scaledMeasure = (font) => pxOf(font) * 0.625;
+const widthOf = (t) => t.s.length * scaledMeasure(t.font);
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+
+/** Left and right edge of a recorded text, whichever way it was aligned. */
+function extent(t) {
+  const w = widthOf(t);
+  return t.align === 'right' ? { l: t.x - w, r: t.x } : { l: t.x, r: t.x + w };
+}
 
 describe('drawShareCard', () => {
   it('is 1080×1350', () => {
@@ -118,5 +136,87 @@ describe('drawShareCard', () => {
     expect(cells).toHaveLength(31);
     const lowest = Math.max(...cells.map((f) => f.y + f.h));
     expect(lowest).toBeLessThan(CARD_H - 72 - 180);
+  });
+
+  describe('long content', () => {
+    const MONEY_DAY = { ...DAY, pct: null, r: null, trades: [], more_count: 0, pnl_usd: 1e18 };
+
+    it('keeps a normal big number at full size', () => {
+      const ctx = fakeContext(scaledMeasure);
+      drawShareCard(ctx, buildCardText(DAY), VIOLET);
+      expect(pxOf(ctx.texts.find((t) => t.s === '+1.85%').font)).toBe(176);
+    });
+
+    it('shrinks a long big number to fit between the side margins', () => {
+      const ctx = fakeContext(scaledMeasure);
+      drawShareCard(ctx, buildCardText({ ...DAY, pct: 1234.56 }), VIOLET);
+      const big = ctx.texts.find((t) => t.s === '+1234.56%');
+      expect(pxOf(big.font)).toBeLessThan(176);
+      expect(pxOf(big.font)).toBeGreaterThanOrEqual(96);
+      expect(widthOf(big)).toBeLessThanOrEqual(CARD_W - 2 * 72);
+    });
+
+    it('never goes below 96px for the big number, and truncates instead of overflowing', () => {
+      const ctx = fakeContext(scaledMeasure);
+      drawShareCard(ctx, buildCardText(MONEY_DAY), VIOLET);
+      const big = ctx.texts.find((t) => t.s.startsWith('+$1,000'));
+      expect(pxOf(big.font)).toBe(96);
+      expect(big.s.endsWith('…')).toBe(true);
+      expect(widthOf(big)).toBeLessThanOrEqual(CARD_W - 2 * 72);
+    });
+
+    it('shrinks the R and $ line so it stays inside the margins', () => {
+      const ctx = fakeContext(scaledMeasure);
+      drawShareCard(ctx, buildCardText({ ...DAY, pnl_usd: 1e18 }, { showMoney: true }), VIOLET);
+      const line = ctx.texts.find((t) => t.s.startsWith('+0.9R   +$1,000'));
+      expect(line).toBeTruthy();
+      expect(pxOf(line.font)).toBeLessThan(48);
+      expect(widthOf(line)).toBeLessThanOrEqual(CARD_W - 2 * 72);
+    });
+
+    it('keeps row label, $ and value apart and inside the right margin', () => {
+      const ctx = fakeContext(scaledMeasure);
+      const data = {
+        ...DAY,
+        trades: [
+          { symbol: 'XAUUSD', direction: 'buy', pnl_usd: 40, pct: 1.6461, r: 0.8 },
+          { symbol: 'BTCUSD', direction: 'sell', pnl_usd: 1e15, pct: 123456789.12, r: 1 },
+          { symbol: 'EURUSD', direction: 'sell', pnl_usd: 1e18, pct: null, r: null },
+        ],
+        more_count: 0,
+      };
+      drawShareCard(ctx, buildCardText(data, { showMoney: true }), VIOLET);
+      const rowTexts = ctx.texts.filter((t) => t.y >= 726 && t.y < 726 + 3 * 84);
+      for (const y of [726 + 56, 726 + 84 + 56, 726 + 168 + 56]) {
+        const parts = rowTexts.filter((t) => t.y === y).map(extent).sort((a, b) => a.l - b.l);
+        expect(parts.length).toBeGreaterThanOrEqual(2);
+        expect(parts[0].l).toBeGreaterThanOrEqual(72);
+        expect(parts[parts.length - 1].r).toBeLessThanOrEqual(CARD_W - 72);
+        for (let i = 1; i < parts.length; i += 1) {
+          expect(parts[i].l).toBeGreaterThanOrEqual(parts[i - 1].r);
+        }
+      }
+    });
+
+    it('truncates a long name with an ellipsis so it stops before the QR code', () => {
+      const ctx = fakeContext();
+      drawShareCard(ctx, buildCardText({ ...DAY, display_name: 'N'.repeat(80) }), VIOLET);
+      const name = ctx.texts.find((t) => t.s.startsWith('NNN'));
+      expect(name.s.endsWith('…')).toBe(true);
+      expect(name.s.length).toBeLessThan(80);
+      const qrLeft = CARD_W - 72 - 180;
+      expect(72 + name.s.length * 20).toBeLessThanOrEqual(qrLeft);
+    });
+
+    it('never cuts an emoji in half when it truncates', () => {
+      for (const display_name of ['😀'.repeat(30), `A${'😀'.repeat(30)}`, `AB${'👩‍💻'.repeat(20)}`]) {
+        const ctx = fakeContext();
+        drawShareCard(ctx, buildCardText({ ...DAY, display_name }), VIOLET);
+        const name = ctx.texts.find((t) => t.s.endsWith('…') && t.y === 1350 - 72 - 48);
+        expect(name).toBeTruthy();
+        expect(name.s.length).toBeLessThan(display_name.length);
+        expect(LONE_SURROGATE.test(name.s)).toBe(false);
+      }
+    });
   });
 });

@@ -30,12 +30,20 @@ export function loadBackground(storage = globalThis.localStorage) {
   return { ...DEFAULT_BACKGROUND };
 }
 
-/** Returns false when the browser refuses to store it (e.g. storage full). */
+/**
+ * Returns false when the browser refuses to store it (e.g. storage full). The previous choice is
+ * dropped then, so an older photo is not restored on the next visit in place of what the user picked.
+ */
 export function saveBackground(background, storage = globalThis.localStorage) {
   try {
     storage.setItem(KEY, JSON.stringify(background));
     return true;
   } catch {
+    try {
+      storage.removeItem(KEY);
+    } catch {
+      // storage is blocked altogether: nothing more to clean up
+    }
     return false;
   }
 }

@@ -31,21 +31,35 @@ const TAG = {
   Short: { bg: 'rgba(251, 113, 133, 0.18)', fg: '#fb7185' },
 };
 
+// Figures that can be long get a font builder, so they can step down in size to fit.
+const bigFont = (px) => `600 ${px}px ${MONO}`;
+const bigSubFont = (px) => `500 ${px}px ${MONO}`;
+const rowValueFont = (px) => `600 ${px}px ${MONO}`;
+const rowMoneyFont = (px) => `400 ${px}px ${MONO}`;
+
 const F = {
   brand: `700 44px ${SANS}`,
   heading: `700 72px ${SANS}`,
   tag: `700 36px ${SANS}`,
   subtitle: `500 36px ${SANS}`,
-  big: `600 176px ${MONO}`,
-  bigSub: `500 48px ${MONO}`,
+  big: bigFont(176),
+  bigSub: bigSubFont(48),
   label: `500 34px ${SANS}`,
   value: `600 48px ${MONO}`,
   row: `500 38px ${MONO}`,
-  rowValue: `600 38px ${MONO}`,
-  rowMoney: `400 32px ${MONO}`,
+  rowValue: rowValueFont(38),
+  rowMoney: rowMoneyFont(32),
   name: `700 44px ${SANS}`,
   site: `500 32px ${SANS}`,
 };
+
+const CONTENT_W = CARD_W - PAD * 2;
+// Row layout: label | $ | value, right-aligned. The label always keeps at least LABEL_MIN.
+const ROW_GAP = 28;
+const LABEL_GAP = 24;
+const LABEL_MIN = 160;
+const LABEL_MAX = 420;
+const ROW_VALUE_MAX = 340;
 
 /** Wait until the card fonts are ready, so the first draw doesn't use a fallback font. */
 export async function ensureCardFonts(doc = globalThis.document) {
@@ -67,12 +81,30 @@ function drawText(ctx, str, x, y, font, color, align = 'left') {
   ctx.fillText(str, x, y);
 }
 
+/** Cut `str` to `maxWidth` with a trailing "…". Cuts by code point, so an emoji is never split. */
 function fit(ctx, str, font, maxWidth) {
   ctx.font = font;
   if (ctx.measureText(str).width <= maxWidth) return str;
-  let s = str;
-  while (s.length > 1 && ctx.measureText(`${s}…`).width > maxWidth) s = s.slice(0, -1);
-  return `${s}…`;
+  const chars = Array.from(str);
+  while (chars.length > 1 && ctx.measureText(`${chars.join('')}…`).width > maxWidth) chars.pop();
+  return `${chars.join('')}…`;
+}
+
+/**
+ * Largest font from `max` down to `min` (step `step`) in which `str` fits `maxWidth`.
+ * At `min` it still doesn't fit, it is truncated. Returns { text, font, width } measured at that font.
+ */
+function shrinkToFit(ctx, str, fontAt, { max, min, step, maxWidth }) {
+  let px = max;
+  ctx.font = fontAt(px);
+  while (px > min && ctx.measureText(str).width > maxWidth) {
+    px = Math.max(min, px - step);
+    ctx.font = fontAt(px);
+  }
+  const font = fontAt(px);
+  const text = fit(ctx, str, font, maxWidth);
+  ctx.font = font;
+  return { text, font, width: ctx.measureText(text).width };
 }
 
 function drawBackground(ctx, background, photo) {
@@ -123,21 +155,28 @@ function drawRows(ctx, rows, top) {
   rows.forEach((row, i) => {
     const y = top + i * 84;
     ctx.fillStyle = C.line;
-    ctx.fillRect(PAD, y, CARD_W - PAD * 2, 2);
-    drawText(ctx, fit(ctx, row.label, F.row, 420), PAD, y + 56, F.row, row.muted ? C.muted : C.text);
-    drawText(ctx, row.value, right, y + 56, F.rowValue, TONE[row.tone] || C.text, 'right');
+    ctx.fillRect(PAD, y, CONTENT_W, 2);
+
+    const value = shrinkToFit(ctx, row.value, rowValueFont, { max: 38, min: 24, step: 2, maxWidth: ROW_VALUE_MAX });
+    drawText(ctx, value.text, right, y + 56, value.font, TONE[row.tone] || C.text, 'right');
+    let left = right - value.width;
+
     if (row.money) {
-      ctx.font = F.rowValue;
-      const valueWidth = ctx.measureText(row.value).width;
-      drawText(ctx, row.money, right - valueWidth - 28, y + 56, F.rowMoney, C.muted, 'right');
+      const room = CONTENT_W - value.width - ROW_GAP - LABEL_GAP - LABEL_MIN;
+      const money = shrinkToFit(ctx, row.money, rowMoneyFont, { max: 32, min: 20, step: 2, maxWidth: room });
+      drawText(ctx, money.text, right - value.width - ROW_GAP, y + 56, money.font, C.muted, 'right');
+      left = right - value.width - ROW_GAP - money.width;
     }
+
+    const labelMax = Math.min(LABEL_MAX, left - LABEL_GAP - PAD);
+    drawText(ctx, fit(ctx, row.label, F.row, labelMax), PAD, y + 56, F.row, row.muted ? C.muted : C.text);
   });
 }
 
 function drawHeat(ctx, cells, top) {
   const gap = 10;
   const size = 44;
-  const w = (CARD_W - PAD * 2 - gap * 6) / 7;
+  const w = (CONTENT_W - gap * 6) / 7;
   cells.forEach((cell, i) => {
     if (cell.blank) return;
     const x = PAD + (i % 7) * (w + gap);
@@ -180,9 +219,13 @@ export function drawShareCard(ctx, t, { background, images = {} } = {}) {
   if (t.subtitle) drawText(ctx, fit(ctx, t.subtitle, F.subtitle, CARD_W - PAD * 2), PAD, y + 60, F.subtitle, C.muted);
 
   y = 560;
-  drawText(ctx, t.big.text, PAD, y, F.big, TONE[t.big.tone] || C.text);
+  const big = shrinkToFit(ctx, t.big.text, bigFont, { max: 176, min: 96, step: 8, maxWidth: CONTENT_W });
+  drawText(ctx, big.text, PAD, y, big.font, TONE[t.big.tone] || C.text);
   const sub = [t.bigSub, t.money].filter(Boolean).join('   ');
-  if (sub) drawText(ctx, sub, PAD, y + 76, F.bigSub, C.soft);
+  if (sub) {
+    const line = shrinkToFit(ctx, sub, bigSubFont, { max: 48, min: 28, step: 4, maxWidth: CONTENT_W });
+    drawText(ctx, line.text, PAD, y + 76, line.font, C.soft);
+  }
 
   const body = 726;
   if (t.kind === 'day') drawRows(ctx, t.rows, body);
