@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { LuShare2 } from 'react-icons/lu';
 import { useAppData } from '../../context/AppDataContext';
 import { useTradeModal } from '../../context/TradeModalContext';
 import { useTradeDetail } from '../../hooks/useTradeDetail';
@@ -10,6 +12,7 @@ import Modal from '../ui/Modal';
 import Select from '../ui/Select';
 import StatGrid from '../ui/StatGrid';
 import Textarea from '../ui/Textarea';
+import ShareCardModal from './shareCard/ShareCardModal';
 import TradeScreenshots from './TradeScreenshots';
 import './trade.css';
 
@@ -20,6 +23,7 @@ export default function TradeDetailModal() {
   const { trade, close } = useTradeModal();
   const { journalStats, resolveTradeAccount } = useAppData();
   const detail = useTradeDetail(trade, { onDeleted: close });
+  const [sharing, setSharing] = useState(false);
 
   if (!trade) return null;
   const view = tradeDetailView(trade, { avgLoss: journalStats?.avgLoss, resolveTradeAccount });
@@ -37,6 +41,9 @@ export default function TradeDetailModal() {
               Delete this trade
             </Button>
           ) : null}
+          <Button onClick={() => setSharing(true)}>
+            <LuShare2 aria-hidden="true" /> Share
+          </Button>
           <Button variant="primary" type="submit" form={FORM_ID} disabled={detail.saving}>
             {detail.saving ? 'Saving…' : 'Save'}
           </Button>
@@ -120,6 +127,7 @@ export default function TradeDetailModal() {
 
         {view.isManual ? <TradeScreenshots tradeId={trade.id} /> : null}
       </div>
+      <ShareCardModal open={sharing} onClose={() => setSharing(false)} kind="position" tradeId={trade.id} />
     </Modal>
   );
 }

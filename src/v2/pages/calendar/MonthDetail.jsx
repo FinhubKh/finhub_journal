@@ -1,5 +1,6 @@
-import { Fragment, useMemo } from 'react';
-import { LuArrowLeft, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
+import { Fragment, useMemo, useState } from 'react';
+import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuShare2 } from 'react-icons/lu';
+import { useAppData } from '../../../context/AppDataContext';
 import {
   MONTHS,
   WEEKDAY_COLUMNS,
@@ -10,6 +11,7 @@ import {
 import { bestWeek, dayCell, monthSummary, todayString } from '../../../lib/calendarView';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel } from '../../../lib/tradeLogView';
+import ShareCardModal from '../../shared/shareCard/ShareCardModal';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import Kpi from '../../ui/Kpi';
@@ -71,6 +73,8 @@ function DayCell({ cell, denomination, action, onAction }) {
 }
 
 export default function MonthDetail({ cal, header = null }) {
+  const { viewMode, activeAccount } = useAppData();
+  const [sharing, setSharing] = useState(false);
   const today = todayString();
   const d = cal.denomination;
   const { weeks, dayMap } = useMemo(() => {
@@ -86,6 +90,7 @@ export default function MonthDetail({ cal, header = null }) {
   });
   const best = bestWeek(weeks);
   const label = `${MONTHS[cal.month - 1]} ${cal.year}`;
+  const monthFirst = `${cal.year}-${String(cal.month).padStart(2, '0')}-01`;
   const tone = (n) => (n >= 0 ? 'good' : 'bad');
   // Days with trades open the trade-history popup; empty days in portfolio view edit manual PnL.
   const actionFor = (cell) => {
@@ -119,6 +124,11 @@ export default function MonthDetail({ cal, header = null }) {
           <IconButton label="Next month" onClick={cal.nextMonth}>
             <LuChevronRight aria-hidden="true" />
           </IconButton>
+          {summary.hasActivity ? (
+            <IconButton label="Share this month" onClick={() => setSharing(true)}>
+              <LuShare2 aria-hidden="true" />
+            </IconButton>
+          ) : null}
         </div>
       </div>
 
@@ -176,6 +186,14 @@ export default function MonthDetail({ cal, header = null }) {
           tone={best ? tone(best.weekPnl) : 'neutral'}
         />
       </div>
+
+      <ShareCardModal
+        open={sharing}
+        onClose={() => setSharing(false)}
+        kind="month"
+        date={monthFirst}
+        accountId={viewMode === 'portfolio' ? null : activeAccount?.id || null}
+      />
     </>
   );
 }

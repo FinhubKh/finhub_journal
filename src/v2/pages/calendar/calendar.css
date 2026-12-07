@@ -257,6 +257,12 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 }
 
 .cal-day-modal { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cal-day-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .cal-day-modal__sum { color: var(--muted); font-size: var(--fs-md); }
 .cal-day-modal__table {
   max-height: min(60dvh, 560px);

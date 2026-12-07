@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LuShare2 } from 'react-icons/lu';
 import { fetchTradesPage } from '../../../api';
 import { useAppData } from '../../../context/AppDataContext';
 import { useTradeModal } from '../../../context/TradeModalContext';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel, tradeRowView } from '../../../lib/tradeLogView';
+import ShareCardModal from '../../shared/shareCard/ShareCardModal';
+import { IconButton } from '../../ui/IconButton';
 import Modal from '../../ui/Modal';
 import LogTable from '../log/LogTable';
 import '../log/log.css';
@@ -24,6 +27,7 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
   const [trades, setTrades] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [sharing, setSharing] = useState(false);
 
   const accountId = viewMode === 'portfolio' ? null : activeAccount?.id || null;
   const avgLoss = journalStats?.avgLoss;
@@ -73,15 +77,22 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
     <Modal open={open} onClose={onClose} title="Trade history" size="xl">
       {open ? (
         <div className="cal-day-modal">
-          <p className="cal-day-modal__sum">
-            {dateLabel(date)}
-            {' · '}
-            {loading ? 'Loading…' : countLabel(trades.length, 'trade')}
-            {' · '}
-            <span className="lg-tone" data-tone={pnl >= 0 ? 'good' : 'bad'}>
-              {fmtPnlStrict(pnl, denomination)}
-            </span>
-          </p>
+          <div className="cal-day-modal__head">
+            <p className="cal-day-modal__sum">
+              {dateLabel(date)}
+              {' · '}
+              {loading ? 'Loading…' : countLabel(trades.length, 'trade')}
+              {' · '}
+              <span className="lg-tone" data-tone={pnl >= 0 ? 'good' : 'bad'}>
+                {fmtPnlStrict(pnl, denomination)}
+              </span>
+            </p>
+            {!loading && trades.length > 0 ? (
+              <IconButton label="Share this day" onClick={() => setSharing(true)}>
+                <LuShare2 aria-hidden="true" />
+              </IconButton>
+            ) : null}
+          </div>
 
           {error ? (
             <p className="v2-empty" role="alert">{error}</p>
@@ -100,6 +111,14 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
               <LogTable items={items} onOpen={openTrade} />
             </div>
           ) : null}
+
+          <ShareCardModal
+            open={sharing}
+            onClose={() => setSharing(false)}
+            kind="day"
+            date={date}
+            accountId={accountId}
+          />
         </div>
       ) : null}
     </Modal>
