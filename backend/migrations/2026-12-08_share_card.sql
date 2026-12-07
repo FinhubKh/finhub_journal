@@ -12,6 +12,12 @@
 --   day:      everything dated before p_date.
 --   month:    everything dated before the 1st of p_date's month.
 -- Day and month buckets use trades.date, the column the calendar uses.
+--
+-- R is the same as the journal's: the stored r_value when it is more than 0.01 away from 0,
+-- else P&L / the account's average losing trade, else null. The average loss is taken over ALL
+-- the account's trades with result = 'loss' (not only those before the card); for a legacy trade
+-- without an account it is taken over the user's trades without an account. Totals are sums of
+-- that per-trade R, null when every one of them is null. Rounded to 4 decimals.
 
 begin;
 
@@ -37,6 +43,7 @@ declare
   v_balance numeric;
   v_flows numeric;
   v_flow_count int;
+  v_avg_loss numeric;
   v_pnl numeric;
   v_r numeric;
   v_count int;
@@ -83,6 +90,17 @@ begin
     raise exception 'unknown card kind %', p_kind using errcode = '22023';
   end if;
 
+  -- Average losing trade (a positive number, null when there is none), as in the journal overview.
+  if v_acc.id is not null then
+    select nullif(abs(avg(t.pnl_usd) filter (where t.result = 'loss')), 0) into v_avg_loss
+    from public.trades t
+    where t.account_id = v_acc.id;
+  else
+    select nullif(abs(avg(t.pnl_usd) filter (where t.result = 'loss')), 0) into v_avg_loss
+    from public.trades t
+    where t.user_id = v_uid and t.account_id is null;
+  end if;
+
   -- Balance before the trade or period.
   if v_acc.id is not null then
     if p_kind = 'position' and v_trade.close_time is not null then
@@ -120,10 +138,12 @@ begin
 
   if p_kind = 'position' then
     v_pnl := coalesce(v_trade.pnl_usd, 0);
+    v_r := case when abs(coalesce(v_trade.r_value, 0)) > 0.01 then v_trade.r_value
+                when v_avg_loss is not null then v_pnl / v_avg_loss end;
     return v_out || jsonb_build_object(
       'pnl_usd', v_pnl,
       'pct', case when v_balance is not null then round(v_pnl / v_balance * 100, 4) end,
-      'r', coalesce(v_trade.r_value, 0),
+      'r', round(v_r, 4),
       'symbol', nullif(upper(trim(v_trade.symbol)), ''),
       'direction', nullif(lower(trim(v_trade.direction)), ''),
       'open_time', v_trade.open_time,
@@ -134,7 +154,9 @@ begin
     );
   end if;
 
-  select count(*), coalesce(sum(t.pnl_usd), 0), coalesce(sum(t.r_value), 0),
+  select count(*), coalesce(sum(t.pnl_usd), 0),
+         sum(case when abs(coalesce(t.r_value, 0)) > 0.01 then t.r_value
+                  when v_avg_loss is not null then coalesce(t.pnl_usd, 0) / v_avg_loss end),
          count(*) filter (where t.pnl_usd > 0)
     into v_count, v_pnl, v_r, v_wins
   from public.trades t
@@ -143,7 +165,7 @@ begin
   v_out := v_out || jsonb_build_object(
     'pnl_usd', v_pnl,
     'pct', case when v_balance is not null then round(v_pnl / v_balance * 100, 4) end,
-    'r', v_r,
+    'r', round(v_r, 4),
     'trade_count', v_count,
     'win_rate', case when v_count > 0 then round(v_wins::numeric / v_count, 4) end
   );
@@ -151,7 +173,10 @@ begin
   if p_kind = 'day' then
     return v_out || (
       with ranked as (
-        select t.*, row_number() over (
+        select t.*,
+               case when abs(coalesce(t.r_value, 0)) > 0.01 then t.r_value
+                    when v_avg_loss is not null then coalesce(t.pnl_usd, 0) / v_avg_loss end as eff_r,
+               row_number() over (
                  order by abs(coalesce(t.pnl_usd, 0)) desc, t.close_time nulls last, t.id) as rn
         from public.trades t
         where t.account_id = v_acc.id and t.date = p_date
@@ -163,13 +188,13 @@ begin
             'direction', nullif(lower(trim(r.direction)), ''),
             'pnl_usd', coalesce(r.pnl_usd, 0),
             'pct', case when v_balance is not null then round(coalesce(r.pnl_usd, 0) / v_balance * 100, 4) end,
-            'r', coalesce(r.r_value, 0)
+            'r', round(r.eff_r, 4)
           ) order by r.rn) filter (where r.rn <= 3), '[]'::jsonb),
         'more_count', count(*) filter (where r.rn > 3),
         'more_pnl_usd', coalesce(sum(r.pnl_usd) filter (where r.rn > 3), 0),
         'more_pct', case when v_balance is not null
                          then round(coalesce(sum(r.pnl_usd) filter (where r.rn > 3), 0) / v_balance * 100, 4) end,
-        'more_r', coalesce(sum(r.r_value) filter (where r.rn > 3), 0)
+        'more_r', round(sum(r.eff_r) filter (where r.rn > 3), 4)
       )
       from ranked r
     );
