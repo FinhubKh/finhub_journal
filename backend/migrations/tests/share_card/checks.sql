@@ -323,3 +323,31 @@ begin
   assert e->'r' = 'null'::jsonb and (e->>'pnl_usd')::numeric = 0 and d->'more_r' = 'null'::jsonb, e::text;
   raise notice 'ok 16: R is null without stored R or losses';
 end $$;
+
+-- 17. A total R is only returned when every trade in it has an R, otherwise null (a partial sum
+--     would show "+2.0R" for a +$550 day). "PartialR" has no losing trade, so only a stored R counts.
+--     Nov 2: +50 (R 2.0) and +500 (no R): day r null, pnl 550; rows in P&L order: XAUUSD r null, GBPUSD r 2.0.
+--     Month Nov: contains trades without R -> r null, pnl = 550 + (400+300+200+100+50) + (400+300+200+100) = 2600.
+--     Nov 3: top 3 (400, 300, 200) have R; "more" = +100 (R 1.0) and +50 (no R) -> more_r null, more_pnl 150.
+--     Nov 4: top 3 are 400 (no R), 300, 200; "more" = +100 (R 1.0) only -> more_r 1.0, day r null.
+do $$
+declare
+  d2 jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000009', '2026-11-02');
+  m jsonb := public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000009', '2026-11-20');
+  d3 jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000009', '2026-11-03');
+  d4 jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000009', '2026-11-04');
+  p_r jsonb := public.get_my_share_card('position', null, null, 'cccccccc-0000-0000-0000-000000000001');
+  p_none jsonb := public.get_my_share_card('position', null, null, 'cccccccc-0000-0000-0000-000000000002');
+begin
+  assert (d2->>'pnl_usd')::numeric = 550 and d2->'r' = 'null'::jsonb, d2::text;
+  assert d2->'trades'->0->>'symbol' = 'XAUUSD' and d2->'trades'->0->'r' = 'null'::jsonb, d2::text;
+  assert d2->'trades'->1->>'symbol' = 'GBPUSD' and (d2->'trades'->1->>'r')::numeric = 2.0, d2::text;
+  assert (p_r->>'r')::numeric = 2.0 and p_none->'r' = 'null'::jsonb, p_r::text || p_none::text;
+  assert (m->>'pnl_usd')::numeric = 2600 and m->'r' = 'null'::jsonb, m::text;
+  assert (d3->>'more_count')::int = 2 and (d3->>'more_pnl_usd')::numeric = 150, d3::text;
+  assert d3->'more_r' = 'null'::jsonb and d3->'r' = 'null'::jsonb, d3::text;
+  assert (d3->'trades'->0->>'r')::numeric = 4.0 and (d3->'trades'->2->>'r')::numeric = 2.0, d3::text;
+  assert d4->'r' = 'null'::jsonb and d4->'trades'->0->'r' = 'null'::jsonb, d4::text;
+  assert (d4->>'more_count')::int = 1 and (d4->>'more_r')::numeric = 1.0, d4::text;
+  raise notice 'ok 17: partial R totals are null';
+end $$;
