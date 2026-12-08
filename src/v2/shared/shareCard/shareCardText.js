@@ -155,15 +155,17 @@ export function initialAccountId(accounts, requestedId) {
 /**
  * The account a day card should open on in the all-accounts view: the one with the most of the
  * day's trades, ties broken by the larger total |P&L| (in dollars, so cent accounts compare fairly),
- * then by the lower id so the answer never depends on row order. resolveAccount(trade) returns the
- * trade's account ({ id, pnl_denomination }) or null. Null when no trade has a known account.
+ * then by the lower id so the answer never depends on row order.
+ * Counts only trades that carry an `account_id` of one of `accounts`, exactly what the card's own
+ * query matches: an older trade known only by an account name is not counted, so the card never
+ * opens on an account that shows fewer trades than the day list. Null when no trade qualifies.
  */
-export function preferredAccountForTrades(trades, resolveAccount) {
-  if (typeof resolveAccount !== 'function') return null;
+export function preferredAccountForTrades(trades, accounts) {
+  const byId = new Map((accounts || []).map((a) => [a.id, a]));
   const stats = new Map();
   for (const trade of trades || []) {
-    const account = resolveAccount(trade);
-    if (!account?.id) continue;
+    const account = trade?.account_id ? byId.get(trade.account_id) : null;
+    if (!account) continue;
     const entry = stats.get(account.id) || { id: account.id, count: 0, abs: 0 };
     entry.count += 1;
     entry.abs += Math.abs(toUsdPnl(trade.pnl_usd, account.pnl_denomination));

@@ -342,45 +342,53 @@ describe('preferredAccountForTrades', () => {
   const A = { id: 'a', pnl_denomination: 'usd' };
   const B = { id: 'b', pnl_denomination: 'usd' };
   const C = { id: 'c', pnl_denomination: 'cent' };
-  const byId = { a: A, b: B, c: C };
-  const resolve = (t) => byId[t.account_id] || null;
+  const accounts = [A, B, C];
   const trade = (account_id, pnl_usd) => ({ account_id, pnl_usd });
 
   it('picks the only account that traded', () => {
-    expect(preferredAccountForTrades([trade('b', 5), trade('b', -2)], resolve)).toBe('b');
+    expect(preferredAccountForTrades([trade('b', 5), trade('b', -2)], accounts)).toBe('b');
   });
 
   it('picks the account with the most trades, whatever the P&L', () => {
     const trades = [trade('a', 1), trade('a', 1), trade('b', 500)];
-    expect(preferredAccountForTrades(trades, resolve)).toBe('a');
+    expect(preferredAccountForTrades(trades, accounts)).toBe('a');
   });
 
   it('breaks a tie on trade count by the larger total |P&L|, losses included', () => {
     const trades = [trade('a', 10), trade('a', 10), trade('b', -300), trade('b', 50)];
-    expect(preferredAccountForTrades(trades, resolve)).toBe('b');
+    expect(preferredAccountForTrades(trades, accounts)).toBe('b');
   });
 
   it('compares P&L in dollars, so cents do not outweigh dollars', () => {
     // 300 cents is $3: account a's $5 is larger.
-    expect(preferredAccountForTrades([trade('a', 5), trade('c', 300)], resolve)).toBe('a');
+    expect(preferredAccountForTrades([trade('a', 5), trade('c', 300)], accounts)).toBe('a');
     // 900 cents is $9: now account c is larger.
-    expect(preferredAccountForTrades([trade('a', 5), trade('c', 900)], resolve)).toBe('c');
+    expect(preferredAccountForTrades([trade('a', 5), trade('c', 900)], accounts)).toBe('c');
   });
 
   it('is stable on a full tie: the lower id', () => {
-    expect(preferredAccountForTrades([trade('b', 5), trade('a', 5)], resolve)).toBe('a');
-    expect(preferredAccountForTrades([trade('a', 5), trade('b', 5)], resolve)).toBe('a');
+    expect(preferredAccountForTrades([trade('b', 5), trade('a', 5)], accounts)).toBe('a');
+    expect(preferredAccountForTrades([trade('a', 5), trade('b', 5)], accounts)).toBe('a');
   });
 
-  it('ignores trades whose account is unknown, and has no answer without any', () => {
-    expect(preferredAccountForTrades([trade('zzz', 100), trade('b', 1)], resolve)).toBe('b');
-    expect(preferredAccountForTrades([trade('zzz', 100)], resolve)).toBe(null);
-    expect(preferredAccountForTrades([], resolve)).toBe(null);
-    expect(preferredAccountForTrades(null, resolve)).toBe(null);
+  it('counts only trades that carry an account_id, as the card itself does', () => {
+    // Older trades have just an account name. The card query matches account_id only, so counting
+    // them would open the card on an account that shows fewer trades than the day list.
+    const legacy = { account: 'Live', pnl_usd: 100 };
+    expect(preferredAccountForTrades([legacy, legacy, legacy, trade('b', 1)], accounts)).toBe('b');
+    expect(preferredAccountForTrades([legacy, { account: 'Demo', account_id: null, pnl_usd: 5 }], accounts)).toBe(null);
+  });
+
+  it('ignores trades whose account is not one of the user\'s, and has no answer without any', () => {
+    expect(preferredAccountForTrades([trade('zzz', 100), trade('b', 1)], accounts)).toBe('b');
+    expect(preferredAccountForTrades([trade('zzz', 100)], accounts)).toBe(null);
+    expect(preferredAccountForTrades([], accounts)).toBe(null);
+    expect(preferredAccountForTrades(null, accounts)).toBe(null);
     expect(preferredAccountForTrades([trade('a', 1)], undefined)).toBe(null);
+    expect(preferredAccountForTrades([trade('a', 1)], [])).toBe(null);
   });
 
   it('treats a missing P&L as zero', () => {
-    expect(preferredAccountForTrades([trade('a', null), trade('b', 1)], resolve)).toBe('b');
+    expect(preferredAccountForTrades([trade('a', null), trade('b', 1)], accounts)).toBe('b');
   });
 });

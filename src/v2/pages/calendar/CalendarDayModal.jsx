@@ -21,7 +21,7 @@ function dateLabel(date) {
 
 /** Trade history for one calendar day (account or portfolio scope). */
 export default function CalendarDayModal({ open, date, pnl = 0, denomination, onClose }) {
-  const { viewMode, activeAccount, journalStats, resolveTradeAccount } = useAppData();
+  const { viewMode, activeAccount, tradingAccounts, journalStats, resolveTradeAccount } = useAppData();
   const { open: openTrade } = useTradeModal();
   const [trades, setTrades] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -29,8 +29,9 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
 
   const accountId = viewMode === 'portfolio' ? null : activeAccount?.id || null;
   const avgLoss = journalStats?.avgLoss;
-  // One account selected: share that one. All accounts: open the card on the account that traded most today.
-  const shareAccountId = accountId || preferredAccountForTrades(trades, resolveTradeAccount);
+  // One account selected: share that one. All accounts: open the card on the account that traded most
+  // today (by account_id, the way the card counts), or the default account when none can be told.
+  const shareAccountId = accountId || preferredAccountForTrades(trades, tradingAccounts);
 
   useEffect(() => {
     if (!open || !date) {
