@@ -1,21 +1,27 @@
--- Partial closes counted twice.
+-- Synced exits counted twice.
 --
--- The MT5 bridge saves a position with one exit under its entry order, and a position with
--- several exits under each exit's own order. A position closed in parts across two syncs was
--- therefore saved twice: the first sync stored exit 1 under the entry order, and the next one
--- stored it again under exit 1's order, next to exit 2. The old row stayed, so that exit's P&L
--- counted twice (found 2026-12-10 in two accounts).
+-- The MT5 bridge saves a position with one exit under its entry order (= its position id), and a
+-- position with several exits under each exit's own order. A sync that cannot see the entry
+-- deal (its window starts after the position opened) saves the exit under the exit order, with
+-- entry price 0. So one exit could be stored under two tickets (found 2026-12-10):
+--   - partial closes synced in parts: exit 1 under the entry order, then again under its own;
+--   - exit-only syncs (about 210 rows): the full row under the entry order, then a copy under
+--     the exit order, written by a later sync whose 24 h overlap window cut off the entry.
 --
--- The bridge now sends, on each such row, replaces_ticket: the entry order the exit may
--- already be stored under. ingest_synced_trades moves that stored row onto the exit's ticket
--- (same row id, so notes, model and R stay), or merges it into the exit's row when both are
--- already stored. Only a bridge row of the same account, symbol, close time and lot counts.
+-- The bridge now sends replaces_ticket on such rows: the other ticket the same exit may be
+-- stored under. ingest_synced_trades looks for a bridge row there with the same symbol, close
+-- time and lot, and keeps one row:
+--   - the incoming row has its entry: the stored row moves onto the incoming ticket (same row id,
+--     so notes, model and R stay), or merges into the row already stored there;
+--   - the incoming row has no entry (entry price 0): the stored row stays; a copy stored under
+--     the incoming ticket merges into it, and the incoming row is saved onto it.
+-- And a row without an entry never overwrites a stored entry price or open time.
 -- Payloads without replaces_ticket (the EA, older bridges) behave as before.
 --
 -- 1. merge_duplicate_trade(keep, drop): copies drop's notes / model / R into keep where keep has
 --    none, then deletes drop. Never deletes a row with screenshots. Internal: no client grants.
--- 2. ingest_synced_trades: the 2026-12-07 version plus the replaces_ticket step; also returns
---    "merged".
+-- 2. ingest_synced_trades: the 2026-12-07 version plus the replaces_ticket step and the
+--    keep-the-entry rule; also returns "merged".
 -- 3. One-time cleanup of the two rows already counted twice.
 --
 -- Re-runnable. Test: sh backend/migrations/tests/partial_close_dedupe/run.sh
@@ -68,7 +74,7 @@ $$;
 
 revoke all on function public.merge_duplicate_trade(uuid, uuid) from public, anon, authenticated;
 
--- ── 2. Sync ingest, with partial-close aliases ──
+-- ── 2. Sync ingest, one row per exit ──
 create or replace function public.ingest_synced_trades(p_account_id uuid, p_rows jsonb)
 returns jsonb
 language plpgsql
@@ -79,7 +85,10 @@ declare
   acc record;
   al record;
   stale_id uuid;
-  keep_id uuid;
+  cur_id uuid;
+  cur_same boolean;
+  redirect_from bigint[] := '{}';
+  redirect_to bigint[] := '{}';
   n_received int;
   n_written int := 0;
   n_merged int := 0;
@@ -102,14 +111,14 @@ begin
 
   perform set_config('finhubkh.defer_trade_stats', 'on', true);
 
-  -- Partial closes: an exit may already be stored under its position's entry order
-  -- (replaces_ticket), saved while it was the position's only exit. Move that row onto the
-  -- exit's ticket, or merge it into the exit's row when both are stored.
+  -- The same exit may already be stored under replaces_ticket (see the header).
   for al in
-    select distinct r.ticket, r.replaces_ticket, r.symbol, r.close_time, r.lot_size
+    select distinct r.ticket, r.replaces_ticket, r.symbol, r.close_time, r.lot_size,
+      coalesce(r.entry_price, 0) <> 0 as has_entry
     from jsonb_array_elements(p_rows) as e(doc)
     cross join lateral jsonb_to_record(e.doc) as r(
-      ticket bigint, replaces_ticket bigint, symbol text, close_time timestamptz, lot_size numeric)
+      ticket bigint, replaces_ticket bigint, symbol text, close_time timestamptz,
+      lot_size numeric, entry_price numeric)
     where r.ticket is not null
       and r.replaces_ticket is not null
       and r.replaces_ticket <> r.ticket
@@ -125,15 +134,28 @@ begin
       and t.symbol is not distinct from al.symbol;
     continue when stale_id is null;
 
-    select t.id into keep_id
+    select t.id,
+           t.source = 'investor_bridge' and t.close_time = al.close_time
+             and t.lot_size = al.lot_size and t.symbol is not distinct from al.symbol
+      into cur_id, cur_same
     from public.trades t
     where t.account_id = acc.id and t.ticket = al.ticket;
 
-    if keep_id is null then
-      update public.trades set ticket = al.ticket where id = stale_id;
-      n_merged := n_merged + 1;
-    elsif public.merge_duplicate_trade(keep_id, stale_id) then
-      n_merged := n_merged + 1;
+    if al.has_entry then
+      -- The incoming ticket is the one to keep.
+      if cur_id is null then
+        update public.trades set ticket = al.ticket where id = stale_id;
+        n_merged := n_merged + 1;
+      elsif cur_same and public.merge_duplicate_trade(cur_id, stale_id) then
+        n_merged := n_merged + 1;
+      end if;
+    else
+      -- No entry: keep the stored row and save the incoming one onto it.
+      if cur_id is not null and cur_same and public.merge_duplicate_trade(stale_id, cur_id) then
+        n_merged := n_merged + 1;
+      end if;
+      redirect_from := redirect_from || al.ticket;
+      redirect_to := redirect_to || al.replaces_ticket;
     end if;
   end loop;
 
@@ -142,28 +164,36 @@ begin
     entry_price, exit_price, lot_size, pnl_usd, result, session,
     open_time, close_time, date, r_value
   )
-  select distinct on (r.ticket)
-    acc.user_id, acc.id, acc.name, r.source, r.ticket, r.symbol, r.direction,
+  select distinct on (coalesce(rd.to_t, r.ticket))
+    acc.user_id, acc.id, acc.name, r.source, coalesce(rd.to_t, r.ticket), r.symbol, r.direction,
     r.entry_price, r.exit_price, r.lot_size, coalesce(r.pnl_usd, 0), r.result, r.session,
     r.open_time, r.close_time, r.date, coalesce(r.r_value, 0)
   from jsonb_array_elements(p_rows) with ordinality as e(doc, ord)
   cross join lateral jsonb_populate_record(null::public.trades, e.doc) as r
+  left join unnest(redirect_from, redirect_to) as rd(from_t, to_t) on rd.from_t = r.ticket
   where r.ticket is not null
   -- A ticket sent twice in one payload keeps its last copy (ON CONFLICT cannot touch a row twice).
-  order by r.ticket, e.ord desc
+  order by coalesce(rd.to_t, r.ticket), e.ord desc
   on conflict (account_id, ticket) do update set
     user_id = excluded.user_id,
     account = excluded.account,
     source = excluded.source,
     symbol = excluded.symbol,
     direction = excluded.direction,
-    entry_price = excluded.entry_price,
+    -- A row without an entry (entry price 0) keeps the stored entry price and open time.
+    entry_price = case
+      when coalesce(excluded.entry_price, 0) = 0 and coalesce(t.entry_price, 0) <> 0 then t.entry_price
+      else excluded.entry_price
+    end,
     exit_price = excluded.exit_price,
     lot_size = excluded.lot_size,
     pnl_usd = excluded.pnl_usd,
     result = excluded.result,
     session = coalesce(t.session, excluded.session),
-    open_time = excluded.open_time,
+    open_time = case
+      when coalesce(excluded.entry_price, 0) = 0 and coalesce(t.entry_price, 0) <> 0 then t.open_time
+      else excluded.open_time
+    end,
     close_time = excluded.close_time,
     date = excluded.date,
     r_value = case
@@ -175,8 +205,16 @@ begin
     t.lot_size, t.pnl_usd, t.result, t.open_time, t.close_time, t.date, t.session, t.r_value
   ) is distinct from (
     excluded.user_id, excluded.account, excluded.source, excluded.symbol, excluded.direction,
-    excluded.entry_price, excluded.exit_price, excluded.lot_size, excluded.pnl_usd,
-    excluded.result, excluded.open_time, excluded.close_time, excluded.date,
+    case
+      when coalesce(excluded.entry_price, 0) = 0 and coalesce(t.entry_price, 0) <> 0 then t.entry_price
+      else excluded.entry_price
+    end,
+    excluded.exit_price, excluded.lot_size, excluded.pnl_usd, excluded.result,
+    case
+      when coalesce(excluded.entry_price, 0) = 0 and coalesce(t.entry_price, 0) <> 0 then t.open_time
+      else excluded.open_time
+    end,
+    excluded.close_time, excluded.date,
     coalesce(t.session, excluded.session),
     case when abs(coalesce(excluded.r_value, 0)) > 0.01 then excluded.r_value else t.r_value end
   );

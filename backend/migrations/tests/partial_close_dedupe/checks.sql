@@ -37,6 +37,15 @@ returns jsonb language sql as $$
     || case when p_replaces is null then '{}'::jsonb else jsonb_build_object('replaces_ticket', p_replaces) end;
 $$;
 
+-- A row from a sync whose window started after the position opened: no entry deal, so
+-- entry price 0 and open time = close time.
+create function public.test_exit_only_row(p_ticket bigint, p_close text, p_lot numeric, p_pnl numeric,
+                                          p_replaces bigint default null)
+returns jsonb language sql as $$
+  select public.test_row(p_ticket, p_close, p_lot, p_pnl, p_replaces)
+    || jsonb_build_object('entry_price', 0, 'open_time', p_close);
+$$;
+
 -- 2. A position synced after its first partial close, then again after its second.
 do $$
 declare
@@ -48,7 +57,7 @@ begin
   -- Sync 1: one exit so far, saved under the entry order 100.
   res := public.ingest_synced_trades(acc, jsonb_build_array(
     public.test_row(100, '2026-12-01T10:00:00Z', 0.3, 30)));
-  assert (res->>'written')::int = 1, 'sync 1: ' || res;
+  assert (res->>'written')::int = 1, 'sync 1: ' || res::text;
   select id into first_id from public.trades where account_id = acc and ticket = 100;
   -- The trader journals it.
   update public.trades set notes = 'my note', model = 'breakout', r_value = 2.5 where id = first_id;
@@ -59,7 +68,7 @@ begin
     public.test_row(102, '2026-12-01T11:00:00Z', 0.2, 20, 100));
   truncate public.test_refreshes;
   res := public.ingest_synced_trades(acc, payload);
-  assert (res->>'merged')::int = 1, 'sync 2 merged: ' || res;
+  assert (res->>'merged')::int = 1, 'sync 2 merged: ' || res::text;
 
   assert not exists (select 1 from public.trades where account_id = acc and ticket = 100), 'stale row 100 left';
   assert (select id from public.trades where account_id = acc and ticket = 101) = first_id,
@@ -75,7 +84,7 @@ begin
   -- Same sync again: nothing to do.
   truncate public.test_refreshes;
   res := public.ingest_synced_trades(acc, payload);
-  assert (res->>'written')::int = 0 and (res->>'merged')::int = 0, 'repeat sync changed rows: ' || res;
+  assert (res->>'written')::int = 0 and (res->>'merged')::int = 0, 'repeat sync changed rows: ' || res::text;
   assert not exists (select 1 from public.test_refreshes), 'repeat sync refreshed stats';
   raise notice 'ok 2: first exit moves onto its exit ticket with notes, model and R';
 end $$;
@@ -95,7 +104,7 @@ begin
   res := public.ingest_synced_trades(acc, jsonb_build_array(
     public.test_row(201, '2026-12-02T10:00:00Z', 0.1, 5, 200),
     public.test_row(202, '2026-12-02T12:00:00Z', 0.1, 7, 200)));
-  assert (res->>'merged')::int = 1, 'merged: ' || res;
+  assert (res->>'merged')::int = 1, 'merged: ' || res::text;
   assert not exists (select 1 from public.trades where account_id = acc and ticket = 200), 'stale row 200 left';
   assert (select notes from public.trades where account_id = acc and ticket = 201) = 'exit note' || chr(10) || chr(10) || 'stale note',
     'notes not merged: ' || (select notes from public.trades where account_id = acc and ticket = 201);
@@ -126,7 +135,7 @@ begin
     public.test_row(401, '2026-12-03T12:00:00Z', 0.1, 5, 400),   -- manual row
     public.test_row(303, '2026-12-03T13:00:00Z', 0.1, 5, 303),   -- points at itself
     public.test_row(304, '2026-12-03T14:00:00Z', 0.1, 5, 999)));  -- nothing stored
-  assert (res->>'merged')::int = 0, 'guard merged: ' || res;
+  assert (res->>'merged')::int = 0, 'guard merged: ' || res::text;
   assert exists (select 1 from public.trades where account_id = acc and ticket = 300), 'row 300 touched';
   assert exists (select 1 from public.trades where account_id = acc and ticket = 400), 'manual row touched';
   assert (select count(*) from public.trades where account_id = acc) = n_before + 5, 'expected 5 new rows';
@@ -142,6 +151,70 @@ begin
   raise notice 'ok 4: guards hold';
 end $$;
 
+-- 6. Exit-only rows: the stored full row stays, keeps its entry, and absorbs an old copy.
+do $$
+declare
+  acc uuid := 'a0000000-0000-0000-0000-0000000000d1';
+  res jsonb;
+  full_id uuid;
+begin
+  -- 6a. Full row stored; a later sync sees only the exit (ticket = exit order 701).
+  perform public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_row(700, '2026-12-06T10:00:00Z', 0.1, 4, 701)));
+  select id into full_id from public.trades where account_id = acc and ticket = 700;
+  res := public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_exit_only_row(701, '2026-12-06T10:00:00Z', 0.1, 4, 700)));
+  assert not exists (select 1 from public.trades where account_id = acc and ticket = 701), 'exit-only copy saved: ' || res::text;
+  assert (select entry_price from public.trades where id = full_id) = 2000, 'entry price overwritten';
+  assert (select open_time from public.trades where id = full_id) = '2026-12-01T09:00:00Z', 'open time overwritten';
+  assert (res->>'written')::int = 0, 'exit-only resync rewrote the full row: ' || res::text;
+
+  -- 6b. Both already stored (the old bug): the copy merges into the full row.
+  perform public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_row(800, '2026-12-06T11:00:00Z', 0.1, 6),
+    public.test_exit_only_row(801, '2026-12-06T11:00:00Z', 0.1, 6)));
+  update public.trades set notes = 'copy note' where account_id = acc and ticket = 801;
+  res := public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_exit_only_row(801, '2026-12-06T11:00:00Z', 0.1, 6, 800)));
+  assert (res->>'merged')::int = 1, 'copy not merged: ' || res::text;
+  assert not exists (select 1 from public.trades where account_id = acc and ticket = 801), 'copy 801 left';
+  assert (select notes from public.trades where account_id = acc and ticket = 800) = 'copy note', 'copy notes lost';
+  assert (select entry_price from public.trades where account_id = acc and ticket = 800) = 2000, 'entry lost in merge';
+
+  -- 6c. Exit-only row stored first, then a sync sees the whole position: the row moves to
+  -- the entry order and gains its entry price.
+  perform public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_exit_only_row(901, '2026-12-06T12:00:00Z', 0.1, 8)));
+  update public.trades set notes = 'early note' where account_id = acc and ticket = 901;
+  res := public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_row(900, '2026-12-06T12:00:00Z', 0.1, 8, 901)));
+  assert (res->>'merged')::int = 1, 'exit-only row not moved: ' || res::text;
+  assert not exists (select 1 from public.trades where account_id = acc and ticket = 901), 'row 901 left';
+  assert (select entry_price from public.trades where account_id = acc and ticket = 900) = 2000, 'entry not filled';
+  assert (select notes from public.trades where account_id = acc and ticket = 900) = 'early note', 'notes lost on move';
+
+  -- 6d. Both stored, then a whole-position sync: the copy merges into the full row.
+  perform public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_row(1000, '2026-12-06T13:00:00Z', 0.1, 9),
+    public.test_exit_only_row(1001, '2026-12-06T13:00:00Z', 0.1, 9)));
+  res := public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_row(1000, '2026-12-06T13:00:00Z', 0.1, 9, 1001)));
+  assert (res->>'merged')::int = 1, 'copy 1001 not merged: ' || res::text;
+  assert not exists (select 1 from public.trades where account_id = acc and ticket = 1001), 'copy 1001 left';
+
+  -- 6e. A brand-new exit-only row (nothing stored) is saved under its own ticket as before.
+  res := public.ingest_synced_trades(acc, jsonb_build_array(
+    public.test_exit_only_row(1101, '2026-12-06T14:00:00Z', 0.1, 2, 1100)));
+  assert exists (select 1 from public.trades where account_id = acc and ticket = 1101), 'new exit-only row not saved';
+
+  -- 6f. Stats match a recount.
+  assert (select trade_count from public.account_trade_stats where account_id = acc)
+         = (select count(*) from public.trades where account_id = acc), 'stats count stale';
+  assert (select total_pnl from public.account_trade_stats where account_id = acc)
+         = (select sum(pnl_usd)::float8 from public.trades where account_id = acc), 'stats pnl stale';
+  raise notice 'ok 6: exit-only rows never duplicate or degrade a full row';
+end $$;
+
 -- 5. Old payloads (no replaces_ticket) behave as before; grants.
 do $$
 declare
@@ -149,7 +222,7 @@ declare
 begin
   res := public.ingest_synced_trades('a0000000-0000-0000-0000-0000000000d1', jsonb_build_array(
     public.test_row(600, '2026-12-05T10:00:00Z', 0.1, -3)));
-  assert (res->>'written')::int = 1 and (res->>'received')::int = 1, 'plain row: ' || res;
+  assert (res->>'written')::int = 1 and (res->>'received')::int = 1, 'plain row: ' || res::text;
   assert (public.ingest_synced_trades('a0000000-0000-0000-0000-0000000000d1', '[]')->>'written')::int = 0;
   assert current_setting('finhubkh.defer_trade_stats', true) is distinct from 'on', 'defer flag left on';
 
