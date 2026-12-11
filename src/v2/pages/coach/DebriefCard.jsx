@@ -33,16 +33,22 @@ function TradeChips({ ids }) {
   );
 }
 
-/** Plain text, not an alert: a feed of old cards must not announce each failure when it loads. */
-function FailedNote({ debrief, onRetry }) {
+/**
+ * The card's own failure note is plain text, not an alert: a feed of old cards must not announce each failure
+ * when it loads. `retryError` (why the trader's Retry did not work) is an alert: they just asked for it.
+ */
+function FailedNote({ debrief, onRetry, retryError }) {
   if (debrief.error === 'no_trades') {
     return <p className="co-failed">The trades for this period were removed, so there is nothing to review.</p>;
   }
   if (!canRetry(debrief)) return <p className="co-failed">Coach couldn't write this one.</p>;
   return (
-    <div className="co-failed">
-      <p>Couldn't write this one.</p>
-      <Button onClick={() => onRetry(debrief)}>Retry</Button>
+    <div className="co-failed-wrap">
+      <div className="co-failed">
+        <p>Couldn't write this one.</p>
+        <Button onClick={() => onRetry(debrief)}>Retry</Button>
+      </div>
+      {retryError ? <p className="co-error" role="alert">{retryError}</p> : null}
     </div>
   );
 }
@@ -57,7 +63,7 @@ function List({ title, items }) {
   );
 }
 
-export default function DebriefCard({ debrief, onAsk, onRetry }) {
+export default function DebriefCard({ debrief, onAsk, onRetry, retryError = '' }) {
   const view = debriefView(debrief);
   const ref = useRef(null);
   const c = debrief.content || {};
@@ -94,7 +100,7 @@ export default function DebriefCard({ debrief, onAsk, onRetry }) {
         </div>
       ) : null}
 
-      {view === 'failed' ? <FailedNote debrief={debrief} onRetry={onRetry} /> : null}
+      {view === 'failed' ? <FailedNote debrief={debrief} onRetry={onRetry} retryError={retryError} /> : null}
 
       {view === 'ready' ? (
         <div className="co-body">

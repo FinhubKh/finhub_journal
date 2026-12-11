@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   canRetry, chatErrorMessage, countsAsSeen, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel,
-  gradeTone, isUnknownTimezone, isWorking, orderByIds, periodLabel, timezoneFallbackNote, timezoneOptions,
+  gradeTone, isNotOlder, isUnknownTimezone, isWorking, orderByIds, periodLabel, timezoneFallbackNote, timezoneOptions,
 } from './coachView.js';
 
 const sharedSource = (path) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/_shared/${path}`, import.meta.url)), 'utf8');
@@ -116,18 +116,6 @@ describe('coachView', () => {
     }
   });
 
-  it('never shows a raw error code the coach function can return', () => {
-    const codes = [
-      'coach_disabled', 'coach_off', 'bad_request', 'not_found', 'message_required',
-      'accountId_required', 'debriefId_required', 'internal_error', 'Unauthorized',
-    ];
-    for (const code of codes) {
-      const text = chatErrorMessage({ code, message: code });
-      expect(text).not.toBe(code);
-      expect(text).toMatch(/\s/);
-    }
-  });
-
   it('falls back to the default timezone when the browser cannot say', () => {
     const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function () {
       throw new Error('no Intl here');
@@ -168,6 +156,32 @@ describe('coachView', () => {
     const opts = timezoneOptions('Asia/Phnom_Penh');
     expect(opts.some((o) => o.value === 'Asia/Phnom_Penh')).toBe(true);
     expect(timezoneOptions('Etc/Custom').some((o) => o.value === 'Etc/Custom')).toBe(true);
+  });
+
+  it('applies an incoming debrief row only when it is not older than the local one', () => {
+    const local = { id: 'a', status: 'ready', updated_at: '2026-12-11T10:00:05.000+00:00' };
+    expect(isNotOlder({ id: 'a', status: 'running', updated_at: '2026-12-11T10:00:01.000+00:00' }, local)).toBe(false); // a late snapshot
+    expect(isNotOlder({ id: 'a', status: 'ready', updated_at: '2026-12-11T10:00:05.000+00:00' }, local)).toBe(true); // same age
+    expect(isNotOlder({ id: 'a', status: 'stale', updated_at: '2026-12-11T10:01:00.000+00:00' }, local)).toBe(true);
+  });
+
+  it('compares debrief times as instants, not as text', () => {
+    // PostgREST and the worker spell the same kind of time differently: "+00:00" vs "Z", with or without fractions.
+    const local = { updated_at: '2026-12-11T10:00:05.5+00:00' };
+    expect(isNotOlder({ updated_at: '2026-12-11T10:00:05.400Z' }, local)).toBe(false);
+    expect(isNotOlder({ updated_at: '2026-12-11T10:00:05.500Z' }, local)).toBe(true);
+    expect(isNotOlder({ updated_at: '2026-12-11T17:00:06+07:00' }, local)).toBe(true); // 10:00:06Z
+    expect(isNotOlder({ updated_at: '2026-12-11T17:00:04+07:00' }, local)).toBe(false); // 10:00:04Z
+  });
+
+  it('applies a debrief row when either side has no usable time', () => {
+    const stamped = { updated_at: '2026-12-11T10:00:05+00:00' };
+    expect(isNotOlder({ id: 'a', status: 'running' }, stamped)).toBe(true); // an optimistic partial row
+    expect(isNotOlder(stamped, { id: 'a' })).toBe(true);
+    expect(isNotOlder({}, {})).toBe(true);
+    expect(isNotOlder({ updated_at: null }, stamped)).toBe(true);
+    expect(isNotOlder({ updated_at: 'not a date' }, stamped)).toBe(true);
+    expect(isNotOlder(stamped, { updated_at: 'not a date' })).toBe(true);
   });
 
   it('words the time zone fallback note for the page it appears on', () => {

@@ -8,12 +8,17 @@ import Textarea from '../../ui/Textarea';
 const THREAD_STARTERS = ['Why this grade?', 'Show me the trades behind the mistake', 'How do I fix this tomorrow?'];
 const GENERAL_STARTERS = ['How was my week?', "What's my biggest leak?", 'What should I focus on tomorrow?'];
 
-/** autoFocus: put the cursor in the message box (set when a thread is opened from "Ask about this"); onFocused clears it. */
-export default function CoachChat({ accountId, thread, onThreadChange, autoFocus = false, onFocused }) {
+/**
+ * autoFocus: move focus here (set when a thread is opened from "Ask about this"); onFocused clears it.
+ * `wide` is the side-by-side layout: focus goes to the message box there. On a phone it goes to the
+ * conversation instead, so the on-screen keyboard does not cover the thread that was just opened.
+ */
+export default function CoachChat({ accountId, thread, onThreadChange, autoFocus = false, onFocused, wide = false }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [busyKey, setBusyKey] = useState(null); // the thread waiting for a reply; sending stays locked everywhere meanwhile
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const msgsRef = useRef(null);
   const inputRef = useRef(null);
   const localSeq = useRef(0);
@@ -28,9 +33,11 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
     let alive = true;
     setMessages([]);
     setError('');
+    setLoading(true);
     loadCoachThread({ accountId, debriefId })
       .then((rows) => alive && setMessages(rows))
-      .catch((e) => alive && setError(chatErrorMessage(e)));
+      .catch((e) => alive && setError(chatErrorMessage(e)))
+      .finally(() => alive && setLoading(false));
     return () => { alive = false; };
   }, [accountId, debriefId]);
 
@@ -42,9 +49,9 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
 
   useEffect(() => {
     if (!autoFocus) return;
-    inputRef.current?.focus();
+    (wide ? inputRef : msgsRef).current?.focus();
     onFocused?.();
-  }, [autoFocus, onFocused]);
+  }, [autoFocus, wide, onFocused]);
 
   async function send(raw) {
     const message = raw.trim();
@@ -80,8 +87,15 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
       title={thread ? `About ${periodLabel(thread)}` : 'Ask your coach'}
       actions={thread ? <Button onClick={() => onThreadChange(null)}>General chat</Button> : null}
     >
-      <div ref={msgsRef} className="co-msgs" role="log" aria-label="Conversation with your coach">
-        {!messages.length && !typing ? (
+      <div
+        ref={msgsRef}
+        className="co-msgs"
+        role="log"
+        aria-label={thread ? `Conversation about ${periodLabel(thread)}` : 'Conversation with your coach'}
+        aria-busy={loading}
+        tabIndex={-1}
+      >
+        {!loading && !messages.length && !typing ? (
           <p className="co-hint">Ask anything about your trading. Your coach reads your trades, notes and debriefs.</p>
         ) : null}
         {messages.map((m) => (

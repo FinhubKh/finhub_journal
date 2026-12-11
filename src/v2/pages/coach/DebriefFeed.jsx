@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { generateDebrief, getDebrief, listDebriefs } from '../../../api/coach';
-import { canRetry, chatErrorMessage, debriefView, isWorking } from '../../../lib/coachView';
+import { canRetry, chatErrorMessage, debriefView, isNotOlder, isWorking } from '../../../lib/coachView';
 import { singleFlight } from '../../../lib/singleFlight';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -24,7 +24,7 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
-  const [error, setError] = useState('');
+  const [retryErrors, setRetryErrors] = useState({}); // debrief id -> why its Retry did not work, shown on that card
   const loadingMore = useRef(false);
   const sentinel = useRef(null);
 
@@ -65,13 +65,10 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
     return () => io.disconnect();
   }, [hasMore, olderFailed, loadOlder]);
 
+  // Answers arrive out of order: a /generate answer is a snapshot from when the request began, so it can land
+  // after the poll has already shown the finished row. A row replaces the card only if it is not older than it.
   const replace = useCallback((row) => {
-    if (row) setItems((prev) => prev.map((d) => (d.id === row.id ? { ...d, ...row } : d)));
-  }, []);
-
-  // A polled row can be older than the answer a /generate call already put in: take it only while the card still waits.
-  const replaceWhileWorking = useCallback((row) => {
-    if (row) setItems((prev) => prev.map((d) => (d.id === row.id && isWorking(d) ? { ...d, ...row } : d)));
+    if (row) setItems((prev) => prev.map((d) => (d.id === row.id && isNotOlder(row, d) ? { ...d, ...row } : d)));
   }, []);
 
   // Don't make the trader wait for the cron: write the newest debrief now if it is still queued.
@@ -93,24 +90,25 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
         return;
       }
       if (document.hidden) return;
-      getDebrief(pollId).then(replaceWhileWorking).catch(() => {});
+      getDebrief(pollId).then(replace).catch(() => {});
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [pollId, replaceWhileWorking]);
+  }, [pollId, replace]);
 
   const retry = useCallback(async (debrief) => {
-    setError('');
-    replace({ id: debrief.id, status: 'running' });
+    const id = debrief.id;
+    const say = (text) => setRetryErrors((prev) => ({ ...prev, [id]: text }));
+    say('');
+    replace({ id, status: 'running' });
     try {
-      const row = await writeDebrief(debrief.id);
+      const row = await writeDebrief(id);
       replace(row);
-      // A Retry that is not allowed yet (under a minute since the last try, or all tries used) comes back unchanged.
-      if (row?.status === 'failed') {
-        setError(canRetry(row) ? 'Coach could not write this one yet. Try again in a minute.' : "Coach couldn't write this one.");
-      }
+      // A Retry that is not allowed yet (under a minute since the last try) comes back unchanged. When every
+      // try is used up the card already says so, so only a row that can still be retried needs a word here.
+      if (row?.status === 'failed' && canRetry(row)) say('Give it a minute, then try again.');
     } catch (e) {
-      replace({ id: debrief.id, status: 'failed' });
-      setError(chatErrorMessage(e));
+      replace({ id, status: 'failed' });
+      say(chatErrorMessage(e));
     }
   }, [replace]);
 
@@ -125,7 +123,6 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
   }
   return (
     <div className="co-feed__list">
-      {error ? <p className="co-error" role="alert">{error}</p> : null}
       {!items.length ? (
         <GlassCard className="co-empty">
           <p>
@@ -135,7 +132,7 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
           </p>
         </GlassCard>
       ) : null}
-      {items.map((d) => <DebriefCard key={d.id} debrief={d} onAsk={onAsk} onRetry={retry} />)}
+      {items.map((d) => <DebriefCard key={d.id} debrief={d} onAsk={onAsk} onRetry={retry} retryError={retryErrors[d.id]} />)}
       {hasMore && !olderFailed ? <div ref={sentinel} className="co-sentinel" aria-hidden="true" /> : null}
       {olderFailed ? (
         <div className="co-more">

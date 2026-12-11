@@ -30,6 +30,19 @@ export function isWorking(d) {
   return d.status === 'pending' || d.status === 'running' || d.status === 'stale';
 }
 
+/**
+ * Whether `incoming` (an answer from /generate, Retry or the poll) may replace `local` on screen: only
+ * when it is not older. A /generate answer is a snapshot from when the request began, so it can arrive
+ * after a poll has already shown the finished row. A missing or unreadable `updated_at` on either side
+ * (an optimistic partial row, say) cannot prove the answer is old, so it is applied.
+ */
+export function isNotOlder(incoming, local) {
+  const a = Date.parse(incoming?.updated_at);
+  const b = Date.parse(local?.updated_at);
+  if (Number.isNaN(a) || Number.isNaN(b)) return true;
+  return a >= b;
+}
+
 /** Tries a debrief gets in all: 3 from the worker, 3 from Retry (see claim_coach_debrief). */
 export const MAX_ATTEMPTS = 6;
 

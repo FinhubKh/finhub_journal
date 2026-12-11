@@ -108,6 +108,7 @@ export default function CoachPage() {
       onThreadChange={setThread}
       autoFocus={focusChat}
       onFocused={chatFocused}
+      wide={wide}
     />
   );
 
