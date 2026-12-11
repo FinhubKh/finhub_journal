@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  canRetry, chatErrorMessage, countsAsSeen, DEFAULT_TIMEZONE, debriefView, detectTimezone, followedLabel, gradeTone,
-  isUnknownTimezone, isWorking, orderByIds, periodLabel, timezoneOptions,
+  canRetry, chatErrorMessage, countsAsSeen, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel,
+  gradeTone, isUnknownTimezone, isWorking, orderByIds, periodLabel, timezoneFallbackNote, timezoneOptions,
 } from './coachView.js';
 
 const sharedSource = (path) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/_shared/${path}`, import.meta.url)), 'utf8');
@@ -168,5 +168,48 @@ describe('coachView', () => {
     const opts = timezoneOptions('Asia/Phnom_Penh');
     expect(opts.some((o) => o.value === 'Asia/Phnom_Penh')).toBe(true);
     expect(timezoneOptions('Etc/Custom').some((o) => o.value === 'Etc/Custom')).toBe(true);
+  });
+
+  it('words the time zone fallback note for the page it appears on', () => {
+    expect(timezoneFallbackNote()).toBe('We set your time zone to Asia/Phnom_Penh. You can change it in Settings.');
+    expect(timezoneFallbackNote(DEFAULT_TIMEZONE, { inSettings: true })).toBe('We set your time zone to Asia/Phnom_Penh. You can change it below.');
+    expect(timezoneFallbackNote('Asia/Bangkok')).toMatch(/Asia\/Bangkok/);
+  });
+});
+
+describe('enableWithFallback', () => {
+  const rejectsZone = Object.assign(new Error('Unknown timezone: Etc/Weird'), { code: '22023' });
+
+  it('turns the coach on with the zone it already has', async () => {
+    const save = vi.fn().mockResolvedValue({ enabled: true });
+    await expect(enableWithFallback(save, 'Asia/Bangkok')).resolves.toEqual({ fellBack: false });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ enabled: true });
+  });
+
+  it('saves again with the default zone when the database does not know the browser zone', async () => {
+    const save = vi.fn().mockRejectedValueOnce(rejectsZone).mockResolvedValueOnce({ enabled: true });
+    await expect(enableWithFallback(save, 'Etc/Weird')).resolves.toEqual({ fellBack: true });
+    expect(save).toHaveBeenNthCalledWith(1, { enabled: true });
+    expect(save).toHaveBeenNthCalledWith(2, { enabled: true, timezone: DEFAULT_TIMEZONE });
+  });
+
+  it('does not retry when the default zone was the one refused', async () => {
+    const save = vi.fn().mockRejectedValue(rejectsZone);
+    await expect(enableWithFallback(save, DEFAULT_TIMEZONE)).rejects.toBe(rejectsZone);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes other errors straight through', async () => {
+    const offline = Object.assign(new Error('boom'), { code: 'PGRST301' });
+    const save = vi.fn().mockRejectedValue(offline);
+    await expect(enableWithFallback(save, 'Etc/Weird')).rejects.toBe(offline);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the failure when the second save fails too', async () => {
+    const second = new Error('still no');
+    const save = vi.fn().mockRejectedValueOnce(rejectsZone).mockRejectedValueOnce(second);
+    await expect(enableWithFallback(save, 'Etc/Weird')).rejects.toBe(second);
   });
 });

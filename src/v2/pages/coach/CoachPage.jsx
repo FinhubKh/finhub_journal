@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useAppData } from '../../../context/AppDataContext';
-import { chatErrorMessage } from '../../../lib/coachView';
+import { chatErrorMessage, timezoneFallbackNote } from '../../../lib/coachView';
 import useMediaQuery from '../../shell/useMediaQuery';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -36,6 +36,7 @@ export default function CoachPage() {
   const [focusChat, setFocusChat] = useState(false);
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
+  const [notice, setNotice] = useState('');
   const wide = useMediaQuery('(min-width: 1024px)');
   const accountId = viewMode === 'account' ? activeAccountId : null;
 
@@ -53,7 +54,8 @@ export default function CoachPage() {
     setEnabling(true);
     setEnableError('');
     try {
-      await enable();
+      const { fellBack } = await enable();
+      if (fellBack) setNotice(timezoneFallbackNote());
     } catch (e) {
       setEnableError(chatErrorMessage(e));
     } finally {
@@ -78,11 +80,23 @@ export default function CoachPage() {
       </div>
     );
   }
+
+  // Shown once, right after turning the coach on with a time zone the database did not know.
+  const notes = notice ? (
+    <p className="co-notice" role="status">
+      <span>{notice}</span>
+      <Button onClick={() => setNotice('')}>Dismiss</Button>
+    </p>
+  ) : null;
+
   if (!accountId) {
     return (
-      <GlassCard className="co-empty">
-        <p>Pick one account in the account switcher to see its coach debriefs.</p>
-      </GlassCard>
+      <div className="co-page">
+        {notes}
+        <GlassCard className="co-empty">
+          <p>Pick one account in the account switcher to see its coach debriefs.</p>
+        </GlassCard>
+      </div>
     );
   }
 
@@ -105,6 +119,7 @@ export default function CoachPage() {
         </p>
         {wide || tab === 'debriefs' ? <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} /> : null}
       </header>
+      {notes}
       {wide ? (
         <div className="co-grid">
           <section className="co-feed" aria-label="Debriefs">{feed}</section>

@@ -5,6 +5,18 @@
 .co-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
 .co-head__sub { color: var(--muted); font-size: var(--fs-md); }
 
+.co-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--r-inner);
+  background: var(--well);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
 .co-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; flex: 1; min-height: 0; }
 /* Padding and the matching negative margin keep card shadows from being clipped by the scroll box. */
 .co-feed { overflow-y: auto; min-height: 0; padding: 4px; margin: -4px; }

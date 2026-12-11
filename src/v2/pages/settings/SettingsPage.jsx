@@ -14,6 +14,7 @@ import GlassCard from '../../ui/GlassCard';
 import Input from '../../ui/Input';
 import Seg from '../../ui/Seg';
 import Switch from '../../ui/Switch';
+import CoachSettingsCard from './CoachSettingsCard';
 import './settings.css';
 
 const THEMES = [
@@ -98,6 +99,8 @@ export default function SettingsPage() {
             <Switch checked={solid} onChange={setSolid} labelledBy={solidLabelId} describedBy={solidHintId} />
           </div>
         </GlassCard>
+
+        <CoachSettingsCard />
 
         <GlassCard className="st-card" title="Data">
           <div className="st-row">

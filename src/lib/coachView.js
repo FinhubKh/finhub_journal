@@ -95,6 +95,27 @@ export function isUnknownTimezone(err) {
   return err?.code === '22023';
 }
 
+/** Short, non-alarming note for when turning the coach on had to use DEFAULT_TIMEZONE instead of the browser's. */
+export function timezoneFallbackNote(zone = DEFAULT_TIMEZONE, { inSettings = false } = {}) {
+  return `We set your time zone to ${zone}. You can change it ${inSettings ? 'below' : 'in Settings'}.`;
+}
+
+/**
+ * Turns the coach on through `save(patch)`. If the database does not know `timezone` (the browser's zone),
+ * saves again with DEFAULT_TIMEZONE, so the trader can still switch the coach on and pick another zone in Settings.
+ * Resolves to `{ fellBack }`: whether the default zone had to be used.
+ */
+export async function enableWithFallback(save, timezone) {
+  try {
+    await save({ enabled: true });
+    return { fellBack: false };
+  } catch (e) {
+    if (!isUnknownTimezone(e) || timezone === DEFAULT_TIMEZONE) throw e;
+    await save({ enabled: true, timezone: DEFAULT_TIMEZONE });
+    return { fellBack: true };
+  }
+}
+
 export function detectTimezone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;

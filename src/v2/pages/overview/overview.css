@@ -241,3 +241,10 @@
 
 /* Focus target of the top bar's SIAC jump (tabIndex -1): no ring after a mouse click. */
 #v2-overview-siac:focus:not(:focus-visible) { outline: none; }
+
+/* ── Coach ────────────────────────────────────────────── */
+.ov-coach { display: flex; flex-direction: column; gap: 8px; }
+.ov-coach__headline { font-size: var(--fs-xl); font-weight: 600; }
+.ov-coach__focus { color: var(--muted); }
+.ov-coach__focus span { color: var(--faint); font-weight: 600; }
+.ov-coach__link { align-self: flex-end; color: var(--accent); font-weight: 600; }
