@@ -1,0 +1,82 @@
+/** Checks a model reply before it is stored (spec: "Validation"). */
+
+const FOCUS_VALUES = ['yes', 'partly', 'no', 'n/a'];
+
+export function stripFences(text) {
+  return String(text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '').trim();
+}
+
+export function parseJsonReply(text) {
+  const raw = stripFences(text);
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    return { ok: false, errors: ['reply is not a JSON object'] };
+  }
+  const errors = [];
+  const str = (key, max) => {
+    const v = obj[key];
+    if (typeof v !== 'string' || !v.trim()) errors.push(`${key} must be a non-empty string`);
+    else if (max && v.trim().length > max) errors.push(`${key} is longer than ${max} characters`);
+  };
+  const list = (key, min, max) => {
+    const v = obj[key];
+    if (!Array.isArray(v) || v.length < min || v.length > max || v.some((x) => typeof x !== 'string' || !x.trim())) {
+      errors.push(`${key} must have ${min} to ${max} non-empty strings`);
+    }
+  };
+
+  str('headline', 140);
+  str('explanation');
+  str('main_mistake');
+  str('focus_next');
+  list('went_well', 1, 3);
+
+  const followed = obj.followed_last_focus;
+  if (!FOCUS_VALUES.includes(followed)) {
+    errors.push('followed_last_focus must be yes, partly, no or n/a');
+  } else if (!hasPreviousFocus && followed !== 'n/a') {
+    errors.push('followed_last_focus must be "n/a" because there is no previous focus');
+  } else if (hasPreviousFocus && followed === 'n/a') {
+    errors.push('followed_last_focus must be yes, partly or no because there is a previous focus');
+  }
+
+  const refs = Array.isArray(obj.trade_refs) ? obj.trade_refs : null;
+  if (!refs) {
+    errors.push('trade_refs must be an array');
+  } else {
+    const unknown = refs.filter((r) => !Object.hasOwn(refMap, r));
+    if (unknown.length) errors.push(`unknown trade refs: ${unknown.join(', ')}`);
+  }
+
+  if (kind === 'weekly') {
+    list('patterns', 2, 4);
+    str('week_vs_baseline');
+  }
+
+  if (errors.length) return { ok: false, errors };
+
+  const value = {
+    headline: obj.headline.trim(),
+    explanation: obj.explanation.trim(),
+    went_well: obj.went_well.map((s) => s.trim()),
+    main_mistake: obj.main_mistake.trim(),
+    followed_last_focus: followed,
+    focus_next: obj.focus_next.trim(),
+    trade_ids: [...new Set(refs.map((r) => refMap[r]))],
+  };
+  if (kind === 'weekly') {
+    value.patterns = obj.patterns.map((s) => s.trim());
+    value.week_vs_baseline = obj.week_vs_baseline.trim();
+  }
+  return { ok: true, value };
+}
