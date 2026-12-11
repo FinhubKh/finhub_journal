@@ -116,16 +116,67 @@ begin
   raise notice 'ok 7b: exhausted running rows are swept, not reclaimed';
 end $$;
 
--- 8. Unknown timezones are refused (they would break enqueue for everyone).
+-- 7c. A user's Retry is bounded: never past 6 attempts, never for no_trades.
+do $$
+declare
+  ny_id uuid := (select id from public.coach_debriefs where account_id = 'a3000000-0000-0000-0000-000000000003');
+begin
+  update public.coach_debriefs
+     set status = 'failed', attempts = 6, error = 'ai_unavailable', claimed_at = null, updated_at = now() - interval '2 minutes'
+   where id = ny_id;
+  assert not exists (select 1 from public.claim_coach_debrief(ny_id, '00000000-0000-0000-0000-0000000000a3')), 'retried after 6 attempts';
+  update public.coach_debriefs
+     set status = 'failed', attempts = 1, error = 'no_trades', updated_at = now() - interval '2 minutes'
+   where id = ny_id;
+  assert not exists (select 1 from public.claim_coach_debrief(ny_id, '00000000-0000-0000-0000-0000000000a3')), 'retried a no_trades row';
+  update public.coach_debriefs
+     set status = 'failed', attempts = 5, error = 'invalid_reply', updated_at = now() - interval '2 minutes'
+   where id = ny_id;
+  assert (select attempts from public.claim_coach_debrief(ny_id, '00000000-0000-0000-0000-0000000000a3')) = 6, 'last retry refused';
+  raise notice 'ok 7c: retry bounds';
+end $$;
+
+-- 8. Unknown timezones are refused (they would break enqueue for everyone), including POSIX
+--    forms like 'UTC+7' that AT TIME ZONE accepts; real zones are accepted.
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000a4');
+do $$
+declare
+  tz text;
+begin
+  foreach tz in array array['Mars/Base', 'UTC+7', ''] loop
+    begin
+      update public.coach_settings set timezone = tz where user_id = '00000000-0000-0000-0000-0000000000a1';
+      assert false, format('update accepted timezone %L', tz);
+    exception when sqlstate '22023' then
+      null;
+    end;
+    begin
+      insert into public.coach_settings (user_id, timezone) values ('00000000-0000-0000-0000-0000000000a4', tz);
+      assert false, format('insert accepted timezone %L', tz);
+    exception when sqlstate '22023' then
+      null;
+    end;
+  end loop;
+  update public.coach_settings set timezone = 'UTC' where user_id = '00000000-0000-0000-0000-0000000000a1';
+  update public.coach_settings set timezone = 'Asia/Phnom_Penh' where user_id = '00000000-0000-0000-0000-0000000000a1';
+  insert into public.coach_settings (user_id, timezone) values ('00000000-0000-0000-0000-0000000000a4', 'America/New_York');
+  assert (select timezone from public.coach_settings where user_id = '00000000-0000-0000-0000-0000000000a4') = 'America/New_York';
+  delete from public.coach_settings where user_id = '00000000-0000-0000-0000-0000000000a4';
+  delete from auth.users where id = '00000000-0000-0000-0000-0000000000a4';
+  raise notice 'ok 8: timezone check';
+end $$;
+
+-- 8b. The timezone is checked only when it changes: an unrelated update of a row that already
+--     holds a value the check would refuse still works.
+alter table public.coach_settings disable trigger coach_settings_before_write;
+update public.coach_settings set timezone = 'UTC+7' where user_id = '00000000-0000-0000-0000-0000000000a2';
+alter table public.coach_settings enable trigger coach_settings_before_write;
 do $$
 begin
-  begin
-    update public.coach_settings set timezone = 'Mars/Base' where user_id = '00000000-0000-0000-0000-0000000000a1';
-    assert false, 'bad timezone accepted';
-  exception when sqlstate '22023' then
-    null;
-  end;
-  raise notice 'ok 8: timezone check';
+  update public.coach_settings set language = 'km' where user_id = '00000000-0000-0000-0000-0000000000a2';
+  assert (select language = 'km' and updated_at > now() - interval '1 minute' from public.coach_settings where user_id = '00000000-0000-0000-0000-0000000000a2');
+  update public.coach_settings set timezone = 'Asia/Phnom_Penh', language = 'en' where user_id = '00000000-0000-0000-0000-0000000000a2';
+  raise notice 'ok 8b: timezone checked only on change';
 end $$;
 
 -- 9. Privileges: queue functions are service-only; users may only read debriefs.
@@ -139,6 +190,8 @@ begin
   assert not has_function_privilege('anon', 'public.mark_coach_debrief_seen(uuid)', 'execute');
   assert has_table_privilege('authenticated', 'public.coach_debriefs', 'select');
   assert not has_table_privilege('authenticated', 'public.coach_debriefs', 'update');
+  assert not has_table_privilege('authenticated', 'public.coach_debriefs', 'insert');
+  assert not has_table_privilege('authenticated', 'public.coach_debriefs', 'delete');
   assert not has_table_privilege('anon', 'public.coach_settings', 'select');
   raise notice 'ok 9: privileges';
 end $$;
@@ -165,4 +218,97 @@ do $$ begin
   assert (select count(*) from public.coach_debriefs) = 4, 'u1 should see its 4 debriefs';
   raise notice 'ok 11: RLS';
 end $$;
+
+-- 11b. Users cannot write debriefs directly, not even their own.
+do $$
+begin
+  begin
+    insert into public.coach_debriefs (user_id, account_id, kind, period_start, period_end)
+    values ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', 'daily', '2026-01-02', '2026-01-02');
+    assert false, 'authenticated inserted a debrief';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update public.coach_debriefs set content = '{}'::jsonb;
+    assert false, 'authenticated updated a debrief';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    delete from public.coach_debriefs;
+    assert false, 'authenticated deleted a debrief';
+  exception when insufficient_privilege then
+    null;
+  end;
+  raise notice 'ok 11b: users cannot write debriefs';
+end $$;
 reset role;
+
+-- 12. Chat rows: users read their own and add or delete only advisor rows. The coach rows are
+--     written with the service role, so the API can't forge or erase them. (The advisor never
+--     updates a message, so users get no update policy either.)
+insert into public.ai_chat_messages (id, user_id, account_id, role, content, channel) values
+  ('c1000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', 'user', 'u1 advisor', 'advisor'),
+  ('c1000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', 'assistant', 'u1 coach', 'coach'),
+  ('c2000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a2', 'a2000000-0000-0000-0000-000000000002', 'user', 'u2 advisor', 'advisor');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+do $$
+declare
+  n int;
+  u1 uuid := '00000000-0000-0000-0000-0000000000a1';
+  a1 uuid := 'a1000000-0000-0000-0000-000000000001';
+  some_debrief uuid := (select id from public.coach_debriefs where kind = 'daily' limit 1);
+begin
+  -- reads: both of u1's rows (advisor and coach), none of u2's
+  assert (select count(*) from public.ai_chat_messages) = 2, 'u1 should see exactly its own 2 rows';
+  assert (select count(*) from public.ai_chat_messages where channel = 'coach') = 1, 'u1 cannot read its coach row';
+  assert not exists (select 1 from public.ai_chat_messages where user_id <> u1), 'u1 sees another user''s row';
+
+  -- insert: advisor works (channel defaults to advisor, as the advisor sends it)
+  insert into public.ai_chat_messages (user_id, account_id, role, content) values (u1, a1, 'user', 'new advisor row');
+  insert into public.ai_chat_messages (user_id, account_id, role, content, channel) values (u1, a1, 'user', 'explicit advisor row', 'advisor');
+  -- insert: coach, advisor tied to a debrief, and someone else's row are refused
+  begin
+    insert into public.ai_chat_messages (user_id, account_id, role, content, channel) values (u1, a1, 'assistant', 'forged', 'coach');
+    assert false, 'coach row inserted by a user';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.ai_chat_messages (user_id, account_id, role, content, debrief_id) values (u1, a1, 'user', 'tied', some_debrief);
+    assert false, 'advisor row tied to a debrief inserted by a user';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.ai_chat_messages (user_id, account_id, role, content)
+    values ('00000000-0000-0000-0000-0000000000a2', 'a2000000-0000-0000-0000-000000000002', 'user', 'as someone else');
+    assert false, 'row inserted for another user';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- update: nobody (own advisor row changes nothing)
+  update public.ai_chat_messages set content = 'edited' where id = 'c1000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count;
+  assert n = 0, 'user updated a chat row';
+
+  -- delete: the coach row survives, an advisor row goes
+  delete from public.ai_chat_messages where id = 'c1000000-0000-0000-0000-000000000002';
+  get diagnostics n = row_count;
+  assert n = 0, format('user deleted %s coach rows', n);
+  delete from public.ai_chat_messages where id = 'c1000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count;
+  assert n = 1, 'user could not delete its advisor row';
+  -- the advisor's "clear history" deletes everything of the user's for the account: only advisor rows go
+  delete from public.ai_chat_messages where user_id = u1 and account_id = a1;
+  assert (select count(*) from public.ai_chat_messages) = 1, 'clear history should leave only the coach row';
+end $$;
+reset role;
+do $$
+begin
+  assert (select content from public.ai_chat_messages where id = 'c1000000-0000-0000-0000-000000000002') = 'u1 coach', 'coach row changed or erased';
+  assert exists (select 1 from public.ai_chat_messages where id = 'c2000000-0000-0000-0000-000000000003'), 'u2 row erased';
+  assert not exists (select 1 from public.ai_chat_messages where content in ('forged', 'tied', 'as someone else', 'edited')), 'a refused write got in';
+  assert (select count(*) from public.ai_chat_messages) = 2, 'unexpected chat rows';
+  raise notice 'ok 12: chat policies';
+end $$;

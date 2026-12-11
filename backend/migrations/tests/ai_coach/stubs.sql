@@ -42,3 +42,11 @@ create table public.ai_chat_messages (
   content text not null,
   created_at timestamptz not null default now()
 );
+
+-- Live (2026-08-21_ai_chat_messages.sql): RLS on, one policy for everything. Supabase also
+-- grants the table to the API roles, so RLS is the only thing that limits what users can write.
+alter table public.ai_chat_messages enable row level security;
+create policy "Users manage own ai chat messages"
+  on public.ai_chat_messages for all using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.ai_chat_messages to anon, authenticated, service_role;

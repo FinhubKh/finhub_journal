@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks backend/migrations/2026-12-11_ai_coach.sql on a throwaway Postgres 17: stubs, seed,
-# the migration twice (it must be re-runnable), then checks.sql.
+# the migration twice (it must be re-runnable), then checks.sql and checks_timing.sql, then a
+# two-session SKIP LOCKED test.
 # Usage (from anywhere): sh backend/migrations/tests/ai_coach/run.sh
 #
 # The server listens on 127.0.0.1 only, on a free port (never 5432), with no Unix socket. Its
@@ -50,13 +51,24 @@ $PSQL -f "$MIGRATION"
 echo "migration, second run"
 $PSQL -c "set client_min_messages = warning" -f "$MIGRATION"
 $PSQL -f "$HERE/checks.sql"
+$PSQL -f "$HERE/checks_timing.sql"
 
 # SKIP LOCKED: while session A holds a claimed row, session B must get another row at once.
 # Without SKIP LOCKED, B would block on A's lock and hit the 1s statement_timeout.
 $PSQL -c "update public.coach_debriefs set status = 'pending', attempts = 0, claimed_at = null, next_attempt_at = now() - interval '1 minute'"
 $PSQL -At -c "begin" -c "select id from public.claim_coach_debriefs(1)" -c "select pg_sleep(2)" -c "commit" >"$WORK/a.txt" &
 A_PID=$!
-sleep 0.5
+# Start B only once A is really sleeping with its row locked (up to ~5s), not after a fixed pause.
+tries=0
+until $PSQL -At -c "select 1 from pg_stat_activity where query like '%pg_sleep(2)%' and state = 'active' and pid <> pg_backend_pid()" | grep -q 1; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 50 ]; then
+    echo "session A never started sleeping" >&2
+    kill "$A_PID" 2>/dev/null || true
+    exit 1
+  fi
+  sleep 0.1
+done
 B="$($PSQL -At -c "set statement_timeout = '1s'" -c "select id from public.claim_coach_debriefs(1)")"
 wait "$A_PID"
 A="$(grep -E '^[0-9a-f-]{36}$' "$WORK/a.txt" || true)"

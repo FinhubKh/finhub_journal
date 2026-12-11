@@ -3,6 +3,8 @@
 -- and the queue functions pg_cron and the coach Edge Function call.
 -- Re-runnable. Tested on Postgres 17: sh backend/migrations/tests/ai_coach/run.sh
 
+begin;
+
 -- ── Settings ────────────────────────────────────────────────────────────────
 create table if not exists public.coach_settings (
   user_id    uuid primary key references auth.users on delete cascade,
@@ -13,17 +15,20 @@ create table if not exists public.coach_settings (
 );
 
 -- An unknown timezone would make enqueue_coach_debriefs() fail for every user: refuse it here.
+-- pg_timezone_names lists the real zones only (it has no POSIX forms like 'UTC+7', which Postgres
+-- would accept in AT TIME ZONE but with the sign flipped). The lookup is slow, so it runs only on
+-- insert and when the timezone changes.
 create or replace function public.coach_settings_before_write()
 returns trigger
 language plpgsql
 set search_path = public
 as $$
 begin
-  begin
-    perform now() at time zone new.timezone;
-  exception when others then
-    raise exception 'Unknown timezone: %', new.timezone using errcode = '22023';
-  end;
+  if tg_op = 'INSERT' or new.timezone is distinct from old.timezone then
+    if not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = new.timezone) then
+      raise exception 'Unknown timezone: %', new.timezone using errcode = '22023';
+    end if;
+  end if;
   new.updated_at := now();
   return new;
 end $$;
@@ -77,7 +82,9 @@ create table if not exists public.coach_debriefs (
 );
 
 create index if not exists coach_debriefs_queue_idx on public.coach_debriefs (status, next_attempt_at);
-create index if not exists coach_debriefs_feed_idx on public.coach_debriefs (account_id, kind, period_start desc);
+-- Stale sweep: ready rows still open to a rewrite, found by period.
+create index if not exists coach_debriefs_restale_idx on public.coach_debriefs (period_end)
+  where status = 'ready' and regenerations < 2;
 
 alter table public.coach_debriefs enable row level security;
 drop policy if exists "Users read own coach debriefs" on public.coach_debriefs;
@@ -95,6 +102,22 @@ alter table public.ai_chat_messages
 
 create index if not exists ai_chat_messages_channel_idx
   on public.ai_chat_messages (user_id, account_id, channel, created_at);
+create index if not exists ai_chat_messages_debrief_idx
+  on public.ai_chat_messages (debrief_id) where debrief_id is not null;
+
+-- Users may read their own chat rows but add or delete only advisor rows, so coach messages
+-- (written by the coach function with the service role) can't be forged or erased from the API.
+-- This replaces the single "for all" policy from 2026-08-21_ai_chat_messages.sql.
+drop policy if exists "Users manage own ai chat messages" on public.ai_chat_messages;
+drop policy if exists "Users read own ai chat messages" on public.ai_chat_messages;
+create policy "Users read own ai chat messages" on public.ai_chat_messages
+  for select using (auth.uid() = user_id);
+drop policy if exists "Users insert own advisor messages" on public.ai_chat_messages;
+create policy "Users insert own advisor messages" on public.ai_chat_messages
+  for insert with check (auth.uid() = user_id and channel = 'advisor' and debrief_id is null);
+drop policy if exists "Users delete own advisor messages" on public.ai_chat_messages;
+create policy "Users delete own advisor messages" on public.ai_chat_messages
+  for delete using (auth.uid() = user_id and channel = 'advisor');
 
 -- ── Unread marker (the only write users make to debriefs) ──────────────────
 create or replace function public.mark_coach_debrief_seen(p_id uuid)
@@ -187,7 +210,8 @@ begin
         and d2.period_end >= (p_now::date - 14)
       group by d2.id
     ) c
-   where d.id = c.id and c.n is distinct from d.trade_count;
+   -- The worker loads at most 1000 trades per period, so that is the most trade_count can hold.
+   where d.id = c.id and least(c.n, 1000) is distinct from d.trade_count;
   get diagnostics n = row_count;
   queued := queued + n;
 
@@ -219,6 +243,8 @@ begin
 end $$;
 
 -- One debrief for its owner (Coach page open, or Retry on a failed one a minute after it failed).
+-- Retry stops after 6 attempts in all (3 from the worker, 3 from the user) and never applies to
+-- no_trades, which a retry can't fix.
 create or replace function public.claim_coach_debrief(p_id uuid, p_user_id uuid)
 returns setof public.coach_debriefs
 language plpgsql
@@ -236,7 +262,8 @@ begin
         and q.user_id = p_user_id
         and (
           (q.status in ('pending', 'stale') and q.next_attempt_at <= now())
-          or (q.status = 'failed' and q.updated_at < now() - interval '1 minute')
+          or (q.status = 'failed' and q.updated_at < now() - interval '1 minute'
+              and q.attempts < 6 and q.error is distinct from 'no_trades')
           or (q.status = 'running' and q.claimed_at < now() - interval '5 minutes' and q.attempts < 3)
         )
       for update skip locked
@@ -250,3 +277,7 @@ revoke all on function public.claim_coach_debrief(uuid, uuid) from public, anon,
 grant execute on function public.enqueue_coach_debriefs(timestamptz) to service_role;
 grant execute on function public.claim_coach_debriefs(integer) to service_role;
 grant execute on function public.claim_coach_debrief(uuid, uuid) to service_role;
+
+commit;
+
+notify pgrst, 'reload schema';
