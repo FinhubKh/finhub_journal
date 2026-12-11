@@ -254,6 +254,7 @@ describe('handleGetChatHistory / handleClearChatHistory', () => {
 
     expect(result.status).toBe(200);
     expect(result.body.messages).toHaveLength(1);
+    expect(fetchMock.mock.calls[1][0]).toContain('channel=eq.advisor');
   });
 
   it('returns the most recent messages (not the oldest) when history exceeds the cap', async () => {
@@ -304,6 +305,7 @@ describe('handleGetChatHistory / handleClearChatHistory', () => {
     expect(deleteCall[0]).toContain('/rest/v1/ai_chat_messages?');
     expect(deleteCall[0]).toContain('account_id=eq.acct-1');
     expect(deleteCall[1].method).toBe('DELETE');
+    expect(deleteCall[0]).toContain('channel=eq.advisor');
   });
 });
 

@@ -867,6 +867,7 @@ export async function handleGetChatHistory(req, deps) {
         + `?select=id,role,content,created_at`
         + `&user_id=eq.${encodeURIComponent(auth.user.id)}`
         + `&account_id=eq.${encodeURIComponent(accountId)}`
+        + '&channel=eq.advisor'
         + `&order=created_at.desc&limit=200`,
       { signal: controller.signal, headers: { apikey: deps.anonKey, Authorization: `Bearer ${token}` } },
     );
@@ -897,7 +898,7 @@ export async function handleClearChatHistory(req, deps) {
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
     const res = await fetch(
-      `${deps.supabaseUrl}/rest/v1/ai_chat_messages?user_id=eq.${encodeURIComponent(auth.user.id)}&account_id=eq.${encodeURIComponent(accountId)}`,
+      `${deps.supabaseUrl}/rest/v1/ai_chat_messages?user_id=eq.${encodeURIComponent(auth.user.id)}&account_id=eq.${encodeURIComponent(accountId)}&channel=eq.advisor`,
       { method: 'DELETE', signal: controller.signal, headers: { apikey: deps.anonKey, Authorization: `Bearer ${token}` } },
     );
     if (!res.ok) {
