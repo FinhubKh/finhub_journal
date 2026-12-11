@@ -1,0 +1,88 @@
+/**
+ * SEA-LION chat client (OpenAI-compatible). Shared by the Node advisor
+ * (backend/api/ai-performance-handler.mjs) and the coach Edge Function.
+ * Never throws: returns { status: 200, content, usage } or { status, body: { error } }.
+ */
+
+export const SEA_LION_BASE = 'https://api.sea-lion.ai/v1';
+/** Prefer Gemma for latency: Qwen often hangs past gateway limits. */
+export const FAST_MODEL = 'aisingapore/Gemma-SEA-LION-v4-27B-IT';
+export const SEALION_TIMEOUT_MS = 55000;
+
+export async function sealionChat({
+  apiKey,
+  model,
+  system,
+  user,
+  temperature = 0.3,
+  maxTokens = 900,
+  timeoutMs = SEALION_TIMEOUT_MS,
+  fetchImpl = fetch,
+}) {
+  if (!apiKey) {
+    return { status: 500, body: { error: 'SEA-LION API key is not configured' } };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res;
+  try {
+    res = await fetchImpl(`${SEA_LION_BASE}/chat/completions`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        model: model || FAST_MODEL,
+        temperature,
+        max_tokens: maxTokens,
+        // Qwen-SEA-LION defaults to long reasoning; turn it off for latency.
+        chat_template_kwargs: { enable_thinking: false, thinking_mode: 'off' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      return { status: 504, body: { error: 'AI took too long. Please try again.' } };
+    }
+    return { status: 502, body: { error: err?.message || 'SEA-LION request failed' } };
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const rawText = await res.text();
+  if (!res.ok) {
+    let message = `SEA-LION request failed (${res.status})`;
+    try {
+      const errBody = JSON.parse(rawText);
+      message = errBody?.error?.message || errBody?.message || message;
+    } catch {
+      // keep default
+    }
+    return { status: 502, body: { error: message } };
+  }
+
+  let content = '';
+  let usage = { prompt_tokens: 0, completion_tokens: 0 };
+  try {
+    const data = JSON.parse(rawText);
+    const msg = data?.choices?.[0]?.message || {};
+    content = String(msg.content || '').trim();
+    // Some SEA-LION responses put usable text only in reasoning_content.
+    if (!content) content = String(msg.reasoning_content || '').trim();
+    usage = {
+      prompt_tokens: Number(data?.usage?.prompt_tokens) || 0,
+      completion_tokens: Number(data?.usage?.completion_tokens) || 0,
+    };
+  } catch {
+    content = rawText;
+  }
+  return { status: 200, content, usage };
+}

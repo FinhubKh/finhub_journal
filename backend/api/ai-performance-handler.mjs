@@ -3,19 +3,16 @@
  * Loads user trades with their JWT (RLS), builds a stats summary, then advises.
  */
 
-import { verifySupabaseUser, readJsonBody, DEFAULT_MODEL } from './api-shared.mjs';
+import { verifySupabaseUser, readJsonBody } from './api-shared.mjs';
+import { FAST_MODEL, sealionChat } from '../../supabase/functions/_shared/coach/sealion.js';
 import {
   buildPerformanceSummary,
   buildAdvisorBrief,
 } from './performance-stats.mjs';
 
-const SEA_LION_BASE = 'https://api.sea-lion.ai/v1';
 const MAX_RANGE_DAYS = 180;
 const MAX_CHAT_MSG = 800;
 const MAX_CHAT_HISTORY = 8;
-/** Prefer Gemma for latency — Qwen often hangs past Vercel gateway limits (504). */
-const FAST_MODEL = 'aisingapore/Gemma-SEA-LION-v4-27B-IT';
-const SEALION_TIMEOUT_MS = 55000;
 const TRADE_SELECT = [
   'date', 'result', 'r_value', 'pnl_usd', 'session', 'symbol', 'direction', 'model',
 ].join(',');
@@ -179,88 +176,6 @@ async function readBody(req) {
     }
   }
   return readJsonBody(req);
-}
-
-async function sealionChat({
-  apiKey,
-  model,
-  system,
-  user,
-  temperature = 0.3,
-  maxTokens = 900,
-}) {
-  if (!apiKey) {
-    return { status: 500, body: { error: 'SEA-LION API key is not configured' } };
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEALION_TIMEOUT_MS);
-
-  let res;
-  try {
-    res = await fetch(`${SEA_LION_BASE}/chat/completions`, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        accept: 'application/json',
-      },
-      body: JSON.stringify({
-        model: model || FAST_MODEL || DEFAULT_MODEL,
-        temperature,
-        max_tokens: maxTokens,
-        // Qwen-SEA-LION defaults to long reasoning; turn it off for latency.
-        chat_template_kwargs: {
-          enable_thinking: false,
-          thinking_mode: 'off',
-        },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
-    });
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      return {
-        status: 504,
-        body: { error: 'AI took too long. Please try again.' },
-      };
-    }
-    return {
-      status: 502,
-      body: { error: err?.message || 'SEA-LION request failed' },
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-
-  const rawText = await res.text();
-  if (!res.ok) {
-    let message = `SEA-LION request failed (${res.status})`;
-    try {
-      const errBody = JSON.parse(rawText);
-      message = errBody?.error?.message || errBody?.message || message;
-    } catch {
-      // keep default
-    }
-    return { status: 502, body: { error: message } };
-  }
-
-  let content = '';
-  try {
-    const data = JSON.parse(rawText);
-    const msg = data?.choices?.[0]?.message || {};
-    content = String(msg.content || '').trim();
-    // Some SEA-LION responses put usable text only in reasoning_content.
-    if (!content) {
-      content = String(msg.reasoning_content || '').trim();
-    }
-  } catch {
-    content = rawText;
-  }
-  return { status: 200, content };
 }
 
 export async function embedText({ supabaseUrl, embedSecret, text }) {
