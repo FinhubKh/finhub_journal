@@ -10,45 +10,79 @@ function deps(over = {}) {
   return {
     today: '2026-12-11',
     timeZone: 'UTC',
-    countUserMessagesToday: vi.fn(async () => 0),
+    countUserMessagesToday: vi.fn(async () => 1), // counts the message just saved
     loadThread: vi.fn(async () => [{ role: 'user', content: 'earlier' }]),
     loadLatestDebriefs: vi.fn(async () => [{ kind: 'daily', period_start: '2026-12-10', period_end: '2026-12-10', grade: 'C', content: { headline: 'h' } }]),
     loadTrades: vi.fn(async (from, to) => TRADES.filter((t) => t.date >= from && t.date <= to)),
     loadSymbols: vi.fn(async () => ['XAUUSD', 'EURUSD']),
     searchNotes: vi.fn(async () => []),
-    saveMessages: vi.fn(async () => {}),
+    saveUserMessage: vi.fn(async () => 'm1'),
+    deleteMessage: vi.fn(async () => {}),
+    saveAssistantMessage: vi.fn(async () => {}),
     llm: vi.fn(async () => ({ status: 200, content: 'Bro, look at the late gold loss.', usage: {} })),
     ...over,
   };
 }
 
+const order = (fn) => fn.mock.invocationCallOrder[0];
+
 describe('answerChat', () => {
-  it('rejects empty and over-long messages', async () => {
-    expect((await answerChat({ message: '  ', language: 'en' }, deps())).status).toBe(400);
-    const long = await answerChat({ message: 'x'.repeat(1001), language: 'en' }, deps());
+  it('rejects empty and over-long messages without touching the thread', async () => {
+    const d = deps();
+    expect((await answerChat({ message: '  ', language: 'en' }, d)).status).toBe(400);
+    const long = await answerChat({ message: 'x'.repeat(1001), language: 'en' }, d);
     expect(long.body.error).toBe('message_too_long');
+    expect(d.loadThread).not.toHaveBeenCalled();
+    expect(d.saveUserMessage).not.toHaveBeenCalled();
   });
 
-  it('stops at the daily limit without calling the model', async () => {
+  it('allows the 40th message of the day', async () => {
     const d = deps({ countUserMessagesToday: vi.fn(async () => COACH_DAILY_MESSAGE_LIMIT) });
     const r = await answerChat({ message: 'hi', language: 'en' }, d);
-    expect(r).toEqual({ status: 429, body: { error: 'coach_daily_limit' } });
-    expect(d.llm).not.toHaveBeenCalled();
+    expect(r.status).toBe(200);
+    expect(d.deleteMessage).not.toHaveBeenCalled();
   });
 
-  it('answers, saves both messages and loads the trades the question names', async () => {
+  it('refuses the 41st: deletes the message it just saved and does not call the model', async () => {
+    const d = deps({ countUserMessagesToday: vi.fn(async () => COACH_DAILY_MESSAGE_LIMIT + 1) });
+    const r = await answerChat({ message: 'hi', language: 'en' }, d);
+    expect(r).toEqual({ status: 429, body: { error: 'coach_daily_limit' } });
+    expect(d.deleteMessage).toHaveBeenCalledWith('m1');
+    expect(d.llm).not.toHaveBeenCalled();
+    expect(d.saveAssistantMessage).not.toHaveBeenCalled();
+  });
+
+  it('answers: loads history, saves the question, counts, asks the model, then saves the reply', async () => {
     const d = deps();
     const r = await answerChat({ message: 'what about gold yesterday', language: 'en' }, d);
     expect(r).toEqual({ status: 200, body: { reply: 'Bro, look at the late gold loss.' } });
     expect(d.loadTrades).toHaveBeenCalledWith('2026-12-10', '2026-12-10');
-    expect(d.saveMessages).toHaveBeenCalledWith([
-      { role: 'user', content: 'what about gold yesterday' },
-      { role: 'assistant', content: 'Bro, look at the late gold loss.' },
-    ]);
+    expect(d.saveUserMessage).toHaveBeenCalledWith('what about gold yesterday');
+    expect(d.saveAssistantMessage).toHaveBeenCalledWith('Bro, look at the late gold loss.');
+    expect(d.deleteMessage).not.toHaveBeenCalled();
+    expect(order(d.loadThread)).toBeLessThan(order(d.saveUserMessage));
+    expect(order(d.saveUserMessage)).toBeLessThan(order(d.countUserMessagesToday));
+    expect(order(d.countUserMessagesToday)).toBeLessThan(order(d.llm));
+    expect(order(d.llm)).toBeLessThan(order(d.saveAssistantMessage));
     const user = d.llm.mock.calls[0][0].user;
     expect(user).toContain('Trader: earlier');
     const data = JSON.parse(user.slice(user.indexOf('<data>') + 6, user.indexOf('</data>')));
     expect(data.trades.map((t) => t.symbol)).toEqual(['XAUUSD']); // filtered to the named symbol and day
+  });
+
+  it('does not put the current question in the history as well', async () => {
+    const stored = [{ role: 'user', content: 'earlier' }];
+    const d = deps({
+      loadThread: vi.fn(async () => stored.map((m) => ({ ...m }))),
+      saveUserMessage: vi.fn(async (content) => {
+        stored.push({ role: 'user', content });
+        return 'm2';
+      }),
+    });
+    await answerChat({ message: 'unique question about risk', language: 'en' }, d);
+    const user = d.llm.mock.calls[0][0].user;
+    expect(user.split('unique question about risk')).toHaveLength(2); // exactly once
+    expect(user).toContain('Trader: earlier');
   });
 
   it("uses the thread's debrief and its period when the question names nothing", async () => {
@@ -59,10 +93,32 @@ describe('answerChat', () => {
     expect(d.loadTrades).toHaveBeenCalledWith('2026-12-09', '2026-12-09');
   });
 
-  it('returns coach_offline and saves nothing when the model fails', async () => {
+  it('returns coach_offline, deletes the question and saves no reply when the model fails', async () => {
     const d = deps({ llm: vi.fn(async () => ({ status: 504, body: { error: 'slow' } })) });
     const r = await answerChat({ message: 'hi', language: 'en' }, d);
     expect(r).toEqual({ status: 503, body: { error: 'coach_offline' } });
-    expect(d.saveMessages).not.toHaveBeenCalled();
+    expect(d.deleteMessage).toHaveBeenCalledWith('m1');
+    expect(d.saveAssistantMessage).not.toHaveBeenCalled();
+  });
+
+  it('treats an empty model reply as offline too', async () => {
+    const d = deps({ llm: vi.fn(async () => ({ status: 200, content: '  ', usage: {} })) });
+    const r = await answerChat({ message: 'hi', language: 'en' }, d);
+    expect(r).toEqual({ status: 503, body: { error: 'coach_offline' } });
+    expect(d.deleteMessage).toHaveBeenCalledWith('m1');
+  });
+
+  it('deletes the saved question and rethrows when something throws after it was saved', async () => {
+    const d = deps({ loadTrades: vi.fn(async () => { throw new Error('db down'); }) });
+    await expect(answerChat({ message: 'hi', language: 'en' }, d)).rejects.toThrow('db down');
+    expect(d.deleteMessage).toHaveBeenCalledWith('m1');
+    expect(d.llm).not.toHaveBeenCalled();
+  });
+
+  it('does not save anything when the history cannot be loaded', async () => {
+    const d = deps({ loadThread: vi.fn(async () => { throw new Error('db down'); }) });
+    await expect(answerChat({ message: 'hi', language: 'en' }, d)).rejects.toThrow('db down');
+    expect(d.saveUserMessage).not.toHaveBeenCalled();
+    expect(d.deleteMessage).not.toHaveBeenCalled();
   });
 });

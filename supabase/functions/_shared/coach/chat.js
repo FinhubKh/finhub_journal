@@ -10,16 +10,22 @@ export const COACH_MAX_MESSAGE_CHARS = 1000;
 export const CHAT_HISTORY = 10;
 export const CHAT_NOTES = 6;
 
-export async function answerChat({ message, language, threadDebrief = null }, deps) {
-  const text = String(message || '').trim();
-  if (!text) return { status: 400, body: { error: 'message_required' } };
-  if (text.length > COACH_MAX_MESSAGE_CHARS) return { status: 400, body: { error: 'message_too_long' } };
-  if ((await deps.countUserMessagesToday()) >= COACH_DAILY_MESSAGE_LIMIT) {
+async function discardMessage(deps, id) {
+  try {
+    await deps.deleteMessage(id);
+  } catch (err) {
+    console.error('coach chat: could not delete a message', { id, error: err?.message || String(err) });
+  }
+}
+
+/** Everything after the question is saved. Anything but a 200 here makes the caller delete the question. */
+async function finishTurn({ text, language, threadDebrief, history }, deps) {
+  // The question is already saved, so this count includes it: the 41st message is the first one refused.
+  if ((await deps.countUserMessagesToday()) > COACH_DAILY_MESSAGE_LIMIT) {
     return { status: 429, body: { error: 'coach_daily_limit' } };
   }
 
-  const [history, debriefs, symbols, recent] = await Promise.all([
-    deps.loadThread(CHAT_HISTORY),
+  const [debriefs, symbols, recent] = await Promise.all([
     threadDebrief ? Promise.resolve([threadDebrief]) : deps.loadLatestDebriefs(),
     deps.loadSymbols(),
     deps.loadTrades(addDaysIso(deps.today, -30), deps.today),
@@ -50,9 +56,27 @@ export async function answerChat({ message, language, threadDebrief = null }, de
   const answer = reply.status === 200 ? stripFences(reply.content) : '';
   if (!answer) return { status: 503, body: { error: 'coach_offline' } };
 
-  await deps.saveMessages([
-    { role: 'user', content: text },
-    { role: 'assistant', content: answer },
-  ]);
+  await deps.saveAssistantMessage(answer);
   return { status: 200, body: { reply: answer } };
+}
+
+/**
+ * The question is saved before the daily limit is counted, so parallel requests cannot all slip
+ * under the limit. A question that is refused, or that the coach could not answer, is deleted again.
+ */
+export async function answerChat({ message, language, threadDebrief = null }, deps) {
+  const text = String(message || '').trim();
+  if (!text) return { status: 400, body: { error: 'message_required' } };
+  if (text.length > COACH_MAX_MESSAGE_CHARS) return { status: 400, body: { error: 'message_too_long' } };
+
+  const history = await deps.loadThread(CHAT_HISTORY); // before the insert, so it never holds this question
+  const messageId = await deps.saveUserMessage(text);
+  let kept = false;
+  try {
+    const result = await finishTurn({ text, language, threadDebrief, history }, deps);
+    kept = result.status === 200;
+    return result;
+  } finally {
+    if (!kept) await discardMessage(deps, messageId);
+  }
 }
