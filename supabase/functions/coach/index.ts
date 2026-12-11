@@ -1,0 +1,197 @@
+// ============================================================
+// FinhubKH Journal — coach Edge Function (AI Coach)
+// Logic: ../_shared/coach/*.js (unit tested in Vitest). This file wires the platform in.
+//   POST /coach/run       pg_cron, x-sync-secret = COACH_SYNC_SECRET: write one queued debrief
+//   POST /coach/generate  user JWT: write one of the user's pending debriefs now
+//   POST /coach/chat      user JWT: one coach chat turn
+//   GET  /coach/chat      user JWT: a chat thread (?accountId=&debriefId=)
+// Secrets: COACH_ENABLED ('true' to run), COACH_SYNC_SECRET, SEALION_API_KEY, optional
+// SEALION_MODEL, EMBED_FUNCTION_SECRET (journal note search; without it, notes are skipped).
+// ============================================================
+// deno-lint-ignore-file no-explicit-any
+
+import { requireUser, serviceClient } from '../_shared/auth.ts';
+import { corsHeadersFor, jsonResponse } from '../_shared/cors.ts';
+import { localToday } from '../_shared/coach/dates.js';
+import { handleCoachRequest } from '../_shared/coach/routes.js';
+import { FAST_MODEL, sealionChat } from '../_shared/coach/sealion.js';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const EMBED_SECRET = Deno.env.get('EMBED_FUNCTION_SECRET') ?? '';
+const SEALION_KEY = Deno.env.get('SEALION_API_KEY') ?? '';
+const MODEL = Deno.env.get('SEALION_MODEL') || FAST_MODEL;
+const TRADE_COLUMNS = 'id,date,result,r_value,pnl_usd,notes,model,session,symbol,direction,open_time,close_time';
+const DEBRIEF_COLUMNS = 'id,user_id,account_id,kind,period_start,period_end,status,grade,content,attempts,regenerations,seen_at,error,created_at,updated_at';
+
+const db = serviceClient();
+
+function must(res: { data: any; error: { message: string } | null }): any {
+  if (res.error) throw new Error(res.error.message);
+  return res.data;
+}
+
+async function loadTrades(userId: string, accountId: string, from: string, to: string): Promise<any[]> {
+  return must(
+    await db.from('trades').select(TRADE_COLUMNS).eq('user_id', userId).eq('account_id', accountId)
+      .gte('date', from).lte('date', to)
+      .order('date', { ascending: true }).order('close_time', { ascending: true, nullsFirst: true })
+      .limit(1000),
+  ) ?? [];
+}
+
+async function embed(text: string): Promise<number[] | null> {
+  if (!EMBED_SECRET) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/embed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-embed-secret': EMBED_SECRET },
+      body: JSON.stringify({ mode: 'query', content: text }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data?.embedding) ? data.embedding : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Journal note search; [] on any failure (the coach still works from stats and trades). */
+async function searchNotes(userId: string, accountId: string, query: string, to: string | null = null): Promise<any[]> {
+  const embedding = await embed(query);
+  if (!embedding) return [];
+  const { data, error } = await db.rpc('coach_match_journal_embeddings', {
+    p_user_id: userId,
+    p_account_id: accountId,
+    p_query_embedding: embedding,
+    p_from: null,
+    p_to: to,
+    p_match_count: 6,
+  });
+  return error ? [] : data ?? [];
+}
+
+const llm = (opts: any) => sealionChat({ apiKey: SEALION_KEY, model: MODEL, ...opts });
+
+async function listThread(userId: string, accountId: string, debriefId: string | null, limit: number) {
+  let q: any = db.from('ai_chat_messages').select('id,role,content,created_at')
+    .eq('user_id', userId).eq('account_id', accountId).eq('channel', 'coach');
+  q = debriefId ? q.eq('debrief_id', debriefId) : q.is('debrief_id', null);
+  const rows = must(await q.order('created_at', { ascending: false }).limit(limit)) ?? [];
+  return [...rows].reverse();
+}
+
+/** The newest ready debrief of one kind for an account, or null. */
+async function latestDebrief(userId: string, accountId: string, kind: 'daily' | 'weekly') {
+  return must(
+    await db.from('coach_debriefs').select(DEBRIEF_COLUMNS)
+      .eq('user_id', userId).eq('account_id', accountId).eq('kind', kind).eq('status', 'ready')
+      .order('period_end', { ascending: false }).limit(1).maybeSingle(),
+  );
+}
+
+const deps: any = {
+  enabled: Deno.env.get('COACH_ENABLED') === 'true',
+  syncSecret: Deno.env.get('COACH_SYNC_SECRET') ?? '',
+  getUser: async (req: Request) => {
+    try {
+      return await requireUser(req);
+    } catch {
+      return null;
+    }
+  },
+  db: {
+    claimNext: async (limit: number) => must(await db.rpc('claim_coach_debriefs', { p_limit: limit })) ?? [],
+    claimOne: async (id: string, userId: string) =>
+      (must(await db.rpc('claim_coach_debrief', { p_id: id, p_user_id: userId })) ?? [])[0] ?? null,
+    getDebrief: async (id: string) =>
+      must(await db.from('coach_debriefs').select(DEBRIEF_COLUMNS).eq('id', id).maybeSingle()),
+    // Lease guard: a worker whose row was reclaimed must not overwrite the newer result.
+    saveDebrief: async (row: any, update: Record<string, unknown>) => {
+      must(await db.from('coach_debriefs').update(update)
+        .eq('id', row.id).eq('status', 'running').eq('claimed_at', row.claimed_at));
+    },
+    getAccount: async (id: string) =>
+      must(await db.from('trading_accounts').select('id,user_id').eq('id', id).maybeSingle()),
+    getSettings: async (userId: string) =>
+      must(await db.from('coach_settings').select('enabled,language,timezone').eq('user_id', userId).maybeSingle()),
+    listThread,
+  },
+  makeGenerateDeps: (row: any, settings: any) => ({
+    loadTrades: (from: string, to: string) => loadTrades(row.user_id, row.account_id, from, to),
+    loadPreviousFocus: async () => {
+      const prev = must(
+        await db.from('coach_debriefs').select('content')
+          .eq('user_id', row.user_id).eq('account_id', row.account_id).eq('kind', row.kind).eq('status', 'ready')
+          .lt('period_start', row.period_start)
+          .order('period_start', { ascending: false }).limit(1).maybeSingle(),
+      );
+      return prev?.content?.focus_next ?? null;
+    },
+    searchNotes: (query: string) => searchNotes(row.user_id, row.account_id, query, row.period_end),
+    llm,
+    language: settings.language,
+    timeZone: settings.timezone,
+    model: MODEL,
+  }),
+  makeChatDeps: (user: any, accountId: string, debriefId: string | null, settings: any) => ({
+    today: localToday(settings.timezone),
+    timeZone: settings.timezone,
+    // The daily limit counts per UTC day (spec), whatever the user's own time zone is.
+    countUserMessagesToday: async () => {
+      const since = new Date();
+      since.setUTCHours(0, 0, 0, 0);
+      const { count, error } = await db.from('ai_chat_messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id).eq('channel', 'coach').eq('role', 'user')
+        .gte('created_at', since.toISOString());
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
+    loadThread: (limit: number) => listThread(user.id, accountId, debriefId, limit),
+    loadLatestDebriefs: async () => {
+      const [daily, weekly] = await Promise.all([
+        latestDebrief(user.id, accountId, 'daily'),
+        latestDebrief(user.id, accountId, 'weekly'),
+      ]);
+      return [daily, weekly].filter(Boolean);
+    },
+    loadTrades: (from: string, to: string) => loadTrades(user.id, accountId, from, to),
+    loadSymbols: async () => {
+      const rows = must(
+        await db.from('trades').select('symbol').eq('user_id', user.id).eq('account_id', accountId)
+          .not('symbol', 'is', null).order('date', { ascending: false }).limit(1000),
+      ) ?? [];
+      return [...new Set(rows.map((r: any) => r.symbol))];
+    },
+    searchNotes: (query: string) => searchNotes(user.id, accountId, query),
+    // The user message is saved before counting (so parallel sends can't beat the daily limit),
+    // the reply after the model answers; separate inserts keep created_at in order.
+    saveUserMessage: async (content: string) => {
+      const row = must(await db.from('ai_chat_messages').insert({
+        user_id: user.id, account_id: accountId, channel: 'coach', debrief_id: debriefId, role: 'user', content,
+      }).select('id').single());
+      return row.id;
+    },
+    deleteMessage: async (id: string) => {
+      must(await db.from('ai_chat_messages').delete().eq('id', id).eq('user_id', user.id));
+    },
+    saveAssistantMessage: async (content: string) => {
+      must(await db.from('ai_chat_messages').insert({
+        user_id: user.id, account_id: accountId, channel: 'coach', debrief_id: debriefId, role: 'assistant', content,
+      }));
+    },
+    llm,
+  }),
+};
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeadersFor(req) });
+  try {
+    const { status, body } = await handleCoachRequest(req, deps);
+    return jsonResponse(body, status, req);
+  } catch (err) {
+    console.error('coach: unhandled error', err);
+    return jsonResponse({ error: 'internal_error' }, 500, req);
+  }
+});

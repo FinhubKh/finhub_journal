@@ -33,3 +33,7 @@ verify_jwt = false
 
 [functions.economic-calendar-predict]
 verify_jwt = false
+
+# Called by pg_cron (x-sync-secret) and by signed-in users; each route checks its own auth.
+[functions.coach]
+verify_jwt = false
