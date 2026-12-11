@@ -50,7 +50,7 @@ describe('nav items', () => {
     expect(new Set(pages).size).toBe(pages.length);
   });
 
-  it('marks the same routes as fill-height as classic DashboardPage does', () => {
+  it('marks the routes that manage their own scrolling as fill-height', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
       'backtests/*', 'calendar', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',

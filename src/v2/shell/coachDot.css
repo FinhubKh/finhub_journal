@@ -10,3 +10,5 @@
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--well);
 }
+/* In the sidebar the row is wider and shorter: centre the dot against the label. */
+.v2-navlink .v2-navdot { top: 50%; right: 10px; transform: translateY(-50%); }

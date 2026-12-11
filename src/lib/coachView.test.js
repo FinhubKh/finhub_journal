@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  canRetry, chatErrorMessage, countsAsSeen, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel,
-  gradeTone, isNotOlder, isUnknownTimezone, isWorking, orderByIds, periodLabel, timezoneFallbackNote, timezoneOptions,
+  canRetry, chatErrorMessage, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen, DEFAULT_TIMEZONE, debriefView, detectTimezone,
+  enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone, isWorking, orderByIds, periodLabel,
+  saveWithZoneFallback, settingsToSave, timezoneFallbackNote, timezoneOptions,
 } from './coachView.js';
 
 const sharedSource = (path) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/_shared/${path}`, import.meta.url)), 'utf8');
@@ -165,6 +166,26 @@ describe('coachView', () => {
     expect(isNotOlder({ id: 'a', status: 'stale', updated_at: '2026-12-11T10:01:00.000+00:00' }, local)).toBe(true);
   });
 
+  it('lets a finished row replace a working one whatever its stamp says', () => {
+    // A worker finishing a row just after its claim can carry a stamp that is not later than the claim's.
+    const running = { id: 'a', status: 'running', updated_at: '2026-12-11T10:00:05.000+00:00' };
+    const older = '2026-12-11T10:00:01.000+00:00';
+    expect(isNotOlder({ id: 'a', status: 'ready', updated_at: older }, running)).toBe(true);
+    expect(isNotOlder({ id: 'a', status: 'failed', updated_at: older }, running)).toBe(true);
+    expect(isNotOlder({ id: 'a', status: 'ready', updated_at: older }, { ...running, status: 'pending' })).toBe(true);
+    expect(isNotOlder({ id: 'a', status: 'ready', updated_at: older }, { ...running, status: 'stale' })).toBe(true); // a rewrite in progress
+  });
+
+  it('still keeps a finished row against an older working snapshot', () => {
+    const ready = { id: 'a', status: 'ready', updated_at: '2026-12-11T10:00:05.000+00:00' };
+    const older = '2026-12-11T10:00:01.000+00:00';
+    expect(isNotOlder({ id: 'a', status: 'running', updated_at: older }, ready)).toBe(false);
+    expect(isNotOlder({ id: 'a', status: 'pending', updated_at: older }, ready)).toBe(false);
+    // Two finished rows, or a finished one against a failed one: the timestamps decide.
+    expect(isNotOlder({ id: 'a', status: 'failed', updated_at: older }, ready)).toBe(false);
+    expect(isNotOlder({ id: 'a', status: 'ready', updated_at: older }, { ...ready, status: 'failed' })).toBe(false);
+  });
+
   it('compares debrief times as instants, not as text', () => {
     // PostgREST and the worker spell the same kind of time differently: "+00:00" vs "Z", with or without fractions.
     const local = { updated_at: '2026-12-11T10:00:05.5+00:00' };
@@ -188,6 +209,50 @@ describe('coachView', () => {
     expect(timezoneFallbackNote()).toBe('We set your time zone to Asia/Phnom_Penh. You can change it in Settings.');
     expect(timezoneFallbackNote(DEFAULT_TIMEZONE, { inSettings: true })).toBe('We set your time zone to Asia/Phnom_Penh. You can change it below.');
     expect(timezoneFallbackNote('Asia/Bangkok')).toMatch(/Asia\/Bangkok/);
+  });
+});
+
+describe('settings saves', () => {
+  it('has its own event, apart from the one for marking debriefs seen', () => {
+    expect(COACH_SETTINGS_EVENT).toBeTruthy();
+    expect(COACH_SETTINGS_EVENT).not.toBe(COACH_SEEN_EVENT);
+  });
+
+  it('sends only what changed once a settings row exists', () => {
+    const saved = { enabled: true, language: 'en', timezone: 'Asia/Bangkok', saved: true };
+    expect(settingsToSave(saved, { language: 'km' })).toEqual({ language: 'km' });
+    expect(settingsToSave(saved, { enabled: false })).toEqual({ enabled: false });
+    expect(settingsToSave(saved, { enabled: true, timezone: 'UTC' })).toEqual({ enabled: true, timezone: 'UTC' });
+  });
+
+  it('sends the whole row on the very first save, so it stores the zone', () => {
+    const draft = { enabled: false, language: 'en', timezone: 'Asia/Bangkok', saved: false };
+    expect(settingsToSave(draft, { language: 'km' })).toEqual({ enabled: false, language: 'km', timezone: 'Asia/Bangkok' });
+    expect(settingsToSave(draft, { enabled: true, timezone: DEFAULT_TIMEZONE })).toEqual({ enabled: true, language: 'en', timezone: DEFAULT_TIMEZONE });
+    expect(settingsToSave(null, { language: 'km' })).toEqual({ language: 'km' }); // nothing loaded yet
+  });
+});
+
+describe('saveWithZoneFallback', () => {
+  const rejectsZone = Object.assign(new Error('Unknown timezone: Etc/Weird'), { code: '22023' });
+
+  it('saves a change to something other than the zone with the zone it already has', async () => {
+    const save = vi.fn().mockResolvedValue({});
+    await expect(saveWithZoneFallback(save, { language: 'km' }, 'Asia/Bangkok')).resolves.toEqual({ fellBack: false });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ language: 'km' });
+  });
+
+  it('keeps the change and uses the default zone when the first save is refused for the browser zone', async () => {
+    const save = vi.fn().mockRejectedValueOnce(rejectsZone).mockResolvedValueOnce({});
+    await expect(saveWithZoneFallback(save, { language: 'km' }, 'Etc/Weird')).resolves.toEqual({ fellBack: true });
+    expect(save).toHaveBeenNthCalledWith(2, { language: 'km', timezone: DEFAULT_TIMEZONE });
+  });
+
+  it('never swaps in the default zone for a zone the trader picked', async () => {
+    const save = vi.fn().mockRejectedValue(rejectsZone);
+    await expect(saveWithZoneFallback(save, { timezone: 'Etc/Weird' }, 'Asia/Bangkok')).rejects.toBe(rejectsZone);
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
 

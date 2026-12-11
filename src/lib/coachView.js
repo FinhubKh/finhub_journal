@@ -1,6 +1,8 @@
 /** Display helpers for the AI Coach (v2 Coach page, Overview card, Settings). */
 
 export const COACH_SEEN_EVENT = 'coach:seen';
+/** Fired after the coach settings were saved (the sidebar dot re-checks: it shows only while the coach is on). */
+export const COACH_SETTINGS_EVENT = 'coach:settings';
 export const COACH_MAX_CHARS = 1000;
 export const DEFAULT_TIMEZONE = 'Asia/Phnom_Penh';
 
@@ -30,13 +32,18 @@ export function isWorking(d) {
   return d.status === 'pending' || d.status === 'running' || d.status === 'stale';
 }
 
+const FINISHED = new Set(['ready', 'failed']);
+
 /**
- * Whether `incoming` (an answer from /generate, Retry or the poll) may replace `local` on screen: only
- * when it is not older. A /generate answer is a snapshot from when the request began, so it can arrive
+ * Whether `incoming` (an answer from /generate, Retry or the poll) may replace `local` on screen. A
+ * finished (`ready` or `failed`) row always replaces a row the worker is still on: nothing "older" can
+ * be more current than a result, and it keeps a clock that is a little off from hiding one. Otherwise
+ * it must not be older: a /generate answer is a snapshot from when the request began, so it can arrive
  * after a poll has already shown the finished row. A missing or unreadable `updated_at` on either side
  * (an optimistic partial row, say) cannot prove the answer is old, so it is applied.
  */
 export function isNotOlder(incoming, local) {
+  if (FINISHED.has(incoming?.status) && local && isWorking(local)) return true;
   const a = Date.parse(incoming?.updated_at);
   const b = Date.parse(local?.updated_at);
   if (Number.isNaN(a) || Number.isNaN(b)) return true;
@@ -114,19 +121,36 @@ export function timezoneFallbackNote(zone = DEFAULT_TIMEZONE, { inSettings = fal
 }
 
 /**
- * Turns the coach on through `save(patch)`. If the database does not know `timezone` (the browser's zone),
- * saves again with DEFAULT_TIMEZONE, so the trader can still switch the coach on and pick another zone in Settings.
- * Resolves to `{ fellBack }`: whether the default zone had to be used.
+ * Saves `patch` through `save(patch)`. The very first save stores the browser's zone along with it
+ * (`timezone`), and the database refuses a zone it does not know. When that happens, saves again with
+ * DEFAULT_TIMEZONE, so the trader can still change their settings and pick another zone later.
+ * A zone the trader picked themselves (`patch.timezone`) is never replaced. Resolves to `{ fellBack }`.
  */
-export async function enableWithFallback(save, timezone) {
+export async function saveWithZoneFallback(save, patch, timezone) {
   try {
-    await save({ enabled: true });
+    await save(patch);
     return { fellBack: false };
   } catch (e) {
-    if (!isUnknownTimezone(e) || timezone === DEFAULT_TIMEZONE) throw e;
-    await save({ enabled: true, timezone: DEFAULT_TIMEZONE });
+    if (!isUnknownTimezone(e) || patch.timezone !== undefined || timezone === DEFAULT_TIMEZONE) throw e;
+    await save({ ...patch, timezone: DEFAULT_TIMEZONE });
     return { fellBack: true };
   }
+}
+
+/** Turns the coach on through `save(patch)`; falls back to DEFAULT_TIMEZONE as saveWithZoneFallback does. */
+export function enableWithFallback(save, timezone) {
+  return saveWithZoneFallback(save, { enabled: true }, timezone);
+}
+
+/**
+ * What to send for `patch`. Once a settings row exists, only the patch: the upsert then updates just those
+ * columns, so a change made in another tab is not written over. The first save has no row to merge into, so it
+ * sends every field (`settings` as loaded, with the browser's zone) to store the zone along with the change.
+ */
+export function settingsToSave(settings, patch) {
+  if (settings?.saved) return { ...patch };
+  const { enabled, language, timezone } = settings || {};
+  return { enabled, language, timezone, ...patch };
 }
 
 export function detectTimezone() {

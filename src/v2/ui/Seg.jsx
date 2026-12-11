@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-/** Segmented control. options: [{ id, label }]. `label` names the group for screen readers. */
+/** Segmented control. options: [{ id, label, lang? }]. `label` names the group for screen readers; `lang` marks an option written in another language. */
 export default function Seg({ options, value, onChange, label }) {
   const rootRef = useRef(null);
   const [thumb, setThumb] = useState(null);
@@ -28,6 +28,7 @@ export default function Seg({ options, value, onChange, label }) {
         <button
           key={o.id}
           type="button"
+          lang={o.lang}
           className="v2-seg__opt"
           aria-pressed={o.id === value}
           onClick={() => onChange(o.id)}

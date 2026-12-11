@@ -105,6 +105,7 @@ export async function getCoachSettings() {
   return rows[0] || null;
 }
 
+/** Upserts the caller's settings row. Sends only the fields given (an undefined one is left out of the JSON), so an existing row keeps the rest. */
 export async function saveCoachSettings({ enabled, language, timezone }) {
   const rows = await parse(await rest('coach_settings?on_conflict=user_id', {
     method: 'POST',
