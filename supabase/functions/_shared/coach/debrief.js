@@ -12,8 +12,12 @@ export const MAX_ATTEMPTS = 3;
 export const BACKOFF_MINUTES = [5, 30];
 export const BASELINE_DAYS = 30;
 
-export function failureUpdate(row, error, now = new Date()) {
-  const base = { error: String(error || 'Unknown error').slice(0, 500), claimed_at: null, updated_at: now.toISOString() };
+/**
+ * `code` is a short machine-readable reason stored in `error` and shown to the user as a label:
+ * 'no_trades', 'ai_unavailable', 'invalid_reply' or 'internal'. Details go to the log, never the row.
+ */
+export function failureUpdate(row, code, now = new Date()) {
+  const base = { error: String(code || 'internal').slice(0, 500), claimed_at: null, updated_at: now.toISOString() };
   const isRewrite = Boolean(row.content);
   if (row.attempts < MAX_ATTEMPTS) {
     const minutes = BACKOFF_MINUTES[Math.max(0, Math.min(row.attempts, BACKOFF_MINUTES.length) - 1)];
@@ -35,6 +39,11 @@ function notesQuery(stats) {
     .join(' ');
 }
 
+function modelFailure(row, reply, now) {
+  console.error('coach debrief: model call failed', { debrief: row.id, status: reply.status, error: reply.body?.error });
+  return failureUpdate(row, 'ai_unavailable', now);
+}
+
 function addUsage(total, usage) {
   return {
     prompt_tokens: (total?.prompt_tokens || 0) + (Number(usage?.prompt_tokens) || 0),
@@ -46,7 +55,7 @@ export async function generateDebrief(row, deps, now = new Date()) {
   try {
     const trades = await deps.loadTrades(row.period_start, row.period_end);
     if (!trades.length) {
-      return { status: 'failed', error: 'No trades in this period any more', claimed_at: null, updated_at: now.toISOString() };
+      return { status: 'failed', error: 'no_trades', claimed_at: null, updated_at: now.toISOString() };
     }
     const baselineTrades = await deps.loadTrades(addDaysIso(row.period_start, -BASELINE_DAYS), addDaysIso(row.period_start, -1));
     const stats = buildPerformanceSummary(trades, { from_date: row.period_start, to_date: row.period_end });
@@ -77,16 +86,19 @@ export async function generateDebrief(row, deps, now = new Date()) {
     const validateOpts = { kind: row.kind, refMap: prompt.refMap, hasPreviousFocus: Boolean(previousFocus) };
 
     let reply = await call(prompt.user);
-    if (reply.status !== 200) return failureUpdate(row, reply.body?.error || `AI error ${reply.status}`, now);
+    if (reply.status !== 200) return modelFailure(row, reply, now);
     let usage = addUsage(null, reply.usage);
     let check = validateDebrief(parseJsonReply(reply.content), validateOpts);
 
     if (!check.ok) {
       reply = await call(`${prompt.user}\n\nYour previous reply was rejected:\n- ${check.errors.join('\n- ')}\nReturn the corrected JSON only.`);
-      if (reply.status !== 200) return failureUpdate(row, reply.body?.error || `AI error ${reply.status}`, now);
+      if (reply.status !== 200) return modelFailure(row, reply, now);
       usage = addUsage(usage, reply.usage);
       check = validateDebrief(parseJsonReply(reply.content), validateOpts);
-      if (!check.ok) return failureUpdate(row, `Invalid reply: ${check.errors.join('; ')}`, now);
+      if (!check.ok) {
+        console.error('coach debrief: invalid reply after correction', { debrief: row.id, errors: check.errors });
+        return failureUpdate(row, 'invalid_reply', now);
+      }
     }
 
     const isRewrite = Boolean(row.content);
@@ -110,6 +122,7 @@ export async function generateDebrief(row, deps, now = new Date()) {
       updated_at: now.toISOString(),
     };
   } catch (err) {
-    return failureUpdate(row, err?.message || String(err), now);
+    console.error('coach debrief: unexpected error', { debrief: row.id, error: err?.message || String(err) });
+    return failureUpdate(row, 'internal', now);
   }
 }

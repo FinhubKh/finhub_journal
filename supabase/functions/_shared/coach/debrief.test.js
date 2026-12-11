@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { failureUpdate, generateDebrief } from './debrief.js';
 
 const NOW = new Date('2026-12-11T00:00:00Z');
@@ -43,6 +43,14 @@ function deps(over = {}) {
   };
 }
 
+let errorLog;
+beforeEach(() => {
+  errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  errorLog.mockRestore();
+});
+
 describe('generateDebrief', () => {
   it('writes a ready debrief with grade, ids, stats and token counts', async () => {
     const d = deps();
@@ -76,7 +84,9 @@ describe('generateDebrief', () => {
     const u = await generateDebrief(row(), deps({ llm }), NOW);
     expect(u.status).toBe('pending');
     expect(u.next_attempt_at).toBe('2026-12-11T00:05:00.000Z');
-    expect(u.error).toContain('Invalid reply');
+    expect(u.error).toBe('invalid_reply');
+    expect(errorLog).toHaveBeenCalledTimes(1); // the details go to the log, not the row
+    expect(JSON.stringify(errorLog.mock.calls[0])).toContain('reply is not a JSON object');
   });
 
   it('counts an AI error as a failed attempt', async () => {
@@ -84,7 +94,36 @@ describe('generateDebrief', () => {
     const u = await generateDebrief(row({ attempts: 2 }), deps({ llm }), NOW);
     expect(u.status).toBe('pending');
     expect(u.next_attempt_at).toBe('2026-12-11T00:30:00.000Z');
-    expect(u.error).toBe('Rate limited');
+    expect(u.error).toBe('ai_unavailable');
+    expect(JSON.stringify(errorLog.mock.calls[0])).toContain('Rate limited');
+  });
+
+  it('counts a failing correction call as a failed attempt', async () => {
+    const llm = vi.fn()
+      .mockResolvedValueOnce({ status: 200, content: goodReply({ trade_refs: ['T7'] }), usage: {} })
+      .mockResolvedValueOnce({ status: 502, body: { error: 'Rate limited' } });
+    const u = await generateDebrief(row(), deps({ llm }), NOW);
+    expect(llm).toHaveBeenCalledTimes(2);
+    expect(u.status).toBe('pending');
+    expect(u.error).toBe('ai_unavailable');
+    expect(u.next_attempt_at).toBe('2026-12-11T00:05:00.000Z');
+  });
+
+  it('keeps the old text when a rewrite fails on its last attempt', async () => {
+    const llm = vi.fn(async () => ({ status: 502, body: { error: 'down' } }));
+    const u = await generateDebrief(row({ attempts: 3, content: { headline: 'old' }, regenerations: 0, status: 'running' }), deps({ llm }), NOW);
+    expect(u.status).toBe('ready');
+    expect(u).not.toHaveProperty('content');
+    expect(u.regenerations).toBe(1);
+    expect(u.error).toBe('ai_unavailable');
+  });
+
+  it('fails a retried debrief that is past the third attempt', async () => {
+    const llm = vi.fn(async () => ({ status: 502, body: { error: 'down' } }));
+    const u = await generateDebrief(row({ attempts: 4 }), deps({ llm }), NOW);
+    expect(u.status).toBe('failed');
+    expect(u.error).toBe('ai_unavailable');
+    expect(u).not.toHaveProperty('next_attempt_at');
   });
 
   it('uses the previous focus and searches notes for weekly debriefs', async () => {
@@ -113,6 +152,7 @@ describe('generateDebrief', () => {
     const d = deps({ loadTrades: vi.fn(async () => []) });
     const u = await generateDebrief(row(), d, NOW);
     expect(u.status).toBe('failed');
+    expect(u.error).toBe('no_trades');
     expect(d.llm).not.toHaveBeenCalled();
   });
 
@@ -120,14 +160,16 @@ describe('generateDebrief', () => {
     const d = deps({ loadTrades: vi.fn(async () => { throw new Error('db down'); }) });
     const u = await generateDebrief(row(), d, NOW);
     expect(u.status).toBe('pending');
-    expect(u.error).toBe('db down');
+    expect(u.error).toBe('internal');
+    expect(JSON.stringify(errorLog.mock.calls[0])).toContain('db down');
   });
 });
 
 describe('failureUpdate', () => {
   it('fails a new debrief after the third attempt', () => {
-    const u = failureUpdate(row({ attempts: 3 }), 'boom', NOW);
+    const u = failureUpdate(row({ attempts: 3 }), 'ai_unavailable', NOW);
     expect(u.status).toBe('failed');
+    expect(u.error).toBe('ai_unavailable');
     expect(u).not.toHaveProperty('next_attempt_at');
   });
 
