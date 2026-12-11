@@ -28,12 +28,17 @@ begin
   raise notice 'ok 2: no duplicates';
 end $$;
 
--- 3. At 06:30 Phnom Penh, 10 Dec becomes due for a1.
+-- 3. Phnom Penh is UTC+7, so the UTC day D ends at 07:00 local on D+1, an hour after the 06:00 cut-off:
+--    at 06:30 (23:30 UTC) 10 Dec is not due yet; at 07:00 (00:00 UTC on 11 Dec) it is.
+--    (Before the UTC-day rule, this check queued 10 Dec at 06:30.)
 do $$
 begin
-  assert public.enqueue_coach_debriefs('2026-12-10 23:30:00+00') = 1;
+  assert public.enqueue_coach_debriefs('2026-12-10 23:30:00+00') = 0, '10 Dec queued before the UTC day ended';
+  assert not exists (select 1 from public.coach_debriefs where kind = 'daily' and period_start = '2026-12-10');
+  assert public.enqueue_coach_debriefs('2026-12-10 23:59:59+00') = 0, '10 Dec queued one second before the UTC day ended';
+  assert public.enqueue_coach_debriefs('2026-12-11 00:00:00+00') = 1;
   assert exists (select 1 from public.coach_debriefs where kind = 'daily' and period_start = '2026-12-10');
-  raise notice 'ok 3: 06:00 cut-off';
+  raise notice 'ok 3: 06:00 cut-off and the end of the UTC day';
 end $$;
 
 -- 4. Claims: different rows, running, attempt counted.
@@ -65,6 +70,34 @@ begin
   select array_agg(id) into got from public.claim_coach_debriefs(5);
   assert got = array[stuck], format('claimed %s', got);
   raise notice 'ok 5: reclaim stuck rows only';
+end $$;
+
+-- 5b. The batch claim takes rows only for users whose coach is on (a user turned it off, or never
+--     had it on, while rows were queued): a pending, a stale and a stuck running row of disabled u2
+--     are left alone; once u2 turns the coach on, the same three are claimed.
+do $$
+declare
+  u2 uuid := '00000000-0000-0000-0000-0000000000a2';
+  a2 uuid := 'a2000000-0000-0000-0000-000000000002';
+  n int;
+begin
+  assert not (select enabled from public.coach_settings where user_id = u2), 'u2 should start with the coach off';
+  insert into public.coach_debriefs (user_id, account_id, kind, period_start, period_end, status, next_attempt_at, claimed_at, attempts) values
+    (u2, a2, 'daily', '2026-12-09', '2026-12-09', 'pending', now() - interval '1 minute', null, 0),
+    (u2, a2, 'daily', '2026-12-08', '2026-12-08', 'stale',   now() - interval '1 minute', null, 0),
+    (u2, a2, 'daily', '2026-12-07', '2026-12-07', 'running', now() - interval '1 minute', now() - interval '10 minutes', 1);
+  assert not exists (select 1 from public.claim_coach_debriefs(10)), 'batch claim took a row of a user whose coach is off';
+  assert (select count(*) from public.coach_debriefs where account_id = a2 and status in ('pending', 'stale')) = 2
+     and (select count(*) from public.coach_debriefs where account_id = a2 and status = 'running' and attempts = 1) = 1,
+     'a disabled user''s rows changed';
+
+  update public.coach_settings set enabled = true where user_id = u2;
+  select count(*) into n from public.claim_coach_debriefs(10);
+  assert n = 3, format('batch claim took %s of the 3 rows once the coach was on', n);
+
+  update public.coach_settings set enabled = false where user_id = u2;
+  delete from public.coach_debriefs where account_id = a2;
+  raise notice 'ok 5b: batch claim skips users whose coach is off';
 end $$;
 
 -- 6. Stale: a ready row whose trade count changed is flagged (attempts reset); the regeneration cap holds.

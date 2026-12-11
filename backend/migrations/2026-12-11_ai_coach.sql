@@ -155,7 +155,9 @@ revoke all on function public.mark_coach_debrief_seen(uuid) from public, anon;
 grant execute on function public.mark_coach_debrief_seen(uuid) to authenticated;
 
 -- ── Queue: which periods are due (pg_cron, every 15 min) ───────────────────
--- Daily D: due from 06:00 local on D+1 (after the NY close), 3 days back.
+-- Daily D: due from 06:00 local on D+1 (after the NY close) once the UTC day D has ended too, 3 days back.
+--   trades.date is the UTC (broker) date of the close, so for zones east of UTC+6 the 06:00 cut-off falls
+--   before the day's last trades have their date; D waits for 00:00 UTC on D+1 (Tokyo: 09:00, Phnom Penh: 07:00).
 -- Weekly Mon–Fri: due from Saturday 08:00 local, the most recent week only.
 -- Stale: a ready debrief whose period's trade count changed (late sync) is rewritten, at most twice.
 create or replace function public.enqueue_coach_debriefs(p_now timestamptz default now())
@@ -193,6 +195,8 @@ begin
   from days d
   join public.trades t on t.user_id = d.user_id and t.date = d.day
   join public.trading_accounts a on a.id = t.account_id and a.user_id = d.user_id
+  -- The days CTE applies the local 06:00 cut-off; this adds "the UTC day D is over".
+  where p_now >= ((d.day + 1)::timestamp at time zone 'UTC')
   on conflict (account_id, kind, period_start) do nothing;
   get diagnostics n = row_count;
   queued := queued + n;
@@ -253,11 +257,13 @@ begin
    where d.id in (
      select q.id
        from public.coach_debriefs q
-      where (q.status in ('pending', 'stale') and q.next_attempt_at <= now())
-         or (q.status = 'running' and q.claimed_at < now() - interval '5 minutes' and q.attempts < 3)
+      where ((q.status in ('pending', 'stale') and q.next_attempt_at <= now())
+          or (q.status = 'running' and q.claimed_at < now() - interval '5 minutes' and q.attempts < 3))
+        -- Only users whose coach is on: rows queued before a user turned it off wait until it is on again.
+        and exists (select 1 from public.coach_settings s where s.user_id = q.user_id and s.enabled)
       order by q.next_attempt_at
       limit greatest(p_limit, 1)
-      for update skip locked
+      for update of q skip locked
    )
   returning d.*;
 end $$;
