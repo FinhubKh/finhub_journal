@@ -26,7 +26,7 @@ function deps(over = {}) {
     claimNext: vi.fn(async () => [CLAIMED]),
     claimOne: vi.fn(async () => null),
     getDebrief: vi.fn(async () => null),
-    saveDebrief: vi.fn(async () => {}),
+    saveDebrief: vi.fn(async () => true), // true = the row was updated, false = the lease was lost
     getAccount: vi.fn(async (accountId) => (accountId === A1 ? { id: A1, user_id: U1 } : { id: accountId, user_id: 'someone-else' })),
     getSettings: vi.fn(async () => ({ enabled: true, language: 'en', timezone: 'Asia/Phnom_Penh' })),
     listThread: vi.fn(async () => [{ role: 'user', content: 'hi' }]),
@@ -104,6 +104,20 @@ describe('handleCoachRequest', () => {
       expect(r.body.results).toEqual([{ id: D1, status: 'failed' }]); // no trades → failed
     });
 
+    it('does not report a result the database refused (lost lease) as saved', async () => {
+      const d = deps({ db: { saveDebrief: vi.fn(async () => false) } });
+      const r = await handleCoachRequest(req('run', { headers: RUN }), d);
+      expect(r.status).toBe(200);
+      expect(d.db.saveDebrief).toHaveBeenCalledTimes(1);
+      expect(r.body).toEqual({ processed: 1, results: [{ id: D1, status: 'lease_lost' }] });
+    });
+
+    it('treats anything but a true from saveDebrief as not saved', async () => {
+      const d = deps({ db: { saveDebrief: vi.fn(async () => undefined) } });
+      const r = await handleCoachRequest(req('run', { headers: RUN }), d);
+      expect(r.body.results).toEqual([{ id: D1, status: 'lease_lost' }]);
+    });
+
     it('reaches the model and saves a ready debrief', async () => {
       const trades = [
         { id: 'uuid-1', date: '2026-12-10', close_time: '2026-12-10T21:40:00Z', symbol: 'XAUUSD', result: 'loss', r_value: -1, pnl_usd: -50 },
@@ -165,10 +179,34 @@ describe('handleCoachRequest', () => {
       expect(d.db.getDebrief).not.toHaveBeenCalled();
     });
 
-    it("404 for someone else's debrief", async () => {
+    it("404 for someone else's debrief, and for one that does not exist", async () => {
       const d = deps({ db: { getDebrief: vi.fn(async () => ({ id: D1, user_id: 'other' })) } });
-      const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
-      expect(r.status).toBe(404);
+      expect((await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d)).status).toBe(404);
+      expect(d.db.claimOne).not.toHaveBeenCalled();
+      const none = deps();
+      expect((await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), none)).status).toBe(404);
+      expect(none.db.claimOne).not.toHaveBeenCalled();
+    });
+
+    it('403 coach_off while the user has the coach switched off, before anything is claimed or written', async () => {
+      for (const settings of [{ enabled: false, language: 'en' }, { language: 'en' }, null]) {
+        const d = deps({ db: {
+          getSettings: vi.fn(async () => settings),
+          getDebrief: vi.fn(async () => ({ id: D1, user_id: U1, status: 'pending' })),
+          claimOne: vi.fn(async () => CLAIMED),
+        } });
+        expect(await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d)).toEqual(coachOff);
+        expect(d.db.claimOne).not.toHaveBeenCalled();
+        expect(d.db.saveDebrief).not.toHaveBeenCalled();
+      }
+    });
+
+    it('checks the user and the debrief owner before the switch, so a stranger learns nothing', async () => {
+      const off = { getSettings: vi.fn(async () => ({ enabled: false })) };
+      const signedOut = await handleCoachRequest(req('generate', { body: { debriefId: D1 } }), deps({ db: off }));
+      expect(signedOut.status).toBe(401);
+      const stranger = deps({ db: { ...off, getDebrief: vi.fn(async () => ({ id: D1, user_id: 'other' })) } });
+      expect((await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), stranger)).status).toBe(404);
     });
 
     it('returns the row as is when it cannot be claimed (already ready or running)', async () => {
@@ -176,16 +214,35 @@ describe('handleCoachRequest', () => {
       const d = deps({ db: { getDebrief: vi.fn(async () => row) } });
       const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
       expect(r).toEqual({ status: 200, body: { debrief: row } });
+      expect(d.db.claimOne).toHaveBeenCalledWith(D1, U1);
+      expect(d.db.saveDebrief).not.toHaveBeenCalled();
     });
 
-    it('writes a claimed row and returns the merged result', async () => {
-      const d = deps({ db: { claimOne: vi.fn(async () => CLAIMED) } });
+    it('writes a claimed row and answers with the stored row', async () => {
+      const pending = { id: D1, user_id: U1, status: 'pending' };
+      const stored = { id: D1, user_id: U1, status: 'failed', error: 'no_trades', grade: null };
+      const getDebrief = vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(stored);
+      const d = deps({ db: { claimOne: vi.fn(async () => CLAIMED), getDebrief } });
       const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
       expect(d.db.claimOne).toHaveBeenCalledWith(D1, U1);
-      expect(r.status).toBe(200);
-      expect(r.body.debrief.id).toBe(D1);
-      expect(r.body.debrief.status).toBe('failed');
       expect(d.db.saveDebrief.mock.calls[0][0]).toBe(CLAIMED);
+      expect(d.db.saveDebrief.mock.calls[0][1].status).toBe('failed');
+      expect(getDebrief).toHaveBeenCalledTimes(2); // owner check, then the stored row after the save
+      expect(r).toEqual({ status: 200, body: { debrief: stored } });
+    });
+
+    it('answers with the stored row, not the dropped result, when the lease was lost', async () => {
+      const newer = { id: D1, user_id: U1, status: 'ready', content: { headline: 'written by the worker that kept the claim' } };
+      const getDebrief = vi.fn().mockResolvedValueOnce({ id: D1, user_id: U1, status: 'running' }).mockResolvedValueOnce(newer);
+      const d = deps({ db: { claimOne: vi.fn(async () => CLAIMED), saveDebrief: vi.fn(async () => false), getDebrief } });
+      const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
+      expect(r).toEqual({ status: 200, body: { debrief: newer } });
+    });
+
+    it('404 when the row is gone after the save', async () => {
+      const getDebrief = vi.fn().mockResolvedValueOnce({ id: D1, user_id: U1, status: 'pending' }).mockResolvedValueOnce(null);
+      const d = deps({ db: { claimOne: vi.fn(async () => CLAIMED), getDebrief } });
+      expect((await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d)).status).toBe(404);
     });
   });
 
