@@ -1,0 +1,107 @@
+/** AI Coach: debriefs and settings over PostgREST (RLS), writing and chat via the coach Edge Function. */
+import { SUPABASE_URL, authFetch, authHeaders, getToken, getUserId } from './auth';
+import { TRADE_SELECT } from './index';
+
+const FN = `${SUPABASE_URL}/functions/v1/coach`;
+const REST = `${SUPABASE_URL}/rest/v1`;
+const DEBRIEF_COLUMNS = 'id,account_id,kind,period_start,period_end,status,grade,content,attempts,error,seen_at,created_at,updated_at';
+
+async function parse(res, fallback) {
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    const err = new Error(body?.error || body?.message || `${fallback} (${res.status})`);
+    err.code = body?.error;
+    err.status = res.status;
+    throw err;
+  }
+  return body;
+}
+
+function rest(path, init = {}) {
+  return authFetch(`${REST}/${path}`, { ...init, headers: { ...authHeaders(getToken()), ...(init.headers || {}) } });
+}
+
+function fn(path, init = {}) {
+  return authFetch(`${FN}/${path}`, { ...init, headers: { ...authHeaders(getToken()), ...(init.headers || {}) } });
+}
+
+export async function listDebriefs({ accountId, kind, before = null, limit = 10 }) {
+  const p = new URLSearchParams({
+    select: DEBRIEF_COLUMNS,
+    account_id: `eq.${accountId}`,
+    kind: `eq.${kind}`,
+    order: 'period_start.desc',
+    limit: String(limit),
+  });
+  if (before) p.append('period_start', `lt.${before}`);
+  return parse(await rest(`coach_debriefs?${p}`), 'Could not load debriefs');
+}
+
+export async function latestReadyDebrief(accountId) {
+  const p = new URLSearchParams({
+    select: DEBRIEF_COLUMNS,
+    account_id: `eq.${accountId}`,
+    status: 'eq.ready',
+    order: 'period_end.desc,kind.asc',
+    limit: '1',
+  });
+  const rows = await parse(await rest(`coach_debriefs?${p}`), 'Could not load the coach debrief');
+  return rows[0] || null;
+}
+
+export async function hasUnreadDebrief(accountId) {
+  const p = new URLSearchParams({ select: 'id', account_id: `eq.${accountId}`, status: 'eq.ready', seen_at: 'is.null', limit: '1' });
+  const rows = await parse(await rest(`coach_debriefs?${p}`), 'Could not check debriefs');
+  return rows.length > 0;
+}
+
+export async function markDebriefSeen(id) {
+  await parse(await rest('rpc/mark_coach_debrief_seen', { method: 'POST', body: JSON.stringify({ p_id: id }) }), 'Could not mark seen');
+}
+
+export async function getTradesByIds(ids) {
+  if (!ids?.length) return [];
+  const p = new URLSearchParams({ select: TRADE_SELECT, id: `in.(${ids.join(',')})` });
+  return parse(await rest(`trades?${p}`), 'Could not load trades');
+}
+
+/** Writes a pending debrief now. Resolves to the stored row (the same shape as listDebriefs). */
+export async function generateDebrief(debriefId) {
+  const body = await parse(await fn('generate', { method: 'POST', body: JSON.stringify({ debriefId }) }), 'Coach could not write this debrief');
+  return body.debrief;
+}
+
+export async function loadCoachThread({ accountId, debriefId = null }) {
+  const p = new URLSearchParams({ accountId });
+  if (debriefId) p.append('debriefId', debriefId);
+  const body = await parse(await fn(`chat?${p}`), 'Could not load the chat');
+  return body.messages || [];
+}
+
+export async function sendCoachMessage({ accountId, debriefId = null, message }) {
+  const body = await parse(
+    await fn('chat', { method: 'POST', body: JSON.stringify({ accountId, debriefId, message }) }),
+    'Coach could not answer',
+  );
+  return body.reply;
+}
+
+/** The caller's settings, or null before they first turn the coach on. */
+export async function getCoachSettings() {
+  const rows = await parse(await rest('coach_settings?select=enabled,language,timezone&limit=1'), 'Could not load coach settings');
+  return rows[0] || null;
+}
+
+export async function saveCoachSettings({ enabled, language, timezone }) {
+  const rows = await parse(await rest('coach_settings?on_conflict=user_id', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+    body: JSON.stringify({ user_id: getUserId(), enabled, language, timezone }),
+  }), 'Could not save coach settings');
+  return rows[0];
+}
