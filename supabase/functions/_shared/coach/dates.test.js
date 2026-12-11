@@ -20,4 +20,11 @@ describe('localToday', () => {
   it('falls back to Asia/Phnom_Penh for an unknown zone', () => {
     expect(localToday('Mars/Base', new Date('2026-12-10T22:30:00Z'))).toBe('2026-12-11');
   });
+
+  it('falls back to Asia/Phnom_Penh when no zone is given', () => {
+    const now = new Date('2026-12-10T22:30:00Z');
+    expect(localToday(undefined, now)).toBe('2026-12-11');
+    expect(localToday('', now)).toBe('2026-12-11');
+    expect(localToday(null, now)).toBe('2026-12-11');
+  });
 });

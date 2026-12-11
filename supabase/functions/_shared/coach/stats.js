@@ -13,6 +13,15 @@ function round(n, digits = 2) {
   return Math.round(x * p) / p;
 }
 
+/**
+ * Sort key that puts trades in the order they happened: close time, else open time, else date.
+ * Rows without time columns (the advisor's) fall back to the date, as before. A date-only key
+ * sorts before a timestamp of the same day.
+ */
+export function tradeTimeKey(t) {
+  return String(t.close_time || t.open_time || t.date || '');
+}
+
 function mean(arr) {
   if (!arr.length) return 0;
   return arr.reduce((s, x) => s + x, 0) / arr.length;
@@ -52,7 +61,7 @@ export function calcSortino(rValues) {
 export function calcMaxDrawdown(trades) {
   const list = Array.isArray(trades) ? trades : [];
   if (list.length < 2) return { usd: 0, pct: 0 };
-  const sorted = [...list].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const sorted = [...list].sort((a, b) => tradeTimeKey(a).localeCompare(tradeTimeKey(b)));
   let cumulative = 0;
   let peak = 0;
   let maxDrawdownUsd = 0;
@@ -114,7 +123,7 @@ function groupBy(trades, keyFn) {
 
 /** Compute win/loss streaks: best and worst ever seen, plus current trailing streak. */
 export function calcStreaks(trades) {
-  const sorted = [...trades].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const sorted = [...trades].sort((a, b) => tradeTimeKey(a).localeCompare(tradeTimeKey(b)));
   let bestWin = 0;
   let worstLoss = 0;
   let curWin = 0;

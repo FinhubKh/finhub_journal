@@ -1,4 +1,5 @@
 /** Date helpers on ISO calendar dates (YYYY-MM-DD), the unit trades.date uses. */
+import { dateInZone } from '../markets/dates.js';
 
 export const DEFAULT_TIMEZONE = 'Asia/Phnom_Penh';
 
@@ -8,11 +9,11 @@ export function addDaysIso(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
-/** Today's calendar date in an IANA timezone ('en-CA' formats as YYYY-MM-DD). */
+/** Today's calendar date in an IANA timezone; an empty or unknown zone means Asia/Phnom_Penh. */
 export function localToday(timeZone, now = new Date()) {
   try {
-    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return dateInZone(now.getTime(), timeZone || DEFAULT_TIMEZONE);
   } catch {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: DEFAULT_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    return dateInZone(now.getTime(), DEFAULT_TIMEZONE);
   }
 }

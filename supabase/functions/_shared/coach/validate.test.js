@@ -65,6 +65,17 @@ describe('validateDebrief', () => {
     expect(validateDebrief(daily({ followed_last_focus: 'n/a' }), { kind: 'daily', refMap, hasPreviousFocus: false }).ok).toBe(true);
   });
 
+  it('accepts followed_last_focus in any case or with spaces and stores it normalised', () => {
+    const partly = validateDebrief(daily({ followed_last_focus: 'Partly' }), { kind: 'daily', refMap, hasPreviousFocus: true });
+    expect(partly.ok).toBe(true);
+    expect(partly.value.followed_last_focus).toBe('partly');
+    const na = validateDebrief(daily({ followed_last_focus: ' N/A ' }), { kind: 'daily', refMap, hasPreviousFocus: false });
+    expect(na.ok).toBe(true);
+    expect(na.value.followed_last_focus).toBe('n/a');
+    expect(validateDebrief(daily({ followed_last_focus: 5 }), { kind: 'daily', refMap, hasPreviousFocus: true }).ok).toBe(false);
+    expect(validateDebrief(daily({ followed_last_focus: undefined }), { kind: 'daily', refMap, hasPreviousFocus: true }).ok).toBe(false);
+  });
+
   it('requires 2-4 patterns and week_vs_baseline on weekly debriefs', () => {
     const opts = { kind: 'weekly', refMap, hasPreviousFocus: true };
     expect(validateDebrief(daily(), opts).ok).toBe(false);

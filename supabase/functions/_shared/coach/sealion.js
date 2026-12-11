@@ -27,6 +27,7 @@ export async function sealionChat({
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let res;
+  let rawText;
   try {
     res = await fetchImpl(`${SEA_LION_BASE}/chat/completions`, {
       method: 'POST',
@@ -48,6 +49,8 @@ export async function sealionChat({
         ],
       }),
     });
+    // Read the body before the timer is cleared: the timeout covers a stalled stream too.
+    rawText = await res.text();
   } catch (err) {
     if (err?.name === 'AbortError') {
       return { status: 504, body: { error: 'AI took too long. Please try again.' } };
@@ -57,7 +60,6 @@ export async function sealionChat({
     clearTimeout(timer);
   }
 
-  const rawText = await res.text();
   if (!res.ok) {
     let message = `SEA-LION request failed (${res.status})`;
     try {

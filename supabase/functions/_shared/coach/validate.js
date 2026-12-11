@@ -41,7 +41,8 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
   str('focus_next');
   list('went_well', 1, 3);
 
-  const followed = obj.followed_last_focus;
+  // The model may capitalise it or pad it with spaces, especially when writing Khmer.
+  const followed = String(obj.followed_last_focus ?? '').trim().toLowerCase();
   if (!FOCUS_VALUES.includes(followed)) {
     errors.push('followed_last_focus must be yes, partly, no or n/a');
   } else if (!hasPreviousFocus && followed !== 'n/a') {

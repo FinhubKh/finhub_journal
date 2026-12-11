@@ -1,5 +1,6 @@
 /** Prompts for the AI Coach (spec: "Persona prompt rules", "Input", "Chat"). */
-import { buildAdvisorBrief } from './stats.js';
+import { DEFAULT_TIMEZONE } from './dates.js';
+import { buildAdvisorBrief, tradeTimeKey } from './stats.js';
 
 export const NOTE_CHARS = 300;
 export const TRADE_CAP = { daily: 30, weekly: 60 };
@@ -41,8 +42,13 @@ const CHAT_RULES = `Task: answer the trader's latest message in the conversation
 - Plain text, no markdown, about 150 words at most unless they ask for detail.
 - Reply in the language of the trader's message (Khmer or English).`;
 
-function languageLine(language) {
-  return `Write all text in ${language === 'km' ? 'Khmer' : 'English'}.`;
+/** Debrief replies are JSON that code parses, so Khmer applies to the text values only. */
+function languageLine(language, forJson = false) {
+  if (language !== 'km') return 'Write all text in English.';
+  const line = 'Write all text in Khmer.';
+  return forJson
+    ? `${line} Keep JSON keys, the followed_last_focus value (yes/partly/no/n/a) and trade refs (T1, T2, …) in English.`
+    : line;
 }
 
 function round2(n) {
@@ -56,8 +62,32 @@ function truncate(text, max) {
   return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
-function tradeTime(t) {
-  return String(t.close_time || t.open_time || t.date || '');
+const clockFormatters = new Map();
+
+function clockFormatter(timeZone) {
+  let format = clockFormatters.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    clockFormatters.set(timeZone, format);
+  }
+  return format;
+}
+
+/** 'YYYY-MM-DD HH:MM' wall-clock time of an instant in an IANA zone; null for no value. */
+function localClock(value, timeZone) {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return String(value);
+  let format;
+  try {
+    format = clockFormatter(timeZone || DEFAULT_TIMEZONE);
+  } catch {
+    format = clockFormatter(DEFAULT_TIMEZONE);
+  }
+  const p = Object.fromEntries(format.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
 /** Stats brief without the sample trades (the prompt carries its own trade list). */
@@ -67,10 +97,13 @@ export function slimStats(summary) {
   return brief;
 }
 
-/** Newest-first trades with short refs; refMap maps ref → trade id. */
-export function toPromptTrades(trades, cap) {
+/**
+ * Newest-first trades with short refs; refMap maps ref → trade id.
+ * open and close are wall-clock times in the trader's time zone, so "21:40" means 21:40 for them.
+ */
+export function toPromptTrades(trades, cap, timeZone = DEFAULT_TIMEZONE) {
   const list = Array.isArray(trades) ? trades : [];
-  const sorted = [...list].sort((a, b) => tradeTime(b).localeCompare(tradeTime(a))).slice(0, cap);
+  const sorted = [...list].sort((a, b) => tradeTimeKey(b).localeCompare(tradeTimeKey(a))).slice(0, cap);
   const refMap = {};
   const rows = sorted.map((t, i) => {
     const ref = `T${i + 1}`;
@@ -78,8 +111,8 @@ export function toPromptTrades(trades, cap) {
     return {
       ref,
       date: t.date,
-      open: t.open_time || null,
-      close: t.close_time || null,
+      open: localClock(t.open_time, timeZone),
+      close: localClock(t.close_time, timeZone),
       symbol: t.symbol || null,
       direction: t.direction || null,
       session: t.session || null,
@@ -93,18 +126,23 @@ export function toPromptTrades(trades, cap) {
   return { rows, refMap, omitted: Math.max(0, list.length - rows.length) };
 }
 
+/** JSON for the <data> block. < is escaped so text inside it (notes) can never write a closing tag. */
+function dataJson(input) {
+  return JSON.stringify(input).replace(/</g, '\\u003c');
+}
+
 function promptNotes(notes) {
   return (notes || []).map((n) => ({ date: n?.metadata?.date || null, text: truncate(n?.content, NOTE_CHARS) }));
 }
 
-export function buildDebriefPrompt({ kind, language, periodStart, periodEnd, stats, baseline, grade, trades, previousFocus, notes }) {
+export function buildDebriefPrompt({ kind, language, timeZone, periodStart, periodEnd, stats, baseline, grade, trades, previousFocus, notes }) {
   const weekly = kind === 'weekly';
-  const { rows, refMap, omitted } = toPromptTrades(trades, TRADE_CAP[weekly ? 'weekly' : 'daily']);
+  const { rows, refMap, omitted } = toPromptTrades(trades, TRADE_CAP[weekly ? 'weekly' : 'daily'], timeZone);
   const system = [
     COACH_PERSONA,
     weekly ? WEEKLY_RULES : DAILY_RULES,
     `Return ONLY valid JSON in exactly this shape, no markdown, no code fences:\n${weekly ? WEEKLY_SHAPE : DAILY_SHAPE}`,
-    languageLine(language),
+    languageLine(language, true),
   ].join('\n\n');
   const input = {
     period: { kind, from: periodStart, to: periodEnd },
@@ -116,12 +154,12 @@ export function buildDebriefPrompt({ kind, language, periodStart, periodEnd, sta
     trades_not_shown: omitted,
     journal_notes: promptNotes(notes),
   };
-  const user = `Write the ${kind} debrief for this data.\n<data>\n${JSON.stringify(input)}\n</data>`;
+  const user = `Write the ${kind} debrief for this data.\n<data>\n${dataJson(input)}\n</data>`;
   return { system, user, refMap };
 }
 
-export function buildChatPrompt({ language, debriefs, stats, trades, notes, history, question }) {
-  const { rows } = toPromptTrades(trades, CHAT_TRADE_CAP);
+export function buildChatPrompt({ language, timeZone, debriefs, stats, trades, notes, history, question }) {
+  const { rows } = toPromptTrades(trades, CHAT_TRADE_CAP, timeZone);
   const system = [COACH_PERSONA, CHAT_RULES, `If the message language is unclear: ${languageLine(language)}`].join('\n\n');
   const input = {
     debriefs: (debriefs || []).map((d) => {
@@ -136,6 +174,6 @@ export function buildChatPrompt({ language, debriefs, stats, trades, notes, hist
   const convo = (history || [])
     .map((m) => `${m.role === 'user' ? 'Trader' : 'Coach'}: ${m.content}`)
     .join('\n');
-  const user = `<data>\n${JSON.stringify(input)}\n</data>\n\n<conversation>\n${convo}\n</conversation>\n\nTrader: ${question}\nCoach:`;
+  const user = `<data>\n${dataJson(input)}\n</data>\n\n<conversation>\n${convo}\n</conversation>\n\nTrader: ${question}\nCoach:`;
   return { system, user };
 }

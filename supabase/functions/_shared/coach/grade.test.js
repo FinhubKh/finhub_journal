@@ -49,6 +49,14 @@ describe('computeGrade', () => {
     expect(g.score).toBe(0);
   });
 
+  it('writes negative money as -$5.00, not $-5.00', () => {
+    const g = computeGrade({ period: period({ expectancy: -5 }), baseline });
+    expect(g.reasons[0]).toBe('expectancy -$5.00 per trade is not positive (+0)');
+    expect(g.reasons.join('\n')).not.toContain('$-');
+    const rounded = computeGrade({ period: period({ expectancy: -0.001 }), baseline });
+    expect(rounded.reasons[0]).toBe('expectancy $0.00 per trade is not positive (+0)');
+  });
+
   it('without a baseline: +2 for positive expectancy and the risk point is kept', () => {
     const g = computeGrade({ period: period({ worst_trade: { pnl_usd: -900 } }), baseline: { trade_count: 0 } });
     expect(g.score).toBe(4);

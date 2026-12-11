@@ -7,7 +7,11 @@
 export const LOSS_STREAK_LIMIT = 3;
 export const OVERSIZED_LOSS_MULTIPLE = 2;
 
-const money = (n) => `$${(Math.round(Number(n) * 100) / 100).toFixed(2)}`;
+/** $5.00 and -$5.00 (not $-5.00); a value that rounds to zero prints $0.00. */
+function money(n) {
+  const v = Math.round(Number(n) * 100) / 100;
+  return `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}`;
+}
 
 export function computeGrade({ period, baseline }) {
   const reasons = [];

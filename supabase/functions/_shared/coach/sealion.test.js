@@ -47,4 +47,26 @@ describe('sealionChat', () => {
     const r = await sealionChat({ apiKey: 'k', system: 's', user: 'u', fetchImpl });
     expect(r.status).toBe(504);
   });
+
+  it('returns 502 instead of throwing when reading the body fails', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => { throw new Error('stream reset'); },
+    });
+    const r = await sealionChat({ apiKey: 'k', system: 's', user: 'u', fetchImpl });
+    expect(r).toEqual({ status: 502, body: { error: 'stream reset' } });
+  });
+
+  it('keeps the timeout running while the body is read', async () => {
+    const fetchImpl = vi.fn(async (_url, init) => ({
+      ok: true,
+      status: 200,
+      text: () => new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      }),
+    }));
+    const r = await sealionChat({ apiKey: 'k', system: 's', user: 'u', timeoutMs: 20, fetchImpl });
+    expect(r.status).toBe(504);
+  }, 1000);
 });
