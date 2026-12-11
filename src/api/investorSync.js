@@ -1,5 +1,6 @@
 // src/api/investorSync.js
 import { authFetch, getToken, getUserId, SUPABASE_URL, authHeaders } from './auth';
+import { SYNC_WAIT_MS, syncPollDelayMs } from '../lib/syncPoll';
 
 function resolveApiBase() {
   if (import.meta.env.VITE_AI_API_URL) {
@@ -119,13 +120,6 @@ export async function triggerInvestorSync(tradingAccountId) {
   return parseJson(res);
 }
 
-const SYNC_POLL_MS_START = 500;
-const SYNC_POLL_MS_BACKOFF = 1500;
-// MT4 login+history can take 3–4 minutes when the terminal cold-starts.
-// Keep polling long enough to surface the real bridge error instead of a
-// premature timeout while the modal sits on "Connecting to MT4".
-const SYNC_POLL_ATTEMPTS = 600; // ~5 minutes with mixed 0.5s/1.5s intervals
-
 /**
  * Queue investor sync and keep polling until trades land or the worker records an error.
  * Pass `signal` to stop waiting (does not cancel the bridge job).
@@ -143,14 +137,16 @@ export async function runInvestorSyncAndWait(tradingAccountId, { onStatus, signa
 
   await triggerInvestorSync(tradingAccountId);
 
-  let sawStage = Boolean(baseline.sync_stage);
+  // MT4 login+history can take 3–4 minutes when the terminal cold-starts, so the
+  // wait is long; checks stay at 0.5s while a normal MT5 sync would finish.
+  const startedAt = Date.now();
 
-  for (let i = 0; i < SYNC_POLL_ATTEMPTS; i += 1) {
+  for (let i = 0; Date.now() - startedAt < SYNC_WAIT_MS; i += 1) {
     if (signal?.aborted) {
       throw new Error('Sync wait dismissed');
     }
     if (i > 0) {
-      await sleep(sawStage ? SYNC_POLL_MS_BACKOFF : SYNC_POLL_MS_START);
+      await sleep(syncPollDelayMs(Date.now() - startedAt));
     }
     if (signal?.aborted) {
       throw new Error('Sync wait dismissed');
@@ -164,7 +160,6 @@ export async function runInvestorSyncAndWait(tradingAccountId, { onStatus, signa
     }
     const row = rows.find((r) => r.trading_account_id === tradingAccountId) || null;
     if (!row) continue;
-    if (row.sync_stage) sawStage = true;
     if (typeof onStatus === 'function') onStatus(row);
 
     if (row.last_synced_at && row.last_synced_at !== baselineSynced) {

@@ -129,8 +129,9 @@ export function AppDataProvider({ children }) {
   }, [scopedAccountId]);
 
   const refreshTrades = useCallback(async () => {
-    await refreshJournal();
+    // Trade lists (keyed on tradesEpoch) reload alongside the bundle instead of after it.
     if (aliveRef.current) setTradesEpoch((n) => n + 1);
+    await refreshJournal();
   }, [refreshJournal]);
 
   const refreshSteps = useCallback(async () => {
