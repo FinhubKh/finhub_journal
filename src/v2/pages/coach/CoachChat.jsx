@@ -8,16 +8,21 @@ import Textarea from '../../ui/Textarea';
 const THREAD_STARTERS = ['Why this grade?', 'Show me the trades behind the mistake', 'How do I fix this tomorrow?'];
 const GENERAL_STARTERS = ['How was my week?', "What's my biggest leak?", 'What should I focus on tomorrow?'];
 
-export default function CoachChat({ accountId, thread, onThreadChange }) {
+/** autoFocus: put the cursor in the message box (set when a thread is opened from "Ask about this"); onFocused clears it. */
+export default function CoachChat({ accountId, thread, onThreadChange, autoFocus = false, onFocused }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState(null); // the thread waiting for a reply; sending stays locked everywhere meanwhile
   const [error, setError] = useState('');
   const msgsRef = useRef(null);
+  const inputRef = useRef(null);
+  const localSeq = useRef(0);
   const debriefId = thread?.id || null;
   const threadKey = `${accountId}:${debriefId || ''}`;
   const currentKey = useRef(threadKey);
   useEffect(() => { currentKey.current = threadKey; }, [threadKey]);
+  const busy = busyKey !== null;
+  const typing = busyKey === threadKey;
 
   useEffect(() => {
     let alive = true;
@@ -33,30 +38,38 @@ export default function CoachChat({ accountId, thread, onThreadChange }) {
   useEffect(() => {
     const el = msgsRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, busy]);
+  }, [messages, typing]);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    inputRef.current?.focus();
+    onFocused?.();
+  }, [autoFocus, onFocused]);
 
   async function send(raw) {
     const message = raw.trim();
     if (!message || busy) return;
     const sentKey = threadKey;
-    setBusy(true);
+    localSeq.current += 1;
+    const localId = `local-${localSeq.current}`;
+    setBusyKey(sentKey);
     setError('');
     setText('');
-    setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: message }]);
+    setMessages((m) => [...m, { id: localId, role: 'user', content: message }]);
     try {
       const reply = await sendCoachMessage({ accountId, debriefId, message });
       // The reply is saved on the server; if the trader moved to another thread meanwhile it shows when they come back.
       if (currentKey.current === sentKey) {
-        setMessages((m) => [...m, { id: `local-${Date.now()}-r`, role: 'assistant', content: reply }]);
+        setMessages((m) => [...m, { id: `${localId}-reply`, role: 'assistant', content: reply }]);
       }
     } catch (e) {
       if (currentKey.current === sentKey) {
-        setMessages((m) => m.slice(0, -1));
+        setMessages((m) => m.filter((x) => x.id !== localId));
         setText(message);
         setError(chatErrorMessage(e));
       }
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   }
 
@@ -67,14 +80,14 @@ export default function CoachChat({ accountId, thread, onThreadChange }) {
       title={thread ? `About ${periodLabel(thread)}` : 'Ask your coach'}
       actions={thread ? <Button onClick={() => onThreadChange(null)}>General chat</Button> : null}
     >
-      <div ref={msgsRef} className="co-msgs" aria-live="polite">
-        {!messages.length && !busy ? (
+      <div ref={msgsRef} className="co-msgs" role="log" aria-label="Conversation with your coach">
+        {!messages.length && !typing ? (
           <p className="co-hint">Ask anything about your trading. Your coach reads your trades, notes and debriefs.</p>
         ) : null}
         {messages.map((m) => (
           <p key={m.id} className="co-bubble" data-role={m.role}>{m.content}</p>
         ))}
-        {busy ? <p className="co-bubble co-typing" data-role="assistant">Coach is typing…</p> : null}
+        {typing ? <p className="co-bubble co-typing" data-role="assistant">Coach is typing…</p> : null}
       </div>
 
       <div className="co-starters">
@@ -87,6 +100,7 @@ export default function CoachChat({ accountId, thread, onThreadChange }) {
 
       <form className="co-form" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <Textarea
+          ref={inputRef}
           rows={2}
           value={text}
           maxLength={COACH_MAX_CHARS}
@@ -94,8 +108,9 @@ export default function CoachChat({ accountId, thread, onThreadChange }) {
           aria-label="Message your coach"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            // isComposing: Enter that confirms a Khmer or other IME word must not send the message.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Enter that confirms an IME word (Khmer, Japanese…) must not send. Safari reports it with
+            // keyCode 229 after the composition has ended, when isComposing is already false.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
               e.preventDefault();
               send(text);
             }

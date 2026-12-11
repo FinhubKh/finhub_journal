@@ -15,7 +15,8 @@ async function parse(res, fallback) {
   }
   if (!res.ok) {
     const err = new Error(body?.error || body?.message || `${fallback} (${res.status})`);
-    err.code = body?.error;
+    // The coach function sends `error: '<code>'`; PostgREST sends `code: '<SQLSTATE or PGRST…>'`.
+    err.code = body?.error || body?.code;
     err.status = res.status;
     throw err;
   }
@@ -40,6 +41,13 @@ export async function listDebriefs({ accountId, kind, before = null, limit = 10 
   });
   if (before) p.append('period_start', `lt.${before}`);
   return parse(await rest(`coach_debriefs?${p}`), 'Could not load debriefs');
+}
+
+/** One debrief by id (the page polls the newest one while it is being written), or null. */
+export async function getDebrief(id) {
+  const p = new URLSearchParams({ select: DEBRIEF_COLUMNS, id: `eq.${id}`, limit: '1' });
+  const rows = await parse(await rest(`coach_debriefs?${p}`), 'Could not load the debrief');
+  return rows[0] || null;
 }
 
 export async function latestReadyDebrief(accountId) {

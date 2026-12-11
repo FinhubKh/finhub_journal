@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useAppData } from '../../../context/AppDataContext';
+import { chatErrorMessage } from '../../../lib/coachView';
 import useMediaQuery from '../../shell/useMediaQuery';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -28,40 +29,51 @@ function CoachOff({ onEnable, busy }) {
 
 export default function CoachPage() {
   const { viewMode, activeAccountId, activeAccount } = useAppData();
-  const { settings, error, save } = useCoachSettings();
+  const { settings, error, reload, enable } = useCoachSettings();
   const [kind, setKind] = useState('daily');
   const [tab, setTab] = useState('debriefs');
   const [thread, setThread] = useState(null);
+  const [focusChat, setFocusChat] = useState(false);
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
   const wide = useMediaQuery('(min-width: 1024px)');
   const accountId = viewMode === 'account' ? activeAccountId : null;
 
-  useEffect(() => { setThread(null); }, [accountId]);
+  // A thread belongs to one account: ignore it (instead of resetting it) when the account changes.
+  const activeThread = thread && thread.account_id === accountId ? thread : null;
 
   const askAbout = useCallback((debrief) => {
     setThread(debrief);
     setTab('chat');
+    setFocusChat(true);
   }, []);
+  const chatFocused = useCallback(() => setFocusChat(false), []);
 
-  async function enable() {
+  async function turnOn() {
     setEnabling(true);
     setEnableError('');
     try {
-      await save({ enabled: true });
+      await enable();
     } catch (e) {
-      setEnableError(e.message);
+      setEnableError(chatErrorMessage(e));
     } finally {
       setEnabling(false);
     }
   }
 
-  if (error) return <p className="co-error" role="alert">{error}</p>;
+  if (error) {
+    return (
+      <GlassCard className="co-empty">
+        <p className="co-error" role="alert">{error}</p>
+        <Button onClick={reload}>Try again</Button>
+      </GlassCard>
+    );
+  }
   if (!settings) return <Skeleton height={320} />;
   if (!settings.enabled) {
     return (
       <div className="co-page">
-        <CoachOff onEnable={enable} busy={enabling} />
+        <CoachOff onEnable={turnOn} busy={enabling} />
         {enableError ? <p className="co-error" role="alert">{enableError}</p> : null}
       </div>
     );
@@ -75,7 +87,15 @@ export default function CoachPage() {
   }
 
   const feed = <DebriefFeed key={`${accountId}:${kind}`} accountId={accountId} kind={kind} onAsk={askAbout} />;
-  const chat = <CoachChat accountId={accountId} thread={thread} onThreadChange={setThread} />;
+  const chat = (
+    <CoachChat
+      accountId={accountId}
+      thread={activeThread}
+      onThreadChange={setThread}
+      autoFocus={focusChat}
+      onFocused={chatFocused}
+    />
+  );
 
   return (
     <div className={`co-page${wide ? ' co-page--wide' : ''}`}>

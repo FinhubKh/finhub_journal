@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { getTradesByIds, markDebriefSeen } from '../../../api/coach';
 import { useTradeModal } from '../../../context/TradeModalContext';
-import { COACH_SEEN_EVENT, debriefView, followedLabel, gradeTone, periodLabel } from '../../../lib/coachView';
+import {
+  canRetry, COACH_SEEN_EVENT, countsAsSeen, debriefView, followedLabel, gradeTone, orderByIds, periodLabel,
+} from '../../../lib/coachView';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
+
+const THRESHOLDS = Array.from({ length: 21 }, (_, i) => i / 20);
 
 function TradeChips({ ids }) {
   const { open } = useTradeModal();
@@ -13,17 +17,32 @@ function TradeChips({ ids }) {
   const key = (ids || []).join(',');
   useEffect(() => {
     let alive = true;
-    getTradesByIds(key ? key.split(',') : []).then((rows) => alive && setTrades(rows)).catch(() => {});
+    const wanted = key ? key.split(',') : [];
+    getTradesByIds(wanted).then((rows) => alive && setTrades(orderByIds(rows, wanted))).catch(() => {});
     return () => { alive = false; };
   }, [key]);
   if (!trades.length) return null;
   return (
-    <div className="co-chips" aria-label="Trades the coach refers to">
+    <div className="co-chips" role="group" aria-label="Trades the coach refers to">
       {trades.map((t) => (
         <button key={t.id} type="button" className="co-chip" onClick={() => open(t)}>
           {t.symbol || 'Trade'} · {t.date}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Plain text, not an alert: a feed of old cards must not announce each failure when it loads. */
+function FailedNote({ debrief, onRetry }) {
+  if (debrief.error === 'no_trades') {
+    return <p className="co-failed">The trades for this period were removed, so there is nothing to review.</p>;
+  }
+  if (!canRetry(debrief)) return <p className="co-failed">Coach couldn't write this one.</p>;
+  return (
+    <div className="co-failed">
+      <p>Couldn't write this one.</p>
+      <Button onClick={() => onRetry(debrief)}>Retry</Button>
     </div>
   );
 }
@@ -43,17 +62,18 @@ export default function DebriefCard({ debrief, onAsk, onRetry }) {
   const ref = useRef(null);
   const c = debrief.content || {};
 
-  // Mark seen once half the card has been on screen.
+  // Mark seen once half the card (or, for a tall card, half the screen) is showing.
+  // Fine thresholds, so the callback also fires while a tall card scrolls past.
   useEffect(() => {
     const el = ref.current;
     if (view !== 'ready' || debrief.seen_at || !el) return undefined;
-    const io = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some(countsAsSeen)) return;
       io.disconnect();
       markDebriefSeen(debrief.id)
         .then(() => window.dispatchEvent(new Event(COACH_SEEN_EVENT)))
         .catch(() => {});
-    }, { threshold: 0.5 });
+    }, { threshold: THRESHOLDS });
     io.observe(el);
     return () => io.disconnect();
   }, [view, debrief.id, debrief.seen_at]);
@@ -74,18 +94,7 @@ export default function DebriefCard({ debrief, onAsk, onRetry }) {
         </div>
       ) : null}
 
-      {view === 'failed' ? (
-        <div className="co-failed" role="alert">
-          {debrief.error === 'no_trades' ? (
-            <p>The trades for this period were removed, so there is nothing to review.</p>
-          ) : (
-            <>
-              <p>Couldn't write this one.</p>
-              <Button onClick={() => onRetry(debrief)}>Retry</Button>
-            </>
-          )}
-        </div>
-      ) : null}
+      {view === 'failed' ? <FailedNote debrief={debrief} onRetry={onRetry} /> : null}
 
       {view === 'ready' ? (
         <div className="co-body">

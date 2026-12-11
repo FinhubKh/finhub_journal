@@ -25,6 +25,36 @@ export function debriefView(d) {
   return 'working';
 }
 
+/** True while the worker still owes this debrief some text (a first write or a rewrite). */
+export function isWorking(d) {
+  return d.status === 'pending' || d.status === 'running' || d.status === 'stale';
+}
+
+/** Tries a debrief gets in all: 3 from the worker, 3 from Retry (see claim_coach_debrief). */
+export const MAX_ATTEMPTS = 6;
+
+/** Whether Retry can still do anything: the backend refuses `no_trades` and rows with all attempts used. */
+export function canRetry(d) {
+  return d.status === 'failed' && d.error !== 'no_trades' && (d.attempts ?? 0) < MAX_ATTEMPTS;
+}
+
+/**
+ * Has the card been on screen long enough to count as read? Half of it must show, or, for a card
+ * taller than the screen, its visible part must fill half the screen.
+ */
+export function countsAsSeen(entry) {
+  if (entry.intersectionRatio >= 0.5) return true;
+  const root = entry.rootBounds;
+  return Boolean(root) && root.height > 0 && entry.intersectionRect.height >= root.height * 0.5;
+}
+
+/** `rows` sorted to follow `ids` (rows whose id is not listed go last); the input is not changed. */
+export function orderByIds(rows, ids) {
+  const rank = new Map((ids || []).map((id, i) => [id, i]));
+  const at = (row) => (rank.has(row.id) ? rank.get(row.id) : Number.MAX_SAFE_INTEGER);
+  return [...rows].sort((a, b) => at(a) - at(b));
+}
+
 const FOLLOWED = { yes: 'Followed', partly: 'Partly followed', no: 'Not followed' };
 export function followedLabel(value) {
   return FOLLOWED[value] || null;
@@ -46,8 +76,23 @@ const ERRORS = {
   internal_error: 'Coach hit a snag. Try again in a bit.',
   Unauthorized: 'Could not verify your session. Reload the page and try again.',
 };
+
+// A bare identifier such as `coach_off` is a code, not something to show.
+const LOOKS_LIKE_CODE = /^[A-Za-z]+(?:_[A-Za-z]+)+$/;
+const GENERIC_ERROR = 'Something went wrong.';
+
+/** A sentence for an error from the coach function or PostgREST: a mapped code, else its readable message. */
 export function chatErrorMessage(err) {
-  return ERRORS[err?.code] || err?.message || 'Something went wrong.';
+  const mapped = ERRORS[err?.code];
+  if (mapped) return mapped;
+  const message = err?.message;
+  if (!message || message === err?.code || LOOKS_LIKE_CODE.test(message)) return GENERIC_ERROR;
+  return message;
+}
+
+/** The settings trigger refuses a timezone Postgres does not know with this SQLSTATE (invalid_parameter_value). */
+export function isUnknownTimezone(err) {
+  return err?.code === '22023';
 }
 
 export function detectTimezone() {
