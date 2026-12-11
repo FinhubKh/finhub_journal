@@ -5,7 +5,10 @@ import {
   connectInvestorMessage,
   parseSyncStage,
   syncButtonTitle,
+  SYNC_MODAL_DELAY_MS,
   syncFootnote,
+  syncModalDelayMs,
+  syncResultMessage,
   syncProgressCopy,
   syncStageLabel,
   syncStatusSummary,
@@ -43,7 +46,7 @@ describe('copy', () => {
   it('words the footnote', () => {
     expect(syncFootnote('queued:1', 'mt4')).toBe('You can leave — sync continues in the background');
     expect(syncFootnote('connecting', 'mt4')).toBe('This can take up to a few minutes');
-    expect(syncFootnote(null, 'mt5')).toBe('Usually finishes in under a minute');
+    expect(syncFootnote(null, 'mt5')).toBe('Usually takes 10–20 seconds');
   });
 
   it('words the progress heading', () => {
@@ -110,5 +113,34 @@ describe('syncStatusSummary', () => {
       tone: 'synced', text: 'Synced 3h ago · auto-syncs every 3h', title: formatSyncExact(at), short: '3h ago',
     });
     expect(syncStatusSummary({ ...base, status: {} })).toEqual({ tone: 'never', text: 'Not synced yet', title: null, short: 'Never' });
+  });
+});
+
+describe('sync result', () => {
+  it('says what the sync changed', () => {
+    expect(syncResultMessage({ new: 3, updated: 0 })).toBe('3 new trades added');
+    expect(syncResultMessage({ new: 1, updated: 0 })).toBe('1 new trade added');
+    expect(syncResultMessage({ new: 0, updated: 2 })).toBe('2 trades updated');
+    expect(syncResultMessage({ new: 0, updated: 1 })).toBe('1 trade updated');
+    expect(syncResultMessage({ new: 2, updated: 1 })).toBe('2 new trades · 1 trade updated');
+    expect(syncResultMessage({ new: 0, updated: 0 })).toBe('Already up to date');
+  });
+
+  it('falls back to the generic message without a summary', () => {
+    expect(syncResultMessage(null)).toBe(SYNC_COPY.success);
+    expect(syncResultMessage(undefined)).toBe(SYNC_COPY.success);
+    expect(syncResultMessage({})).toBe(SYNC_COPY.success);
+  });
+});
+
+describe('progress dialog timing', () => {
+  it('waits before showing the dialog for an account that has synced before', () => {
+    expect(syncModalDelayMs({ last_synced_at: '2026-12-11T05:00:00Z' })).toBe(SYNC_MODAL_DELAY_MS);
+    expect(SYNC_MODAL_DELAY_MS).toBe(15000);
+  });
+
+  it('shows it at once for a first sync', () => {
+    expect(syncModalDelayMs({ last_synced_at: null })).toBe(0);
+    expect(syncModalDelayMs(null)).toBe(0);
   });
 });

@@ -11,6 +11,8 @@ import {
   SYNC_DISMISSED,
   connectInvestorMessage,
   syncButtonTitle,
+  syncModalDelayMs,
+  syncResultMessage,
   syncStatusSummary,
 } from '../lib/syncNow';
 
@@ -31,6 +33,12 @@ export function useSyncNow() {
   const [investorStatus, setInvestorStatus] = useState(null);
   const syncAbortRef = useRef(null);
   const mountedRef = useRef(true);
+  const modalTimerRef = useRef(null);
+
+  const cancelModalTimer = useCallback(() => {
+    clearTimeout(modalTimerRef.current);
+    modalTimerRef.current = null;
+  }, []);
 
   const singleAccount = Boolean(viewMode === 'account' && activeAccount);
   const hasInvestor = Boolean(investorStatus);
@@ -74,9 +82,10 @@ export function useSyncNow() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      cancelModalTimer();
       syncAbortRef.current?.abort();
     };
-  }, []);
+  }, [cancelModalTimer]);
 
   async function run() {
     if (busy) return;
@@ -97,26 +106,37 @@ export function useSyncNow() {
     const abort = new AbortController();
     syncAbortRef.current?.abort();
     syncAbortRef.current = abort;
-    // Paint the overlay before the first network hop.
+    // The button's spinner shows progress; the dialog opens only for a first sync (at once,
+    // before the first network hop) or once the sync runs long.
+    const modalDelay = syncModalDelayMs(investorStatus);
     flushSync(() => {
       setBusy(true);
-      setModalOpen(true);
+      if (modalDelay === 0) setModalOpen(true);
     });
+    cancelModalTimer();
+    if (modalDelay > 0) {
+      modalTimerRef.current = setTimeout(() => {
+        modalTimerRef.current = null;
+        if (syncAbortRef.current === abort) setModalOpen(true);
+      }, modalDelay);
+    }
     try {
       const result = await runInvestorSyncAndWait(activeAccount.id, {
         signal: abort.signal,
         onStatus: setInvestorStatus,
       });
+      cancelModalTimer();
       // The button may have unmounted (or a newer sync replaced this one) during the last poll.
       if (abort.signal.aborted) return;
       await refreshTrades();
       if (result.ok) {
-        toast.success(SYNC_COPY.success);
+        toast.success(syncResultMessage(result.row?.last_sync_summary));
       } else {
         setModalOpen(false);
         await alert({ title: SYNC_COPY.failedTitle, message: result.error || SYNC_COPY.failedFallback });
       }
     } catch (err) {
+      cancelModalTimer();
       // An aborted wait means the button unmounted (or a newer sync replaced it): nothing to report.
       if (err?.message !== SYNC_DISMISSED && !abort.signal.aborted) {
         await refreshTrades().catch(() => {});
@@ -124,6 +144,7 @@ export function useSyncNow() {
         await alert({ title: SYNC_COPY.failedTitle, message: err.message || SYNC_COPY.errorFallback });
       }
     } finally {
+      cancelModalTimer();
       if (syncAbortRef.current === abort) syncAbortRef.current = null;
       setModalOpen(false);
       setBusy(false);
@@ -132,6 +153,7 @@ export function useSyncNow() {
   }
 
   function background() {
+    cancelModalTimer();
     setModalOpen(false);
     toast.info(SYNC_COPY.background);
     // Keep waiting: do not abort. The user can navigate while polling continues.

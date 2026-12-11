@@ -18,7 +18,9 @@ import { accountTypeLabel, platformShort, pnlDenominationLabel } from '../../../
 import { SIAC_ENABLED } from '../../../lib/siacView';
 import { formatSyncAgo } from '../../../lib/syncStatus';
 import { SYNC_HEALTH_STATES, syncHealthState } from '../../../lib/syncHealth';
-import { SYNC_COPY, SYNC_DISMISSED, connectInvestorMessage } from '../../../lib/syncNow';
+import {
+  SYNC_COPY, SYNC_DISMISSED, connectInvestorMessage, syncModalDelayMs, syncResultMessage,
+} from '../../../lib/syncNow';
 import SyncProgressModal from '../../shared/SyncProgressModal';
 import Badge from '../../ui/Badge';
 import { IconButton } from '../../ui/IconButton';
@@ -78,8 +80,14 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
   const [syncStage, setSyncStage] = useState(null);
   const abortRef = useRef(null);
   const mountedRef = useRef(true);
+  const modalTimerRef = useRef(null);
   const accountKey = useMemo(() => accounts.map((a) => a.id).join(','), [accounts]);
   const syncingAccount = accounts.find((a) => a.id === syncingId) || null;
+
+  const cancelModalTimer = () => {
+    clearTimeout(modalTimerRef.current);
+    modalTimerRef.current = null;
+  };
 
   const reloadStatuses = async () => {
     try {
@@ -94,6 +102,7 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      clearTimeout(modalTimerRef.current);
       abortRef.current?.abort();
     };
   }, []);
@@ -131,11 +140,20 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
     const abort = new AbortController();
     abortRef.current?.abort();
     abortRef.current = abort;
+    // The row's spinner shows progress; the dialog opens only for a first sync or a long one.
+    const modalDelay = syncModalDelayMs(status);
     flushSync(() => {
       setSyncingId(account.id);
       setSyncStage(status.sync_stage || null);
-      setModalOpen(true);
+      if (modalDelay === 0) setModalOpen(true);
     });
+    cancelModalTimer();
+    if (modalDelay > 0) {
+      modalTimerRef.current = setTimeout(() => {
+        modalTimerRef.current = null;
+        if (abortRef.current === abort) setModalOpen(true);
+      }, modalDelay);
+    }
 
     try {
       const result = await runInvestorSyncAndWait(account.id, {
@@ -151,16 +169,18 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
           }
         },
       });
+      cancelModalTimer();
       if (abort.signal.aborted) return;
       await refreshTrades().catch(() => {});
       await reloadStatuses();
       if (result.ok) {
-        toast.success(SYNC_COPY.success);
+        toast.success(syncResultMessage(result.row?.last_sync_summary));
       } else {
         setModalOpen(false);
         await alert({ title: SYNC_COPY.failedTitle, message: result.error || SYNC_COPY.failedFallback });
       }
     } catch (err) {
+      cancelModalTimer();
       if (err?.message !== SYNC_DISMISSED && !abort.signal.aborted) {
         await refreshTrades().catch(() => {});
         await reloadStatuses();
@@ -168,6 +188,7 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
         await alert({ title: SYNC_COPY.failedTitle, message: err.message || SYNC_COPY.errorFallback });
       }
     } finally {
+      cancelModalTimer();
       if (abortRef.current === abort) abortRef.current = null;
       setModalOpen(false);
       setSyncStage(null);
@@ -177,6 +198,7 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
   }
 
   function syncInBackground() {
+    cancelModalTimer();
     setModalOpen(false);
     toast.info(SYNC_COPY.background);
   }

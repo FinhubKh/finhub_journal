@@ -19,7 +19,7 @@ import {
   disconnectPrompt,
   isVerifyCancelled,
 } from '../lib/investorConnect';
-import { SYNC_COPY, SYNC_DISMISSED } from '../lib/syncNow';
+import { SYNC_COPY, SYNC_DISMISSED, syncResultMessage } from '../lib/syncNow';
 
 /**
  * Investor-password panel of one account: connect (verify with the bridge), sync now with a
@@ -122,7 +122,7 @@ export function useInvestorConnect({ account, onChanged }) {
       if (syncAbort.signal.aborted) return;
       await onChanged();
       if (result.ok) {
-        toast.success(SYNC_COPY.success);
+        toast.success(syncResultMessage(result.row?.last_sync_summary));
       } else {
         setSyncModalOpen(false);
         await alert({ title: SYNC_COPY.failedTitle, message: result.error || SYNC_COPY.failedFallback });
@@ -182,7 +182,7 @@ export function useInvestorConnect({ account, onChanged }) {
       if (abort.signal.aborted) return;
       await onChanged();
       if (result.ok) {
-        toast.success(SYNC_COPY.success);
+        toast.success(syncResultMessage(result.row?.last_sync_summary));
       } else {
         setSyncModalOpen(false);
         await alert({ title: SYNC_COPY.failedTitle, message: result.error || SYNC_COPY.failedFallback });

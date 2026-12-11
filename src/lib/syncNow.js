@@ -54,7 +54,38 @@ export function syncSteps(stage, platform) {
 /** The note under the progress status. */
 export function syncFootnote(stage, platform) {
   if (parseSyncStage(stage).name === 'queued') return 'You can leave — sync continues in the background';
-  return platformShort(platform) === 'MT4' ? 'This can take up to a few minutes' : 'Usually finishes in under a minute';
+  return platformShort(platform) === 'MT4' ? 'This can take up to a few minutes' : 'Usually takes 10–20 seconds';
+}
+
+/**
+ * When "Sync now" opens its progress dialog. A normal sync finishes in seconds, so the button's
+ * spinner is enough; the dialog opens only if it runs long, or at once for an account's first
+ * sync (a full history download).
+ */
+export const SYNC_MODAL_DELAY_MS = 15000;
+
+export function syncModalDelayMs(status) {
+  return status?.last_synced_at ? SYNC_MODAL_DELAY_MS : 0;
+}
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * Toast after a successful sync, from investor_credentials.last_sync_summary ({ new, updated }).
+ * Without a summary (older bridge) it falls back to the generic SYNC_COPY.success.
+ */
+export function syncResultMessage(summary) {
+  const added = Number(summary?.new);
+  const changed = Number(summary?.updated);
+  if (!summary || !Number.isFinite(added) || !Number.isFinite(changed)) return SYNC_COPY.success;
+  if (added > 0 && changed > 0) {
+    return `${plural(added, 'new trade', 'new trades')} · ${plural(changed, 'trade', 'trades')} updated`;
+  }
+  if (added > 0) return `${plural(added, 'new trade', 'new trades')} added`;
+  if (changed > 0) return `${plural(changed, 'trade', 'trades')} updated`;
+  return 'Already up to date';
 }
 
 /**
