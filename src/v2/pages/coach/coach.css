@@ -1,0 +1,76 @@
+/* ── AI Coach page ───────────────────────────────────── */
+.co-page { display: flex; flex-direction: column; gap: 12px; }
+/* Wide: the feed and the chat scroll on their own inside the fill page. Narrow: the page scrolls. */
+.co-page--wide { flex: 1; min-height: 0; }
+.co-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.co-head__sub { color: var(--muted); font-size: var(--fs-md); }
+
+.co-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; flex: 1; min-height: 0; }
+/* Padding and the matching negative margin keep card shadows from being clipped by the scroll box. */
+.co-feed { overflow-y: auto; min-height: 0; padding: 4px; margin: -4px; }
+.co-chat { display: flex; min-height: 0; }
+.co-feed__list { display: flex; flex-direction: column; gap: 12px; }
+.co-sentinel { height: 1px; }
+
+/* ── Debrief card ───────────────────────────────────── */
+.co-card { position: relative; }
+.co-body { display: flex; flex-direction: column; gap: 10px; }
+.co-new {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.co-headline { font-size: var(--fs-xl); font-weight: 600; }
+.co-expl { color: var(--muted); }
+.co-sec__title { color: var(--faint); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.co-sec--mistake p:last-child { color: var(--bad); }
+.co-list { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; }
+.co-followed { color: var(--muted); font-size: var(--fs-sm); }
+.co-focus { padding: 10px 12px; border-radius: var(--r-inner); background: var(--well); }
+.co-focus p:last-child { font-weight: 600; }
+.co-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.co-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--well-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.co-chip:hover { border-color: var(--accent); }
+.co-note { color: var(--faint); font-size: var(--fs-xs); }
+.co-card__foot { display: flex; justify-content: flex-end; }
+.co-working { display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
+.co-failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--bad); }
+
+/* ── Chat ────────────────────────────────────────────── */
+.co-chatcard { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 420px; }
+.co-msgs { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0; }
+.co-hint { color: var(--muted); }
+.co-bubble { max-width: 88%; padding: 8px 12px; border-radius: var(--r-inner); white-space: pre-wrap; overflow-wrap: anywhere; }
+.co-bubble[data-role="user"] { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+.co-bubble[data-role="assistant"] { align-self: flex-start; background: var(--well); }
+.co-typing { color: var(--muted); }
+.co-starters { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.co-starter {
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.co-starter:disabled { opacity: 0.5; cursor: default; }
+.co-form { display: flex; flex-direction: column; gap: 6px; }
+.co-form__row { display: flex; align-items: center; justify-content: space-between; }
+.co-count { color: var(--faint); font-family: var(--mono); font-size: var(--fs-xs); }
+
+.co-error { color: var(--bad); font-size: var(--fs-sm); }
+.co-empty p, .co-off p { color: var(--muted); margin-bottom: 12px; }
