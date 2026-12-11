@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { generateDebrief, getDebrief, listDebriefs } from '../../../api/coach';
-import { canRetry, chatErrorMessage, isNotOlder, newestWorkingId } from '../../../lib/coachView';
+import { canRetry, chatErrorMessage, dailyArrivalTime, isNotOlder, newestWorkingId } from '../../../lib/coachView';
 import { singleFlight } from '../../../lib/singleFlight';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -17,7 +17,7 @@ const POLL_LIMIT_MS = 10 * 60_000;
 // unchanged "running" row. Waiting on the same promise gives every caller the finished row.
 const writeDebrief = singleFlight(generateDebrief);
 
-export default function DebriefFeed({ accountId, kind, onAsk }) {
+export default function DebriefFeed({ accountId, kind, onAsk, timeZone }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -27,6 +27,7 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
   const [retryErrors, setRetryErrors] = useState({}); // debrief id -> why its Retry did not work, shown on that card
   const loadingMore = useRef(false);
   const sentinel = useRef(null);
+  const arrivalTime = useMemo(() => dailyArrivalTime(timeZone), [timeZone]); // for the empty-feed copy
 
   useEffect(() => {
     let alive = true;
@@ -131,7 +132,7 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
           <p>
             {kind === 'weekly'
               ? 'No weekly debriefs yet. Your first one appears on the Saturday after a week you traded.'
-              : 'Your first debrief appears the morning after your next trading day.'}
+              : `Your first debrief appears at ${arrivalTime} the day after your next trading day.`}
           </p>
         </GlassCard>
       ) : null}

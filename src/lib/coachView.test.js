@@ -5,7 +5,7 @@ import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MES
 import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
   canRetry, chatErrorMessage, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen,
-  DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
+  dailyArrivalTime, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
   isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
   timezoneFallbackNote, timezoneOptions, zoneDraftFor,
 } from './coachView.js';
@@ -98,6 +98,65 @@ describe('coachView', () => {
       expect(newestWorkingId([{ ...base, id: 'a', status: 'failed' }])).toBeNull();
       expect(newestWorkingId([])).toBeNull();
       expect(newestWorkingId(undefined)).toBeNull();
+    });
+  });
+
+  describe('dailyArrivalTime', () => {
+    // The daily for day D is due at the later of 06:00 local on D+1 and 00:00 UTC on D+1 (see enqueue_coach_debriefs).
+    const DEC = new Date('2026-12-11T12:00:00Z'); // northern winter, southern summer
+    const JUL = new Date('2026-07-01T12:00:00Z');
+
+    it('is the local time of the next UTC midnight for zones east of UTC+6', () => {
+      expect(dailyArrivalTime('Asia/Phnom_Penh', DEC)).toBe('07:00');
+      expect(dailyArrivalTime('Asia/Bangkok', DEC)).toBe('07:00');
+      expect(dailyArrivalTime('Asia/Tokyo', DEC)).toBe('09:00');
+      expect(dailyArrivalTime('Pacific/Kiritimati', DEC)).toBe('14:00'); // UTC+14
+      expect(dailyArrivalTime('Pacific/Auckland', JUL)).toBe('12:00'); // NZST, UTC+12
+    });
+
+    it('is 06:00 where UTC midnight is earlier than that, or the evening before: New York, UTC, UTC+6 and half-hour zones up to +5:45', () => {
+      expect(dailyArrivalTime('America/New_York', DEC)).toBe('06:00');
+      expect(dailyArrivalTime('America/Los_Angeles', JUL)).toBe('06:00');
+      expect(dailyArrivalTime('UTC', DEC)).toBe('06:00');
+      expect(dailyArrivalTime('Europe/London', JUL)).toBe('06:00');
+      expect(dailyArrivalTime('Asia/Dhaka', DEC)).toBe('06:00'); // UTC+6: both are 06:00
+      expect(dailyArrivalTime('Asia/Kolkata', DEC)).toBe('06:00'); // UTC midnight is 05:30 there
+      expect(dailyArrivalTime('Asia/Kathmandu', DEC)).toBe('06:00'); // 05:45
+    });
+
+    it('keeps half-hour offsets above 06:00', () => {
+      expect(dailyArrivalTime('Asia/Yangon', DEC)).toBe('06:30'); // UTC+6:30
+      expect(dailyArrivalTime('Australia/Adelaide', DEC)).toBe('10:30'); // ACDT, UTC+10:30
+      expect(dailyArrivalTime('Australia/Adelaide', JUL)).toBe('09:30'); // ACST, UTC+9:30
+    });
+
+    it('follows daylight saving through the date it is given', () => {
+      expect(dailyArrivalTime('Australia/Sydney', DEC)).toBe('11:00'); // AEDT, UTC+11
+      expect(dailyArrivalTime('Australia/Sydney', JUL)).toBe('10:00'); // AEST, UTC+10
+    });
+
+    it('falls back to 06:00 for an unknown, empty or missing zone, and for an unreadable date', () => {
+      expect(dailyArrivalTime('Mars/Base', DEC)).toBe('06:00');
+      expect(dailyArrivalTime('UTC+7', DEC)).toBe('06:00');
+      expect(dailyArrivalTime('', DEC)).toBe('06:00');
+      expect(dailyArrivalTime(undefined, DEC)).toBe('06:00');
+      expect(dailyArrivalTime(null, DEC)).toBe('06:00');
+      expect(dailyArrivalTime('Asia/Tokyo', new Date('not a date'))).toBe('06:00');
+    });
+
+    it('falls back to 06:00 when Intl throws', () => {
+      const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function () {
+        throw new Error('no Intl here');
+      });
+      try {
+        expect(dailyArrivalTime('Asia/Tokyo', DEC)).toBe('06:00');
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('uses the current date when none is given', () => {
+      expect(dailyArrivalTime('Asia/Tokyo')).toBe('09:00');
     });
   });
 

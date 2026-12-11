@@ -204,3 +204,23 @@ describe('tokenBudget', () => {
     expect(tokenBudget(600, null)).toBe(600);
   });
 });
+
+describe('prompts make no promise about when debriefs arrive', () => {
+  // The coach may repeat what its prompt says; the arrival time depends on the trader's zone, so the prompts leave it out.
+  const text = (p) => `${p.system}\n${p.user}`;
+  const common = { language: 'en', timeZone: 'Asia/Tokyo', stats: buildPerformanceSummary([trade(1)]), trades: [trade(1)], notes: [] };
+  const grade = { grade: 'B', reasons: [] };
+  const promised = /06:00|6 ?a\.?m|morning/i;
+
+  it('in the debrief prompts', () => {
+    for (const kind of ['daily', 'weekly']) {
+      const p = buildDebriefPrompt({ ...common, kind, periodStart: '2026-12-10', periodEnd: '2026-12-10', baseline: null, grade, previousFocus: null });
+      expect(text(p)).not.toMatch(promised);
+    }
+  });
+
+  it('in the chat prompt', () => {
+    const p = buildChatPrompt({ ...common, debriefs: [], history: [], question: 'when do you write debriefs?' });
+    expect(p.system).not.toMatch(promised);
+  });
+});

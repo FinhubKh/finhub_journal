@@ -181,6 +181,38 @@ export function zoneDraftFor(picked, inFlight, saved) {
   return picked === (inFlight ?? saved) ? null : picked;
 }
 
+const DAILY_CUTOFF_MINUTES = 6 * 60;
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** The zone's UTC offset in minutes at `now` (+420 for Asia/Phnom_Penh), read from Intl so DST and half-hour zones are right. */
+function utcOffsetMinutes(timeZone, now) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(now).map((p) => [p.type, p.value]),
+  );
+  const localAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second);
+  return Math.round((localAsUtc - Math.floor(now.getTime() / 1000) * 1000) / 60_000);
+}
+
+/**
+ * 'HH:MM' local time at which the daily debrief for a day arrives, the next morning or later. It is the later of 06:00
+ * local and 00:00 UTC of that day (the coach waits for the UTC day, which trades.date follows, to end; see
+ * enqueue_coach_debriefs): zones east of UTC+6 wait for UTC midnight (Phnom Penh 07:00, Tokyo 09:00), the rest get 06:00.
+ * Uses the zone's offset at `now`; an unknown or missing zone gives '06:00'.
+ */
+export function dailyArrivalTime(timeZone, now = new Date()) {
+  try {
+    if (!timeZone) return '06:00';
+    // UTC midnight is `offset` minutes into the local day when the offset is positive; for a zone west of UTC it is the
+    // evening before, which is always earlier than 06:00 on the day that matters.
+    const minutes = Math.max(DAILY_CUTOFF_MINUTES, utcOffsetMinutes(timeZone, now));
+    return `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+  } catch {
+    return '06:00';
+  }
+}
+
 export function detectTimezone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;

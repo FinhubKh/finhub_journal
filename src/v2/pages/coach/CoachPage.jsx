@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useAppData } from '../../../context/AppDataContext';
-import { chatErrorMessage, timezoneFallbackNote } from '../../../lib/coachView';
+import { chatErrorMessage, dailyArrivalTime, timezoneFallbackNote } from '../../../lib/coachView';
 import useMediaQuery from '../../shell/useMediaQuery';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -14,11 +14,11 @@ import './coach.css';
 const KINDS = [{ id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }];
 const TABS = [{ id: 'debriefs', label: 'Debriefs' }, { id: 'chat', label: 'Chat' }];
 
-function CoachOff({ onEnable, busy }) {
+function CoachOff({ onEnable, busy, arrivalTime }) {
   return (
     <GlassCard className="co-off" title="Your AI coach (beta)">
       <p>
-        Turn it on and your coach writes a short debrief the morning after each day you trade, plus a
+        Turn it on and your coach writes a short debrief at {arrivalTime} the day after each day you trade, plus a
         weekly review on Saturday: what went well, your main mistake, and one thing to focus on next.
         You can also ask it anything about your trades.
       </p>
@@ -38,6 +38,9 @@ export default function CoachPage() {
   const [enableError, setEnableError] = useState('');
   const [notice, setNotice] = useState('');
   const wide = useMediaQuery('(min-width: 1024px)');
+  const zone = settings?.timezone;
+  // When the daily debrief arrives in the trader's zone (07:00 in Phnom Penh, 09:00 in Tokyo, ...), for the copy below.
+  const arrivalTime = useMemo(() => dailyArrivalTime(zone), [zone]);
   const accountId = viewMode === 'account' ? activeAccountId : null;
 
   // A thread belongs to one account: ignore it (instead of resetting it) when the account changes.
@@ -75,7 +78,7 @@ export default function CoachPage() {
   if (!settings.enabled) {
     return (
       <div className="co-page">
-        <CoachOff onEnable={turnOn} busy={enabling} />
+        <CoachOff onEnable={turnOn} busy={enabling} arrivalTime={arrivalTime} />
         {enableError ? <p className="co-error" role="alert">{enableError}</p> : null}
       </div>
     );
@@ -100,7 +103,7 @@ export default function CoachPage() {
     );
   }
 
-  const feed = <DebriefFeed key={`${accountId}:${kind}`} accountId={accountId} kind={kind} onAsk={askAbout} />;
+  const feed = <DebriefFeed key={`${accountId}:${kind}`} accountId={accountId} kind={kind} onAsk={askAbout} timeZone={zone} />;
   const chat = (
     <CoachChat
       accountId={accountId}
@@ -116,7 +119,7 @@ export default function CoachPage() {
     <div className={`co-page${wide ? ' co-page--wide' : ''}`}>
       <header className="co-head">
         <p className="co-head__sub">
-          {activeAccount?.name ? `${activeAccount.name}: a` : 'A'} debrief the morning after you trade, a weekly one on Saturday.
+          {activeAccount?.name ? `${activeAccount.name}: a` : 'A'} debrief at {arrivalTime} the day after you trade, a weekly one on Saturday.
         </p>
         {wide || tab === 'debriefs' ? <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} /> : null}
       </header>

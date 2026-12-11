@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { chatErrorMessage, DEFAULT_TIMEZONE, timezoneFallbackNote, timezoneOptions, zoneDraftFor } from '../../../lib/coachView';
+import {
+  chatErrorMessage, dailyArrivalTime, DEFAULT_TIMEZONE, timezoneFallbackNote, timezoneOptions, zoneDraftFor,
+} from '../../../lib/coachView';
 import { useCoachSettings } from '../coach/useCoachSettings';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -32,6 +34,9 @@ export default function CoachSettingsCard() {
   const tzHintId = useId();
   const savedZone = settings?.timezone;
   const zones = useMemo(() => timezoneOptions(savedZone), [savedZone]);
+  // The hint follows the zone on screen (the one being picked, else the saved one).
+  const shownZone = zoneDraft ?? savedZone;
+  const arrival = useMemo(() => dailyArrivalTime(shownZone), [shownZone]);
 
   const run = useCallback((action) => {
     const job = queue.current.then(async () => {
@@ -99,13 +104,13 @@ export default function CoachSettingsCard() {
           <div className="st-row">
             <div className="st-row__text">
               <p className="st-row__title" id={tzId}>Timezone</p>
-              <p className="st-row__sub" id={tzHintId}>Daily debriefs arrive at 06:00 here, weekly ones on Saturday at 08:00.</p>
+              <p className="st-row__sub" id={tzHintId}>Daily debriefs arrive at {arrival} here, weekly ones on Saturday at 08:00.</p>
             </div>
             <Select
               aria-labelledby={tzId}
               aria-describedby={tzHintId}
               options={zones}
-              value={zoneDraft ?? savedZone}
+              value={shownZone}
               onChange={(e) => setZoneDraft(zoneDraftFor(e.target.value, savingZone.current, savedZone))}
               onBlur={() => { if (zoneDraft !== null) saveZone(zoneDraft); }}
             />
