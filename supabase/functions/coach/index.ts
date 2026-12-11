@@ -2,7 +2,7 @@
 // FinhubKH Journal — coach Edge Function (AI Coach)
 // Logic: ../_shared/coach/*.js (unit tested in Vitest). This file wires the platform in.
 //   POST /coach/run       pg_cron, x-sync-secret = COACH_SYNC_SECRET: write one queued debrief
-//   POST /coach/generate  user JWT: write one of the user's pending debriefs now
+//   POST /coach/generate  user JWT, coach on: write one of the user's pending debriefs now, answer with the stored row
 //   POST /coach/chat      user JWT: one coach chat turn
 //   GET  /coach/chat      user JWT: a chat thread (?accountId=&debriefId=)
 // Secrets: COACH_ENABLED ('true' to run), COACH_SYNC_SECRET, SEALION_API_KEY, optional
@@ -56,15 +56,21 @@ async function embed(text: string): Promise<number[] | null> {
   }
 }
 
-/** Journal note search; [] on any failure (the coach still works from stats and trades). */
-async function searchNotes(userId: string, accountId: string, query: string, to: string | null = null): Promise<any[]> {
+/** Journal note search, optionally limited to note dates in [from, to]; [] on any failure (the coach still works from stats and trades). */
+async function searchNotes(
+  userId: string,
+  accountId: string,
+  query: string,
+  from: string | null = null,
+  to: string | null = null,
+): Promise<any[]> {
   const embedding = await embed(query);
   if (!embedding) return [];
   const { data, error } = await db.rpc('coach_match_journal_embeddings', {
     p_user_id: userId,
     p_account_id: accountId,
     p_query_embedding: embedding,
-    p_from: null,
+    p_from: from,
     p_to: to,
     p_match_count: 6,
   });
@@ -93,11 +99,14 @@ async function latestDebrief(userId: string, accountId: string, kind: 'daily' | 
 const deps: any = {
   enabled: Deno.env.get('COACH_ENABLED') === 'true',
   syncSecret: Deno.env.get('COACH_SYNC_SECRET') ?? '',
+  // requireUser throws a 401 Response on purpose; that is "not signed in". Anything else is a real
+  // failure and is rethrown (a 500), so the web app does not sign the user out over an outage.
   getUser: async (req: Request) => {
     try {
       return await requireUser(req);
-    } catch {
-      return null;
+    } catch (err) {
+      if (err instanceof Response) return null;
+      throw err;
     }
   },
   db: {
@@ -107,9 +116,14 @@ const deps: any = {
     getDebrief: async (id: string) =>
       must(await db.from('coach_debriefs').select(DEBRIEF_COLUMNS).eq('id', id).maybeSingle()),
     // Lease guard: a worker whose row was reclaimed must not overwrite the newer result.
-    saveDebrief: async (row: any, update: Record<string, unknown>) => {
-      must(await db.from('coach_debriefs').update(update)
-        .eq('id', row.id).eq('status', 'running').eq('claimed_at', row.claimed_at));
+    // Resolves to whether a row was updated; false means the lease was lost and the result dropped.
+    saveDebrief: async (row: any, update: Record<string, unknown>): Promise<boolean> => {
+      const updated = must(await db.from('coach_debriefs').update(update)
+        .eq('id', row.id).eq('status', 'running').eq('claimed_at', row.claimed_at)
+        .select('id'));
+      const saved = Array.isArray(updated) && updated.length > 0;
+      if (!saved) console.warn('coach: lease lost', { debrief: row.id });
+      return saved;
     },
     getAccount: async (id: string) =>
       must(await db.from('trading_accounts').select('id,user_id').eq('id', id).maybeSingle()),
@@ -128,7 +142,7 @@ const deps: any = {
       );
       return prev?.content?.focus_next ?? null;
     },
-    searchNotes: (query: string) => searchNotes(row.user_id, row.account_id, query, row.period_end),
+    searchNotes: (query: string) => searchNotes(row.user_id, row.account_id, query, row.period_start, row.period_end),
     llm,
     language: settings.language,
     timeZone: settings.timezone,
