@@ -1,0 +1,12 @@
+/* Unread-debrief dot on the Coach nav item (Dock and Sidebar). */
+.v2-navdot-host { position: relative; }
+.v2-navdot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--well);
+}

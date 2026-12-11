@@ -1,5 +1,6 @@
 import {
   LuBookOpen,
+  LuBot,
   LuCalendarDays,
   LuChartLine,
   LuFlaskConical,
@@ -17,6 +18,7 @@ const NAV_ICONS = {
   overview: LuLayoutDashboard,
   log: LuNotebookPen,
   'journal-book': LuBookOpen,
+  coach: LuBot,
   calendar: LuCalendarDays,
   news: LuNewspaper,
   macro: LuLandmark,

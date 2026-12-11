@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'journal-book', 'calendar', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'coach', 'calendar', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(12);
+    expect(ALL_NAV).toHaveLength(13);
   });
 
   it('points every item at a defined dashboard route', () => {
@@ -53,7 +53,7 @@ describe('nav items', () => {
   it('marks the same routes as fill-height as classic DashboardPage does', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'backtests/*', 'calendar', 'chart', 'checklist', 'compound', 'economic-calendar/:eventId',
+      'backtests/*', 'calendar', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
       'journal-book', 'log', 'overview',
       'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare',
     ]);
@@ -78,6 +78,8 @@ describe('navItemForPath', () => {
     expect(navItemForPath('/v2/dashboard/log')?.id).toBe('log');
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
     expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
+    expect(navItemForPath('/v2/dashboard/coach')?.id).toBe('coach');
+    expect(topbarTitleForPath('/v2/dashboard/coach')).toBe('Coach');
   });
 
   it('matches nested paths to their parent item', () => {

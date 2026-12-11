@@ -3,17 +3,20 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { LuPanelLeftOpen } from 'react-icons/lu';
 import { PRIMARY_NAV, TRAILING_NAV, navItemForPath } from './nav';
 import { NavIcon } from './navIcons';
+import { useCoachUnread } from './useCoachUnread';
+import './coachDot.css';
 
-function DockLink({ item }) {
+function DockLink({ item, dot = false }) {
   return (
     <NavLink
       to={item.path}
-      aria-label={item.label}
+      aria-label={dot ? `${item.label} (new debrief)` : item.label}
       title={item.label}
-      className={({ isActive }) => `v2-dock__item${isActive ? ' is-active' : ''}`}
+      className={({ isActive }) => `v2-dock__item v2-navdot-host${isActive ? ' is-active' : ''}`}
     >
       <NavIcon id={item.id} />
       <span className="v2-dock__label">{item.label}</span>
+      {dot ? <span className="v2-navdot" aria-hidden="true" /> : null}
     </NavLink>
   );
 }
@@ -21,6 +24,7 @@ function DockLink({ item }) {
 /** Floating icon dock. `onUnfold` is passed only on desktop, where the sidebar can come back. */
 export default function Dock({ onUnfold }) {
   const { pathname } = useLocation();
+  const coachUnread = useCoachUnread();
   const activeId = navItemForPath(pathname)?.id ?? null;
   const dockRef = useRef(null);
   const [indicator, setIndicator] = useState(null);
@@ -50,7 +54,7 @@ export default function Dock({ onUnfold }) {
           aria-hidden="true"
         />
       ) : null}
-      {PRIMARY_NAV.map((item) => <DockLink key={item.id} item={item} />)}
+      {PRIMARY_NAV.map((item) => <DockLink key={item.id} item={item} dot={item.id === 'coach' && coachUnread} />)}
       <span className="v2-dock__sep" aria-hidden="true" />
       {TRAILING_NAV.map((item) => <DockLink key={item.id} item={item} />)}
       {onUnfold ? (
