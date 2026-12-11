@@ -11,6 +11,12 @@ const DEFAULT_SETTINGS = { language: 'en', timezone: 'Asia/Phnom_Penh' };
 
 const notFound = { status: 404, body: { error: 'not_found' } };
 const unauthorized = { status: 401, body: { error: 'Unauthorized' } };
+const badRequest = { status: 400, body: { error: 'bad_request' } };
+const coachOff = { status: 403, body: { error: 'coach_off' } };
+
+// Ids end up in database filters, so anything that is not a plain UUID is refused up front.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (value) => typeof value === 'string' && UUID_RE.test(value);
 
 async function readJson(req) {
   try {
@@ -27,7 +33,7 @@ async function settingsFor(deps, userId) {
 async function runOne(row, deps) {
   const settings = await settingsFor(deps, row.user_id);
   const update = await generateDebrief(row, deps.makeGenerateDeps(row, settings), deps.now ? deps.now() : new Date());
-  await deps.db.saveDebrief(row.id, update);
+  await deps.db.saveDebrief(row, update); // takes the row so the database layer can check the claim is still ours
   return { ...row, ...update };
 }
 
@@ -53,6 +59,7 @@ export async function handleCoachRequest(req, deps) {
   if (route === 'generate' && req.method === 'POST') {
     const { debriefId } = await readJson(req);
     if (!debriefId) return { status: 400, body: { error: 'debriefId_required' } };
+    if (!isUuid(debriefId)) return badRequest;
     const claimed = await deps.db.claimOne(debriefId, user.id);
     if (claimed) return { status: 200, body: { debrief: await runOne(claimed, deps) } };
     const existing = await deps.db.getDebrief(debriefId);
@@ -61,11 +68,13 @@ export async function handleCoachRequest(req, deps) {
   }
 
   if (route === 'chat') {
+    if (req.method !== 'GET' && req.method !== 'POST') return notFound;
     const isPost = req.method === 'POST';
     const body = isPost ? await readJson(req) : {};
     const accountId = isPost ? body.accountId : url.searchParams.get('accountId');
     const debriefId = (isPost ? body.debriefId : url.searchParams.get('debriefId')) || null;
     if (!accountId) return { status: 400, body: { error: 'accountId_required' } };
+    if (!isUuid(accountId) || (debriefId !== null && !isUuid(debriefId))) return badRequest;
     const account = await deps.db.getAccount(accountId);
     if (!account || account.user_id !== user.id) return notFound;
     let threadDebrief = null;
@@ -73,11 +82,12 @@ export async function handleCoachRequest(req, deps) {
       threadDebrief = await deps.db.getDebrief(debriefId);
       if (!threadDebrief || threadDebrief.user_id !== user.id || threadDebrief.account_id !== accountId) return notFound;
     }
+    const settings = await settingsFor(deps, user.id);
+    if (settings.enabled !== true) return coachOff;
 
     if (!isPost) {
       return { status: 200, body: { messages: await deps.db.listThread(user.id, accountId, debriefId, THREAD_LIMIT) } };
     }
-    const settings = await settingsFor(deps, user.id);
     const answer = deps.answerChat || defaultAnswerChat;
     return answer(
       { message: body.message, language: settings.language, threadDebrief },

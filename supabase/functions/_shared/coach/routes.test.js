@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleCoachRequest } from './routes.js';
 
 const BASE = 'https://x.supabase.co/functions/v1/coach';
-const USER = { id: 'u1' };
+const id = (hex) => `00000000-0000-4000-8000-${hex.padStart(12, '0')}`;
+const U1 = id('1');
+const A1 = id('a1');
+const A2 = id('a2');
+const A3 = id('a3');
+const D1 = id('d1');
+const D9 = id('d9');
+const USER = { id: U1 };
 
 function req(path, { method = 'POST', body, headers = {} } = {}) {
   return new Request(`${BASE}/${path}`, {
@@ -12,14 +19,16 @@ function req(path, { method = 'POST', body, headers = {} } = {}) {
   });
 }
 
+const CLAIMED = { id: D1, user_id: U1, account_id: A1, kind: 'daily', period_start: '2026-12-10', period_end: '2026-12-10', attempts: 1 };
+
 function deps(over = {}) {
   const db = {
-    claimNext: vi.fn(async () => [{ id: 'd1', user_id: 'u1', account_id: 'a1', kind: 'daily', period_start: '2026-12-10', period_end: '2026-12-10', attempts: 1 }]),
+    claimNext: vi.fn(async () => [CLAIMED]),
     claimOne: vi.fn(async () => null),
     getDebrief: vi.fn(async () => null),
     saveDebrief: vi.fn(async () => {}),
-    getAccount: vi.fn(async (id) => (id === 'a1' ? { id: 'a1', user_id: 'u1' } : { id, user_id: 'someone-else' })),
-    getSettings: vi.fn(async () => ({ language: 'en', timezone: 'Asia/Phnom_Penh' })),
+    getAccount: vi.fn(async (accountId) => (accountId === A1 ? { id: A1, user_id: U1 } : { id: accountId, user_id: 'someone-else' })),
+    getSettings: vi.fn(async () => ({ enabled: true, language: 'en', timezone: 'Asia/Phnom_Penh' })),
     listThread: vi.fn(async () => [{ role: 'user', content: 'hi' }]),
     ...over.db,
   };
@@ -43,80 +52,220 @@ function deps(over = {}) {
 }
 
 const AUTH = { Authorization: 'Bearer good' };
+const RUN = { 'x-sync-secret': 's3cret' };
+const badRequest = { status: 400, body: { error: 'bad_request' } };
+const coachOff = { status: 403, body: { error: 'coach_off' } };
 
 describe('handleCoachRequest', () => {
-  it('returns 503 when the coach is switched off', async () => {
-    expect(await handleCoachRequest(req('run'), deps({ enabled: false }))).toEqual({ status: 503, body: { error: 'coach_disabled' } });
+  describe('kill switch', () => {
+    it('returns 503 on every route when the coach is switched off', async () => {
+      const off = { status: 503, body: { error: 'coach_disabled' } };
+      expect(await handleCoachRequest(req('run', { headers: RUN }), deps({ enabled: false }))).toEqual(off);
+      expect(await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), deps({ enabled: false }))).toEqual(off);
+      expect(await handleCoachRequest(req('chat', { body: { accountId: A1, message: 'hi' }, headers: AUTH }), deps({ enabled: false }))).toEqual(off);
+      expect(await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { headers: AUTH }), deps({ enabled: false }))).toEqual(off);
+    });
+
+    it('does not look anything up when it is off', async () => {
+      const d = deps({ enabled: false });
+      await handleCoachRequest(req('chat', { body: { accountId: A1, message: 'hi' }, headers: AUTH }), d);
+      expect(d.getUser).not.toHaveBeenCalled();
+      expect(d.db.getAccount).not.toHaveBeenCalled();
+      expect(d.answerChat).not.toHaveBeenCalled();
+    });
   });
 
-  it('run: refuses a wrong secret', async () => {
-    const d = deps();
-    const r = await handleCoachRequest(req('run', { headers: { 'x-sync-secret': 'nope' } }), d);
-    expect(r.status).toBe(401);
-    expect(d.db.claimNext).not.toHaveBeenCalled();
+  describe('run', () => {
+    it('refuses a wrong secret', async () => {
+      const d = deps();
+      const r = await handleCoachRequest(req('run', { headers: { 'x-sync-secret': 'nope' } }), d);
+      expect(r.status).toBe(401);
+      expect(d.db.claimNext).not.toHaveBeenCalled();
+    });
+
+    it('refuses everything when the server has no secret, even an empty header', async () => {
+      for (const syncSecret of ['', undefined]) {
+        const d = deps({ syncSecret });
+        expect((await handleCoachRequest(req('run', { headers: { 'x-sync-secret': '' } }), d)).status).toBe(401);
+        expect((await handleCoachRequest(req('run'), d)).status).toBe(401);
+        expect(d.db.claimNext).not.toHaveBeenCalled();
+      }
+    });
+
+    it('claims one row, writes it and saves the update against that row', async () => {
+      const d = deps();
+      const r = await handleCoachRequest(req('run', { headers: RUN }), d);
+      expect(r.status).toBe(200);
+      expect(d.db.claimNext).toHaveBeenCalledWith(1);
+      expect(d.db.saveDebrief).toHaveBeenCalledTimes(1);
+      const [savedRow, update] = d.db.saveDebrief.mock.calls[0];
+      expect(savedRow).toBe(CLAIMED);
+      expect(update.status).toBe('failed');
+      expect(r.body.results).toEqual([{ id: D1, status: 'failed' }]); // no trades → failed
+    });
+
+    it('reaches the model and saves a ready debrief', async () => {
+      const trades = [
+        { id: 'uuid-1', date: '2026-12-10', close_time: '2026-12-10T21:40:00Z', symbol: 'XAUUSD', result: 'loss', r_value: -1, pnl_usd: -50 },
+        { id: 'uuid-2', date: '2026-12-10', close_time: '2026-12-10T14:00:00Z', symbol: 'XAUUSD', result: 'win', r_value: 2, pnl_usd: 100 },
+      ];
+      const content = JSON.stringify({
+        headline: 'Late gold trade cost you',
+        explanation: 'Positive day, one late loss.',
+        went_well: ['London win'],
+        main_mistake: 'The 21:40 XAUUSD loss came after your cut-off',
+        followed_last_focus: 'n/a',
+        focus_next: 'No trades after 21:00',
+        trade_refs: ['T1'],
+      });
+      const llm = vi.fn(async () => ({ status: 200, content, usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+      const d = deps({
+        now: () => new Date('2026-12-11T00:00:00Z'),
+        makeGenerateDeps: vi.fn(() => ({
+          loadTrades: async (from) => (from === '2026-12-10' ? trades : []),
+          loadPreviousFocus: async () => null,
+          searchNotes: async () => [],
+          llm,
+          language: 'en',
+          model: 'm',
+          timeZone: 'UTC',
+        })),
+      });
+      const r = await handleCoachRequest(req('run', { headers: RUN }), d);
+      expect(r.body.results).toEqual([{ id: D1, status: 'ready' }]);
+      expect(llm).toHaveBeenCalledTimes(1);
+      expect(d.makeGenerateDeps).toHaveBeenCalledWith(CLAIMED, expect.objectContaining({ timezone: 'Asia/Phnom_Penh' }));
+      const [savedRow, update] = d.db.saveDebrief.mock.calls[0];
+      expect(savedRow).toBe(CLAIMED);
+      expect(update.status).toBe('ready');
+      expect(update.content.trade_ids).toEqual(['uuid-1']);
+      expect(update.updated_at).toBe('2026-12-11T00:00:00.000Z');
+    });
+
+    it('does nothing when there is nothing to claim', async () => {
+      const d = deps({ db: { claimNext: vi.fn(async () => []) } });
+      const r = await handleCoachRequest(req('run', { headers: RUN }), d);
+      expect(r).toEqual({ status: 200, body: { processed: 0, results: [] } });
+      expect(d.db.saveDebrief).not.toHaveBeenCalled();
+    });
   });
 
-  it('run: claims one row, writes it and saves the update', async () => {
-    const d = deps();
-    const r = await handleCoachRequest(req('run', { headers: { 'x-sync-secret': 's3cret' } }), d);
-    expect(r.status).toBe(200);
-    expect(d.db.claimNext).toHaveBeenCalledWith(1);
-    expect(d.db.saveDebrief).toHaveBeenCalledTimes(1);
-    expect(d.db.saveDebrief.mock.calls[0][0]).toBe('d1');
-    expect(r.body.results).toEqual([{ id: 'd1', status: 'failed' }]); // no trades → failed
+  describe('generate', () => {
+    it('needs a signed-in user', async () => {
+      expect((await handleCoachRequest(req('generate', { body: { debriefId: D1 } }), deps())).status).toBe(401);
+    });
+
+    it('needs a debriefId, and it must be a UUID', async () => {
+      const d = deps();
+      expect((await handleCoachRequest(req('generate', { body: {}, headers: AUTH }), d)).status).toBe(400);
+      expect(await handleCoachRequest(req('generate', { body: { debriefId: 'd1' }, headers: AUTH }), d)).toEqual(badRequest);
+      expect(await handleCoachRequest(req('generate', { body: { debriefId: { $ne: null } }, headers: AUTH }), d)).toEqual(badRequest);
+      expect(await handleCoachRequest(req('generate', { body: { debriefId: `${D1}&user_id=neq.x` }, headers: AUTH }), d)).toEqual(badRequest);
+      expect(d.db.claimOne).not.toHaveBeenCalled();
+      expect(d.db.getDebrief).not.toHaveBeenCalled();
+    });
+
+    it("404 for someone else's debrief", async () => {
+      const d = deps({ db: { getDebrief: vi.fn(async () => ({ id: D1, user_id: 'other' })) } });
+      const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
+      expect(r.status).toBe(404);
+    });
+
+    it('returns the row as is when it cannot be claimed (already ready or running)', async () => {
+      const row = { id: D1, user_id: U1, status: 'ready' };
+      const d = deps({ db: { getDebrief: vi.fn(async () => row) } });
+      const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
+      expect(r).toEqual({ status: 200, body: { debrief: row } });
+    });
+
+    it('writes a claimed row and returns the merged result', async () => {
+      const d = deps({ db: { claimOne: vi.fn(async () => CLAIMED) } });
+      const r = await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), d);
+      expect(d.db.claimOne).toHaveBeenCalledWith(D1, U1);
+      expect(r.status).toBe(200);
+      expect(r.body.debrief.id).toBe(D1);
+      expect(r.body.debrief.status).toBe('failed');
+      expect(d.db.saveDebrief.mock.calls[0][0]).toBe(CLAIMED);
+    });
   });
 
-  it('generate: needs a signed-in user', async () => {
-    expect((await handleCoachRequest(req('generate', { body: { debriefId: 'd1' } }), deps())).status).toBe(401);
-  });
+  describe('chat', () => {
+    it('needs a signed-in user', async () => {
+      expect((await handleCoachRequest(req('chat', { body: { accountId: A1, message: 'hi' } }), deps())).status).toBe(401);
+    });
 
-  it("generate: 404 for someone else's debrief", async () => {
-    const d = deps({ db: { getDebrief: vi.fn(async () => ({ id: 'd1', user_id: 'other' })) } });
-    const r = await handleCoachRequest(req('generate', { body: { debriefId: 'd1' }, headers: AUTH }), d);
-    expect(r.status).toBe(404);
-  });
+    it('needs an accountId, and ids must be UUIDs', async () => {
+      const d = deps();
+      expect((await handleCoachRequest(req('chat', { body: { message: 'hi' }, headers: AUTH }), d)).status).toBe(400);
+      expect(await handleCoachRequest(req('chat', { body: { accountId: 'a1', message: 'hi' }, headers: AUTH }), d)).toEqual(badRequest);
+      expect(await handleCoachRequest(req('chat', { body: { accountId: A1, debriefId: 'd1', message: 'hi' }, headers: AUTH }), d)).toEqual(badRequest);
+      expect(await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}.x`, { headers: AUTH }), d)).toEqual(badRequest);
+      expect(await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}&debriefId=*`, { headers: AUTH }), d)).toEqual(badRequest);
+      expect(d.db.getAccount).not.toHaveBeenCalled();
+      expect(d.db.getDebrief).not.toHaveBeenCalled();
+    });
 
-  it('generate: returns the row as is when it cannot be claimed (already ready or running)', async () => {
-    const row = { id: 'd1', user_id: 'u1', status: 'ready' };
-    const d = deps({ db: { getDebrief: vi.fn(async () => row) } });
-    const r = await handleCoachRequest(req('generate', { body: { debriefId: 'd1' }, headers: AUTH }), d);
-    expect(r).toEqual({ status: 200, body: { debrief: row } });
-  });
+    it('answers only GET and POST', async () => {
+      for (const method of ['DELETE', 'PUT', 'PATCH']) {
+        const d = deps();
+        const r = await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { method, headers: AUTH }), d);
+        expect(r.status).toBe(404);
+        expect(d.db.getAccount).not.toHaveBeenCalled();
+      }
+    });
 
-  it('generate: writes a claimed row and returns the merged result', async () => {
-    const claimed = { id: 'd1', user_id: 'u1', account_id: 'a1', kind: 'daily', period_start: '2026-12-10', period_end: '2026-12-10', attempts: 1 };
-    const d = deps({ db: { claimOne: vi.fn(async () => claimed) } });
-    const r = await handleCoachRequest(req('generate', { body: { debriefId: 'd1' }, headers: AUTH }), d);
-    expect(d.db.claimOne).toHaveBeenCalledWith('d1', 'u1');
-    expect(r.status).toBe(200);
-    expect(r.body.debrief.id).toBe('d1');
-    expect(r.body.debrief.status).toBe('failed');
-  });
+    it("404 for someone else's account", async () => {
+      const r = await handleCoachRequest(req('chat', { body: { accountId: A2, message: 'hi' }, headers: AUTH }), deps());
+      expect(r.status).toBe(404);
+    });
 
-  it("chat: 404 for someone else's account", async () => {
-    const r = await handleCoachRequest(req('chat', { body: { accountId: 'a2', message: 'hi' }, headers: AUTH }), deps());
-    expect(r.status).toBe(404);
-  });
+    it('404 for a debrief thread on another account', async () => {
+      const d = deps({ db: { getDebrief: vi.fn(async () => ({ id: D9, user_id: U1, account_id: A3 })) } });
+      const r = await handleCoachRequest(req('chat', { body: { accountId: A1, debriefId: D9, message: 'hi' }, headers: AUTH }), d);
+      expect(r.status).toBe(404);
+    });
 
-  it('chat: 404 for a debrief thread on another account', async () => {
-    const d = deps({ db: { getDebrief: vi.fn(async () => ({ id: 'd9', user_id: 'u1', account_id: 'a3' })) } });
-    const r = await handleCoachRequest(req('chat', { body: { accountId: 'a1', debriefId: 'd9', message: 'hi' }, headers: AUTH }), d);
-    expect(r.status).toBe(404);
-  });
+    it("404 for another user's debrief thread", async () => {
+      const d = deps({ db: { getDebrief: vi.fn(async () => ({ id: D9, user_id: 'other', account_id: A1 })) } });
+      const post = await handleCoachRequest(req('chat', { body: { accountId: A1, debriefId: D9, message: 'hi' }, headers: AUTH }), d);
+      expect(post.status).toBe(404);
+      const get = await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}&debriefId=${D9}`, { headers: AUTH }), d);
+      expect(get.status).toBe(404);
+      expect(d.answerChat).not.toHaveBeenCalled();
+      expect(d.db.listThread).not.toHaveBeenCalled();
+    });
 
-  it('chat POST: answers through answerChat with the thread debrief', async () => {
-    const debrief = { id: 'd1', user_id: 'u1', account_id: 'a1' };
-    const d = deps({ db: { getDebrief: vi.fn(async () => debrief) } });
-    const r = await handleCoachRequest(req('chat', { body: { accountId: 'a1', debriefId: 'd1', message: 'why?' }, headers: AUTH }), d);
-    expect(r).toEqual({ status: 200, body: { reply: 'yo' } });
-    expect(d.answerChat.mock.calls[0][0]).toEqual({ message: 'why?', language: 'en', threadDebrief: debrief });
-  });
+    it('403 coach_off while the user has the coach switched off, on GET and POST', async () => {
+      for (const settings of [{ enabled: false, language: 'en' }, { language: 'en' }, null]) {
+        const d = deps({ db: { getSettings: vi.fn(async () => settings) } });
+        expect(await handleCoachRequest(req('chat', { body: { accountId: A1, message: 'hi' }, headers: AUTH }), d)).toEqual(coachOff);
+        expect(await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { headers: AUTH }), d)).toEqual(coachOff);
+        expect(d.answerChat).not.toHaveBeenCalled();
+        expect(d.db.listThread).not.toHaveBeenCalled();
+      }
+    });
 
-  it('chat GET: lists the thread', async () => {
-    const d = deps();
-    const r = await handleCoachRequest(new Request(`${BASE}/chat?accountId=a1`, { headers: AUTH }), d);
-    expect(r).toEqual({ status: 200, body: { messages: [{ role: 'user', content: 'hi' }] } });
-    expect(d.db.listThread).toHaveBeenCalledWith('u1', 'a1', null, 50);
+    it('checks ownership before the switch, so a stranger learns nothing about the account', async () => {
+      const d = deps({ db: { getSettings: vi.fn(async () => ({ enabled: false })) } });
+      const r = await handleCoachRequest(req('chat', { body: { accountId: A2, message: 'hi' }, headers: AUTH }), d);
+      expect(r.status).toBe(404);
+    });
+
+    it('POST answers through answerChat with the thread debrief', async () => {
+      const debrief = { id: D1, user_id: U1, account_id: A1 };
+      const d = deps({ db: { getDebrief: vi.fn(async () => debrief) } });
+      const r = await handleCoachRequest(req('chat', { body: { accountId: A1, debriefId: D1, message: 'why?' }, headers: AUTH }), d);
+      expect(r).toEqual({ status: 200, body: { reply: 'yo' } });
+      expect(d.answerChat.mock.calls[0][0]).toEqual({ message: 'why?', language: 'en', threadDebrief: debrief });
+      expect(d.makeChatDeps).toHaveBeenCalledWith(USER, A1, D1, expect.objectContaining({ enabled: true }));
+    });
+
+    it('GET lists the thread', async () => {
+      const d = deps();
+      const r = await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { headers: AUTH }), d);
+      expect(r).toEqual({ status: 200, body: { messages: [{ role: 'user', content: 'hi' }] } });
+      expect(d.db.listThread).toHaveBeenCalledWith(U1, A1, null, 50);
+    });
   });
 
   it('unknown route: 404', async () => {
