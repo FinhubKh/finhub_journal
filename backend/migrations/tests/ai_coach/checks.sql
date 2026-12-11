@@ -198,6 +198,27 @@ begin
   raise notice 'ok 8b: timezone checked only on change';
 end $$;
 
+-- 8c. The web app saves a single changed field with a PostgREST upsert, which runs as
+--     insert (user_id, <the field>) ... on conflict (user_id) do update set <the same columns>.
+--     The before-insert trigger still sees the proposed row, whose other columns are their defaults, and
+--     must let it through; the update must leave the columns that were not sent as they are.
+do $$
+declare
+  u uuid := '00000000-0000-0000-0000-0000000000a2';
+begin
+  update public.coach_settings set enabled = true, language = 'en', timezone = 'Asia/Bangkok' where user_id = u;
+  insert into public.coach_settings (user_id, language) values (u, 'km')
+    on conflict (user_id) do update set user_id = excluded.user_id, language = excluded.language;
+  assert (select enabled and language = 'km' and timezone = 'Asia/Bangkok' from public.coach_settings where user_id = u),
+    'a one-field upsert changed a column it did not send';
+  insert into public.coach_settings (user_id, enabled) values (u, false)
+    on conflict (user_id) do update set user_id = excluded.user_id, enabled = excluded.enabled;
+  assert (select not enabled and language = 'km' and timezone = 'Asia/Bangkok' from public.coach_settings where user_id = u),
+    'a second one-field upsert changed a column it did not send';
+  update public.coach_settings set language = 'en', timezone = 'Asia/Phnom_Penh' where user_id = u;
+  raise notice 'ok 8c: one-field upserts touch only their column';
+end $$;
+
 -- 9. Privileges: queue functions are service-only; users may only read debriefs.
 do $$
 begin
