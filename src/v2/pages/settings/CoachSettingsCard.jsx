@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { chatErrorMessage, DEFAULT_TIMEZONE, timezoneFallbackNote, timezoneOptions } from '../../../lib/coachView';
+import { chatErrorMessage, DEFAULT_TIMEZONE, timezoneFallbackNote, timezoneOptions, zoneDraftFor } from '../../../lib/coachView';
 import { useCoachSettings } from '../coach/useCoachSettings';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -106,7 +106,7 @@ export default function CoachSettingsCard() {
               aria-describedby={tzHintId}
               options={zones}
               value={zoneDraft ?? savedZone}
-              onChange={(e) => setZoneDraft(e.target.value === savedZone ? null : e.target.value)}
+              onChange={(e) => setZoneDraft(zoneDraftFor(e.target.value, savingZone.current, savedZone))}
               onBlur={() => { if (zoneDraft !== null) saveZone(zoneDraft); }}
             />
           </div>

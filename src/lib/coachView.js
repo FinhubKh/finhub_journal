@@ -3,7 +3,13 @@
 export const COACH_SEEN_EVENT = 'coach:seen';
 /** Fired after the coach settings were saved (the sidebar dot re-checks: it shows only while the coach is on). */
 export const COACH_SETTINGS_EVENT = 'coach:settings';
+/**
+ * The chat limits below are enforced by the coach function (COACH_MAX_MESSAGE_CHARS and COACH_DAILY_MESSAGE_LIMIT in
+ * supabase/functions/_shared/coach/chat.js). They are repeated here, not imported, so the page does not bundle the
+ * worker's prompt and stats code; coachView.test.js fails if either value drifts.
+ */
 export const COACH_MAX_CHARS = 1000;
+export const COACH_DAILY_MESSAGE_LIMIT = 40;
 export const DEFAULT_TIMEZONE = 'Asia/Phnom_Penh';
 
 const TONES = { A: 'good', B: 'accent', C: 'warn', D: 'bad' };
@@ -32,6 +38,15 @@ export function isWorking(d) {
   return d.status === 'pending' || d.status === 'running' || d.status === 'stale';
 }
 
+/**
+ * The id of the newest debrief in a feed (`items[0]`) if the worker still owes it text, else null. A `stale` row
+ * that still has its old text counts: it is shown as ready (old text and an "updating" note) but is being rewritten.
+ */
+export function newestWorkingId(items) {
+  const top = items?.[0];
+  return top && isWorking(top) ? top.id : null;
+}
+
 const FINISHED = new Set(['ready', 'failed']);
 
 /**
@@ -50,12 +65,15 @@ export function isNotOlder(incoming, local) {
   return a >= b;
 }
 
-/** Tries a debrief gets in all: 3 from the worker, 3 from Retry (see claim_coach_debrief). */
-export const MAX_ATTEMPTS = 6;
+/**
+ * Tries a debrief gets in all: 3 from the worker, 3 from Retry (see claim_coach_debrief). Not the worker's own
+ * MAX_ATTEMPTS (3, in debrief.js); coachView.test.js checks this against the migration.
+ */
+export const MAX_TOTAL_ATTEMPTS = 6;
 
 /** Whether Retry can still do anything: the backend refuses `no_trades` and rows with all attempts used. */
 export function canRetry(d) {
-  return d.status === 'failed' && d.error !== 'no_trades' && (d.attempts ?? 0) < MAX_ATTEMPTS;
+  return d.status === 'failed' && d.error !== 'no_trades' && (d.attempts ?? 0) < MAX_TOTAL_ATTEMPTS;
 }
 
 /**
@@ -83,7 +101,7 @@ export function followedLabel(value) {
 // Codes the coach Edge Function answers with (supabase/functions/_shared/coach/routes.js, chat.js).
 // The client puts the code in `err.code`, and also in `err.message`, so each one needs a plain sentence here.
 const ERRORS = {
-  coach_daily_limit: "You've used today's 40 coach messages. Back tomorrow, bro.",
+  coach_daily_limit: `You've used today's ${COACH_DAILY_MESSAGE_LIMIT} coach messages. Back tomorrow, bro.`,
   coach_offline: 'Coach is offline, try again in a bit.',
   coach_disabled: 'Coach is switched off right now.',
   coach_off: 'Turn the coach on in Settings to chat.',
@@ -91,7 +109,7 @@ const ERRORS = {
   accountId_required: 'That request looked wrong. Reload the page and try again.',
   debriefId_required: 'That request looked wrong. Reload the page and try again.',
   message_required: 'Type a message first.',
-  message_too_long: 'Keep it under 1,000 characters.',
+  message_too_long: `Keep it under ${COACH_MAX_CHARS.toLocaleString('en-US')} characters.`,
   not_found: 'That account or debrief was not found.',
   internal_error: 'Coach hit a snag. Try again in a bit.',
   Unauthorized: 'Could not verify your session. Reload the page and try again.',
@@ -151,6 +169,16 @@ export function settingsToSave(settings, patch) {
   if (settings?.saved) return { ...patch };
   const { enabled, language, timezone } = settings || {};
   return { enabled, language, timezone, ...patch };
+}
+
+/**
+ * The zone draft after the trader picks `picked` in the timezone select: null (nothing to save) if it is already the
+ * zone in force, which is the one being saved right now (`inFlight`) if a save is running, else the saved one.
+ * Comparing with the saved zone alone would drop a pick of it while a different zone is still being saved,
+ * and that save would then win.
+ */
+export function zoneDraftFor(picked, inFlight, saved) {
+  return picked === (inFlight ?? saved) ? null : picked;
 }
 
 export function detectTimezone() {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { generateDebrief, getDebrief, listDebriefs } from '../../../api/coach';
-import { canRetry, chatErrorMessage, debriefView, isNotOlder, isWorking } from '../../../lib/coachView';
+import { canRetry, chatErrorMessage, isNotOlder, newestWorkingId } from '../../../lib/coachView';
 import { singleFlight } from '../../../lib/singleFlight';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -71,18 +71,21 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
     if (row) setItems((prev) => prev.map((d) => (d.id === row.id && isNotOlder(row, d) ? { ...d, ...row } : d)));
   }, []);
 
-  // Don't make the trader wait for the cron: write the newest debrief now if it is still queued.
-  const pendingTopId = items[0] && debriefView(items[0]) === 'working' ? items[0].id : null;
-  useEffect(() => {
-    if (!pendingTopId) return;
-    writeDebrief(pendingTopId).then(replace).catch(() => {});
-  }, [pendingTopId, replace]);
+  // The newest debrief may still be waiting for the worker: a first write (pending), or a rewrite of a day whose
+  // trades synced late (stale, which still shows its old text with an "updating" note).
+  const workingId = newestWorkingId(items);
 
-  // The worker may finish the newest debrief (a first write or a rewrite) while the page is open:
-  // look at that one row every 20s, not while the tab is hidden, and give up after 10 minutes.
-  const pollId = items[0] && isWorking(items[0]) ? items[0].id : null;
+  // Don't make the trader wait for the cron: write that debrief now. writeDebrief is shared (see above), and
+  // this runs again only when the newest row changes, so a rewrite that fails and stays stale is not re-sent.
   useEffect(() => {
-    if (!pollId) return undefined;
+    if (!workingId) return;
+    writeDebrief(workingId).then(replace).catch(() => {});
+  }, [workingId, replace]);
+
+  // The worker may finish it (a first write or a rewrite) while the page is open:
+  // look at that one row every 20s, not while the tab is hidden, and give up after 10 minutes.
+  useEffect(() => {
+    if (!workingId) return undefined;
     const startedAt = Date.now();
     const timer = setInterval(() => {
       if (Date.now() - startedAt >= POLL_LIMIT_MS) {
@@ -90,10 +93,10 @@ export default function DebriefFeed({ accountId, kind, onAsk }) {
         return;
       }
       if (document.hidden) return;
-      getDebrief(pollId).then(replace).catch(() => {});
+      getDebrief(workingId).then(replace).catch(() => {});
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [pollId, replace]);
+  }, [workingId, replace]);
 
   const retry = useCallback(async (debrief) => {
     const id = debrief.id;

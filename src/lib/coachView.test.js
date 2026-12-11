@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MESSAGE_CHARS as BACKEND_MAX_MESSAGE_CHARS } from '../../supabase/functions/_shared/coach/chat.js';
+import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
-  canRetry, chatErrorMessage, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen, DEFAULT_TIMEZONE, debriefView, detectTimezone,
-  enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone, isWorking, orderByIds, periodLabel,
-  saveWithZoneFallback, settingsToSave, timezoneFallbackNote, timezoneOptions,
+  canRetry, chatErrorMessage, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen,
+  DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
+  isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
+  timezoneFallbackNote, timezoneOptions, zoneDraftFor,
 } from './coachView.js';
 
+const migrationSource = () => readFileSync(fileURLToPath(new URL('../../backend/migrations/2026-12-11_ai_coach.sql', import.meta.url)), 'utf8');
 const sharedSource = (path) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/_shared/${path}`, import.meta.url)), 'utf8');
 
 describe('coachView', () => {
@@ -40,12 +44,77 @@ describe('coachView', () => {
     expect(['ready', 'failed'].map((status) => isWorking({ status }))).toEqual([false, false]);
   });
 
+  it('shows a failed no_trades row, which has no text left, as failed with nothing to retry', () => {
+    // The worker clears content and grade when a rewrite finds the day's trades gone.
+    const gone = { status: 'failed', error: 'no_trades', content: null, grade: null, attempts: 2 };
+    expect(debriefView(gone)).toBe('failed');
+    expect(isWorking(gone)).toBe(false);
+    expect(canRetry(gone)).toBe(false);
+  });
+
   it('allows Retry only while the backend would accept it', () => {
     expect(canRetry({ status: 'failed', error: 'ai_unavailable', attempts: 3 })).toBe(true);
     expect(canRetry({ status: 'failed', error: 'internal' })).toBe(true); // attempts not loaded
     expect(canRetry({ status: 'failed', error: 'no_trades', attempts: 1 })).toBe(false);
-    expect(canRetry({ status: 'failed', error: 'internal', attempts: 6 })).toBe(false);
+    expect(canRetry({ status: 'failed', error: 'internal', attempts: MAX_TOTAL_ATTEMPTS })).toBe(false);
+    expect(canRetry({ status: 'failed', error: 'internal', attempts: MAX_TOTAL_ATTEMPTS - 1 })).toBe(true);
     expect(canRetry({ status: 'ready', error: null, attempts: 1 })).toBe(false);
+  });
+
+  describe('values the backend also holds', () => {
+    it('states the daily chat limit from one constant, equal to the backend\'s', () => {
+      expect(COACH_DAILY_MESSAGE_LIMIT).toBe(BACKEND_DAILY_MESSAGE_LIMIT);
+      expect(chatErrorMessage({ code: 'coach_daily_limit' })).toContain(`${COACH_DAILY_MESSAGE_LIMIT} coach messages`);
+    });
+
+    it('states the message length limit from one constant, equal to the backend\'s', () => {
+      expect(COACH_MAX_CHARS).toBe(BACKEND_MAX_MESSAGE_CHARS);
+      expect(chatErrorMessage({ code: 'message_too_long' })).toBe(`Keep it under ${COACH_MAX_CHARS.toLocaleString('en-US')} characters.`);
+    });
+
+    it('stops Retry at the attempt count the database enforces (3 from the worker, 3 from Retry)', () => {
+      const bound = migrationSource().match(/q\.attempts < (\d+)\s+and q\.error is distinct from 'no_trades'/);
+      expect(bound, 'claim_coach_debrief no longer has the Retry bound this test reads').not.toBeNull();
+      expect(MAX_TOTAL_ATTEMPTS).toBe(Number(bound[1]));
+      expect(MAX_TOTAL_ATTEMPTS).toBe(2 * WORKER_MAX_ATTEMPTS);
+    });
+  });
+
+  describe('newestWorkingId', () => {
+    const base = { content: null };
+    it('is the id of the newest row while the worker still owes it text', () => {
+      expect(newestWorkingId([{ ...base, id: 'a', status: 'pending' }, { ...base, id: 'b', status: 'ready' }])).toBe('a');
+      expect(newestWorkingId([{ ...base, id: 'a', status: 'running' }])).toBe('a');
+    });
+
+    it('counts a stale row that still has its old text: the rewrite is owed too', () => {
+      const stale = { id: 's', status: 'stale', content: { headline: 'old' } };
+      expect(debriefView(stale)).toBe('ready'); // so the card keeps showing the old text, with its "updating" note
+      expect(newestWorkingId([stale])).toBe('s');
+    });
+
+    it('is null for a finished newest row, however old rows below it look, and for no rows', () => {
+      expect(newestWorkingId([{ ...base, id: 'a', status: 'ready', content: { headline: 'h' } }, { ...base, id: 'b', status: 'pending' }])).toBeNull();
+      expect(newestWorkingId([{ ...base, id: 'a', status: 'failed' }])).toBeNull();
+      expect(newestWorkingId([])).toBeNull();
+      expect(newestWorkingId(undefined)).toBeNull();
+    });
+  });
+
+  describe('zoneDraftFor', () => {
+    it('drops the draft when the picked zone is the saved one and nothing else is being saved', () => {
+      expect(zoneDraftFor('Asia/Tokyo', null, 'Asia/Tokyo')).toBeNull();
+      expect(zoneDraftFor('Asia/Bangkok', null, 'Asia/Tokyo')).toBe('Asia/Bangkok');
+    });
+
+    it('keeps the draft when the saved zone is picked back while another zone is being saved, so the save back is queued', () => {
+      expect(zoneDraftFor('Asia/Tokyo', 'Asia/Bangkok', 'Asia/Tokyo')).toBe('Asia/Tokyo');
+    });
+
+    it('compares with the zone being saved: picking that one needs no further save', () => {
+      expect(zoneDraftFor('Asia/Bangkok', 'Asia/Bangkok', 'Asia/Tokyo')).toBeNull();
+      expect(zoneDraftFor('UTC', 'Asia/Bangkok', 'Asia/Tokyo')).toBe('UTC');
+    });
   });
 
   it('counts a card as seen when half of it, or half the screen, is showing', () => {
