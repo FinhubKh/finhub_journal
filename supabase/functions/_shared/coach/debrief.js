@@ -1,6 +1,7 @@
 /**
  * Writes one claimed coach_debriefs row and returns the column update (spec: "Debrief generation",
  * "Status transitions"). The claim (SQL) already set status='running' and attempts += 1.
+ * The update never carries `updated_at`: the coach_debriefs_before_update trigger stamps it from the database clock.
  */
 import { addDaysIso } from './dates.js';
 import { computeGrade } from './grade.js';
@@ -17,7 +18,7 @@ export const BASELINE_DAYS = 30;
  * 'no_trades', 'ai_unavailable', 'invalid_reply' or 'internal'. Details go to the log, never the row.
  */
 export function failureUpdate(row, code, now = new Date()) {
-  const base = { error: String(code || 'internal').slice(0, 500), claimed_at: null, updated_at: now.toISOString() };
+  const base = { error: String(code || 'internal').slice(0, 500), claimed_at: null };
   const isRewrite = Boolean(row.content);
   if (row.attempts < MAX_ATTEMPTS) {
     const minutes = BACKOFF_MINUTES[Math.max(0, Math.min(row.attempts, BACKOFF_MINUTES.length) - 1)];
@@ -55,7 +56,7 @@ export async function generateDebrief(row, deps, now = new Date()) {
   try {
     const trades = await deps.loadTrades(row.period_start, row.period_end);
     if (!trades.length) {
-      return { status: 'failed', error: 'no_trades', claimed_at: null, updated_at: now.toISOString() };
+      return { status: 'failed', error: 'no_trades', claimed_at: null };
     }
     const baselineTrades = await deps.loadTrades(addDaysIso(row.period_start, -BASELINE_DAYS), addDaysIso(row.period_start, -1));
     const stats = buildPerformanceSummary(trades, { from_date: row.period_start, to_date: row.period_end });
@@ -119,7 +120,6 @@ export async function generateDebrief(row, deps, now = new Date()) {
       claimed_at: null,
       regenerations: isRewrite ? (row.regenerations || 0) + 1 : row.regenerations || 0,
       seen_at: isRewrite ? null : row.seen_at,
-      updated_at: now.toISOString(),
     };
   } catch (err) {
     console.error('coach debrief: unexpected error', { debrief: row.id, error: err?.message || String(err) });

@@ -153,7 +153,7 @@ describe('handleCoachRequest', () => {
       expect(savedRow).toBe(CLAIMED);
       expect(update.status).toBe('ready');
       expect(update.content.trade_ids).toEqual(['uuid-1']);
-      expect(update.updated_at).toBe('2026-12-11T00:00:00.000Z');
+      expect(update).not.toHaveProperty('updated_at'); // the database stamps it (coach_debriefs_before_update)
     });
 
     it('does nothing when there is nothing to claim', async () => {

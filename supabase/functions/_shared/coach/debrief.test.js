@@ -68,6 +68,16 @@ describe('generateDebrief', () => {
     expect(d.searchNotes).not.toHaveBeenCalled(); // daily
   });
 
+  it('leaves updated_at to the database, whichever way the attempt ends', async () => {
+    // The worker's clock must not stamp rows: the database trigger does, so the Retry gate and the web app agree on it.
+    const ready = await generateDebrief(row(), deps(), NOW);
+    const noTrades = await generateDebrief(row(), deps({ loadTrades: vi.fn(async () => []) }), NOW);
+    const thrown = await generateDebrief(row(), deps({ loadTrades: vi.fn(async () => { throw new Error('db down'); }) }), NOW);
+    const aiDown = await generateDebrief(row(), deps({ llm: vi.fn(async () => ({ status: 503, content: null })) }), NOW);
+    expect([ready.status, noTrades.status, thrown.status, aiDown.status]).toEqual(['ready', 'failed', 'pending', 'pending']);
+    for (const update of [ready, noTrades, thrown, aiDown]) expect(update).not.toHaveProperty('updated_at');
+  });
+
   it('retries once with the errors when the first reply is invalid', async () => {
     const llm = vi.fn()
       .mockResolvedValueOnce({ status: 200, content: goodReply({ trade_refs: ['T7'] }), usage: { prompt_tokens: 100, completion_tokens: 40 } })
@@ -179,6 +189,12 @@ describe('failureUpdate', () => {
     expect(last.status).toBe('ready');
     expect(last.regenerations).toBe(1);
     expect(last).not.toHaveProperty('content');
+  });
+
+  it('leaves updated_at to the database', () => {
+    for (const r of [row({ attempts: 1 }), row({ attempts: 3 }), row({ attempts: 3, content: { headline: 'old' } })]) {
+      expect(failureUpdate(r, 'ai_unavailable', NOW)).not.toHaveProperty('updated_at');
+    }
   });
 
   it('cuts long errors to 500 characters', () => {

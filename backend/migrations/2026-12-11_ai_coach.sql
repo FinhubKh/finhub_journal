@@ -86,6 +86,26 @@ create index if not exists coach_debriefs_queue_idx on public.coach_debriefs (st
 create index if not exists coach_debriefs_restale_idx on public.coach_debriefs (period_end)
   where status = 'ready' and regenerations < 2;
 
+-- updated_at comes from the database clock, not the worker's: the one-minute Retry gate compares it
+-- with now(), and the web app uses it to tell which answer for a card is the newest. An update that
+-- sets it explicitly (the queue functions below, the test harness) keeps that value.
+create or replace function public.coach_debriefs_before_update()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.updated_at is not distinct from old.updated_at then
+    new.updated_at := now();
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists coach_debriefs_before_update on public.coach_debriefs;
+create trigger coach_debriefs_before_update
+  before update on public.coach_debriefs
+  for each row execute function public.coach_debriefs_before_update();
+
 alter table public.coach_debriefs enable row level security;
 drop policy if exists "Users read own coach debriefs" on public.coach_debriefs;
 create policy "Users read own coach debriefs" on public.coach_debriefs

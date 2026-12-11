@@ -117,6 +117,7 @@ begin
 end $$;
 
 -- 7c. A user's Retry is bounded: never past 6 attempts, never for no_trades.
+--     (Each update sets a different updated_at: re-sending the value a row already has would stamp now().)
 do $$
 declare
   ny_id uuid := (select id from public.coach_debriefs where account_id = 'a3000000-0000-0000-0000-000000000003');
@@ -126,14 +127,32 @@ begin
    where id = ny_id;
   assert not exists (select 1 from public.claim_coach_debrief(ny_id, '00000000-0000-0000-0000-0000000000a3')), 'retried after 6 attempts';
   update public.coach_debriefs
-     set status = 'failed', attempts = 1, error = 'no_trades', updated_at = now() - interval '2 minutes'
+     set status = 'failed', attempts = 1, error = 'no_trades', updated_at = now() - interval '3 minutes'
    where id = ny_id;
   assert not exists (select 1 from public.claim_coach_debrief(ny_id, '00000000-0000-0000-0000-0000000000a3')), 'retried a no_trades row';
   update public.coach_debriefs
-     set status = 'failed', attempts = 5, error = 'invalid_reply', updated_at = now() - interval '2 minutes'
+     set status = 'failed', attempts = 5, error = 'invalid_reply', updated_at = now() - interval '4 minutes'
    where id = ny_id;
   assert (select attempts from public.claim_coach_debrief(ny_id, '00000000-0000-0000-0000-0000000000a3')) = 6, 'last retry refused';
   raise notice 'ok 7c: retry bounds';
+end $$;
+
+-- 7d. updated_at comes from the database clock: an update that does not set it stamps now() (so the
+--     worker's saves carry no clock of their own), and one that sets it explicitly keeps its value
+--     (the queue functions and these checks rely on that).
+do $$
+declare
+  ny_id uuid := (select id from public.coach_debriefs where account_id = 'a3000000-0000-0000-0000-000000000003');
+begin
+  update public.coach_debriefs set updated_at = '2020-01-01 00:00:00+00' where id = ny_id;
+  assert (select updated_at from public.coach_debriefs where id = ny_id) = '2020-01-01 00:00:00+00', 'explicit updated_at was not kept';
+  update public.coach_debriefs set error = 'internal', claimed_at = null where id = ny_id;
+  assert (select updated_at from public.coach_debriefs where id = ny_id) = now(), 'update without updated_at did not stamp now()';
+  -- sending the value it already has is the same as not sending it
+  update public.coach_debriefs set updated_at = '2020-01-01 00:00:00+00' where id = ny_id;
+  update public.coach_debriefs set error = 'ai_unavailable', updated_at = '2020-01-01 00:00:00+00' where id = ny_id;
+  assert (select updated_at from public.coach_debriefs where id = ny_id) = now(), 'unchanged updated_at was not re-stamped';
+  raise notice 'ok 7d: updated_at from the database clock';
 end $$;
 
 -- 8. Unknown timezones are refused (they would break enqueue for everyone), including POSIX
