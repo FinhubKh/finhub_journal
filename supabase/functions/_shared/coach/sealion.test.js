@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FAST_MODEL, sealionChat } from './sealion.js';
+import { FAST_MODEL, keyRotator, parseApiKeys, sealionChat } from './sealion.js';
 
 function okResponse(body) {
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -87,4 +87,26 @@ describe('sealionChat', () => {
     const r = await sealionChat({ apiKey: 'k', system: 's', user: 'u', timeoutMs: 20, fetchImpl });
     expect(r.status).toBe(504);
   }, 1000);
+});
+
+describe('parseApiKeys', () => {
+  it('splits lists on commas, whitespace and newlines, trims, and drops duplicates and blanks', () => {
+    expect(parseApiKeys('a, b,,a\n c ', 'b', undefined, null, '  ', 'd')).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('returns an empty list when nothing is set', () => {
+    expect(parseApiKeys(undefined, '')).toEqual([]);
+  });
+});
+
+describe('keyRotator', () => {
+  it('cycles through every key from the given start', () => {
+    const next = keyRotator(['a', 'b', 'c'], 1);
+    expect([next(), next(), next(), next()]).toEqual(['b', 'c', 'a', 'b']);
+  });
+
+  it('wraps a start past the end and gives an empty key when there are none', () => {
+    expect(keyRotator(['a', 'b'], 5)()).toBe('b');
+    expect(keyRotator([])()).toBe('');
+  });
 });

@@ -10,6 +10,30 @@ export const SEA_LION_BASE = 'https://api.sea-lion.ai/v1';
 export const FAST_MODEL = 'aisingapore/Gemma-SEA-LION-v4-27B-IT';
 export const SEALION_TIMEOUT_MS = 55000;
 
+/**
+ * Every distinct key from the given values, in order. A value may hold several keys,
+ * separated by commas, spaces or newlines (SEALION_API_KEYS); blanks and repeats are dropped.
+ */
+export function parseApiKeys(...values) {
+  const keys = [];
+  for (const value of values) {
+    for (const key of String(value ?? '').split(/[\s,]+/)) {
+      if (key && !keys.includes(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+/**
+ * Returns a function that hands out the keys in turn, starting at `start`, so calls
+ * spread over the keys' rate limits. A failed job retries later and gets the next key.
+ * With no keys it returns '', which sealionChat reports as "not configured".
+ */
+export function keyRotator(keys, start = Math.floor(Math.random() * Math.max(keys.length, 1))) {
+  let i = start;
+  return () => (keys.length ? keys[i++ % keys.length] : '');
+}
+
 export async function sealionChat({
   apiKey,
   model,

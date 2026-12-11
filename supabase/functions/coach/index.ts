@@ -5,7 +5,8 @@
 //   POST /coach/generate  user JWT, coach on: write one of the user's pending debriefs now, answer with the stored row
 //   POST /coach/chat      user JWT: one coach chat turn
 //   GET  /coach/chat      user JWT: a chat thread (?accountId=&debriefId=)
-// Secrets: COACH_ENABLED ('true' to run), COACH_SYNC_SECRET, SEALION_API_KEY, optional
+// Secrets: COACH_ENABLED ('true' to run), COACH_SYNC_SECRET, SEALION_API_KEYS (comma-separated, used in turn)
+// and/or SEALION_API_KEY, optional
 // SEALION_MODEL, EMBED_FUNCTION_SECRET (journal note search; without it, notes are skipped).
 // ============================================================
 // deno-lint-ignore-file no-explicit-any
@@ -14,11 +15,11 @@ import { requireUser, serviceClient } from '../_shared/auth.ts';
 import { corsHeadersFor, jsonResponse } from '../_shared/cors.ts';
 import { focusCutoff, localToday } from '../_shared/coach/dates.js';
 import { handleCoachRequest } from '../_shared/coach/routes.js';
-import { FAST_MODEL, sealionChat } from '../_shared/coach/sealion.js';
+import { FAST_MODEL, keyRotator, parseApiKeys, sealionChat } from '../_shared/coach/sealion.js';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const EMBED_SECRET = Deno.env.get('EMBED_FUNCTION_SECRET') ?? '';
-const SEALION_KEY = Deno.env.get('SEALION_API_KEY') ?? '';
+const nextSealionKey = keyRotator(parseApiKeys(Deno.env.get('SEALION_API_KEYS'), Deno.env.get('SEALION_API_KEY')));
 const MODEL = Deno.env.get('SEALION_MODEL') || FAST_MODEL;
 const TRADE_COLUMNS = 'id,date,result,r_value,pnl_usd,notes,model,session,symbol,direction,open_time,close_time';
 const DEBRIEF_COLUMNS = 'id,user_id,account_id,kind,period_start,period_end,status,grade,content,attempts,regenerations,seen_at,error,created_at,updated_at';
@@ -95,7 +96,7 @@ async function searchNotes(
   return data ?? [];
 }
 
-const llm = (opts: any) => sealionChat({ apiKey: SEALION_KEY, model: MODEL, ...opts });
+const llm = (opts: any) => sealionChat({ apiKey: nextSealionKey(), model: MODEL, ...opts });
 
 async function listThread(userId: string, accountId: string, debriefId: string | null, limit: number) {
   let q: any = db.from('ai_chat_messages').select('id,role,content,created_at')
