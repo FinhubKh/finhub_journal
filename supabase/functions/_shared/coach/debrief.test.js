@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from 'vitest';
+import { failureUpdate, generateDebrief } from './debrief.js';
+
+const NOW = new Date('2026-12-11T00:00:00Z');
+
+function row(over = {}) {
+  return {
+    id: 'd1', user_id: 'u1', account_id: 'a1', kind: 'daily',
+    period_start: '2026-12-10', period_end: '2026-12-10',
+    status: 'running', attempts: 1, regenerations: 0, content: null, seen_at: null,
+    ...over,
+  };
+}
+
+const TRADES = [
+  { id: 'uuid-1', date: '2026-12-10', close_time: '2026-12-10T21:40:00Z', symbol: 'XAUUSD', result: 'loss', r_value: -1, pnl_usd: -50 },
+  { id: 'uuid-2', date: '2026-12-10', close_time: '2026-12-10T14:00:00Z', symbol: 'XAUUSD', result: 'win', r_value: 2, pnl_usd: 100 },
+];
+
+function goodReply(over = {}) {
+  return JSON.stringify({
+    headline: 'Late gold trade cost you',
+    explanation: 'Positive day, one late loss.',
+    went_well: ['London win'],
+    main_mistake: 'The 21:40 XAUUSD loss came after your cut-off',
+    followed_last_focus: 'n/a',
+    focus_next: 'No trades after 21:00',
+    trade_refs: ['T1'],
+    ...over,
+  });
+}
+
+function deps(over = {}) {
+  return {
+    loadTrades: vi.fn(async (from) => (from === '2026-12-10' ? TRADES : [])),
+    loadPreviousFocus: vi.fn(async () => null),
+    searchNotes: vi.fn(async () => []),
+    llm: vi.fn(async () => ({ status: 200, content: goodReply(), usage: { prompt_tokens: 100, completion_tokens: 40 } })),
+    language: 'en',
+    model: 'test-model',
+    timeZone: 'UTC',
+    ...over,
+  };
+}
+
+describe('generateDebrief', () => {
+  it('writes a ready debrief with grade, ids, stats and token counts', async () => {
+    const d = deps();
+    const u = await generateDebrief(row(), d, NOW);
+    expect(u.status).toBe('ready');
+    expect(u.content.trade_ids).toEqual(['uuid-1']); // T1 = newest = 21:40
+    expect(u.grade).toMatch(/^[ABCD]$/);
+    expect(u.trade_count).toBe(2);
+    expect(u.model).toBe('test-model');
+    expect(u.prompt_tokens).toBe(100);
+    expect(u.completion_tokens).toBe(40);
+    expect(u.error).toBeNull();
+    expect(u.stats_snapshot.period.overview.trades).toBe(2);
+    expect(d.loadTrades).toHaveBeenCalledWith('2026-11-10', '2026-12-09'); // 30-day baseline
+    expect(d.searchNotes).not.toHaveBeenCalled(); // daily
+  });
+
+  it('retries once with the errors when the first reply is invalid', async () => {
+    const llm = vi.fn()
+      .mockResolvedValueOnce({ status: 200, content: goodReply({ trade_refs: ['T7'] }), usage: { prompt_tokens: 100, completion_tokens: 40 } })
+      .mockResolvedValueOnce({ status: 200, content: goodReply(), usage: { prompt_tokens: 120, completion_tokens: 40 } });
+    const u = await generateDebrief(row(), deps({ llm }), NOW);
+    expect(u.status).toBe('ready');
+    expect(llm).toHaveBeenCalledTimes(2);
+    expect(llm.mock.calls[1][0].user).toContain('unknown trade refs: T7');
+    expect(u.prompt_tokens).toBe(220);
+  });
+
+  it('counts two invalid replies as a failed attempt with backoff', async () => {
+    const llm = vi.fn(async () => ({ status: 200, content: 'not json', usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+    const u = await generateDebrief(row(), deps({ llm }), NOW);
+    expect(u.status).toBe('pending');
+    expect(u.next_attempt_at).toBe('2026-12-11T00:05:00.000Z');
+    expect(u.error).toContain('Invalid reply');
+  });
+
+  it('counts an AI error as a failed attempt', async () => {
+    const llm = vi.fn(async () => ({ status: 502, body: { error: 'Rate limited' } }));
+    const u = await generateDebrief(row({ attempts: 2 }), deps({ llm }), NOW);
+    expect(u.status).toBe('pending');
+    expect(u.next_attempt_at).toBe('2026-12-11T00:30:00.000Z');
+    expect(u.error).toBe('Rate limited');
+  });
+
+  it('uses the previous focus and searches notes for weekly debriefs', async () => {
+    const weekly = row({ kind: 'weekly', period_start: '2026-12-07', period_end: '2026-12-11' });
+    const reply = goodReply({ followed_last_focus: 'no', patterns: ['p1', 'p2'], week_vs_baseline: 'Worse' });
+    const d = deps({
+      loadTrades: vi.fn(async (from) => (from === '2026-12-07' ? TRADES : [])),
+      loadPreviousFocus: vi.fn(async () => 'Stop after two losses'),
+      searchNotes: vi.fn(async () => [{ content: 'tilted', metadata: { date: '2026-12-09' } }]),
+      llm: vi.fn(async () => ({ status: 200, content: reply, usage: {} })),
+    });
+    const u = await generateDebrief(weekly, d, NOW);
+    expect(u.status).toBe('ready');
+    expect(u.content.patterns).toEqual(['p1', 'p2']);
+    expect(d.searchNotes).toHaveBeenCalledTimes(1);
+    expect(d.llm.mock.calls[0][0].user).toContain('Stop after two losses');
+  });
+
+  it('on a rewrite: counts the regeneration and marks it unread again', async () => {
+    const u = await generateDebrief(row({ content: { headline: 'old' }, seen_at: '2026-12-11T00:00:00Z', regenerations: 1 }), deps(), NOW);
+    expect(u.regenerations).toBe(2);
+    expect(u.seen_at).toBeNull();
+  });
+
+  it('fails without calling the model when the period has no trades any more', async () => {
+    const d = deps({ loadTrades: vi.fn(async () => []) });
+    const u = await generateDebrief(row(), d, NOW);
+    expect(u.status).toBe('failed');
+    expect(d.llm).not.toHaveBeenCalled();
+  });
+
+  it('turns a thrown error into a failed attempt', async () => {
+    const d = deps({ loadTrades: vi.fn(async () => { throw new Error('db down'); }) });
+    const u = await generateDebrief(row(), d, NOW);
+    expect(u.status).toBe('pending');
+    expect(u.error).toBe('db down');
+  });
+});
+
+describe('failureUpdate', () => {
+  it('fails a new debrief after the third attempt', () => {
+    const u = failureUpdate(row({ attempts: 3 }), 'boom', NOW);
+    expect(u.status).toBe('failed');
+    expect(u).not.toHaveProperty('next_attempt_at');
+  });
+
+  it('puts a rewrite back to stale with backoff, and to ready (old text kept) after the third attempt', () => {
+    expect(failureUpdate(row({ attempts: 1, content: { headline: 'old' } }), 'x', NOW).status).toBe('stale');
+    const last = failureUpdate(row({ attempts: 3, content: { headline: 'old' }, regenerations: 0 }), 'x', NOW);
+    expect(last.status).toBe('ready');
+    expect(last.regenerations).toBe(1);
+    expect(last).not.toHaveProperty('content');
+  });
+
+  it('cuts long errors to 500 characters', () => {
+    expect(failureUpdate(row(), 'e'.repeat(900), NOW).error).toHaveLength(500);
+  });
+});

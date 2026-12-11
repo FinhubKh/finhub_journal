@@ -1,0 +1,115 @@
+/**
+ * Writes one claimed coach_debriefs row and returns the column update (spec: "Debrief generation",
+ * "Status transitions"). The claim (SQL) already set status='running' and attempts += 1.
+ */
+import { addDaysIso } from './dates.js';
+import { computeGrade } from './grade.js';
+import { buildDebriefPrompt, slimStats } from './prompts.js';
+import { buildAdvisorBrief, buildPerformanceSummary } from './stats.js';
+import { parseJsonReply, validateDebrief } from './validate.js';
+
+export const MAX_ATTEMPTS = 3;
+export const BACKOFF_MINUTES = [5, 30];
+export const BASELINE_DAYS = 30;
+
+export function failureUpdate(row, error, now = new Date()) {
+  const base = { error: String(error || 'Unknown error').slice(0, 500), claimed_at: null, updated_at: now.toISOString() };
+  const isRewrite = Boolean(row.content);
+  if (row.attempts < MAX_ATTEMPTS) {
+    const minutes = BACKOFF_MINUTES[Math.max(0, Math.min(row.attempts, BACKOFF_MINUTES.length) - 1)];
+    return {
+      ...base,
+      status: isRewrite ? 'stale' : 'pending',
+      next_attempt_at: new Date(now.getTime() + minutes * 60_000).toISOString(),
+    };
+  }
+  // A rewrite that keeps failing keeps its old text; the extra regeneration caps re-flagging.
+  if (isRewrite) return { ...base, status: 'ready', regenerations: (row.regenerations || 0) + 1 };
+  return { ...base, status: 'failed' };
+}
+
+function notesQuery(stats) {
+  const worst = (rows) => [...(rows || [])].sort((a, b) => a.pnl - b.pnl)[0]?.name;
+  return ['mistakes, emotions and rule breaks', worst(stats.by_session), worst(stats.by_symbol), worst(stats.by_model)]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function addUsage(total, usage) {
+  return {
+    prompt_tokens: (total?.prompt_tokens || 0) + (Number(usage?.prompt_tokens) || 0),
+    completion_tokens: (total?.completion_tokens || 0) + (Number(usage?.completion_tokens) || 0),
+  };
+}
+
+export async function generateDebrief(row, deps, now = new Date()) {
+  try {
+    const trades = await deps.loadTrades(row.period_start, row.period_end);
+    if (!trades.length) {
+      return { status: 'failed', error: 'No trades in this period any more', claimed_at: null, updated_at: now.toISOString() };
+    }
+    const baselineTrades = await deps.loadTrades(addDaysIso(row.period_start, -BASELINE_DAYS), addDaysIso(row.period_start, -1));
+    const stats = buildPerformanceSummary(trades, { from_date: row.period_start, to_date: row.period_end });
+    const baseline = buildPerformanceSummary(baselineTrades);
+    const grade = computeGrade({ period: stats, baseline });
+    const previousFocus = await deps.loadPreviousFocus();
+    const notes = row.kind === 'weekly' ? await deps.searchNotes(notesQuery(stats)) : [];
+
+    const prompt = buildDebriefPrompt({
+      kind: row.kind,
+      language: deps.language,
+      timeZone: deps.timeZone,
+      periodStart: row.period_start,
+      periodEnd: row.period_end,
+      stats,
+      baseline,
+      grade,
+      trades,
+      previousFocus,
+      notes: notes.slice(0, 5),
+    });
+    const call = (user) => deps.llm({
+      system: prompt.system,
+      user,
+      temperature: 0.4,
+      maxTokens: row.kind === 'weekly' ? 1400 : 900,
+    });
+    const validateOpts = { kind: row.kind, refMap: prompt.refMap, hasPreviousFocus: Boolean(previousFocus) };
+
+    let reply = await call(prompt.user);
+    if (reply.status !== 200) return failureUpdate(row, reply.body?.error || `AI error ${reply.status}`, now);
+    let usage = addUsage(null, reply.usage);
+    let check = validateDebrief(parseJsonReply(reply.content), validateOpts);
+
+    if (!check.ok) {
+      reply = await call(`${prompt.user}\n\nYour previous reply was rejected:\n- ${check.errors.join('\n- ')}\nReturn the corrected JSON only.`);
+      if (reply.status !== 200) return failureUpdate(row, reply.body?.error || `AI error ${reply.status}`, now);
+      usage = addUsage(usage, reply.usage);
+      check = validateDebrief(parseJsonReply(reply.content), validateOpts);
+      if (!check.ok) return failureUpdate(row, `Invalid reply: ${check.errors.join('; ')}`, now);
+    }
+
+    const isRewrite = Boolean(row.content);
+    return {
+      status: 'ready',
+      content: check.value,
+      grade: grade.grade,
+      stats_snapshot: {
+        period: slimStats(stats),
+        baseline: baseline.trade_count > 0 ? buildAdvisorBrief(baseline).overview : null,
+        grade_reasons: grade.reasons,
+      },
+      trade_count: trades.length,
+      model: deps.model,
+      prompt_tokens: usage.prompt_tokens,
+      completion_tokens: usage.completion_tokens,
+      error: null,
+      claimed_at: null,
+      regenerations: isRewrite ? (row.regenerations || 0) + 1 : row.regenerations || 0,
+      seen_at: isRewrite ? null : row.seen_at,
+      updated_at: now.toISOString(),
+    };
+  } catch (err) {
+    return failureUpdate(row, err?.message || String(err), now);
+  }
+}
