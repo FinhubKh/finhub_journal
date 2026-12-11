@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerChat, COACH_DAILY_MESSAGE_LIMIT } from './chat.js';
 
 const TRADES = [
@@ -25,6 +25,14 @@ function deps(over = {}) {
 }
 
 const order = (fn) => fn.mock.invocationCallOrder[0];
+
+let warnLog;
+beforeEach(() => {
+  warnLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  warnLog.mockRestore();
+});
 
 describe('answerChat', () => {
   it('rejects empty and over-long messages without touching the thread', async () => {
@@ -120,5 +128,32 @@ describe('answerChat', () => {
     await expect(answerChat({ message: 'hi', language: 'en' }, d)).rejects.toThrow('db down');
     expect(d.saveUserMessage).not.toHaveBeenCalled();
     expect(d.deleteMessage).not.toHaveBeenCalled();
+  });
+
+  it('asks for 600 tokens in English and 1200 in Khmer', async () => {
+    const en = deps();
+    await answerChat({ message: 'hi', language: 'en' }, en);
+    expect(en.llm.mock.calls[0][0].maxTokens).toBe(600);
+    const km = deps();
+    await answerChat({ message: 'hi', language: 'km' }, km);
+    expect(km.llm.mock.calls[0][0].maxTokens).toBe(1200);
+    const unset = deps();
+    await answerChat({ message: 'hi' }, unset);
+    expect(unset.llm.mock.calls[0][0].maxTokens).toBe(600);
+  });
+
+  it('logs a reply cut off at the token limit, and still saves and returns it', async () => {
+    const d = deps({ llm: vi.fn(async () => ({ status: 200, content: 'Half an answer', usage: { completion_tokens: 600 }, finish_reason: 'length' })) });
+    const r = await answerChat({ message: 'hi', language: 'en' }, d);
+    expect(r).toEqual({ status: 200, body: { reply: 'Half an answer' } });
+    expect(d.saveAssistantMessage).toHaveBeenCalledWith('Half an answer');
+    expect(warnLog).toHaveBeenCalledTimes(1);
+    expect(warnLog).toHaveBeenCalledWith('coach: reply cut off', { route: 'chat', completion_tokens: 600 });
+  });
+
+  it('does not log a finished reply', async () => {
+    await answerChat({ message: 'hi', language: 'en' }, deps({ llm: vi.fn(async () => ({ status: 200, content: 'Done.', usage: {}, finish_reason: 'stop' })) }));
+    await answerChat({ message: 'hi', language: 'en' }, deps());
+    expect(warnLog).not.toHaveBeenCalled();
   });
 });

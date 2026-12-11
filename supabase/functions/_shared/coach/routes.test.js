@@ -317,6 +317,12 @@ describe('handleCoachRequest', () => {
       expect(d.makeChatDeps).toHaveBeenCalledWith(USER, A1, D1, expect.objectContaining({ enabled: true }));
     });
 
+    it("hands the user's language setting to the chat turn, which sizes its token budget from it", async () => {
+      const d = deps({ db: { getSettings: vi.fn(async () => ({ enabled: true, language: 'km', timezone: 'Asia/Phnom_Penh' })) } });
+      await handleCoachRequest(req('chat', { body: { accountId: A1, message: 'why?' }, headers: AUTH }), d);
+      expect(d.answerChat.mock.calls[0][0].language).toBe('km');
+    });
+
     it('GET lists the thread', async () => {
       const d = deps();
       const r = await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { headers: AUTH }), d);

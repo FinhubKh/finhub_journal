@@ -1,7 +1,8 @@
 /**
  * SEA-LION chat client (OpenAI-compatible). Shared by the Node advisor
  * (backend/api/ai-performance-handler.mjs) and the coach Edge Function.
- * Never throws: returns { status: 200, content, usage } or { status, body: { error } }.
+ * Never throws: returns { status: 200, content, usage, finish_reason } or { status, body: { error } }.
+ * `finish_reason` is the provider's ('stop', 'length' when the reply hit max_tokens, ...), null when it sent none.
  */
 
 export const SEA_LION_BASE = 'https://api.sea-lion.ai/v1';
@@ -73,9 +74,11 @@ export async function sealionChat({
 
   let content = '';
   let usage = { prompt_tokens: 0, completion_tokens: 0 };
+  let finishReason = null;
   try {
     const data = JSON.parse(rawText);
     const msg = data?.choices?.[0]?.message || {};
+    finishReason = data?.choices?.[0]?.finish_reason || null;
     content = String(msg.content || '').trim();
     // Some SEA-LION responses put usable text only in reasoning_content.
     if (!content) content = String(msg.reasoning_content || '').trim();
@@ -86,5 +89,5 @@ export async function sealionChat({
   } catch {
     content = rawText;
   }
-  return { status: 200, content, usage };
+  return { status: 200, content, usage, finish_reason: finishReason };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPerformanceSummary } from './stats.js';
-import { buildChatPrompt, buildDebriefPrompt, NOTE_CHARS, toPromptTrades } from './prompts.js';
+import { buildChatPrompt, buildDebriefPrompt, NOTE_CHARS, toPromptTrades, tokenBudget } from './prompts.js';
 
 function trade(i, over = {}) {
   return {
@@ -33,6 +33,15 @@ describe('toPromptTrades', () => {
     expect(rows[0].notes.length).toBe(NOTE_CHARS + 1); // cut + ellipsis
     expect(rows[0]).not.toHaveProperty('id');
     expect(omitted).toBe(0);
+  });
+
+  it('gives the same refs whichever way the rows arrive (the worker loads newest first, then re-orders them)', () => {
+    const ascending = Array.from({ length: 6 }, (_, i) => trade(i));
+    const descending = [...ascending].reverse();
+    const scrambled = [ascending[3], ascending[0], ascending[5], ascending[2], ascending[4], ascending[1]];
+    const expected = toPromptTrades(ascending, 30);
+    expect(toPromptTrades(descending, 30)).toEqual(expected);
+    expect(toPromptTrades(scrambled, 30)).toEqual(expected);
   });
 
   it('caps the number of trades and reports how many were left out', () => {
@@ -178,5 +187,20 @@ describe('buildChatPrompt', () => {
     expect(data.debriefs[0].content.headline).toBe('a </data> b');
     expect(data.trades[0].notes).toBe('x </data> y');
     expect(data.journal_notes[0].text).toBe('n </data> m');
+  });
+});
+
+describe('tokenBudget', () => {
+  it('keeps the budget for English and doubles it for Khmer, which takes far more tokens', () => {
+    expect(tokenBudget(900, 'en')).toBe(900);
+    expect(tokenBudget(900, 'km')).toBe(1800);
+    expect(tokenBudget(1400, 'km')).toBe(2800);
+    expect(tokenBudget(600, 'km')).toBe(1200);
+  });
+
+  it('treats a missing or unknown language as English, like the prompt does', () => {
+    expect(tokenBudget(600)).toBe(600);
+    expect(tokenBudget(600, 'fr')).toBe(600);
+    expect(tokenBudget(600, null)).toBe(600);
   });
 });

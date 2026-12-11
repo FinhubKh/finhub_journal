@@ -1,6 +1,13 @@
 /** Checks a model reply before it is stored (spec: "Validation"). */
 
 const FOCUS_VALUES = ['yes', 'partly', 'no', 'n/a'];
+export const HEADLINE_MAX = 140;
+
+/** At most `max` code points (not UTF-16 units, so a surrogate pair is never cut in two), without a space left at the cut. */
+function clip(text, max) {
+  const chars = Array.from(text);
+  return chars.length > max ? chars.slice(0, max).join('').trimEnd() : text;
+}
 
 export function stripFences(text) {
   return String(text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '').trim();
@@ -23,10 +30,9 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
     return { ok: false, errors: ['reply is not a JSON object'] };
   }
   const errors = [];
-  const str = (key, max) => {
+  const str = (key) => {
     const v = obj[key];
     if (typeof v !== 'string' || !v.trim()) errors.push(`${key} must be a non-empty string`);
-    else if (max && v.trim().length > max) errors.push(`${key} is longer than ${max} characters`);
   };
   const list = (key, min, max) => {
     const v = obj[key];
@@ -35,7 +41,7 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
     }
   };
 
-  str('headline', 140);
+  str('headline'); // a long one is trimmed below, not rejected: the model counts characters badly, Khmer especially
   str('explanation');
   str('main_mistake');
   str('focus_next');
@@ -67,7 +73,7 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
   if (errors.length) return { ok: false, errors };
 
   const value = {
-    headline: obj.headline.trim(),
+    headline: clip(obj.headline.trim(), HEADLINE_MAX),
     explanation: obj.explanation.trim(),
     went_well: obj.went_well.map((s) => s.trim()),
     main_mistake: obj.main_mistake.trim(),

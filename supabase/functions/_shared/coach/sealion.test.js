@@ -19,7 +19,7 @@ describe('sealionChat', () => {
       usage: { prompt_tokens: 120, completion_tokens: 30 },
     }));
     const r = await sealionChat({ apiKey: 'k', system: 'sys', user: 'usr', maxTokens: 50, fetchImpl });
-    expect(r).toEqual({ status: 200, content: 'hello', usage: { prompt_tokens: 120, completion_tokens: 30 } });
+    expect(r).toEqual({ status: 200, content: 'hello', usage: { prompt_tokens: 120, completion_tokens: 30 }, finish_reason: null });
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe('https://api.sea-lion.ai/v1/chat/completions');
     const body = JSON.parse(init.body);
@@ -27,6 +27,24 @@ describe('sealionChat', () => {
     expect(body.max_tokens).toBe(50);
     expect(body.messages).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: 'usr' }]);
     expect(init.headers.Authorization).toBe('Bearer k');
+  });
+
+  it('returns the finish_reason, so a reply cut off at max_tokens can be told from a finished one', async () => {
+    const reply = (finish_reason) => vi.fn().mockResolvedValue(okResponse({
+      choices: [{ message: { content: 'text' }, finish_reason }],
+      usage: { prompt_tokens: 1, completion_tokens: 900 },
+    }));
+    const cut = await sealionChat({ apiKey: 'k', system: 's', user: 'u', fetchImpl: reply('length') });
+    expect(cut).toEqual({ status: 200, content: 'text', usage: { prompt_tokens: 1, completion_tokens: 900 }, finish_reason: 'length' });
+    const done = await sealionChat({ apiKey: 'k', system: 's', user: 'u', fetchImpl: reply('stop') });
+    expect(done.finish_reason).toBe('stop');
+  });
+
+  it('has a null finish_reason when the body has none or is not JSON', async () => {
+    const none = await sealionChat({ apiKey: 'k', system: 's', user: 'u', fetchImpl: vi.fn().mockResolvedValue(okResponse({ choices: [{ message: { content: 'x' } }] })) });
+    expect(none.finish_reason).toBeNull();
+    const raw = await sealionChat({ apiKey: 'k', system: 's', user: 'u', fetchImpl: vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => 'plain text' }) });
+    expect(raw).toMatchObject({ status: 200, content: 'plain text', finish_reason: null });
   });
 
   it('falls back to reasoning_content when content is empty', async () => {

@@ -1,6 +1,6 @@
 /** One coach chat turn (spec: "Chat"). */
 import { addDaysIso } from './dates.js';
-import { buildChatPrompt } from './prompts.js';
+import { buildChatPrompt, tokenBudget } from './prompts.js';
 import { parseQuestion } from './question.js';
 import { buildPerformanceSummary } from './stats.js';
 import { stripFences } from './validate.js';
@@ -9,6 +9,7 @@ export const COACH_DAILY_MESSAGE_LIMIT = 40;
 export const COACH_MAX_MESSAGE_CHARS = 1000;
 export const CHAT_HISTORY = 10;
 export const CHAT_NOTES = 6;
+const CHAT_MAX_TOKENS = 600;
 
 async function discardMessage(deps, id) {
   try {
@@ -52,7 +53,11 @@ async function finishTurn({ text, language, threadDebrief, history }, deps) {
     history,
     question: text,
   });
-  const reply = await deps.llm({ system: prompt.system, user: prompt.user, temperature: 0.5, maxTokens: 600 });
+  const reply = await deps.llm({ system: prompt.system, user: prompt.user, temperature: 0.5, maxTokens: tokenBudget(CHAT_MAX_TOKENS, language) });
+  if (reply.finish_reason === 'length') {
+    // The answer is still saved and shown: a cut-off chat reply is readable, just short.
+    console.warn('coach: reply cut off', { route: 'chat', completion_tokens: reply.usage?.completion_tokens });
+  }
   const answer = reply.status === 200 ? stripFences(reply.content) : '';
   if (!answer) return { status: 503, body: { error: 'coach_offline' } };
 

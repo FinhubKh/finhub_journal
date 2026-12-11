@@ -5,7 +5,7 @@
  */
 import { addDaysIso } from './dates.js';
 import { computeGrade } from './grade.js';
-import { buildDebriefPrompt, slimStats } from './prompts.js';
+import { buildDebriefPrompt, slimStats, tokenBudget } from './prompts.js';
 import { buildAdvisorBrief, buildPerformanceSummary } from './stats.js';
 import { parseJsonReply, validateDebrief } from './validate.js';
 
@@ -56,7 +56,9 @@ export async function generateDebrief(row, deps, now = new Date()) {
   try {
     const trades = await deps.loadTrades(row.period_start, row.period_end);
     if (!trades.length) {
-      return { status: 'failed', error: 'no_trades', claimed_at: null };
+      // The old text (a rewrite of a day whose trades were all deleted) must not outlive them. `trade_ids` is
+      // not a column: it lives inside `content`, which goes with it. All of these columns are nullable.
+      return { status: 'failed', error: 'no_trades', content: null, grade: null, stats_snapshot: null, trade_count: 0, claimed_at: null };
     }
     const baselineTrades = await deps.loadTrades(addDaysIso(row.period_start, -BASELINE_DAYS), addDaysIso(row.period_start, -1));
     const stats = buildPerformanceSummary(trades, { from_date: row.period_start, to_date: row.period_end });
@@ -78,12 +80,15 @@ export async function generateDebrief(row, deps, now = new Date()) {
       previousFocus,
       notes: notes.slice(0, 5),
     });
-    const call = (user) => deps.llm({
-      system: prompt.system,
-      user,
-      temperature: 0.4,
-      maxTokens: row.kind === 'weekly' ? 1400 : 900,
-    });
+    const maxTokens = tokenBudget(row.kind === 'weekly' ? 1400 : 900, deps.language);
+    const call = async (user) => {
+      const reply = await deps.llm({ system: prompt.system, user, temperature: 0.4, maxTokens });
+      // A cut-off reply is broken JSON, so it goes through validation and the correction call as usual; this only leaves a trace.
+      if (reply.finish_reason === 'length') {
+        console.warn('coach: reply cut off', { kind: row.kind, debrief: row.id, completion_tokens: reply.usage?.completion_tokens });
+      }
+      return reply;
+    };
     const validateOpts = { kind: row.kind, refMap: prompt.refMap, hasPreviousFocus: Boolean(previousFocus) };
 
     let reply = await call(prompt.user);

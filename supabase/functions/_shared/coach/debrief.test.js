@@ -44,11 +44,14 @@ function deps(over = {}) {
 }
 
 let errorLog;
+let warnLog;
 beforeEach(() => {
   errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+  warnLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
   errorLog.mockRestore();
+  warnLog.mockRestore();
 });
 
 describe('generateDebrief', () => {
@@ -164,6 +167,90 @@ describe('generateDebrief', () => {
     expect(u.status).toBe('failed');
     expect(u.error).toBe('no_trades');
     expect(d.llm).not.toHaveBeenCalled();
+  });
+
+  it('clears the old text when a rewrite finds the trades gone (content, grade, snapshot and count; trade ids live inside content)', async () => {
+    const old = row({ status: 'running', content: { headline: 'old', trade_ids: ['uuid-1'] }, grade: 'B', regenerations: 1, trade_count: 2, stats_snapshot: { period: {} } });
+    const u = await generateDebrief(old, deps({ loadTrades: vi.fn(async () => []) }), NOW);
+    expect(u).toMatchObject({ status: 'failed', error: 'no_trades', claimed_at: null, content: null, grade: null, stats_snapshot: null, trade_count: 0 });
+    expect(u).not.toHaveProperty('trade_ids'); // there is no such column
+    expect(u).not.toHaveProperty('updated_at');
+  });
+
+  it('also sends the cleared columns for a first write that finds no trades', async () => {
+    const u = await generateDebrief(row(), deps({ loadTrades: vi.fn(async () => []) }), NOW);
+    expect(u).toMatchObject({ status: 'failed', error: 'no_trades', content: null, grade: null });
+  });
+
+  describe('token budget', () => {
+    const weekly = () => row({ kind: 'weekly', period_start: '2026-12-07', period_end: '2026-12-11' });
+    const weeklyDeps = (over = {}) => deps({
+      loadTrades: vi.fn(async (from) => (from === '2026-12-07' ? TRADES : [])),
+      llm: vi.fn(async () => ({
+        status: 200,
+        content: goodReply({ patterns: ['p1', 'p2'], week_vs_baseline: 'Same as usual' }),
+        usage: {},
+      })),
+      ...over,
+    });
+    const asked = (d) => d.llm.mock.calls.map(([opts]) => opts.maxTokens);
+
+    it('asks for 900 tokens for a daily and 1400 for a weekly in English', async () => {
+      const daily = deps();
+      await generateDebrief(row(), daily, NOW);
+      expect(asked(daily)).toEqual([900]);
+      const wk = weeklyDeps();
+      await generateDebrief(weekly(), wk, NOW);
+      expect(asked(wk)).toEqual([1400]);
+    });
+
+    it('doubles both for Khmer, which needs far more tokens', async () => {
+      const daily = deps({ language: 'km' });
+      await generateDebrief(row(), daily, NOW);
+      expect(asked(daily)).toEqual([1800]);
+      const wk = weeklyDeps({ language: 'km' });
+      await generateDebrief(weekly(), wk, NOW);
+      expect(asked(wk)).toEqual([2800]);
+    });
+
+    it('uses the same budget for the correction call', async () => {
+      const llm = vi.fn()
+        .mockResolvedValueOnce({ status: 200, content: 'not json', usage: {} })
+        .mockResolvedValueOnce({ status: 200, content: goodReply(), usage: {} });
+      await generateDebrief(row(), deps({ language: 'km', llm }), NOW);
+      expect(llm.mock.calls.map(([opts]) => opts.maxTokens)).toEqual([1800, 1800]);
+    });
+  });
+
+  describe('a reply cut off at the token limit', () => {
+    const cut = (over = {}) => ({ status: 200, content: 'not json', usage: { completion_tokens: 900 }, finish_reason: 'length', ...over });
+
+    it('is logged as coach: reply cut off, with the kind and the tokens used, and the debrief still goes on', async () => {
+      const llm = vi.fn()
+        .mockResolvedValueOnce(cut())
+        .mockResolvedValueOnce({ status: 200, content: goodReply(), usage: { completion_tokens: 80 }, finish_reason: 'stop' });
+      const u = await generateDebrief(row(), deps({ llm }), NOW);
+      expect(u.status).toBe('ready'); // the correction call rescued it
+      expect(warnLog).toHaveBeenCalledTimes(1);
+      expect(warnLog).toHaveBeenCalledWith('coach: reply cut off', { kind: 'daily', debrief: 'd1', completion_tokens: 900 });
+    });
+
+    it('is logged for each call that was cut off, the correction call included', async () => {
+      const llm = vi.fn(async () => cut());
+      const u = await generateDebrief(row({ kind: 'weekly', period_start: '2026-12-07', period_end: '2026-12-11' }), deps({
+        llm,
+        loadTrades: vi.fn(async (from) => (from === '2026-12-07' ? TRADES : [])),
+      }), NOW);
+      expect(u.error).toBe('invalid_reply');
+      expect(warnLog).toHaveBeenCalledTimes(2);
+      expect(warnLog.mock.calls[1]).toEqual(['coach: reply cut off', { kind: 'weekly', debrief: 'd1', completion_tokens: 900 }]);
+    });
+
+    it('is not logged for a finished reply or one without a finish_reason', async () => {
+      await generateDebrief(row(), deps({ llm: vi.fn(async () => ({ status: 200, content: goodReply(), usage: {}, finish_reason: 'stop' })) }), NOW);
+      await generateDebrief(row(), deps(), NOW);
+      expect(warnLog).not.toHaveBeenCalled();
+    });
   });
 
   it('turns a thrown error into a failed attempt', async () => {

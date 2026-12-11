@@ -51,6 +51,11 @@ function languageLine(language, forJson = false) {
     : line;
 }
 
+/** Khmer takes about twice the tokens of English for the same text, so its replies get twice the room. */
+export function tokenBudget(base, language) {
+  return language === 'km' ? base * 2 : base;
+}
+
 function round2(n) {
   const x = Number(n);
   return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0;

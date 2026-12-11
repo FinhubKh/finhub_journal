@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcMaxDrawdown, calcStreaks, tradeTimeKey } from './stats.js';
+import { buildPerformanceSummary, calcMaxDrawdown, calcStreaks, tradeTimeKey } from './stats.js';
 
 describe('tradeTimeKey', () => {
   it('prefers close time, then open time, then date, then empty', () => {
@@ -29,5 +29,16 @@ describe('time ordering inside one day', () => {
   it('gives the same max drawdown whatever order the rows arrive in', () => {
     expect(calcMaxDrawdown(ordered)).toEqual({ usd: 150, pct: 150 });
     expect(calcMaxDrawdown(shuffled)).toEqual(calcMaxDrawdown(ordered));
+  });
+
+  it('gives the same summary when the rows come newest first (the worker keeps the newest 1,000, then re-orders)', () => {
+    // sample_trades is cut by date only, so same-day rows keep the input order; the coach drops it (slimStats).
+    const summary = (rows) => {
+      const { sample_trades: _sample, ...rest } = buildPerformanceSummary(rows);
+      return rest;
+    };
+    const newestFirst = [...ordered].reverse();
+    expect(summary(newestFirst)).toEqual(summary(ordered));
+    expect(summary(shuffled)).toEqual(summary(ordered));
   });
 });

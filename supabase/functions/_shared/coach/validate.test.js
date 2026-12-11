@@ -50,13 +50,59 @@ describe('validateDebrief', () => {
     expect(r.errors.join()).toContain('T9');
   });
 
-  it('rejects missing keys, too many went_well items and a long headline', () => {
+  it('rejects missing keys and too many went_well items', () => {
     const r = validateDebrief(
-      daily({ main_mistake: '', went_well: ['a', 'b', 'c', 'd'], headline: 'x'.repeat(141) }),
+      daily({ main_mistake: '', went_well: ['a', 'b', 'c', 'd'] }),
       { kind: 'daily', refMap, hasPreviousFocus: true },
     );
     expect(r.ok).toBe(false);
-    expect(r.errors).toHaveLength(3);
+    expect(r.errors).toHaveLength(2);
+  });
+
+  it('still rejects a missing or blank headline', () => {
+    for (const headline of [undefined, '', '   ', 7]) {
+      const r = validateDebrief(daily({ headline }), { kind: 'daily', refMap, hasPreviousFocus: true });
+      expect(r.ok).toBe(false);
+      expect(r.errors.join()).toContain('headline');
+    }
+  });
+
+  describe('a long headline', () => {
+    const opts = { kind: 'daily', refMap, hasPreviousFocus: true };
+
+    it('is trimmed to 140 characters instead of rejecting the reply', () => {
+      const r = validateDebrief(daily({ headline: `  ${'x'.repeat(141)}  ` }), opts);
+      expect(r.ok).toBe(true);
+      expect(r.value.headline).toBe('x'.repeat(140));
+    });
+
+    it('is kept whole at exactly 140 characters', () => {
+      const r = validateDebrief(daily({ headline: 'y'.repeat(140) }), opts);
+      expect(r.value.headline).toBe('y'.repeat(140));
+    });
+
+    it('is trimmed on code points, never in the middle of a surrogate pair', () => {
+      const r = validateDebrief(daily({ headline: '😀'.repeat(141) }), opts);
+      expect(r.ok).toBe(true);
+      expect(Array.from(r.value.headline)).toHaveLength(140);
+      expect(r.value.headline).toBe('😀'.repeat(140));
+      expect(r.value.headline).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    });
+
+    it('trims a Khmer headline on code points and drops a space left at the cut', () => {
+      const word = Array.from('ការជួញដូរ'.repeat(20)).slice(0, 139).join(''); // 139 Khmer code points
+      expect(word.length).toBe(139); // all in the BMP: one UTF-16 unit each
+      const r = validateDebrief(daily({ headline: `${word} ការជួញដូរ` }), opts); // code point 140 is the space
+      expect(r.ok).toBe(true);
+      expect(r.value.headline).toBe(word);
+    });
+
+    it('does not hide other errors', () => {
+      const r = validateDebrief(daily({ headline: 'x'.repeat(500), main_mistake: '' }), opts);
+      expect(r.ok).toBe(false);
+      expect(r.errors).toHaveLength(1);
+      expect(r.errors[0]).toContain('main_mistake');
+    });
   });
 
   it('enforces the n/a rule both ways', () => {

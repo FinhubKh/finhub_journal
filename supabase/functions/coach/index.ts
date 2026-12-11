@@ -12,7 +12,7 @@
 
 import { requireUser, serviceClient } from '../_shared/auth.ts';
 import { corsHeadersFor, jsonResponse } from '../_shared/cors.ts';
-import { localToday } from '../_shared/coach/dates.js';
+import { focusCutoff, localToday } from '../_shared/coach/dates.js';
 import { handleCoachRequest } from '../_shared/coach/routes.js';
 import { FAST_MODEL, sealionChat } from '../_shared/coach/sealion.js';
 
@@ -30,17 +30,24 @@ function must(res: { data: any; error: { message: string } | null }): any {
   return res.data;
 }
 
+/**
+ * The trader's trades in [from, to], oldest first (date, then close time with unknown times first), at most
+ * the newest 1,000 (the PostgREST row cap). Loading newest first is what keeps the newest when a period holds
+ * more than that; the rows are then put back in time order. Callers don't depend on the order anyway (stats
+ * and prompts sort by tradeTimeKey), but they get the order they always had.
+ */
 async function loadTrades(userId: string, accountId: string, from: string, to: string): Promise<any[]> {
-  return must(
+  const newestFirst = must(
     await db.from('trades').select(TRADE_COLUMNS).eq('user_id', userId).eq('account_id', accountId)
       .gte('date', from).lte('date', to)
-      .order('date', { ascending: true }).order('close_time', { ascending: true, nullsFirst: true })
+      .order('date', { ascending: false }).order('close_time', { ascending: false, nullsFirst: false })
       .limit(1000),
   ) ?? [];
+  return [...newestFirst].reverse();
 }
 
 async function embed(text: string): Promise<number[] | null> {
-  if (!EMBED_SECRET) return null;
+  if (!EMBED_SECRET) return null; // not set up: notes are skipped on purpose, not a failure
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/embed`, {
       method: 'POST',
@@ -48,15 +55,22 @@ async function embed(text: string): Promise<number[] | null> {
       body: JSON.stringify({ mode: 'query', content: text }),
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn('coach: note search failed', { stage: 'embed', status: res.status });
+      return null;
+    }
     const data = await res.json();
     return Array.isArray(data?.embedding) ? data.embedding : null;
-  } catch {
+  } catch (err) {
+    console.warn('coach: note search failed', { stage: 'embed', message: (err as Error)?.message || String(err) });
     return null;
   }
 }
 
-/** Journal note search, optionally limited to note dates in [from, to]; [] on any failure (the coach still works from stats and trades). */
+/**
+ * Journal note search, optionally limited to note dates in [from, to]; [] on any failure (the coach still
+ * works from stats and trades), with a warning so a broken search shows up in the logs.
+ */
 async function searchNotes(
   userId: string,
   accountId: string,
@@ -74,7 +88,11 @@ async function searchNotes(
     p_to: to,
     p_match_count: 6,
   });
-  return error ? [] : data ?? [];
+  if (error) {
+    console.warn('coach: note search failed', { stage: 'rpc', message: error.message });
+    return [];
+  }
+  return data ?? [];
 }
 
 const llm = (opts: any) => sealionChat({ apiKey: SEALION_KEY, model: MODEL, ...opts });
@@ -133,11 +151,13 @@ const deps: any = {
   },
   makeGenerateDeps: (row: any, settings: any) => ({
     loadTrades: (from: string, to: string) => loadTrades(row.user_id, row.account_id, from, to),
+    // Only a recent debrief's focus counts: its period must have ended within 7 days (daily) or 14 (weekly) of this one's start.
     loadPreviousFocus: async () => {
       const prev = must(
         await db.from('coach_debriefs').select('content')
           .eq('user_id', row.user_id).eq('account_id', row.account_id).eq('kind', row.kind).eq('status', 'ready')
           .lt('period_start', row.period_start)
+          .gte('period_end', focusCutoff(row.kind, row.period_start))
           .order('period_start', { ascending: false }).limit(1).maybeSingle(),
       );
       return prev?.content?.focus_next ?? null;
