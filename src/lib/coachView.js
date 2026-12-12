@@ -278,6 +278,21 @@ export function analyzeAction({ debrief, credits, busy }) {
   return { label, disabled: !credits || credits.left <= 0 };
 }
 
+/**
+ * The note under the bar after an Analyze press, read from the row the server stored and whether the credit came
+ * back, so it also tells the truth when the press did not write a new debrief. '' when the day was written and the
+ * credit stays spent. A rewrite that kept failing ends 'ready' with its old text and an `error`: not a new write.
+ */
+export function analyzeNote({ debrief, refunded }) {
+  if (debrief?.status === 'ready' && !debrief.error) {
+    return refunded ? 'Your credit is back; the coach had already written this day.' : '';
+  }
+  if (!refunded) return "The coach didn't finish. It will try again on its own.";
+  if (debrief?.status === 'failed') return "The coach couldn't analyze this day. Your credit is back.";
+  if (debrief?.status === 'ready') return "The coach couldn't rewrite this day. Your credit is back; the earlier debrief is still here.";
+  return "The coach didn't finish. Your credit is back; it will try again on its own.";
+}
+
 const ANALYZE_ERRORS = {
   no_credits: 'No analyses left today. Back at midnight, bro.',
   busy: 'Your coach is on this day or will retry it shortly. Check back in a few minutes.',

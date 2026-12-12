@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MESSAGE_CHARS as BACKEND_MAX_MESSAGE_CHARS } from '../../supabase/functions/_shared/coach/chat.js';
 import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
-  analyzeAction, analyzeErrorMessage, canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_CREDITS, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS,
+  analyzeAction, analyzeErrorMessage, analyzeNote, canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_CREDITS, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS,
   COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen, creditsLabel,
   dailyArrivalTime, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
   isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
@@ -519,6 +519,37 @@ describe('analyze a day', () => {
     expect(analyzeErrorMessage({ code: 'coach_off' })).toBe('Turn the coach on in Settings first.');
     expect(analyzeErrorMessage({ code: 'not_found' })).toBe(chatErrorMessage({ code: 'not_found' }));
     expect(analyzeErrorMessage(new Error('Network down'))).toBe('Network down');
+  });
+
+  it('words the note after a press from the stored row and the refund', () => {
+    const ready = { status: 'ready', content: { headline: 'h' }, error: null };
+    // Written, credit spent: nothing to say.
+    expect(analyzeNote({ debrief: ready, refunded: false })).toBe('');
+    // Another writer finished the day first, so this press was refunded.
+    expect(analyzeNote({ debrief: ready, refunded: true })).toBe('Your credit is back; the coach had already written this day.');
+    // Refunded, and the worker will try again.
+    const retrying = "The coach didn't finish. Your credit is back; it will try again on its own.";
+    expect(analyzeNote({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, refunded: true })).toBe(retrying);
+    expect(analyzeNote({ debrief: { status: 'stale', content: {}, error: 'ai_unavailable' }, refunded: true })).toBe(retrying);
+    // Refunded, and every try is used up.
+    expect(analyzeNote({ debrief: { status: 'failed', content: null, error: 'ai_unavailable' }, refunded: true }))
+      .toBe("The coach couldn't analyze this day. Your credit is back.");
+    // Not refunded, and not written: say it will try again, never that the credit is back.
+    const unrefunded = "The coach didn't finish. It will try again on its own.";
+    expect(analyzeNote({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, refunded: false })).toBe(unrefunded);
+    expect(analyzeNote({ debrief: { status: 'failed', content: null, error: 'internal' }, refunded: false })).toBe(unrefunded);
+    expect(analyzeNote({ debrief: { ...ready, error: 'ai_unavailable' }, refunded: false })).toBe(unrefunded);
+  });
+
+  it('does not call a rewrite that fell back to its old text a new debrief', () => {
+    const fellBack = { status: 'ready', content: { headline: 'old' }, error: 'ai_unavailable' };
+    expect(analyzeNote({ debrief: fellBack, refunded: true }))
+      .toBe("The coach couldn't rewrite this day. Your credit is back; the earlier debrief is still here.");
+  });
+
+  it('has a note even when the stored row is missing', () => {
+    expect(analyzeNote({ debrief: null, refunded: true })).toBe("The coach didn't finish. Your credit is back; it will try again on its own.");
+    expect(analyzeNote({ debrief: undefined, refunded: false })).toBe("The coach didn't finish. It will try again on its own.");
   });
 
   it('does not read a code off the object prototype', () => {
