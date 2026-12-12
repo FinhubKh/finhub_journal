@@ -80,13 +80,14 @@ export default function AnalyzeDayBar({ accountId, onAsk, onAnalyzed }) {
     try {
       const next = await generateDebrief(row.id);
       apply(next);
+      if (next) onAnalyzed(); // the feed below shows the same row: reload it too
       // A Retry that is not allowed yet (under a minute since the last try) comes back unchanged.
       if (next?.status === 'failed' && canRetry(next)) setMessage('Give it a minute, then try again.');
     } catch (e) {
       apply(row);
       setMessage(chatErrorMessage(e));
     }
-  }, []);
+  }, [onAnalyzed]);
 
   if (loadError) {
     return (
