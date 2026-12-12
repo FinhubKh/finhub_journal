@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppData } from '../../../context/AppDataContext';
 import { useCalendarData } from '../../../hooks/useCalendarData';
-import { MONTHS, dateString } from '../../../lib/calendarCells';
+import { dateString } from '../../../lib/calendarCells';
 import DailyPnlModal from '../../shared/DailyPnlModal';
 import ShareCardModal from '../../shared/shareCard/ShareCardModal';
 import CalendarDayModal from './CalendarDayModal';
@@ -23,10 +23,7 @@ export default function CalendarPage() {
   const accountLabel = cal.useOverrides ? 'All accounts' : activeAccount?.name || 'Account';
   const header = (
     <header className="cal-head">
-      {cal.screen === 'year' ? null : (
-        <h2 className="cal-head__title">{MONTHS[cal.month - 1]}</h2>
-      )}
-      <p className="cal-head__account">{accountLabel}</p>
+      <h2 className="cal-head__title">{accountLabel}</h2>
     </header>
   );
 
