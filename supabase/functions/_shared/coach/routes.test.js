@@ -526,6 +526,21 @@ describe('handleCoachRequest', () => {
         expect(update.regenerations).toBe(1);
       });
 
+      it('refunds a rewrite that fell back to its old text (ready, but with an error)', async () => {
+        const row = { ...REWRITE, attempts: 3 };
+        const stored = { id: D1, user_id: U1, status: 'ready', error: 'ai_unavailable' };
+        const d = deps({
+          now: () => new Date('2026-12-11T00:00:00Z'),
+          makeGenerateDeps: writer(vi.fn(async () => ({ status: 502, body: { error: 'down' } }))),
+          db: { spendAnalysis: spendRewrite(row), getDebrief: vi.fn(async () => stored) },
+        });
+        const r = await handleCoachRequest(analyzeReq(), d);
+        const update = d.db.saveDebrief.mock.calls[0][1];
+        expect(update).toMatchObject({ status: 'ready', error: 'ai_unavailable' });
+        expect(d.db.refundCredit).toHaveBeenCalledWith('use-1');
+        expect(r).toEqual({ status: 200, body: { debrief: stored, credits: { left: 3, refunded: true } } });
+      });
+
       it('a failed manual rewrite with attempts left carries no count change', async () => {
         const d = deps({
           now: () => new Date('2026-12-11T00:00:00Z'),

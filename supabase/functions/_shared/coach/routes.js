@@ -123,7 +123,8 @@ export async function handleCoachRequest(req, deps) {
     let refunded = false;
     try {
       const { update, saved } = await runOne(spent.debrief, deps, { manual: true });
-      wrote = saved && update.status === 'ready';
+      // A rewrite that keeps failing ends 'ready' with its old text and an error: that is not a new debrief.
+      wrote = saved && update.status === 'ready' && !update.error;
     } finally {
       // Also runs when the write threw; refundQuietly never throws, so the write's own error is the one that propagates.
       if (!wrote) refunded = await refundQuietly(deps, spent.credit_use_id);
