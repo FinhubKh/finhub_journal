@@ -243,3 +243,41 @@ export function coachAccountId({ viewMode, activeAccountId, accounts = [], picke
   if (picked && accounts.some((a) => a.id === picked)) return picked;
   return (accounts.find((a) => a.is_default) || accounts[0])?.id || null;
 }
+
+/** Analyses a trader may start a day (the database's coach_credit_limit()). */
+export const COACH_DAILY_CREDITS = 3;
+
+/** The counter under the Analyze bar; '' while credits are unknown. */
+export function creditsLabel(credits) {
+  if (!credits) return '';
+  if (credits.left <= 0) return 'No analyses left today · back at midnight';
+  return `${credits.left} of ${credits.limit} analyses left today · resets at midnight`;
+}
+
+/** One option of the day select, e.g. 'Mon 7 Dec · 11 trades · analyzed'. */
+export function tradeDayLabel(row) {
+  const day = periodLabel({ kind: 'daily', period_start: row.day, period_end: row.day });
+  const trades = `${row.trades} trade${row.trades === 1 ? '' : 's'}`;
+  const analyzed = row.debrief_status === 'ready' || row.debrief_status === 'stale';
+  return `${day} · ${trades}${analyzed ? ' · analyzed' : ''}`;
+}
+
+/** The Analyze button for the picked day: label and whether it can be pressed. */
+export function analyzeAction({ debrief, credits, busy }) {
+  if (busy) return { label: 'Analyzing…', disabled: true };
+  if (debrief?.status === 'running') return { label: 'Writing…', disabled: true };
+  const label = debrief?.content ? 'Analyze again · 1 credit' : 'Analyze · 1 credit';
+  return { label, disabled: !credits || credits.left <= 0 };
+}
+
+const ANALYZE_ERRORS = {
+  no_credits: 'No analyses left today. Back at midnight, bro.',
+  busy: 'Your coach is already writing this day. Give it a minute.',
+  bad_day: 'That day can\'t be analyzed. Pick a day you traded in the last 90 days.',
+  coach_off: 'Turn the coach on in Settings first.',
+};
+
+/** A sentence for a failed POST /coach/analyze. */
+export function analyzeErrorMessage(err) {
+  return ANALYZE_ERRORS[err?.code] || chatErrorMessage(err);
+}

@@ -4,13 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MESSAGE_CHARS as BACKEND_MAX_MESSAGE_CHARS } from '../../supabase/functions/_shared/coach/chat.js';
 import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
-  canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen,
+  analyzeAction, analyzeErrorMessage, canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_CREDITS, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS,
+  COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen, creditsLabel,
   dailyArrivalTime, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
   isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
-  timezoneFallbackNote, timezoneOptions, zoneDraftFor,
+  timezoneFallbackNote, timezoneOptions, tradeDayLabel, zoneDraftFor,
 } from './coachView.js';
 
 const migrationSource = () => readFileSync(fileURLToPath(new URL('../../backend/migrations/2026-12-11_ai_coach.sql', import.meta.url)), 'utf8');
+const creditsMigration = () => readFileSync(fileURLToPath(new URL('../../backend/migrations/2026-12-12_coach_credits.sql', import.meta.url)), 'utf8');
 const sharedSource = (path) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/_shared/${path}`, import.meta.url)), 'utf8');
 
 describe('coachView', () => {
@@ -77,6 +79,12 @@ describe('coachView', () => {
       expect(bound, 'claim_coach_debrief no longer has the Retry bound this test reads').not.toBeNull();
       expect(MAX_TOTAL_ATTEMPTS).toBe(Number(bound[1]));
       expect(MAX_TOTAL_ATTEMPTS).toBe(2 * WORKER_MAX_ATTEMPTS);
+    });
+
+    it('states the daily credit limit from one constant, equal to the database\'s', () => {
+      const limit = creditsMigration().match(/coach_credit_limit\(\)\s+returns integer\s+language sql\s+immutable\s+as \$\$ select (\d+) \$\$/);
+      expect(limit).not.toBeNull();
+      expect(COACH_DAILY_CREDITS).toBe(Number(limit[1]));
     });
   });
 
@@ -442,5 +450,41 @@ describe('coachAccountId', () => {
   it('is null with no accounts', () => {
     expect(coachAccountId({ viewMode: 'portfolio', accounts: [] })).toBeNull();
     expect(coachAccountId({ viewMode: 'portfolio' })).toBeNull();
+  });
+});
+
+describe('analyze a day', () => {
+  it('labels the credit counter', () => {
+    expect(creditsLabel({ left: 2, limit: 3 })).toBe('2 of 3 analyses left today · resets at midnight');
+    expect(creditsLabel({ left: 1, limit: 3 })).toBe('1 of 3 analyses left today · resets at midnight');
+    expect(creditsLabel({ left: 0, limit: 3 })).toBe('No analyses left today · back at midnight');
+    expect(creditsLabel(null)).toBe('');
+  });
+
+  it('labels a trading day with its trade count and whether it has a debrief', () => {
+    expect(tradeDayLabel({ day: '2026-12-07', trades: 11, debrief_status: null })).toBe('Mon 7 Dec · 11 trades');
+    expect(tradeDayLabel({ day: '2026-12-08', trades: 1, debrief_status: 'ready' })).toBe('Tue 8 Dec · 1 trade · analyzed');
+    expect(tradeDayLabel({ day: '2026-12-08', trades: 2, debrief_status: 'stale' })).toBe('Tue 8 Dec · 2 trades · analyzed');
+    expect(tradeDayLabel({ day: '2026-12-08', trades: 2, debrief_status: 'pending' })).toBe('Tue 8 Dec · 2 trades');
+  });
+
+  it('decides the button for the picked day', () => {
+    const credits = { left: 2, limit: 3 };
+    expect(analyzeAction({ debrief: null, credits, busy: false })).toEqual({ label: 'Analyze · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: { status: 'ready', content: {} }, credits, busy: false })).toEqual({ label: 'Analyze again · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: { status: 'failed', content: null }, credits, busy: false })).toEqual({ label: 'Analyze · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: null, credits: { left: 0, limit: 3 }, busy: false }).disabled).toBe(true);
+    expect(analyzeAction({ debrief: null, credits, busy: true })).toEqual({ label: 'Analyzing…', disabled: true });
+    expect(analyzeAction({ debrief: { status: 'running', content: null }, credits, busy: false })).toEqual({ label: 'Writing…', disabled: true });
+    expect(analyzeAction({ debrief: null, credits: null, busy: false }).disabled).toBe(true);
+  });
+
+  it('says why an analysis did not happen', () => {
+    expect(analyzeErrorMessage({ code: 'no_credits' })).toBe('No analyses left today. Back at midnight, bro.');
+    expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your coach is already writing this day. Give it a minute.');
+    expect(analyzeErrorMessage({ code: 'bad_day' })).toBe('That day can\'t be analyzed. Pick a day you traded in the last 90 days.');
+    expect(analyzeErrorMessage({ code: 'coach_off' })).toBe('Turn the coach on in Settings first.');
+    expect(analyzeErrorMessage({ code: 'not_found' })).toBe(chatErrorMessage({ code: 'not_found' }));
+    expect(analyzeErrorMessage(new Error('Network down'))).toBe('Network down');
   });
 });
