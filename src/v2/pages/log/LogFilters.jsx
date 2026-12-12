@@ -31,11 +31,13 @@ export default function LogFilters({ log }) {
   const barRef = useRef(null);
 
   const resultLabel = RESULT_OPTIONS.find((o) => o.value === filters.result)?.label ?? 'All results';
+  const resultShort = filters.result === '' ? 'All' : resultLabel;
   const resultActive = filters.result !== '';
   const resultDotTone = resultActive ? resultTone(filters.result) : null;
 
   const sessionValue = log.isCashFilter ? '' : filters.session;
   const sessionLabel = SESSION_OPTIONS.find((o) => o.value === sessionValue)?.label ?? 'All sessions';
+  const sessionShort = sessionValue === '' ? 'All' : sessionLabel;
   const sessionActive = !log.isCashFilter && sessionValue !== '';
 
   useRovingToolbar(barRef, TOOLBAR_ITEM);
@@ -62,7 +64,10 @@ export default function LogFilters({ log }) {
             <span className="lg-pill" data-active={resultActive || undefined}>
               <span className="lg-pill__eyebrow">Result</span>
               {resultDotTone ? <span className="lg-dot" data-tone={resultDotTone} aria-hidden="true" /> : null}
-              <span className="lg-pill__val">{resultLabel}</span>
+              <span className="lg-pill__val">
+                <span className="lg-pill__val-full">{resultLabel}</span>
+                <span className="lg-pill__val-short">{resultShort}</span>
+              </span>
               <LuChevronDown className="lg-pill__chev" aria-hidden="true" />
             </span>
           )}
@@ -86,7 +91,10 @@ export default function LogFilters({ log }) {
           trigger={(
             <span className="lg-pill" data-active={sessionActive || undefined}>
               <span className="lg-pill__eyebrow">Session</span>
-              <span className="lg-pill__val">{sessionLabel}</span>
+              <span className="lg-pill__val">
+                <span className="lg-pill__val-full">{sessionLabel}</span>
+                <span className="lg-pill__val-short">{sessionShort}</span>
+              </span>
               <LuChevronDown className="lg-pill__chev" aria-hidden="true" />
             </span>
           )}

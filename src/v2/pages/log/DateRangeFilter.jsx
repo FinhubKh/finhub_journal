@@ -17,6 +17,7 @@ export default function DateRangeFilter({ from, to, onChange }) {
   const presets = open ? dateRangePresets() : [];
   const hasDates = Boolean(from || to);
   const label = dateRangeLabel(from, to);
+  const shortLabel = hasDates ? label : 'Any';
 
   useEffect(() => {
     if (!open) return undefined;
@@ -74,7 +75,10 @@ export default function DateRangeFilter({ from, to, onChange }) {
       >
         <LuCalendar className="lg-pill__icon" aria-hidden="true" />
         <span className="lg-pill__eyebrow">Dates</span>
-        <span className="lg-pill__val">{label}</span>
+        <span className="lg-pill__val">
+          <span className="lg-pill__val-full">{label}</span>
+          <span className="lg-pill__val-short">{shortLabel}</span>
+        </span>
         <LuChevronDown className="lg-pill__chev" aria-hidden="true" />
       </button>
 

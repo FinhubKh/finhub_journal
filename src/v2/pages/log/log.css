@@ -59,7 +59,8 @@
   text-transform: uppercase;
 }
 
-.lg-pill__val { font-weight: 600; }
+.lg-pill__val { min-width: 0; font-weight: 600; }
+.lg-pill__val-short { display: none; }
 .lg-pill__icon { flex-shrink: 0; width: 15px; height: 15px; color: var(--faint); }
 .lg-pill__chev { flex-shrink: 0; width: 16px; height: 16px; color: var(--faint); }
 .lg-pill[data-active="true"] .lg-pill__icon { color: var(--accent); }
@@ -175,6 +176,7 @@
 }
 
 .lg-card .v2-table-wrap { flex: 1; }
+.lg-card .v2-table { min-width: 980px; }
 .lg-card[aria-busy="true"] .v2-table { opacity: 0.6; transition: opacity 0.2s var(--ease); }
 
 .lg-card .v2-table th {
@@ -293,9 +295,12 @@
 }
 
 @media (max-width: 639px) {
-  .lg-card { flex: none; min-height: 70dvh; }
-  /* Grow with content so the table never becomes a nested vertical scroller. */
-  .lg-card .v2-table-wrap { flex: 1 0 auto; max-inline-size: 100%; }
+  .lg-card { flex: none; min-height: 0; }
+  .lg-card .v2-table-wrap {
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    overflow-x: clip;
+  }
   .lg-toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -307,10 +312,165 @@
     margin-left: 0;
     text-align: center;
   }
+
+  /* Same glass chip strip as News: Result / Session / Dates in one row. */
+  .lg-filters { width: 100%; }
   .lg-filters__bar {
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    width: 100%;
     max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
+    padding: 4px;
+    overflow: visible;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
   }
+  .lg-filter,
+  .lg-date,
+  .lg-filter > .v2-menu__trigger,
+  .lg-date > .lg-pill { width: 100%; min-width: 0; }
+  .lg-filter > .v2-menu__trigger { border-radius: var(--r-pill); }
+  .lg-pill {
+    position: relative;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    min-block-size: 44px;
+    padding: 6px 28px 6px 10px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+  }
+  .lg-pill[data-active="true"] {
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
+  }
+  .lg-pill__icon { display: none; }
+  .lg-pill__eyebrow { letter-spacing: 0.08em; }
+  .lg-pill__val {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+  }
+  .lg-pill__val-full { display: none; }
+  .lg-pill__val-short { display: inline; }
+  .lg-pill__chev {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+  }
+  .lg-filter > .v2-menu__trigger[aria-expanded="true"] .lg-pill__chev,
+  .lg-date > .lg-pill[aria-expanded="true"] .lg-pill__chev {
+    transform: translateY(-50%) rotate(180deg);
+  }
+  .lg-clear {
+    grid-column: 1 / -1;
+    justify-self: center;
+    min-block-size: 36px;
+  }
+
+  /* Trade rows as cards — no sideways scroll. */
+  .lg-card .v2-table { min-width: 0; width: 100%; }
+  .lg-card .v2-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lg-card .v2-table,
+  .lg-card .v2-table tbody { display: block; width: 100%; }
+
+  .lg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 12px 12px 12px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .lg-card .v2-table tbody .lg-row:last-child { border-bottom: 0; }
+  .lg-row td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .lg-row[data-result="win"],
+  .lg-row[data-result="loss"],
+  .lg-row[data-result="be"] {
+    box-shadow: inset 3px 0 0 transparent;
+  }
+  .lg-row[data-result="win"] { box-shadow: inset 3px 0 0 var(--good); }
+  .lg-row[data-result="loss"] { box-shadow: inset 3px 0 0 var(--bad); }
+  .lg-row[data-result="be"] { box-shadow: inset 3px 0 0 var(--warn); }
+  .lg-row[data-cash="true"] { background: color-mix(in oklab, var(--well) 70%, transparent); }
+  .lg-row td:first-child { box-shadow: none; }
+
+  .lg-row td[data-label="When"] { grid-column: 1; }
+  .lg-row td[data-label="PnL"] {
+    grid-column: 2;
+    justify-self: end;
+    align-self: start;
+    font-size: var(--fs-lg);
+  }
+  .lg-row td[data-label="Trade"] { grid-column: 1 / -1; }
+  .lg-row td[data-label="Lot"],
+  .lg-row td[data-label="Prices"],
+  .lg-row td[data-label="Result"],
+  .lg-row td[data-label="R"],
+  .lg-row td[data-label="Session"] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .lg-row td[data-label="Lot"] { grid-column: 1; }
+  .lg-row td[data-label="Prices"] {
+    grid-column: 2;
+    justify-self: end;
+    align-items: flex-end;
+  }
+  .lg-row td[data-label="Prices"] .lg-stack--end { align-items: flex-end; }
+  .lg-row td[data-label="Result"] { grid-column: 1; }
+  .lg-row td[data-label="R"] { grid-column: 2; justify-self: end; }
+  .lg-row td[data-label="Account"] { grid-column: 1 / -1; }
+  .lg-row td[data-label="Session"] { grid-column: 1; }
+  .lg-row td[data-label="Notes"] { grid-column: 1 / -1; }
+  .lg-row td.lg-actions {
+    grid-column: 2;
+    justify-self: end;
+    align-self: center;
+  }
+  .lg-row td.lg-actions:not(:has(button)) { display: none; }
+
+  .lg-row td[data-label="Lot"]::before,
+  .lg-row td[data-label="Prices"]::before,
+  .lg-row td[data-label="Result"]::before,
+  .lg-row td[data-label="R"]::before,
+  .lg-row td[data-label="Account"]::before,
+  .lg-row td[data-label="Session"]::before,
+  .lg-row td[data-label="Notes"]::before {
+    content: attr(data-label);
+    color: var(--faint);
+    font-family: var(--font);
+    font-size: var(--fs-2xs);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .lg-clip,
+  .lg-notes { max-width: none; white-space: normal; }
+  .lg-stack--end { align-items: flex-start; }
+  .lg-foot { padding: 10px; }
 }
