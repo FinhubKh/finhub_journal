@@ -288,3 +288,25 @@ describe('failureUpdate', () => {
     expect(failureUpdate(row(), 'e'.repeat(900), NOW).error).toHaveLength(500);
   });
 });
+
+describe('generateDebrief: invented-trade check', () => {
+  // The trades in TRADES are 21:40 and 14:00 XAUUSD with no direction, so a direction word can never match them.
+  const reply = (over) => ({ status: 200, content: goodReply(over), usage: {} });
+
+  it('sends an invented trade back for correction', async () => {
+    const llm = vi.fn()
+      .mockResolvedValueOnce(reply({ main_mistake: 'The 21:40 BTCUSD short cost you' }))
+      .mockResolvedValueOnce(reply());
+    const u = await generateDebrief(row(), deps({ llm }), NOW);
+    expect(u.status).toBe('ready');
+    expect(llm).toHaveBeenCalledTimes(2);
+    expect(llm.mock.calls[1][0].user).toContain('BTCUSD');
+  });
+
+  it('accepts a symbol the model saw only in the previous focus', async () => {
+    const llm = vi.fn(async () => reply({ went_well: ['You stayed away from GBPJPY as planned'], followed_last_focus: 'yes' }));
+    const u = await generateDebrief(row(), deps({ llm, loadPreviousFocus: vi.fn(async () => 'Skip GBPJPY this week') }), NOW);
+    expect(u.status).toBe('ready');
+    expect(llm).toHaveBeenCalledTimes(1);
+  });
+});

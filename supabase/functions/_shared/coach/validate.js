@@ -27,7 +27,7 @@ export function parseJsonReply(text) {
 }
 
 /**
- * `trades` (the prompt's trade rows) and `symbols` (every symbol in the stats) turn on the invented-trade check
+ * `trades` (the prompt's trade rows) and `symbols` (every other symbol the prompt showed) turn on the invented-trade check
  * (factcheck.js); without `trades` it is skipped.
  */
 export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = null, symbols = [] }) {
@@ -93,7 +93,7 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = 
   if (trades) {
     const texts = [value.headline, value.explanation, ...value.went_well, value.main_mistake, value.focus_next,
       ...(value.patterns || []), value.week_vs_baseline];
-    const invented = factCheck(texts, trades, symbols);
+    const invented = factCheck(texts, trades, { symbols, refs: Object.keys(refMap || {}) });
     if (invented.length) return { ok: false, errors: invented };
   }
   return { ok: true, value };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factCheck } from './factcheck.js';
+import { factCheck, symbolWords } from './factcheck.js';
 
 // The rows the prompt showed the model (toPromptTrades): local open/close clock times.
 const ROWS = [
@@ -7,10 +7,11 @@ const ROWS = [
   { ref: 'T2', open: '2026-12-06 15:26', close: '2026-12-06 15:33', symbol: 'BTCUSDT', direction: 'sell' },
   { ref: 'T3', open: '2026-12-06 14:00', close: '2026-12-06 14:20', symbol: 'XAUUSDc', direction: 'buy' },
 ];
+const REFS = { refs: ['T1', 'T2', 'T3'] };
 
 describe('factCheck', () => {
   it('flags the invented trade we saw live (a 00:55 BTCUSD buy called "the 21:40 XAUUSD short")', () => {
-    const errors = factCheck(['Taking the 21:40 XAUUSD short (T1) resulted in a $6724.13 loss.'], [ROWS[0]]);
+    const errors = factCheck(['Taking the 21:40 XAUUSD short (T1) resulted in a $6724.13 loss.'], [ROWS[0]], { refs: ['T1'] });
     expect(errors.some((e) => e.includes('21:40 XAUUSD'))).toBe(true);
     expect(errors.some((e) => e.includes('T1'))).toBe(true);
   });
@@ -20,8 +21,11 @@ describe('factCheck', () => {
     expect(factCheck(['The 15:26 BTCUSDT Sell was clean.', 'the 14:00 XAUUSDc long'], ROWS)).toEqual([]);
   });
 
-  it('matches a symbol with or without the broker suffix', () => {
+  it('matches a symbol with or without the broker suffix, dotted ones included', () => {
     expect(factCheck(['the 14:00 XAUUSD buy', 'Gold (XAUUSD) was your best market.'], ROWS)).toEqual([]);
+    const dotted = [{ open: '2026-12-07 21:40', close: null, symbol: 'XAUUSD.r', direction: 'sell' }];
+    expect(factCheck(['the 21:40 XAUUSD.r sell'], dotted)).toEqual([]);
+    expect(factCheck(['the 21:40 XAUUSD.r buy'], dotted)).toHaveLength(1);
   });
 
   it('flags a time that no trade of that symbol opened or closed at', () => {
@@ -34,6 +38,12 @@ describe('factCheck', () => {
     expect(error).toContain('was a buy');
   });
 
+  it('checks indices that are in the trade rows', () => {
+    const rows = [{ open: '2026-12-07 16:30', close: '2026-12-07 16:45', symbol: 'NAS100', direction: 'buy' }];
+    expect(factCheck(['the 16:30 NAS100 buy'], rows)).toEqual([]);
+    expect(factCheck(['the 09:00 NAS100 short'], rows)).toHaveLength(1);
+  });
+
   it('flags a symbol that is not in the data, even without a time', () => {
     const [error] = factCheck(['Your EURUSD trades were the weak spot.'], ROWS);
     expect(error).toContain('EURUSD');
@@ -44,23 +54,34 @@ describe('factCheck', () => {
     expect(factCheck(['the 7:05 XAUUSD sell'], rows)).toEqual([]);
   });
 
-  it('leaves times that describe no trade alone (rules, cut-offs, sessions)', () => {
-    expect(factCheck(['No trades after 21:00.', 'Stop at 2 losses before 10:00 London.', 'NY session was strong.'], ROWS)).toEqual([]);
+  it('leaves times that describe no trade alone (rules, windows, cut-offs, sessions)', () => {
+    const texts = [
+      'No trades after 21:00.', 'Stop at 2 losses before 10:00 London.', 'NY session was strong.',
+      'after 21:00 XAUUSD was choppy', 'Only trade 14:00-16:00 XAUUSD, stop after two losses',
+      'Asian 00:30–04:00 XAUUSD sell setups failed', 'held 1:30 XAUUSD', 'your 21:00 XAUUSD trades',
+      'at 21:40:15 XAUUSD sell', 'the 00:55 BTCUSD short-term scalp',
+    ];
+    expect(factCheck(texts, ROWS)).toEqual([]);
+  });
+
+  it('does not take ordinary capitalised words or amounts for symbols', () => {
+    expect(factCheck(['STOP the FOMO: METHOD over CADENCE, EUROPEAN open, lost USD500, NFP and CPI days, US30'], ROWS)).toEqual([]);
   });
 
   it('checks Khmer text the same way (symbols and times stay in Latin script)', () => {
     expect(factCheck(['ការជួញដូរ 00:55 BTCUSD buy ខាតច្រើនជាងគេ'], ROWS)).toEqual([]);
-    expect(factCheck(['ការជួញដូរ 21:40 XAUUSD ខាតច្រើន'], [ROWS[0]])).toHaveLength(1);
+    expect(factCheck(['ការជួញដូរ 21:40 XAUUSD short ខាតច្រើន'], [ROWS[0]])).toHaveLength(1);
   });
 
-  it('flags refs in the text, which belong only in trade_refs', () => {
-    const [error] = factCheck(['That loss (T3) was avoidable.'], ROWS);
+  it('flags the prompt refs in the text, which belong only in trade_refs, but not T1/T2 targets', () => {
+    const [error] = factCheck(['That loss (T3) was avoidable.'], ROWS, REFS);
     expect(error).toContain('T3');
+    expect(factCheck(['Hit T1 then T2 targets'], ROWS)).toEqual([]);
   });
 
-  it('accepts extra known symbols (from the stats, when the trade list is capped)', () => {
-    expect(factCheck(['EURUSD was flat'], ROWS, ['EURUSDm'])).toEqual([]);
-    expect(factCheck(['the 09:00 EURUSD buy'], ROWS, ['EURUSD'])).toEqual([]);
+  it('accepts other symbols the model was shown (stats, previous focus, notes)', () => {
+    expect(factCheck(['EURUSD was flat'], ROWS, { symbols: ['EURUSDm'] })).toEqual([]);
+    expect(factCheck(['the 09:00 EURUSD buy'], ROWS, { symbols: ['EURUSD'] })).toEqual([]);
   });
 
   it('reports each problem once and ignores empty input', () => {
@@ -68,5 +89,12 @@ describe('factCheck', () => {
     expect(factCheck([], ROWS)).toEqual([]);
     expect(factCheck(['the 00:55 BTCUSD buy'], [])).toHaveLength(1);
     expect(factCheck([null, undefined, ''], ROWS)).toEqual([]);
+  });
+});
+
+describe('symbolWords', () => {
+  it('lists the pair-shaped words in a text once each', () => {
+    expect(symbolWords('previous_focus: "Skip GBPJPY this week", notes: GBPJPY, XAUUSDm, METHOD, NAS100')).toEqual(['GBPJPY', 'XAUUSDm']);
+    expect(symbolWords(null)).toEqual([]);
   });
 });

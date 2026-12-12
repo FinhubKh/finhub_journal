@@ -4,6 +4,7 @@
  * The update never carries `updated_at`: the coach_debriefs_before_update trigger stamps it from the database clock.
  */
 import { addDaysIso } from './dates.js';
+import { symbolWords } from './factcheck.js';
 import { computeGrade } from './grade.js';
 import { buildDebriefPrompt, slimStats, tokenBudget } from './prompts.js';
 import { buildAdvisorBrief, buildPerformanceSummary } from './stats.js';
@@ -93,9 +94,10 @@ export async function generateDebrief(row, deps, now = new Date()) {
       kind: row.kind,
       refMap: prompt.refMap,
       hasPreviousFocus: Boolean(previousFocus),
-      // Invented-trade check: the rows the model saw, plus every symbol in the stats (the row list is capped).
+      // Invented-trade check: the rows the model saw, plus every other symbol it was shown (stats, previous
+      // focus, notes; the row list is capped).
       trades: prompt.trades,
-      symbols: (stats.by_symbol || []).map((s) => s.name),
+      symbols: [...(stats.by_symbol || []).map((s) => s.name), ...symbolWords(prompt.user)],
     };
 
     let reply = await call(prompt.user);
