@@ -74,6 +74,11 @@
   .hc-acct { height: 44px; }
 }
 
+@media (max-width: 639px) {
+  .hc-sync { width: 100%; }
+  .hc-sync__status { max-width: 100%; }
+}
+
 /* ── Sync button ──────────────────────────────────────── */
 .hc-sync { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 

@@ -173,6 +173,7 @@
 @media (pointer: coarse) {
   .v2-btn { min-height: 44px; }
   .v2-iconbtn { min-width: 44px; min-height: 44px; }
+  .v2-menu__item { min-height: 44px; height: 44px; }
 }
 
 /* ── Menu ─────────────────────────────────────────────── */
@@ -521,6 +522,11 @@
   .v2-top__controls,
   .v2-top__util { min-width: 0; flex-wrap: wrap; }
   .v2-dock__item { padding: 0 12px; }
+  .v2-menu__pop {
+    min-width: 0;
+    width: max(220px, 100%);
+    max-width: min(320px, calc(100vw - 24px));
+  }
 }
 
 /* ── Toasts (react-toastify renders outside .v2) ──────── */
