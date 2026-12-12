@@ -299,7 +299,8 @@
   .lg-toolbar {
     flex-direction: column;
     align-items: stretch;
-    padding: 12px;
+    gap: 8px;
+    padding: 10px;
   }
   .lg-toolbar__meta {
     justify-content: center;

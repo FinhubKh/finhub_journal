@@ -2,6 +2,7 @@ import {
   handleMarketCandles,
   getMarketCandlesDepsFromEnv,
 } from './backend/api/market-candles-handler.mjs';
+import { handlePositioning, getPositioningDepsFromEnv } from './backend/api/positioning-handler.mjs';
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -10,20 +11,23 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-/** Dev middleware: GET /v1/market/candles?symbol=&interval= */
+/** Dev middleware: GET /v1/market/candles?symbol=&interval= and /v1/market/positioning?kind=&market= */
 export function marketDevApiPlugin() {
   return {
     name: 'finhub-market-dev-api',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const pathname = (req.url || '').split('?')[0];
-        if (pathname !== '/v1/market/candles') return next();
+        const positioning = pathname === '/v1/market/positioning';
+        if (pathname !== '/v1/market/candles' && !positioning) return next();
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'Method not allowed' });
           return;
         }
         try {
-          const result = await handleMarketCandles(req, getMarketCandlesDepsFromEnv(process.env));
+          const result = positioning
+            ? await handlePositioning(req, getPositioningDepsFromEnv(process.env))
+            : await handleMarketCandles(req, getMarketCandlesDepsFromEnv(process.env));
           sendJson(res, result.status, result.body);
         } catch (err) {
           sendJson(res, 500, { error: err.message || 'Candle request failed' });

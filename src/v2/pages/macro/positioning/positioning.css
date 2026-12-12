@@ -1,0 +1,45 @@
+/* ── Positioning tabs, prefix pos- ─────────────────────── */
+.pos-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pos-picker { max-width: 360px; }
+.pos-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.pos-note { color: var(--faint); font-size: var(--fs-sm); }
+.pos-read { margin: 10px 0 6px; color: var(--muted); font-size: var(--fs-md); }
+.pos-bignum { font-size: var(--fs-2xl); font-weight: 700; margin-bottom: 8px; }
+
+.pos-group { display: block; font-weight: 600; }
+.pos-role { display: block; color: var(--faint); font-size: var(--fs-xs); }
+
+/* Long = accent, short = grey. Green and red stay reserved for P&L. */
+.pos-split { width: 100%; min-width: 80px; height: 8px; border-radius: var(--r-pill); background: var(--well-2); overflow: hidden; }
+.pos-split__long { display: block; height: 100%; background: var(--accent); }
+
+.pos-gauge__bar {
+  position: relative;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--well-2) 0 20%, var(--well) 20% 40%, var(--well-2) 40% 60%, var(--well) 60% 80%, var(--well-2) 80% 100%);
+  outline: 1px solid var(--line);
+}
+.pos-gauge__mark { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
+.pos-gauge__ends { display: flex; justify-content: space-between; margin-top: 4px; color: var(--faint); font-size: var(--fs-2xs); }
+
+.pos-chart { display: block; width: 100%; height: 120px; margin-top: 12px; }
+.pos-chart__zero { stroke: var(--line-2); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.pos-chart__line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+.pos-season { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 160px; }
+.pos-season__col { display: flex; flex-direction: column; min-width: 0; }
+.pos-season__plot { position: relative; flex: 1; border-radius: 6px; }
+.pos-season__plot::after { content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px dashed var(--line-2); }
+.pos-season__bar { position: absolute; left: 18%; right: 18%; border-radius: 3px; background: var(--accent); }
+.pos-season__bar[data-neg] { background: var(--faint); }
+.pos-season__label { margin-top: 4px; color: var(--faint); font-size: var(--fs-2xs); text-align: center; }
+.pos-season__col[data-current] .pos-season__label { color: var(--accent); font-weight: 700; }
+.pos-season__col[data-current] .pos-season__plot { background: var(--well); }
+
+.pos-tabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+@media (max-width: 700px) {
+  .pos-season { height: 130px; gap: 2px; }
+}
+
+.pos-plain { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; padding-left: 18px; list-style: disc; font-size: var(--fs-base); color: var(--text); }

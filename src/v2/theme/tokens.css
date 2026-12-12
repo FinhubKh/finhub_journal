@@ -58,6 +58,26 @@ html.v2-active .Toastify {
   --fs-display: 34px;
 }
 
+/* Phone: denser type + slightly tighter radii so the shell feels app-like. */
+@media (max-width: 639px) {
+  .v2,
+  html.v2-active .Toastify {
+    --r-card: 16px;
+    --r-inner: 12px;
+    --fs-2xs: 10px;
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 12.5px;
+    --fs-base: 13px;
+    --fs-lg: 14px;
+    --fs-xl: 15px;
+    --fs-2xl: 17px;
+    --fs-3xl: 18px;
+    --fs-4xl: 20px;
+    --fs-display: 26px;
+  }
+}
+
 [data-theme="dark"] .v2,
 html[data-theme="dark"].v2-active .Toastify {
   color-scheme: dark;
