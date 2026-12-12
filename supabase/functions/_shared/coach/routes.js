@@ -18,6 +18,21 @@ const coachOff = { status: 403, body: { error: 'coach_off' } };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value) => typeof value === 'string' && UUID_RE.test(value);
 
+// A real calendar date as YYYY-MM-DD (2026-02-30 is refused: Date would roll it over to March).
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isDay = (value) => typeof value === 'string' && DAY_RE.test(value)
+  && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+  && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
+// coach_spend_analysis outcomes other than ok. Only ok spends a credit.
+const SPEND_REFUSALS = {
+  not_found: notFound,
+  coach_off: coachOff,
+  bad_day: { status: 400, body: { error: 'bad_day' } },
+  no_credits: { status: 429, body: { error: 'no_credits' } },
+  busy: { status: 409, body: { error: 'busy' } },
+};
+
 async function readJson(req) {
   try {
     return (await req.json()) || {};
@@ -77,6 +92,32 @@ export async function handleCoachRequest(req, deps) {
     // Always the stored row (one shape, and the winner's text if our claim was lost), never the dropped result.
     const stored = await deps.db.getDebrief(debriefId);
     return stored ? { status: 200, body: { debrief: stored } } : notFound;
+  }
+
+  // Analyze a day: spend one credit and write that day's daily debrief now. The credit comes back
+  // unless this request saved a ready debrief; a failed write still retries later, free, via the cron.
+  if (route === 'analyze' && req.method === 'POST') {
+    const { accountId, day } = await readJson(req);
+    if (!isUuid(accountId) || !isDay(day)) return badRequest;
+    const spent = await deps.db.spendAnalysis(user.id, accountId, day);
+    const refusal = SPEND_REFUSALS[spent?.outcome];
+    if (refusal) {
+      const body = typeof spent.left === 'number' ? { ...refusal.body, credits: { left: spent.left } } : refusal.body;
+      return { status: refusal.status, body };
+    }
+    if (spent?.outcome !== 'ok') throw new Error(`coach: unexpected spend outcome ${spent?.outcome}`);
+    let wrote = false;
+    try {
+      const { update, saved } = await runOne(spent.debrief, deps);
+      wrote = saved && update.status === 'ready';
+    } finally {
+      if (!wrote) await deps.db.refundCredit(spent.credit_use_id);
+    }
+    const stored = await deps.db.getDebrief(spent.debrief.id);
+    return {
+      status: 200,
+      body: { debrief: stored, credits: { left: wrote ? spent.left : spent.left + 1, refunded: !wrote } },
+    };
   }
 
   if (route === 'chat') {

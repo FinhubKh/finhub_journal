@@ -30,6 +30,8 @@ function deps(over = {}) {
     getAccount: vi.fn(async (accountId) => (accountId === A1 ? { id: A1, user_id: U1 } : { id: accountId, user_id: 'someone-else' })),
     getSettings: vi.fn(async () => ({ enabled: true, language: 'en', timezone: 'Asia/Phnom_Penh' })),
     listThread: vi.fn(async () => [{ role: 'user', content: 'hi' }]),
+    spendAnalysis: vi.fn(async () => ({ outcome: 'ok', debrief: CLAIMED, credit_use_id: 'use-1', left: 2 })),
+    refundCredit: vi.fn(async () => true),
     ...over.db,
   };
   return {
@@ -64,6 +66,7 @@ describe('handleCoachRequest', () => {
       expect(await handleCoachRequest(req('generate', { body: { debriefId: D1 }, headers: AUTH }), deps({ enabled: false }))).toEqual(off);
       expect(await handleCoachRequest(req('chat', { body: { accountId: A1, message: 'hi' }, headers: AUTH }), deps({ enabled: false }))).toEqual(off);
       expect(await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { headers: AUTH }), deps({ enabled: false }))).toEqual(off);
+      expect(await handleCoachRequest(req('analyze', { body: { accountId: A1, day: '2026-12-10' }, headers: AUTH }), deps({ enabled: false }))).toEqual(off);
     });
 
     it('does not look anything up when it is off', async () => {
@@ -328,6 +331,111 @@ describe('handleCoachRequest', () => {
       const r = await handleCoachRequest(new Request(`${BASE}/chat?accountId=${A1}`, { headers: AUTH }), d);
       expect(r).toEqual({ status: 200, body: { messages: [{ role: 'user', content: 'hi' }] } });
       expect(d.db.listThread).toHaveBeenCalledWith(U1, A1, null, 50);
+    });
+  });
+
+  describe('analyze', () => {
+    const DAY = '2026-12-10';
+    const READY_REPLY = JSON.stringify({
+      headline: 'Solid day',
+      explanation: 'Two trades, one win.',
+      went_well: ['The 21:00 win'],
+      main_mistake: 'The 14:00 loss',
+      followed_last_focus: 'n/a',
+      focus_next: 'Stop after two trades',
+      trade_refs: ['T1'],
+    });
+    const trades = [
+      { id: 'uuid-1', date: DAY, close_time: '2026-12-10T14:00:00Z', symbol: 'XAUUSD', result: 'win', r_value: 2, pnl_usd: 100 },
+      { id: 'uuid-2', date: DAY, close_time: '2026-12-10T07:00:00Z', symbol: 'XAUUSD', result: 'loss', r_value: -1, pnl_usd: -50 },
+    ];
+    const writer = (llm) => vi.fn(() => ({
+      loadTrades: async () => trades,
+      loadPreviousFocus: async () => null,
+      searchNotes: async () => [],
+      llm,
+      language: 'en',
+      model: 'm',
+      timeZone: 'Asia/Phnom_Penh',
+    }));
+
+    it('needs a signed-in user', async () => {
+      const d = deps();
+      expect((await handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY } }), d)).status).toBe(401);
+      expect(d.db.spendAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('400 for a bad account id or day, before spending', async () => {
+      const d = deps();
+      for (const body of [{ day: DAY }, { accountId: 'x', day: DAY }, { accountId: A1 }, { accountId: A1, day: 'yesterday' },
+        { accountId: A1, day: '2026-13-01' }, { accountId: A1, day: '2026-02-30' }, { accountId: A1, day: 20261210 }]) {
+        expect(await handleCoachRequest(req('analyze', { body, headers: AUTH }), d)).toEqual(badRequest);
+      }
+      expect(d.db.spendAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('answers only POST', async () => {
+      const d = deps();
+      expect((await handleCoachRequest(new Request(`${BASE}/analyze`, { headers: AUTH }), d)).status).toBe(404);
+    });
+
+    it('maps each refusal to a status, without writing or refunding', async () => {
+      const cases = [
+        ['not_found', 404, { error: 'not_found' }],
+        ['coach_off', 403, { error: 'coach_off' }],
+        ['bad_day', 400, { error: 'bad_day', credits: { left: 3 } }],
+        ['no_credits', 429, { error: 'no_credits', credits: { left: 0 } }],
+        ['busy', 409, { error: 'busy', credits: { left: 2 } }],
+      ];
+      for (const [outcome, status, body] of cases) {
+        const left = outcome === 'no_credits' ? 0 : outcome === 'busy' ? 2 : outcome === 'bad_day' ? 3 : undefined;
+        const d = deps({ db: { spendAnalysis: vi.fn(async () => ({ outcome, ...(left === undefined ? {} : { left }) })) } });
+        const r = await handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY }, headers: AUTH }), d);
+        expect(r).toEqual({ status, body });
+        expect(d.db.spendAnalysis).toHaveBeenCalledWith(U1, A1, DAY);
+        expect(d.makeGenerateDeps).not.toHaveBeenCalled();
+        expect(d.db.refundCredit).not.toHaveBeenCalled();
+      }
+    });
+
+    it('throws on an outcome it does not know, so the function answers 500', async () => {
+      const d = deps({ db: { spendAnalysis: vi.fn(async () => ({ outcome: 'weird' })) } });
+      await expect(handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY }, headers: AUTH }), d)).rejects.toThrow(/weird/);
+    });
+
+    it('writes the claimed row, keeps the credit and answers with the stored row', async () => {
+      const stored = { id: D1, user_id: U1, status: 'ready', grade: 'B' };
+      const llm = vi.fn(async () => ({ status: 200, content: READY_REPLY, usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+      const d = deps({ now: () => new Date('2026-12-11T00:00:00Z'), makeGenerateDeps: writer(llm), db: { getDebrief: vi.fn(async () => stored) } });
+      const r = await handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY }, headers: AUTH }), d);
+      expect(d.db.saveDebrief.mock.calls[0][0]).toBe(CLAIMED);
+      expect(d.db.saveDebrief.mock.calls[0][1].status).toBe('ready');
+      expect(d.db.refundCredit).not.toHaveBeenCalled();
+      expect(d.db.getDebrief).toHaveBeenCalledWith(D1);
+      expect(r).toEqual({ status: 200, body: { debrief: stored, credits: { left: 2, refunded: false } } });
+    });
+
+    it('refunds when the model fails (the row is left to retry on its own)', async () => {
+      const stored = { id: D1, user_id: U1, status: 'pending', error: 'ai_unavailable' };
+      const d = deps({ now: () => new Date('2026-12-11T00:00:00Z'), makeGenerateDeps: writer(vi.fn(async () => ({ status: 502, body: { error: 'down' } }))), db: { getDebrief: vi.fn(async () => stored) } });
+      const r = await handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY }, headers: AUTH }), d);
+      expect(d.db.saveDebrief.mock.calls[0][1].status).toBe('pending');
+      expect(d.db.refundCredit).toHaveBeenCalledWith('use-1');
+      expect(r).toEqual({ status: 200, body: { debrief: stored, credits: { left: 3, refunded: true } } });
+    });
+
+    it('refunds when the lease was lost, even if the dropped result was ready', async () => {
+      const llm = vi.fn(async () => ({ status: 200, content: READY_REPLY, usage: {} }));
+      const d = deps({ now: () => new Date('2026-12-11T00:00:00Z'), makeGenerateDeps: writer(llm), db: { saveDebrief: vi.fn(async () => false), getDebrief: vi.fn(async () => ({ id: D1 })) } });
+      const r = await handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY }, headers: AUTH }), d);
+      expect(d.db.refundCredit).toHaveBeenCalledWith('use-1');
+      expect(r.body.credits).toEqual({ left: 3, refunded: true });
+    });
+
+    it('refunds and rethrows when writing throws', async () => {
+      const d = deps({ makeGenerateDeps: vi.fn(() => { throw new Error('boom'); }) });
+      await expect(handleCoachRequest(req('analyze', { body: { accountId: A1, day: DAY }, headers: AUTH }), d)).rejects.toThrow('boom');
+      expect(d.db.refundCredit).toHaveBeenCalledWith('use-1');
     });
   });
 
