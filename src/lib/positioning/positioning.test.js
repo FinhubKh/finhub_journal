@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeCftc, crowdingRegime, leanWords, plainSummary, daysSince, fearGreedBand, longShare, netOf, percentileRank, retailBias, seasonality } from './analysis.js';
+import { analyzeCftc, crowdingRegime, leanWords, plainSummary, weeklyLean, daysSince, fearGreedBand, longShare, netOf, percentileRank, retailBias, seasonality } from './analysis.js';
 import { MARKETS, REPORT_GROUPS, marketById } from './markets.js';
 import { CFTC_DATASETS, POSITIONING_MARKETS, fetchCftc, fetchMonthly, fetchSentiment, findPositioningMarket, parseCftcRow } from '../../../backend/api/positioning-handler.mjs';
 
@@ -160,17 +160,34 @@ describe('plain English', () => {
     expect(leanWords(20).text).toBe('Mostly betting on a fall');
     expect(leanWords(null).side).toBe('none');
   });
-  const rows = Array.from({ length: 60 }, (_, i) => row(`2026-01-${String(60 - i).padStart(2, '0')}`, { long: 70, short: 30 }, { long: 100 + (60 - i), short: 50 }));
-  it('summarises in sentences and flips for inverted contracts', () => {
+  const mk = (week) => ({ date: week, openInterest: 1, groups: {
+    managedMoney: { long: 120_000 + week.long, short: 28_000 + week.short },
+    producers: { long: 12_000, short: 13_000 + week.pShort },
+    swapDealers: { long: 25_000, short: 196_000 + week.sShort },
+    smallTraders: { long: 40_000, short: 20_000 },
+  } });
+  // newest first: this week vs last week
+  const rows = [mk({ long: -9117, short: 0, pShort: 6000, sShort: 8000 }), mk({ long: 0, short: 0, pShort: 0, sShort: 0 })]
+    .map((r, i) => ({ ...r, date: `2026-12-0${8 - i * 7 < 8 ? 1 : 8}` }));
+  it('reports who closed longs and who added shorts, and the weekly lean', () => {
     const a = analyzeCftc(rows, 'disaggregated');
-    const up = plainSummary(a, { pair: 'Gold' });
-    expect(up[0]).toMatch(/betting on a rise on Gold/);
-    expect(up.some((l) => /more bullish/.test(l))).toBe(true);
-    const flipped = plainSummary(a, { inverted: true, pair: 'USD/JPY' });
-    expect(flipped[0]).toMatch(/fall/);
-    expect(flipped.some((l) => /more bearish/.test(l))).toBe(true);
+    const text = plainSummary(a, { pair: 'Gold' }).join(' | ');
+    expect(text).toMatch(/closed 9,117 long contracts/);
+    expect(text).toMatch(/producers & merchants added 6,000 short contracts/);
+    expect(text).toMatch(/swap dealers added 8,000 short contracts/);
+    expect(text).toMatch(/3 of the 3 big groups sold/);
+    expect(text).toMatch(/weekly lean is bearish/);
+    expect(text).toMatch(/Small traders \(retail\) still hold more longs than shorts/);
+    expect(weeklyLean(a).lean).toBe('bearish');
   });
-  it('returns nothing without data', () => {
+  it('flips longs and shorts for inverted contracts', () => {
+    const a = analyzeCftc(rows, 'disaggregated');
+    expect(weeklyLean(a, { inverted: true }).lean).toBe('bullish');
+    expect(plainSummary(a, { inverted: true, pair: 'USD/JPY' }).join(' ')).toMatch(/closed 9,117 short contracts/);
+  });
+  it('is mixed when the big groups disagree, and empty without data', () => {
+    const a = analyzeCftc([mk({ long: -500, short: 0, pShort: -100, sShort: 0 }), mk({ long: 0, short: 0, pShort: 0, sShort: 0 })], 'disaggregated');
+    expect(weeklyLean(a).lean).toBe('mixed');
     expect(plainSummary(null)).toEqual([]);
   });
 });

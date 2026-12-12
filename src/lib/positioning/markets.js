@@ -29,16 +29,16 @@ export function marketById(id) {
 /** Trader groups in each CFTC report, with a plain-language role. `lead` marks the group that drives the headline. */
 export const REPORT_GROUPS = Object.freeze({
   disaggregated: [
-    { key: 'managedMoney', label: 'Hedge funds (managed money)', role: 'Trend followers; they usually move the price.', lead: true },
-    { key: 'producers', label: 'Producers & merchants', role: 'Hedge real-world production; they tend to sell strength.' },
-    { key: 'swapDealers', label: 'Swap dealers (banks)', role: 'Bank hedges against client trades.' },
+    { key: 'managedMoney', driver: true, label: 'Hedge funds (managed money)', role: 'Trend followers; they usually move the price.', lead: true },
+    { key: 'producers', driver: true, label: 'Producers & merchants', role: 'Hedge real-world production; they tend to sell strength.' },
+    { key: 'swapDealers', driver: true, label: 'Swap dealers (banks)', role: 'Bank hedges against client trades.' },
     { key: 'otherReportable', label: 'Other large traders', role: 'Large traders outside the main groups.' },
     { key: 'smallTraders', label: 'Small traders (retail)', role: 'Individual traders below the reporting size.' },
   ],
   tff: [
-    { key: 'leveragedFunds', label: 'Hedge funds (leveraged)', role: 'Fast money; they usually move the price.', lead: true },
-    { key: 'assetManagers', label: 'Asset managers', role: 'Pension and mutual funds; slower, long-term.' },
-    { key: 'dealers', label: 'Dealers (banks)', role: 'Sell-side banks; often take the other side of clients.' },
+    { key: 'leveragedFunds', driver: true, label: 'Hedge funds (leveraged)', role: 'Fast money; they usually move the price.', lead: true },
+    { key: 'assetManagers', driver: true, label: 'Asset managers', role: 'Pension and mutual funds; slower, long-term.' },
+    { key: 'dealers', driver: true, label: 'Dealers (banks)', role: 'Sell-side banks; often take the other side of clients.' },
     { key: 'otherReportable', label: 'Other large traders', role: 'Large traders outside the main groups.' },
     { key: 'smallTraders', label: 'Small traders (retail)', role: 'Individual traders below the reporting size.' },
   ],

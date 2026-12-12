@@ -65,8 +65,12 @@ export function analyzeCftc(rows, report) {
     const at = (i) => (finite(series[i]) ? series[i] : null);
     const change = (i) => (finite(net) && at(i) !== null ? net - at(i) : null);
     const percentile = percentileRank(net, series);
+    const prev = rows[1]?.groups?.[def.key];
+    const delta = (a, b) => (finite(a) && finite(b) ? a - b : null);
     return {
       ...def,
+      changeLong: delta(g?.long, prev?.long),
+      changeShort: delta(g?.short, prev?.short),
       long: g?.long ?? null,
       short: g?.short ?? null,
       net,
@@ -189,31 +193,71 @@ const rangeWords = (pct) => {
   return `Compared with their own last 3 years, that is far less bullish than usual (more bullish in ${100 - p}% of weeks).`;
 };
 
+const fmtN = (n) => Math.abs(Math.round(n)).toLocaleString('en-US');
+
+/** A group's week from the pair's point of view: long and short changes swap for inverted contracts. */
+function weekView(g, inverted) {
+  const longCh = inverted ? g.changeShort : g.changeLong;
+  const shortCh = inverted ? g.changeLong : g.changeShort;
+  const netCh = inverted && finite(g.change1w) ? -g.change1w : g.change1w;
+  return { longCh, shortCh, netCh };
+}
+
+/** "closed 9,117 long contracts and added 1,200 short contracts" (null when there is no change to report). */
+export function weekMoves({ longCh, shortCh }) {
+  const parts = [];
+  if (finite(longCh) && longCh !== 0) parts.push(`${longCh < 0 ? 'closed' : 'opened'} ${fmtN(longCh)} ${longCh < 0 ? '' : 'new '}long contracts`);
+  if (finite(shortCh) && shortCh !== 0) parts.push(`${shortCh > 0 ? 'added' : 'closed'} ${fmtN(shortCh)} short contracts`);
+  return parts.length ? parts.join(' and ') : null;
+}
+
 /**
- * Short sentences a non-expert can read. `inverted` flips the story for contracts that move opposite
- * to the pair (the sentences then describe the pair, not the futures contract).
+ * Weekly lean from the big groups (the ones that move the market): each group whose net position fell is a
+ * seller this week, each whose net rose is a buyer. Two of three agreeing sets the lean.
+ */
+export function weeklyLean(analysis, { inverted = false } = {}) {
+  const drivers = (analysis?.groups || []).filter((g) => g.driver);
+  let buying = 0;
+  let selling = 0;
+  for (const g of drivers) {
+    const { netCh } = weekView(g, inverted);
+    if (!finite(netCh) || netCh === 0) continue;
+    if (netCh > 0) buying += 1;
+    else selling += 1;
+  }
+  const lean = buying >= 2 && buying > selling ? 'bullish' : selling >= 2 && selling > buying ? 'bearish' : 'mixed';
+  return { lean, buying, selling, total: drivers.length };
+}
+
+/**
+ * Short sentences a non-expert can read, in the order a trader reads the table: who moved, who hedged,
+ * what the big groups add up to, then the small traders. `inverted` flips contracts that move opposite
+ * to the pair, so the sentences describe the pair.
  */
 export function plainSummary(analysis, { inverted = false, pair = '' } = {}) {
   if (!analysis) return [];
   const lines = [];
   const lead = analysis.lead;
-  const flip = (v) => (inverted && finite(v) ? -v : v);
   const longPct = inverted && finite(lead.longPct) ? 100 - lead.longPct : lead.longPct;
-  const who = lead.label.replace(/\s*\(.*\)/, '');
+  const who = (g) => g.label.replace(/\s*\(.*\)/, '');
   const lean = leanWords(longPct);
   if (lean.side !== 'none') {
-    lines.push(`${who} are ${lean.text.charAt(0).toLowerCase()}${lean.text.slice(1)}${pair ? ` on ${pair}` : ''}: ${Math.round(longPct)}% of their positions bet on a rise.`);
+    lines.push(`${who(lead)} are ${lean.text.charAt(0).toLowerCase()}${lean.text.slice(1)}${pair ? ` on ${pair}` : ''}: ${Math.round(longPct)}% of their positions bet on a rise.`);
   }
-  const ch = flip(lead.change1w);
-  if (finite(ch) && ch !== 0) {
-    lines.push(`Last week they became ${ch > 0 ? 'more bullish' : 'more bearish'} (net ${ch > 0 ? '+' : '-'}${Math.abs(Math.round(ch)).toLocaleString('en-US')} contracts).`);
+  for (const g of analysis.groups.filter((x) => x.driver)) {
+    const moves = weekMoves(weekView(g, inverted));
+    if (moves) lines.push(`This week ${who(g).charAt(0).toLowerCase()}${who(g).slice(1)} ${moves}.`);
   }
+  const { lean: weekly, buying, selling, total } = weeklyLean(analysis, { inverted });
+  if (weekly === 'bearish') lines.push(`Reading: ${selling} of the ${total} big groups sold this week (net position fell), so the weekly lean is bearish.`);
+  else if (weekly === 'bullish') lines.push(`Reading: ${buying} of the ${total} big groups bought this week (net position rose), so the weekly lean is bullish.`);
+  else lines.push(`Reading: the ${total} big groups are not moving the same way this week, so there is no clear weekly lean.`);
   const range = rangeWords(inverted && finite(lead.percentile) ? 100 - lead.percentile : lead.percentile);
   if (range) lines.push(range);
   const small = analysis.groups.find((g) => g.key === 'smallTraders');
   const smallPct = small && finite(small.longPct) ? (inverted ? 100 - small.longPct : small.longPct) : null;
   if (finite(smallPct)) {
-    lines.push(`Small traders are ${leanWords(smallPct).text.charAt(0).toLowerCase()}${leanWords(smallPct).text.slice(1)} (${Math.round(smallPct)}% long).`);
+    lines.push(`Small traders (retail) still hold ${smallPct >= 50 ? 'more longs than shorts' : 'more shorts than longs'} (${Math.round(smallPct)}% long).`);
   }
   return lines;
 }
