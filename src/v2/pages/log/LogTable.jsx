@@ -58,13 +58,16 @@ export default function LogTable({ items, onOpen, onDelete }) {
             >
               <td data-col="when">
                 <div className="lg-stack">
-                  <span className="lg-strong">{view.date}</span>
+                  <span className="lg-strong">
+                    <span className="lg-date-full">{view.date}</span>
+                    <span className="lg-date-short">{view.dateCompact}</span>
+                  </span>
                   <span className="lg-meta">{view.isCashflow ? 'Cashflow' : view.closedAt}</span>
                 </div>
               </td>
               <td data-col="trade">
                 <div className="lg-stack">
-                  <span className="lg-strong">{view.symbol}</span>
+                  <span className="lg-strong lg-symbol">{view.symbol}</span>
                   {view.isCashflow ? (
                     <span className="lg-meta">Transfer</span>
                   ) : (
@@ -85,9 +88,14 @@ export default function LogTable({ items, onOpen, onDelete }) {
                 )}
               </td>
               <td data-col="account"><span className="lg-clip">{view.account}</span></td>
-              <td data-col="result"><Badge tone={view.resultTone}>{view.resultLabel}</Badge></td>
+              <td data-col="result">
+                <Badge tone={view.resultTone}>
+                  <span className="lg-res-full">{view.resultLabel}</span>
+                  <span className="lg-res-short">{view.resultShort}</span>
+                </Badge>
+              </td>
               <td className="is-num lg-tone" data-col="r" data-tone={view.rTone}>{view.r}</td>
-              <td className="is-num lg-pnl lg-tone" data-col="pnl" data-tone={view.pnlTone}>{view.pnl}</td>
+              <td className="is-num lg-pnl lg-tone" data-col="pnl" data-tone={view.pnlTone} title={view.pnl}>{view.pnl}</td>
               <td data-col="session"><span className="lg-session">{view.session}</span></td>
               <td data-col="notes"><span className="lg-notes" title={view.notes === '—' ? undefined : view.notes}>{view.notes}</span></td>
               <td className="is-num lg-actions" data-col="actions">

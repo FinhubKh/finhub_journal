@@ -61,6 +61,8 @@
 
 .lg-pill__val { min-width: 0; font-weight: 600; }
 .lg-pill__val-short { display: none; }
+.lg-date-short,
+.lg-res-short { display: none; }
 .lg-pill__icon { flex-shrink: 0; width: 15px; height: 15px; color: var(--faint); }
 .lg-pill__chev { flex-shrink: 0; width: 16px; height: 16px; color: var(--faint); }
 .lg-pill[data-active="true"] .lg-pill__icon { color: var(--accent); }
@@ -373,7 +375,7 @@
     min-block-size: 36px;
   }
 
-  /* Keep a real table: one trade per row. Drop secondary columns so it fits. */
+  /* Phone table: When / Trade / Result / PnL — one row per trade, no clip. */
   .lg-card .v2-table-wrap { overflow-x: clip; }
   .lg-card .v2-table {
     width: 100%;
@@ -382,8 +384,14 @@
   }
   .lg-card .v2-table th,
   .lg-card .v2-table td {
-    padding: 8px 6px;
+    padding: 8px 5px;
+    vertical-align: middle;
   }
+  .lg-card .v2-table th:first-child,
+  .lg-card .v2-table td:first-child { padding-left: 10px; }
+  .lg-card .v2-table [data-col="pnl"] { padding-right: 10px; }
+
+  .lg-card .v2-table [data-col="lot"],
   .lg-card .v2-table [data-col="prices"],
   .lg-card .v2-table [data-col="account"],
   .lg-card .v2-table [data-col="r"],
@@ -392,11 +400,48 @@
   .lg-card .v2-table [data-col="actions"] {
     display: none;
   }
-  .lg-card .v2-table [data-col="when"] { width: 26%; }
-  .lg-card .v2-table [data-col="trade"] { width: 28%; }
-  .lg-card .v2-table [data-col="lot"] { width: 14%; }
-  .lg-card .v2-table [data-col="result"] { width: 16%; }
-  .lg-card .v2-table [data-col="pnl"] { width: 16%; }
-  .lg-clip { max-width: 100%; }
+
+  .lg-card .v2-table [data-col="when"] { width: 28%; }
+  .lg-card .v2-table [data-col="trade"] { width: 30%; }
+  .lg-card .v2-table [data-col="result"] { width: 18%; }
+  .lg-card .v2-table [data-col="pnl"] { width: 24%; }
+
+  .lg-date-full,
+  .lg-res-full { display: none; }
+  .lg-date-short,
+  .lg-res-short { display: inline; }
+
+  .lg-card .lg-strong,
+  .lg-card .lg-symbol {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--fs-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lg-card .lg-meta { font-size: 9px; }
+  .lg-card .lg-side {
+    padding: 0 5px;
+    font-size: 9px;
+  }
+  .lg-card .v2-badge {
+    max-width: 100%;
+    height: 18px;
+    padding: 0 5px;
+    overflow: hidden;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    text-overflow: ellipsis;
+  }
+  .lg-card .lg-pnl {
+    overflow: hidden;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lg-toolbar__sub { font-size: var(--fs-sm); }
   .lg-foot { padding: 10px; }
 }

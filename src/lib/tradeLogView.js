@@ -157,6 +157,13 @@ export function isSyncedTrade(t) {
   return SYNCED_SOURCES.has(t?.source);
 }
 
+function resultShortLabel(result) {
+  if (result === 'deposit') return 'Dep';
+  if (result === 'withdrawal') return 'Out';
+  if (result === 'win' || result === 'loss' || result === 'be') return result;
+  return capitalize(result).slice(0, 3);
+}
+
 /** Display model for one trade-log row (trade or cashflow). */
 export function tradeRowView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
   const isCashflow = Boolean(t.isCashflow);
@@ -171,6 +178,7 @@ export function tradeRowView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
     clickable: !isCashflow,
     deletable: !isCashflow && !isSyncedTrade(t),
     date: fmtDateShort(t.date),
+    dateCompact: new Date(`${t.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
     symbol: t.symbol || '—',
     side: t.direction ? String(t.direction).toUpperCase() : '—',
     lot: fmtLot(t.lot_size),
@@ -180,6 +188,7 @@ export function tradeRowView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
     closedAt: isCashflow ? '—' : fmtDateTimeShort(t.close_time),
     account: (typeof resolveTradeAccount === 'function' ? resolveTradeAccount(t)?.name : null) || t.account || '—',
     resultLabel: standard ? t.result : capitalize(t.result),
+    resultShort: resultShortLabel(t.result),
     resultTone: resultTone(t.result),
     r: isCashflow ? '—' : fmtTradeR(t, avgLoss),
     rTone,
