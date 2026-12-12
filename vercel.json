@@ -35,6 +35,7 @@
     { "source": "/v1/ai/performance/reports", "destination": "/api/v1/ai/performance/reports" },
     { "source": "/v1/ai/performance/chat/history", "destination": "/api/v1/ai/performance/chat/history" },
     { "source": "/v1/market/candles", "destination": "/api/v1/market-candles" },
+    { "source": "/v1/market/positioning", "destination": "/api/v1/positioning" },
     { "source": "/v1/auth/signup", "destination": "/api/v1/auth?route=signup" },
     { "source": "/v1/auth/reset", "destination": "/api/v1/auth?route=reset" },
     { "source": "/v1/auth/signin", "destination": "/api/v1/auth?route=signin" },
@@ -72,6 +73,9 @@
     },
     "api/v1/market-candles.js": {
       "maxDuration": 15
+    },
+    "api/v1/positioning.js": {
+      "maxDuration": 20
     }
   }
 }

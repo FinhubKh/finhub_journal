@@ -1,14 +1,38 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMacroIndicators } from '../../../hooks/useMacroIndicators';
 import { MACRO_CURRENCIES, buildMacroCards } from '../../../lib/macro';
 import { Button } from '../../ui/Button';
+import Seg from '../../ui/Seg';
 import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
 import CurrencyCard from './CurrencyCard';
 import HistoryModal from './HistoryModal';
+import PositioningPanel from './positioning/PositioningPanel';
 import './macro.css';
 
+const VIEWS = [
+  { id: 'indicators', label: 'Indicators' },
+  { id: 'institutional', label: 'Positioning' },
+  { id: 'retail', label: 'Retail' },
+  { id: 'seasonality', label: 'Seasonality' },
+];
+
 export default function MacroPage() {
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.some((v) => v.id === params.get('view')) ? params.get('view') : 'indicators';
+  const setView = (id) => setParams(id === 'indicators' ? {} : { view: id }, { replace: true });
+  return (
+    <>
+      <div className="pos-tabs">
+        <Seg options={VIEWS} value={view} onChange={setView} label="Macro view" />
+      </div>
+      {view === 'indicators' ? <IndicatorsView /> : <PositioningPanel view={view} />}
+    </>
+  );
+}
+
+function IndicatorsView() {
   const macro = useMacroIndicators();
   const cards = useMemo(() => buildMacroCards(macro.rows), [macro.rows]);
   const [target, setTarget] = useState(null);
