@@ -23,6 +23,9 @@ async function parse(res, fallback) {
   return body;
 }
 
+/** A 200 answer that carries the stored row; anything else (an empty or odd body) is a failure, not a result. */
+const hasDebrief = (body) => Boolean(body) && typeof body.debrief === 'object' && body.debrief !== null;
+
 function rest(path, init = {}) {
   return authFetch(`${REST}/${path}`, { ...init, headers: { ...authHeaders(getToken()), ...(init.headers || {}) } });
 }
@@ -81,6 +84,7 @@ export async function getTradesByIds(ids) {
 /** Writes a pending debrief now. Resolves to the stored row (the same shape as listDebriefs). */
 export async function generateDebrief(debriefId) {
   const body = await parse(await fn('generate', { method: 'POST', body: JSON.stringify({ debriefId }) }), 'Coach could not write this debrief');
+  if (!hasDebrief(body)) throw new Error('Coach could not write this debrief');
   return body.debrief;
 }
 
@@ -120,7 +124,9 @@ export async function analyzeDay(accountId, day) {
     body = null;
   }
   try {
-    return await parse(res, 'Coach could not analyze this day');
+    const result = await parse(res, 'Coach could not analyze this day');
+    if (!hasDebrief(result)) throw new Error('Coach could not analyze this day');
+    return result;
   } catch (err) {
     if (body?.credits) err.credits = body.credits;
     throw err;

@@ -461,6 +461,11 @@ describe('analyze a day', () => {
     expect(creditsLabel(null)).toBe('');
   });
 
+  it('falls back to the daily credit constant when the counter has no limit', () => {
+    expect(creditsLabel({ left: 2 })).toBe(`2 of ${COACH_DAILY_CREDITS} analyses left today · resets at midnight`);
+    expect(creditsLabel({ left: 0 })).toBe('No analyses left today · back at midnight');
+  });
+
   it('labels a trading day with its trade count and whether it has a debrief', () => {
     expect(tradeDayLabel({ day: '2026-12-07', trades: 11, debrief_status: null })).toBe('Mon 7 Dec · 11 trades');
     expect(tradeDayLabel({ day: '2026-12-08', trades: 1, debrief_status: 'ready' })).toBe('Tue 8 Dec · 1 trade · analyzed');
@@ -479,12 +484,47 @@ describe('analyze a day', () => {
     expect(analyzeAction({ debrief: null, credits: null, busy: false }).disabled).toBe(true);
   });
 
+  it('lets a trader press Analyze on a row waiting for the worker with no error behind it', () => {
+    const credits = { left: 2, limit: 3 };
+    expect(analyzeAction({ debrief: { status: 'pending', content: null, error: null }, credits, busy: false })).toEqual({ label: 'Analyze · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: { status: 'stale', content: { headline: 'old' }, error: null }, credits, busy: false })).toEqual({ label: 'Analyze again · 1 credit', disabled: false });
+  });
+
+  it('waits while the worker retries a failed write on its own', () => {
+    const credits = { left: 2, limit: 3 };
+    const retrying = { label: 'Retrying soon…', disabled: true };
+    expect(analyzeAction({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, credits, busy: false })).toEqual(retrying);
+    expect(analyzeAction({ debrief: { status: 'stale', content: { headline: 'old' }, error: 'ai_unavailable' }, credits, busy: false })).toEqual(retrying);
+  });
+
+  it('puts busy first, then a running write, then a pending retry', () => {
+    const credits = { left: 2, limit: 3 };
+    expect(analyzeAction({ debrief: { status: 'running', content: null }, credits, busy: true })).toEqual({ label: 'Analyzing…', disabled: true });
+    expect(analyzeAction({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, credits, busy: true })).toEqual({ label: 'Analyzing…', disabled: true });
+    expect(analyzeAction({ debrief: { status: 'running', content: null, error: 'ai_unavailable' }, credits, busy: false })).toEqual({ label: 'Writing…', disabled: true });
+  });
+
+  it('keeps the label of the existing debrief when no credits are left', () => {
+    expect(analyzeAction({ debrief: { status: 'ready', content: {} }, credits: { left: 0, limit: 3 }, busy: false }))
+      .toEqual({ label: 'Analyze again · 1 credit', disabled: true });
+  });
+
   it('says why an analysis did not happen', () => {
     expect(analyzeErrorMessage({ code: 'no_credits' })).toBe('No analyses left today. Back at midnight, bro.');
-    expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your coach is already writing this day. Give it a minute.');
+    expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 0 } })).toBe('No analyses left today. Back at midnight, bro.');
+    // The day's press cap (refunded presses count) can be hit with credits still showing.
+    expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 1 } })).toBe('You\'ve reached today\'s limit on tries. Back at midnight.');
+    expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your coach is on this day or will retry it shortly. Check back in a few minutes.');
     expect(analyzeErrorMessage({ code: 'bad_day' })).toBe('That day can\'t be analyzed. Pick a day you traded in the last 90 days.');
     expect(analyzeErrorMessage({ code: 'coach_off' })).toBe('Turn the coach on in Settings first.');
     expect(analyzeErrorMessage({ code: 'not_found' })).toBe(chatErrorMessage({ code: 'not_found' }));
     expect(analyzeErrorMessage(new Error('Network down'))).toBe('Network down');
+  });
+
+  it('does not read a code off the object prototype', () => {
+    for (const code of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+      expect(chatErrorMessage({ code }), code).toBe('Something went wrong.');
+      expect(analyzeErrorMessage({ code }), code).toBe('Something went wrong.');
+    }
   });
 });
