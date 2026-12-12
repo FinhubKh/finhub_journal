@@ -33,11 +33,29 @@ function FilterRadio({ selected, label, onSelect }) {
   );
 }
 
+function shortDayLabel(day, full) {
+  if (day === 'all') return 'All';
+  return full;
+}
+
+function shortCurrencyLabel(currencies, full) {
+  if (!currencies.length) return 'All';
+  return full;
+}
+
+function shortImpactLabel(impacts, full) {
+  if (impacts.length === CALENDAR_IMPACTS.length) return 'All';
+  return full;
+}
+
 /** Week arrows + dropdowns for day scope, currencies and impact. */
 export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek, filter, onFilter, now }) {
   const currencyText = currencyFilterLabel(filter.currencies);
   const impactText = impactFilterLabel(filter.impacts);
   const dayText = dayFilterLabel(filter.day);
+  const dayShort = shortDayLabel(filter.day, dayText);
+  const currencyShort = shortCurrencyLabel(filter.currencies, currencyText);
+  const impactShort = shortImpactLabel(filter.impacts, impactText);
 
   function setDay(day) {
     onFilter({ ...filter, day });
@@ -75,7 +93,10 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
           trigger={(
             <span className="nw-dd__btn" data-active={filter.day !== 'all' || undefined}>
               <span className="nw-dd__eyebrow">Day</span>
-              <span className="nw-dd__val">{dayText}</span>
+              <span className="nw-dd__val">
+                <span className="nw-dd__val-full">{dayText}</span>
+                <span className="nw-dd__val-short">{dayShort}</span>
+              </span>
               <LuChevronDown aria-hidden="true" />
             </span>
           )}
@@ -97,7 +118,10 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
           trigger={(
             <span className="nw-dd__btn" data-active={filter.currencies.length > 0 || undefined}>
               <span className="nw-dd__eyebrow">Currencies</span>
-              <span className="nw-dd__val">{currencyText}</span>
+              <span className="nw-dd__val">
+                <span className="nw-dd__val-full">{currencyText}</span>
+                <span className="nw-dd__val-short">{currencyShort}</span>
+              </span>
               <LuChevronDown aria-hidden="true" />
             </span>
           )}
@@ -130,7 +154,10 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
               data-active={filter.impacts.length !== CALENDAR_IMPACTS.length || undefined}
             >
               <span className="nw-dd__eyebrow">Impact</span>
-              <span className="nw-dd__val">{impactText}</span>
+              <span className="nw-dd__val">
+                <span className="nw-dd__val-full">{impactText}</span>
+                <span className="nw-dd__val-short">{impactShort}</span>
+              </span>
               <LuChevronDown aria-hidden="true" />
             </span>
           )}
