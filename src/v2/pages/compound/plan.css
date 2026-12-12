@@ -233,6 +233,12 @@
   .pv-kpis .v2-kpi__value { white-space: normal; overflow-wrap: anywhere; }
   .pv-sheet__tools,
   .pv-sheet__date { width: 100%; }
+  .pv-sheet .v2-table-wrap { max-inline-size: 100%; }
+  .pv-bar {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
   .pv-day { min-height: 52px; }
   .pv-goal__value,
   .pv-progress__pct { font-size: var(--fs-4xl); }

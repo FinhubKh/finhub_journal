@@ -30,4 +30,11 @@
 
 @media (max-width: 639px) {
   .st-head__title { font-size: var(--fs-2xl); }
+  .st-stack,
+  .st-card { min-width: 0; }
+  .st-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .st-row__text { flex: none; }
 }

@@ -85,7 +85,10 @@ button.mc-row:hover { background: var(--well); }
 }
 
 @media (max-width: 639px) {
+  .mc-head,
+  .mc-grid { min-width: 0; }
   .mc-grid { grid-template-columns: minmax(0, 1fr); }
   .mc-head__title { font-size: var(--fs-2xl); }
   .mc-chart { height: 200px; }
+  .mc-history .v2-table-wrap { max-inline-size: 100%; }
 }

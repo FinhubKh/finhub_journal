@@ -235,6 +235,10 @@
 
 @media (max-width: 639px) {
   .sh-title { font-size: var(--fs-2xl); }
+  .sh-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sh-kpis > * { min-width: 0; }
+  .sh-section-head { flex-wrap: wrap; }
+  .sh-log .v2-table-wrap { max-inline-size: 100%; }
   .sh-gate__actions,
   .sh-gate__actions .v2-btn { flex: 1; }
 }
