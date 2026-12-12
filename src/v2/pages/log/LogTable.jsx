@@ -24,7 +24,12 @@ export default function LogTable({ items, onOpen, onDelete }) {
       <thead>
         <tr>
           {COLUMNS.map((c) => (
-            <th key={c.key} className={c.num ? 'is-num' : undefined} aria-label={c.hidden ? c.label : undefined}>
+            <th
+              key={c.key}
+              className={c.num ? 'is-num' : undefined}
+              data-col={c.key}
+              aria-label={c.hidden ? c.label : undefined}
+            >
               {c.hidden ? null : c.label}
             </th>
           ))}
@@ -51,13 +56,13 @@ export default function LogTable({ items, onOpen, onDelete }) {
                 }
               } : undefined}
             >
-              <td data-label="When">
+              <td data-col="when">
                 <div className="lg-stack">
                   <span className="lg-strong">{view.date}</span>
                   <span className="lg-meta">{view.isCashflow ? 'Cashflow' : view.closedAt}</span>
                 </div>
               </td>
-              <td data-label="Trade">
+              <td data-col="trade">
                 <div className="lg-stack">
                   <span className="lg-strong">{view.symbol}</span>
                   {view.isCashflow ? (
@@ -67,8 +72,8 @@ export default function LogTable({ items, onOpen, onDelete }) {
                   )}
                 </div>
               </td>
-              <td className="is-num" data-label="Lot">{view.lot}</td>
-              <td className="is-num" data-label="Prices">
+              <td className="is-num" data-col="lot">{view.lot}</td>
+              <td className="is-num" data-col="prices">
                 {view.isCashflow ? '—' : (
                   <div className="lg-stack lg-stack--end">
                     <span className="lg-prices">
@@ -79,13 +84,13 @@ export default function LogTable({ items, onOpen, onDelete }) {
                   </div>
                 )}
               </td>
-              <td data-label="Account"><span className="lg-clip">{view.account}</span></td>
-              <td data-label="Result"><Badge tone={view.resultTone}>{view.resultLabel}</Badge></td>
-              <td className="is-num lg-tone" data-label="R" data-tone={view.rTone}>{view.r}</td>
-              <td className="is-num lg-pnl lg-tone" data-label="PnL" data-tone={view.pnlTone}>{view.pnl}</td>
-              <td data-label="Session"><span className="lg-session">{view.session}</span></td>
-              <td data-label="Notes"><span className="lg-notes" title={view.notes === '—' ? undefined : view.notes}>{view.notes}</span></td>
-              <td className="is-num lg-actions" data-label="Actions">
+              <td data-col="account"><span className="lg-clip">{view.account}</span></td>
+              <td data-col="result"><Badge tone={view.resultTone}>{view.resultLabel}</Badge></td>
+              <td className="is-num lg-tone" data-col="r" data-tone={view.rTone}>{view.r}</td>
+              <td className="is-num lg-pnl lg-tone" data-col="pnl" data-tone={view.pnlTone}>{view.pnl}</td>
+              <td data-col="session"><span className="lg-session">{view.session}</span></td>
+              <td data-col="notes"><span className="lg-notes" title={view.notes === '—' ? undefined : view.notes}>{view.notes}</span></td>
+              <td className="is-num lg-actions" data-col="actions">
                 {view.deletable && onDelete ? (
                   <IconButton
                     className="lg-del"
