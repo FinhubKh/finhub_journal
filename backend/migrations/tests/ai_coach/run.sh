@@ -11,6 +11,7 @@ set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../../.." && pwd)"
 MIGRATION="$REPO/backend/migrations/2026-12-11_ai_coach.sql"
+CREDITS_MIGRATION="$REPO/backend/migrations/2026-12-12_coach_credits.sql"
 PG="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
 
 "$PG/postgres" --version | grep -q ' 17\.' || { echo "Postgres 17 not found in $PG" >&2; exit 1; }
@@ -50,6 +51,10 @@ echo "migration, first run"
 $PSQL -f "$MIGRATION"
 echo "migration, second run"
 $PSQL -c "set client_min_messages = warning" -f "$MIGRATION"
+echo "credits migration, first run"
+$PSQL -f "$CREDITS_MIGRATION"
+echo "credits migration, second run"
+$PSQL -c "set client_min_messages = warning" -f "$CREDITS_MIGRATION"
 $PSQL -f "$HERE/checks.sql"
 $PSQL -f "$HERE/checks_timing.sql"
 
@@ -77,4 +82,34 @@ if [ -z "$A" ] || [ -z "$B" ] || [ "$A" = "$B" ]; then
   exit 1
 fi
 echo "ok: concurrent claims got different rows without waiting"
+$PSQL -f "$HERE/checks_credits.sql"
+
+# Credits: two sessions spend the last credit at the same time; exactly one may win.
+# A holds the per-user lock (and its spend) for 2s; B must wait, then see the limit.
+$PSQL -c "delete from public.coach_credit_uses" -c "delete from public.coach_debriefs"
+$PSQL -c "insert into public.coach_credit_uses (user_id, local_day) select '00000000-0000-0000-0000-0000000000a1', (now() at time zone 'Asia/Phnom_Penh')::date from generate_series(1, 2)"
+$PSQL -c "insert into public.trades (user_id, account_id, date, result) values ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Phnom_Penh')::date, 'win'), ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Phnom_Penh')::date - 1, 'win')"
+$PSQL -At -c "begin" \
+  -c "select public.coach_spend_analysis('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Phnom_Penh')::date)->>'outcome'" \
+  -c "select pg_sleep(2)" -c "commit" >"$WORK/ca.txt" &
+CA_PID=$!
+tries=0
+until $PSQL -At -c "select 1 from pg_stat_activity where query like '%pg_sleep(2)%' and state = 'active' and pid <> pg_backend_pid()" | grep -q 1; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 50 ]; then
+    echo "credits session A never started sleeping" >&2
+    kill "$CA_PID" 2>/dev/null || true
+    exit 1
+  fi
+  sleep 0.1
+done
+CB="$($PSQL -At -c "set statement_timeout = '10s'" -c "select public.coach_spend_analysis('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000001', (now() at time zone 'Asia/Phnom_Penh')::date - 1)->>'outcome'")"
+wait "$CA_PID"
+CA="$(grep -E '^[a-z_]+$' "$WORK/ca.txt" || true)"
+SPENT="$($PSQL -At -c "select count(*) from public.coach_credit_uses where refunded_at is null")"
+if [ "$CA" != "ok" ] || [ "$CB" != "no_credits" ] || [ "$SPENT" != "3" ]; then
+  echo "concurrent spends: A=$CA B=$CB spent=$SPENT (expected ok, no_credits, 3)" >&2
+  exit 1
+fi
+echo "ok: concurrent spends stopped at the limit"
 echo "all checks passed"
