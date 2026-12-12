@@ -210,7 +210,7 @@
   .v2-modal__panel,
   .v2-modal__panel--xl {
     width: 100%;
-    max-height: 92dvh;
+    max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
     border-radius: var(--r-card) var(--r-card) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -278,6 +278,7 @@
 @media (pointer: coarse) {
   /* 16px stops iOS from zooming into the field. */
   .v2-input { height: 44px; font-size: 16px; }
+  .v2-seg__opt { min-height: 44px; height: 44px; }
 }
 
 /* ── Badge ─────────────────────────────────────────────── */
@@ -309,7 +310,12 @@
 
 /* ── Table ─────────────────────────────────────────────── */
 /* Only contain sideways overscroll: vertical wheel/touch must still reach the page on mobile. */
-.v2-table-wrap { min-height: 0; overflow: auto; overscroll-behavior-x: contain; }
+.v2-table-wrap {
+  max-inline-size: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
 .v2 .v2-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .v2-table {
@@ -392,3 +398,20 @@
   line-height: 1.5;
   resize: vertical;
 }
+
+/* Horizontal chip/toolbar scroller — intentional sideways scroll only. */
+.v2-hscroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  max-inline-size: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+}
+.v2-hscroll::-webkit-scrollbar { display: none; }
+.v2-hscroll > * { flex-shrink: 0; }

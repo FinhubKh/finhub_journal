@@ -234,8 +234,20 @@
 
 @media (max-width: 639px) {
   .ov-row--3 { grid-template-columns: minmax(0, 1fr); }
+  .ov-row--3 > :last-child { grid-column: auto; }
   .ov-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-chips > :last-child { grid-column: 1 / -1; }
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-row,
+  .ov-row--even { grid-template-columns: minmax(0, 1fr); }
+  .ov-kpis > *,
+  .ov-chips > *,
+  .ov-row > * { min-width: 0; }
+  .ov-kpis .v2-kpi__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .ov-head__name { font-size: var(--fs-3xl); }
 }
 

@@ -72,6 +72,12 @@
 
 @media (pointer: coarse) {
   .hc-acct { height: 44px; }
+  .v2-menu__item.hc-opt { min-height: 44px; }
+}
+
+@media (max-width: 639px) {
+  .hc-sync { width: 100%; }
+  .hc-sync__status { max-width: 100%; }
 }
 
 /* ── Sync button ──────────────────────────────────────── */
