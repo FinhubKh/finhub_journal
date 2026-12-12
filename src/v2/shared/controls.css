@@ -76,8 +76,14 @@
 }
 
 @media (max-width: 639px) {
-  .hc-sync { width: 100%; }
+  .hc-acct { height: 34px; padding: 0 10px; border-radius: 10px; }
+  .hc-sync { width: 100%; gap: 2px 8px; }
   .hc-sync__status { max-width: 100%; }
+}
+
+@media (max-width: 639px) and (pointer: coarse) {
+  .hc-acct { height: 40px; }
+  .v2-menu__item.hc-opt { min-height: 40px; }
 }
 
 /* ── Sync button ──────────────────────────────────────── */

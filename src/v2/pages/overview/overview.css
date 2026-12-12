@@ -233,6 +233,13 @@
 }
 
 @media (max-width: 639px) {
+  .ov-head { gap: 8px; padding: 0; }
+  .ov-head__name { font-size: var(--fs-3xl); }
+  .ov-kpis,
+  .ov-chips,
+  .ov-row { gap: 8px; }
+  .ov-equity { min-height: 260px; }
+  .ov-equity__canvas { min-height: 180px; }
   .ov-row--3 { grid-template-columns: minmax(0, 1fr); }
   .ov-row--3 > :last-child { grid-column: auto; }
   .ov-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -248,7 +255,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ov-head__name { font-size: var(--fs-3xl); }
 }
 
 /* Focus target of the top bar's SIAC jump (tabIndex -1): no ring after a mouse click. */
