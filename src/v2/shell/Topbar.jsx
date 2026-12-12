@@ -9,7 +9,7 @@ import RiskPill from '../shared/RiskPill';
 import SyncButton from '../shared/SyncButton';
 import ThemeToggle from '../ui/ThemeToggle';
 import AccountMenu from './AccountMenu';
-import { V2_DASHBOARD, topbarTitleForPath } from './nav';
+import { V2_DASHBOARD, topbarShortTitleForPath, topbarTitleForPath } from './nav';
 
 const CONTROL_ITEMS = SIAC_ENABLED
   ? ':scope > .v2-top__acct .v2-menu__trigger, :scope > .hc-pill, :scope > .hc-sync .v2-btn'
@@ -25,6 +25,7 @@ export default function Topbar() {
   useRovingToolbar(controlsRef, CONTROL_ITEMS);
 
   const title = topbarTitleForPath(pathname);
+  const shortTitle = topbarShortTitleForPath(pathname);
   const name = user?.user_metadata?.display_name || '';
   const email = user?.email || '';
 
@@ -42,7 +43,10 @@ export default function Topbar() {
 
   return (
     <header className="v2-top">
-      <h1 className="v2-top__title">{title}</h1>
+      <h1 className="v2-top__title" title={title}>
+        <span className="v2-top__title-full">{title}</span>
+        <span className="v2-top__title-short">{shortTitle}</span>
+      </h1>
 
       <div
         ref={controlsRef}

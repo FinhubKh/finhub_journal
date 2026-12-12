@@ -12,14 +12,14 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
       <Table label="Strategies" minWidth={880}>
         <thead>
           <tr>
-            <th>#</th>
-            <th>Strategy</th>
-            <th>Symbol &amp; range</th>
-            <th className="is-num">Win rate</th>
-            <th className="is-num">Profit factor</th>
-            <th className="is-num">Trades</th>
-            <th className="is-num">Net profit</th>
-            <th className="is-num" aria-label="Actions" />
+            <th data-col="rank">#</th>
+            <th data-col="name">Strategy</th>
+            <th data-col="symbol">Symbol &amp; range</th>
+            <th className="is-num" data-col="wr">Win rate</th>
+            <th className="is-num" data-col="pf">Profit factor</th>
+            <th className="is-num" data-col="trades">Trades</th>
+            <th className="is-num" data-col="pnl">Net profit</th>
+            <th className="is-num" data-col="actions" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -40,9 +40,9 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
                   }
                 }}
               >
-                <td className="bt-rank__n">#{i + 1}</td>
-                <td className="bt-strong">{v.name}</td>
-                <td>
+                <td className="bt-rank__n" data-col="rank">#{i + 1}</td>
+                <td className="bt-strong" data-col="name">{v.name}</td>
+                <td data-col="symbol">
                   {v.hasUpload ? (
                     <span className="bt-rank__sym">
                       <Badge>{v.symbol}</Badge>
@@ -52,7 +52,7 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
                     <Badge tone="warn">Awaiting report</Badge>
                   )}
                 </td>
-                <td className="is-num">
+                <td className="is-num" data-col="wr">
                   {v.hasUpload ? (
                     <>
                       <span className="bt-tone" data-tone={v.winRateTone}>{v.winRate}%</span>
@@ -60,16 +60,16 @@ export default function RankingTable({ rows, onOpen, onDelete }) {
                     </>
                   ) : '—'}
                 </td>
-                <td className="is-num">
+                <td className="is-num" data-col="pf">
                   <span className="bt-tone" data-tone={v.hasUpload ? v.pfTone : 'neutral'}>{v.hasUpload ? v.pf : '—'}</span>
                 </td>
-                <td className="is-num">{v.hasUpload ? v.trades : '—'}</td>
-                <td className="is-num">
+                <td className="is-num" data-col="trades">{v.hasUpload ? v.trades : '—'}</td>
+                <td className="is-num" data-col="pnl">
                   <span className="bt-tone" data-tone={v.hasUpload ? v.pnlTone : 'neutral'}>
                     {v.hasUpload ? fmtPnlStrict(v.pnl, v.currency, { group: true }) : '—'}
                   </span>
                 </td>
-                <td className="is-num">
+                <td className="is-num" data-col="actions">
                   <IconButton
                     className="bt-danger"
                     label={`Delete ${v.name}`}

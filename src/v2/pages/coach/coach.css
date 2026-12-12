@@ -103,3 +103,10 @@
 .co-analyze__credits { color: var(--muted); font-size: var(--fs-sm); }
 .co-analyze__note { color: var(--muted); font-size: var(--fs-sm); }
 .co-analyze__writing { display: flex; flex-direction: column; gap: 8px; }
+
+@media (max-width: 639px) {
+  .co-page { gap: 8px; }
+  .co-head { gap: 8px; }
+  .co-head .v2-select { width: 100%; max-width: none; min-width: 0; }
+  .co-analyze__row .v2-select { flex: 1 1 100%; max-width: none; }
+}

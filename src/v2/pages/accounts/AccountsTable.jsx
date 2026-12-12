@@ -209,13 +209,13 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
         <Table label="Trading accounts" minWidth={820}>
           <thead>
             <tr>
-              <th>Account</th>
-              <th>Platform</th>
-              <th>Type</th>
-              <th>Denomination</th>
-              <th>Sync</th>
-              {SIAC_ENABLED ? <th>SIAC</th> : null}
-              <th className="is-num" aria-label="Actions" />
+              <th data-col="name">Account</th>
+              <th data-col="platform">Platform</th>
+              <th data-col="type">Type</th>
+              <th data-col="denom">Denomination</th>
+              <th data-col="sync">Sync</th>
+              {SIAC_ENABLED ? <th data-col="siac">SIAC</th> : null}
+              <th className="is-num" data-col="actions" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -229,22 +229,22 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
                 : `Connect investor password for ${account.name}`;
               return (
                 <tr key={account.id} {...rowProps(open)}>
-                  <td>
+                  <td data-col="name">
                     <span className="ac-table__name" style={{ '--ac-color': accountColor(account) }}>
                       <span className="ac-table__dot" aria-hidden="true" />
                       <span className="ac-table__strong">{account.name}</span>
                     </span>
                   </td>
-                  <td>{platformShort(account.platform)}</td>
-                  <td>{accountTypeLabel(account.account_type)}</td>
-                  <td>{pnlDenominationLabel(account.pnl_denomination)}</td>
-                  <td>
+                  <td data-col="platform">{platformShort(account.platform)}</td>
+                  <td data-col="type">{accountTypeLabel(account.account_type)}</td>
+                  <td data-col="denom">{pnlDenominationLabel(account.pnl_denomination)}</td>
+                  <td data-col="sync">
                     <SyncCell status={statusById.get(account.id) || null} loading={syncLoading} />
                   </td>
                   {SIAC_ENABLED ? (
-                    <td>{siac ? <Badge tone={siac.tone}>{siac.label}</Badge> : '—'}</td>
+                    <td data-col="siac">{siac ? <Badge tone={siac.tone}>{siac.label}</Badge> : '—'}</td>
                   ) : null}
-                  <td className="is-num">
+                  <td className="is-num" data-col="actions">
                     <span className="ac-table__actions" onClick={stop} onKeyDown={stop}>
                       <IconButton
                         label={syncLabel}

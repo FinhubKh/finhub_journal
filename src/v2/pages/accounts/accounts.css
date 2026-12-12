@@ -153,6 +153,20 @@
   .ac-head__title,
   .ac-hero__name { font-size: var(--fs-2xl); }
   .ac-grid { grid-template-columns: minmax(0, 1fr); }
-  .ac-table-card .v2-table-wrap { max-inline-size: 100%; }
+  .ac-table-card .v2-table-wrap { max-inline-size: 100%; overflow-x: clip; }
+  .ac-table-card .v2-table { min-width: 0; table-layout: fixed; width: 100%; }
+  .ac-table-card .v2-table [data-col="type"],
+  .ac-table-card .v2-table [data-col="denom"],
+  .ac-table-card .v2-table [data-col="siac"] { display: none; }
+  .ac-table-card .v2-table [data-col="name"] { width: 42%; }
+  .ac-table-card .v2-table [data-col="platform"] { width: 18%; }
+  .ac-table-card .v2-table [data-col="sync"] { width: 22%; }
+  .ac-table-card .v2-table [data-col="actions"] { width: 18%; }
+  .ac-table__strong {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .ac-head .v2-btn { width: 100%; }
 }

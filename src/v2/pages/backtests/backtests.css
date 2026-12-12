@@ -437,7 +437,23 @@
     overscroll-behavior-x: contain;
   }
   .bt-preview__actions { flex-wrap: wrap; }
-  .bt-rank .v2-table-wrap { max-inline-size: 100%; }
+  .bt-rank .v2-table-wrap { max-inline-size: 100%; overflow-x: clip; }
+  .bt-rank .v2-table { min-width: 0; table-layout: fixed; width: 100%; }
+  .bt-rank .v2-table [data-col="symbol"],
+  .bt-rank .v2-table [data-col="wr"],
+  .bt-rank .v2-table [data-col="pf"],
+  .bt-rank .v2-table [data-col="trades"] { display: none; }
+  .bt-rank .v2-table [data-col="rank"] { width: 12%; }
+  .bt-rank .v2-table [data-col="name"] { width: 44%; }
+  .bt-rank .v2-table [data-col="pnl"] { width: 32%; }
+  .bt-rank .v2-table [data-col="actions"] { width: 12%; }
+  .bt-rank .bt-strong {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 /* ── Auto backtest form ───────────────────────────────── */

@@ -78,6 +78,11 @@
 @media (max-width: 639px) {
   .gs-hud { grid-template-columns: minmax(0, 1fr); }
   .gs-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gs-card .v2-table-wrap { max-inline-size: 100%; }
+  .gs-card .v2-table-wrap {
+    max-inline-size: 100%;
+    margin-inline: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .gs-card .v2-table td { padding: 7px 8px; }
   .gs-presets .v2-btn { flex: 1 1 100%; }
 }

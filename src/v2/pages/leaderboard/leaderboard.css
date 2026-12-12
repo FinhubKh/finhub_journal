@@ -63,7 +63,7 @@
   .lb-bar__sub .v2-select { width: min(200px, 100%); }
   /* Phones: rank, trader (account under it), the sorted metric and View fit without sideways
      scrolling; the other columns hide. The table's desktop min-width is an inline style. */
-  .lb-card .v2-table { min-width: 0 !important; }
+  .lb-card .v2-table { min-width: 0; }
   .lb-card .lb-hide-sm { display: none; }
   .lb-card .lb-sm-only { display: block; }
   .lb-card .v2-table th,

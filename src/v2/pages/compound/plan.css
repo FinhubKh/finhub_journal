@@ -233,7 +233,12 @@
   .pv-kpis .v2-kpi__value { white-space: normal; overflow-wrap: anywhere; }
   .pv-sheet__tools,
   .pv-sheet__date { width: 100%; }
-  .pv-sheet .v2-table-wrap { max-inline-size: 100%; }
+  .pv-sheet .v2-table-wrap {
+    max-inline-size: 100%;
+    margin-inline: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pv-sheet .v2-table td { padding: 7px 8px; }
   .pv-bar {
     max-inline-size: 100%;
     overflow-x: auto;

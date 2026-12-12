@@ -71,6 +71,21 @@ export function topbarTitleForPath(pathname) {
   return navItemForPath(pathname)?.label ?? 'Dashboard';
 }
 
+/** Shorter topbar title for narrow phones (full title stays for desktop / a11y via title attr). */
+const SHORT_TOPBAR_TITLES = {
+  'Trade history': 'Log',
+  'Journal Book': 'Journal',
+  'Strategy Lab': 'Lab',
+  'Equity comparison': 'Compare',
+  'Auto backtest': 'Auto',
+  Leaderboard: 'Board',
+};
+
+export function topbarShortTitleForPath(pathname) {
+  const full = topbarTitleForPath(pathname);
+  return SHORT_TOPBAR_TITLES[full] || full;
+}
+
 /** Classic tab aliases (DashboardPage.jsx; classic has no economic calendar any more, v2 does). */
 const TAB_ALIASES = {
   news: 'overview',
