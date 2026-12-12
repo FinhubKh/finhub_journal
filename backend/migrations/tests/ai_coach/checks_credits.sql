@@ -155,6 +155,24 @@ begin
   raise notice 'ok C10: trade days';
 end $$;
 
+-- C10b. The same as the signed-in role: coach_trade_days is security invoker, so it runs with the
+-- caller's own privileges and RLS, as it does behind the API.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
+do $$
+declare got text;
+begin
+  select string_agg(day || ':' || trades || ':' || coalesce(debrief_status, '-'), ',' order by day desc) into got
+    from public.coach_trade_days('a1000000-0000-0000-0000-000000000001', '2026-12-10 10:00+00');
+  assert got = '2026-12-10:1:-,2026-12-09:1:running,2026-12-08:2:running,2026-12-04:1:-', got;
+  assert (public.coach_credits('2026-12-10 10:30+00')->>'left')::int = 0;
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a3', true);
+  assert not exists (select 1 from public.coach_trade_days('a1000000-0000-0000-0000-000000000001', '2026-12-10 10:00+00')), 'another user''s days';
+  raise notice 'ok C10b: trade days as the authenticated role';
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
 -- C11. Privileges: the browser can read the counter and days, never spend, refund or write the log.
 do $$
 begin
@@ -181,3 +199,130 @@ begin
 end $$;
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
+
+-- C13. Without a signed-in user the counter refuses (it must never answer for a guessed user).
+do $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  begin
+    perform public.coach_credits('2026-12-10 10:00+00');
+    assert false, 'coach_credits without a user must raise';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  raise notice 'ok C13: counter needs a signed-in user';
+end $$;
+
+-- C14. Tokyo: local midnight is 15:00 UTC. a3 is switched to Tokyo for this check and back to New York.
+-- (12-11 is a3's trade; at 14:59 UTC on 12-12 it is still 12-12 in Tokyo.)
+update public.coach_settings set timezone = 'Asia/Tokyo' where user_id = '00000000-0000-0000-0000-0000000000a3';
+do $$
+declare r jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a3', true);
+  assert (public.coach_credits('2026-12-12 14:59:59+00')->>'resets_at')::timestamptz = '2026-12-12 15:00+00', 'Tokyo reset time';
+  r := public.coach_spend_analysis('00000000-0000-0000-0000-0000000000a3', 'a3000000-0000-0000-0000-000000000003', '2026-12-11', '2026-12-12 14:59+00');
+  assert r->>'outcome' = 'ok', r::text;
+  assert (select local_day from public.coach_credit_uses where id = (r->>'credit_use_id')::uuid) = '2026-12-12', 'Tokyo local day';
+  assert (public.coach_credits('2026-12-12 14:59:59+00')->>'used')::int = 1;
+  assert (public.coach_credits('2026-12-12 15:00:00+00')->>'used')::int = 0, 'a new Tokyo day starts at 15:00 UTC';
+  raise notice 'ok C14: Tokyo reset';
+end $$;
+update public.coach_settings set timezone = 'America/New_York' where user_id = '00000000-0000-0000-0000-0000000000a3';
+
+-- C15. A failed write: the row goes back to pending with an error and a retry time, the credit is refunded.
+-- Pressing again inside the back-off is refused as busy (the worker retries it by itself); after it, it works.
+do $$
+declare
+  a1 uuid := '00000000-0000-0000-0000-0000000000a1';
+  acc1 uuid := 'a1000000-0000-0000-0000-000000000001';
+  t0 timestamptz := '2026-12-05 10:00+00';
+  r jsonb;
+begin
+  r := public.coach_spend_analysis(a1, acc1, '2026-12-04', t0);
+  assert r->>'outcome' = 'ok' and (r->>'left')::int = 2, r::text;
+  update public.coach_debriefs
+     set status = 'pending', error = 'ai_unavailable', claimed_at = null, next_attempt_at = t0 + interval '5 minutes'
+   where id = (r->'debrief'->>'id')::uuid;
+  assert public.coach_refund_credit((r->>'credit_use_id')::uuid);
+
+  r := public.coach_spend_analysis(a1, acc1, '2026-12-04', t0 + interval '1 minute');
+  assert r->>'outcome' = 'busy' and (r->>'left')::int = 3, r::text;
+  r := public.coach_spend_analysis(a1, acc1, '2026-12-04', t0 + interval '4 minutes 59 seconds');
+  assert r->>'outcome' = 'busy', r::text;
+  assert (select count(*) from public.coach_credit_uses where local_day = '2026-12-05') = 1, 'busy spent a credit';
+  assert (select status from public.coach_debriefs where period_start = '2026-12-04') = 'pending', 'busy touched the row';
+
+  r := public.coach_spend_analysis(a1, acc1, '2026-12-04', t0 + interval '5 minutes');
+  assert r->>'outcome' = 'ok' and (r->>'left')::int = 2, r::text;
+  raise notice 'ok C15: no free retry inside the back-off';
+end $$;
+
+-- C16. Hard cap: refunded presses count too. Six presses (each one failed and refunded) use up the day;
+-- the seventh is refused although no credit is spent.
+do $$
+declare
+  a1 uuid := '00000000-0000-0000-0000-0000000000a1';
+  acc1 uuid := 'a1000000-0000-0000-0000-000000000001';
+  t0 timestamptz := '2026-12-06 10:00+00';
+  r jsonb;
+begin
+  for i in 1..6 loop
+    r := public.coach_spend_analysis(a1, acc1, '2026-12-04', t0 + i * interval '1 minute');
+    assert r->>'outcome' = 'ok' and (r->>'left')::int = 2, 'press ' || i || ': ' || r::text;
+    update public.coach_debriefs set status = 'failed', error = 'invalid_reply', claimed_at = null
+     where id = (r->'debrief'->>'id')::uuid;
+    assert public.coach_refund_credit((r->>'credit_use_id')::uuid);
+  end loop;
+  r := public.coach_spend_analysis(a1, acc1, '2026-12-04', t0 + interval '7 minutes');
+  assert r->>'outcome' = 'no_credits' and (r->>'left')::int = 3, r::text;
+  assert (select count(*) from public.coach_credit_uses where local_day = '2026-12-06') = 6, 'the 7th press logged a row';
+  assert (select status from public.coach_debriefs where period_start = '2026-12-04') = 'failed', 'the 7th press touched the row';
+  perform set_config('request.jwt.claim.sub', a1::text, true);
+  assert (public.coach_credits(t0 + interval '8 minutes')->>'left')::int = 3, 'the counter still shows 3 left';
+  raise notice 'ok C16: hard cap on presses';
+end $$;
+
+-- C17. The stale sweep leaves an analyzed daily debrief alone until its day is due (06:00 local on D+1
+-- and the UTC day over), then flags it when the trade count changed. Weekly rows keep their old rule
+-- (checks.sql, checks_timing.sql).
+do $$
+declare
+  a1 uuid := '00000000-0000-0000-0000-0000000000a1';
+  acc1 uuid := 'a1000000-0000-0000-0000-000000000001';
+  a3 uuid := '00000000-0000-0000-0000-0000000000a3';
+  acc3 uuid := 'a3000000-0000-0000-0000-000000000003';
+  r jsonb;
+  id1 uuid;
+  id3 uuid;
+begin
+  -- Phnom Penh (UTC+7): analyzed on 12-02 in the evening, a second trade arrives afterwards.
+  insert into public.trades (user_id, account_id, date, result) values (a1, acc1, '2026-12-02', 'win');
+  r := public.coach_spend_analysis(a1, acc1, '2026-12-02', '2026-12-02 10:00+00');
+  assert r->>'outcome' = 'ok', r::text;
+  id1 := (r->'debrief'->>'id')::uuid;
+  update public.coach_debriefs set status = 'ready', content = '{"headline":"mid-day"}', trade_count = 1, claimed_at = null where id = id1;
+  insert into public.trades (user_id, account_id, date, result) values (a1, acc1, '2026-12-02', 'loss');
+
+  perform public.enqueue_coach_debriefs('2026-12-02 12:00+00');
+  assert (select status from public.coach_debriefs where id = id1) = 'ready', 'flagged on the day itself';
+  -- 06:59 on 12-03 in Phnom Penh, but the UTC day 12-02 is not over yet.
+  perform public.enqueue_coach_debriefs('2026-12-02 23:59:59+00');
+  assert (select status from public.coach_debriefs where id = id1) = 'ready', 'flagged before the UTC day ended';
+  perform public.enqueue_coach_debriefs('2026-12-03 00:00+00');
+  assert (select status from public.coach_debriefs where id = id1) = 'stale', 'not flagged once the day is due';
+
+  -- New York (UTC-5): UTC day over at 19:00 local, but 06:00 on D+1 is 11:00 UTC.
+  insert into public.trades (user_id, account_id, date, result) values (a3, acc3, '2026-12-02', 'win');
+  r := public.coach_spend_analysis(a3, acc3, '2026-12-02', '2026-12-02 20:00+00');
+  assert r->>'outcome' = 'ok', r::text;
+  id3 := (r->'debrief'->>'id')::uuid;
+  update public.coach_debriefs set status = 'ready', content = '{"headline":"mid-day"}', trade_count = 1, claimed_at = null where id = id3;
+  insert into public.trades (user_id, account_id, date, result) values (a3, acc3, '2026-12-02', 'loss');
+
+  perform public.enqueue_coach_debriefs('2026-12-03 10:59+00');
+  assert (select status from public.coach_debriefs where id = id3) = 'ready', 'flagged before 06:00 New York time';
+  perform public.enqueue_coach_debriefs('2026-12-03 11:00+00');
+  assert (select status from public.coach_debriefs where id = id3) = 'stale', 'not flagged at 06:00 New York time';
+  raise notice 'ok C17: stale sweep waits for the day to be due';
+end $$;
