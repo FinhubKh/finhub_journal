@@ -3,6 +3,7 @@
 // Logic: ../_shared/coach/*.js (unit tested in Vitest). This file wires the platform in.
 //   POST /coach/run       pg_cron, x-sync-secret = COACH_SYNC_SECRET: write one queued debrief
 //   POST /coach/generate  user JWT, coach on: write one of the user's pending debriefs now, answer with the stored row
+//   POST /coach/analyze   user JWT, coach on: spend one of today's 3 credits and write a picked day's daily debrief now
 //   POST /coach/chat      user JWT: one coach chat turn
 //   GET  /coach/chat      user JWT: a chat thread (?accountId=&debriefId=)
 // Secrets: COACH_ENABLED ('true' to run), COACH_SYNC_SECRET, SEALION_API_KEYS (comma-separated, used in turn)
@@ -149,6 +150,11 @@ const deps: any = {
     getSettings: async (userId: string) =>
       must(await db.from('coach_settings').select('enabled,language,timezone').eq('user_id', userId).maybeSingle()),
     listThread,
+    // jsonb from coach_spend_analysis: { outcome, left?, debrief?, credit_use_id? } (see the 2026-12-12 migration).
+    spendAnalysis: async (userId: string, accountId: string, day: string) =>
+      must(await db.rpc('coach_spend_analysis', { p_user_id: userId, p_account_id: accountId, p_day: day })),
+    refundCredit: async (creditUseId: string) =>
+      must(await db.rpc('coach_refund_credit', { p_credit_use_id: creditUseId })),
   },
   makeGenerateDeps: (row: any, settings: any) => ({
     loadTrades: (from: string, to: string) => loadTrades(row.user_id, row.account_id, from, to),
