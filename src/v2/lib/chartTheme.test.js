@@ -12,7 +12,7 @@ const TOKENS = {
   text: '#f2f3f7',
   muted: '#9aa0b0',
   line: '#ffffff1a',
-  accent: '#a78bfa',
+  accent: '#34d399',
   good: '#7ee0a1',
   bad: '#ff8a7a',
   surface: '#1c1d25',
@@ -38,8 +38,8 @@ describe('chartTokensFrom', () => {
   });
 
   it('falls back to the default when a var is blank, and keeps vars that are set', () => {
-    const tokens = chartTokensFrom((name) => (name === '--accent' ? '#7c3aed' : '   '));
-    expect(tokens.accent).toBe('#7c3aed');
+    const tokens = chartTokensFrom((name) => (name === '--accent' ? '#0f9f6e' : '   '));
+    expect(tokens.accent).toBe('#0f9f6e');
     expect(tokens.text).toBe('#f2f3f7');
     expect(tokens.mono).toBe('"JetBrains Mono", ui-monospace, monospace');
   });
@@ -51,7 +51,7 @@ describe('chartTokensFrom', () => {
 
 describe('withAlpha', () => {
   it('converts 6-digit hex', () => {
-    expect(withAlpha('#7c3aed', 0.1)).toBe('rgba(124, 58, 237, 0.1)');
+    expect(withAlpha('#0f9f6e', 0.1)).toBe('rgba(15, 159, 110, 0.1)');
   });
 
   it('converts 3-digit hex', () => {
@@ -100,7 +100,7 @@ describe('equityChartConfig', () => {
     expect(cfg.data.labels).toBe(base.labels);
     expect(ds.data).toBe(base.values);
     expect(ds.borderColor).toBe(TOKENS.accent);
-    expect(ds.backgroundColor).toBe('rgba(167, 139, 250, 0.12)');
+    expect(ds.backgroundColor).toBe('rgba(52, 211, 153, 0.12)');
     expect(ds.fill).toBe(true);
   });
 

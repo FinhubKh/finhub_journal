@@ -36,7 +36,7 @@ const CHART_TYPES = [
   { id: 'area', label: 'Area' },
 ];
 const INDICATORS = ['MA', 'EMA', 'BOLL', 'RSI', 'MACD'];
-const COLORS = ['#7c3aed', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
+const COLORS = ['#0f9f6e', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
 const STATUS_TEXT = { idle: '', saving: 'Saving…', saved: 'Saved', local: 'Saved on this device', error: 'Save failed (kept on this device)' };
 
 function readParams() {

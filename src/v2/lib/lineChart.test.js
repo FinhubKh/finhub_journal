@@ -5,7 +5,7 @@ const TOKENS = {
   text: '#f2f3f7',
   muted: '#9aa0b0',
   line: '#ffffff1a',
-  accent: '#a78bfa',
+  accent: '#34d399',
   good: '#7ee0a1',
   bad: '#ff8a7a',
   surface: '#1c1d25',
@@ -19,7 +19,7 @@ describe('lineChartConfig', () => {
     const ds = lineChartConfig(base).data.datasets[0];
     expect(ds.data).toEqual([100, 110]);
     expect(ds.borderColor).toBe(TOKENS.accent);
-    expect(ds.backgroundColor).toBe('rgba(167, 139, 250, 0.12)');
+    expect(ds.backgroundColor).toBe('rgba(52, 211, 153, 0.12)');
     expect(ds.pointRadius).toBe(2);
   });
 

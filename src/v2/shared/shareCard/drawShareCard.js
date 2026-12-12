@@ -14,8 +14,8 @@ const C = {
   text: '#fafafa',
   muted: '#a1a1aa',
   soft: '#d4d4d8',
-  line: 'rgba(167, 139, 250, 0.25)',
-  ring: 'rgba(167, 139, 250, 0.35)',
+  line: 'rgba(52, 211, 153, 0.25)',
+  ring: 'rgba(52, 211, 153, 0.35)',
 };
 const TONE = { good: '#34d399', bad: '#fb7185', flat: '#fafafa' };
 const HEAT = {

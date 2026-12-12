@@ -8,8 +8,8 @@ html.v2-active .Toastify {
 
   --bg: #eceef3;
   --wash: #eceef3;
-  --blob-a: #7c3aed;
-  --blob-b: #4f46e5;
+  --blob-a: #0f9f6e;
+  --blob-b: #059669;
   --blob-c: #0d9488;
   --blob-opacity: 0;
 
@@ -23,13 +23,13 @@ html.v2-active .Toastify {
   --line: #1216241a;
   --line-2: #1216242e;
   --rim: inset 0 1px 0 #ffffffcc;
-  --shadow: 0 24px 50px -32px #14141e66;
-  --shadow-pop: 0 24px 60px -18px #14142859, 0 2px 6px #14142814;
+  --shadow: none;
+  --shadow-pop: 0 0 0 1px #1216241a;
 
   --text: #13141a;
   --muted: #3a3d48;
   --faint: #5a5f6e;
-  --accent: #7c3aed;
+  --accent: #0f9f6e;
   --on-accent: #ffffff;
   --good: #1f8a4c;
   --bad: #c2412d;
@@ -96,14 +96,14 @@ html[data-theme="dark"].v2-active .Toastify {
   --line: #ffffff1a;
   --line-2: #ffffff2e;
   --rim: inset 0 1px 0 #ffffff1a;
-  --shadow: 0 30px 60px -30px #00000099;
-  --shadow-pop: 0 24px 60px -18px #000000b3, 0 0 0 1px #ffffff1a;
+  --shadow: none;
+  --shadow-pop: 0 0 0 1px #ffffff1a;
 
   --text: #f2f3f7;
   --muted: #c3c6d1;
   --faint: #9aa0b0;
-  --accent: #a78bfa;
-  --on-accent: #14101f;
+  --accent: #34d399;
+  --on-accent: #06281a;
   --good: #7ee0a1;
   --bad: #ff8a7a;
   --warn: #f2c46d;

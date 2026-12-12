@@ -22,13 +22,13 @@
   gap: 32px;
   padding: 40px;
   overflow: hidden;
-  background: linear-gradient(160deg, var(--accent), color-mix(in oklab, var(--accent) 55%, #1e1b4b));
+  background: linear-gradient(160deg, var(--accent), color-mix(in oklab, var(--accent) 55%, #064e3b));
   color: #fff;
 }
 
-/* The dark-theme accent is a light violet: white text on it fails contrast, so start deeper. */
+/* Dark accent is a light green: white text on it fails contrast, so start deeper. */
 [data-theme="dark"] .au-welcome {
-  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 65%, #1e1b4b), color-mix(in oklab, var(--accent) 40%, #1e1b4b));
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 65%, #064e3b), color-mix(in oklab, var(--accent) 40%, #064e3b));
 }
 
 .au-welcome__title { margin-top: 32px; font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; }

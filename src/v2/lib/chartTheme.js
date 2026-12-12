@@ -16,7 +16,7 @@ export const CHART_TOKEN_DEFAULTS = {
   text: '#f2f3f7',
   muted: '#9aa0b0',
   line: '#ffffff1a',
-  accent: '#a78bfa',
+  accent: '#34d399',
   good: '#7ee0a1',
   bad: '#ff8a7a',
   surface: '#1c1d25',
