@@ -61,9 +61,8 @@ export default function RetailTab({ market }) {
           ) : null}
         </div>
         <p className="mc-attrib">
-          Small traders: CFTC non-reportable positions, published weekly (futures only, not the same as retail CFD brokers).
-          Fear &amp; Greed: alternative.me crypto index, updated daily. Long/short accounts: Binance futures, crypto only.
-          Crowd readings are context, not a trade signal.
+          Small traders: weekly futures positions of the smallest reporters (not the same as retail CFD brokers). Fear &amp; Greed: crypto
+          index, updated daily. Long/short accounts: crypto futures only. Crowd readings are context, not a trade signal.
         </p>
       </div>
     </DataState>

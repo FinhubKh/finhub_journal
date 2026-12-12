@@ -78,7 +78,7 @@ export default function SeasonalityTab({ market }) {
             </Table>
           </GlassCard>
           <p className="mc-attrib">
-            Calculated from monthly closes (Yahoo Finance; futures or spot rates depending on the market). Past patterns do not predict the next
+            Calculated from monthly closes (futures or spot rates depending on the market). Past patterns do not predict the next
             month; with few years of data one unusual year can dominate an average.
           </p>
         </div>

@@ -74,8 +74,8 @@ export default function InstitutionalTab({ market }) {
           </GlassCard>
 
           <p className="mc-attrib">
-            Data: CFTC Commitments of Traders ({data.report === 'tff' ? 'Traders in Financial Futures' : 'Disaggregated'}, futures only), report dated {analysis.date}
-            {age !== null ? ` (${age} days ago)` : ''}. Published weekly, so it shows where positions stood on Tuesday, not today. Futures only; it does not
+            Weekly positioning report dated {analysis.date}
+            {age !== null ? ` (${age} days ago)` : ''}. It shows where positions stood on Tuesday, not today. Futures only; it does not
             cover spot forex or CFD brokers.
           </p>
         </div>
