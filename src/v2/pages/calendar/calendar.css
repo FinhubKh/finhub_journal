@@ -59,9 +59,9 @@
   padding: 0 4px;
 }
 
-.cal-bar__start { justify-self: start; }
 .cal-bar__center { justify-self: center; min-width: 0; }
-.cal-bar__end { display: flex; align-items: center; justify-self: end; }
+.cal-bar__end { display: flex; flex-wrap: wrap; align-items: center; justify-self: end; min-width: 0; }
+.cal-bar__start { justify-self: start; min-width: 0; }
 .cal-bar__group { display: flex; align-items: center; gap: 6px; }
 .cal-bar__year-nav { justify-content: center; }
 .cal-bar .v2-select { width: 112px; }
@@ -82,6 +82,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  max-inline-size: 100%;
+  min-width: 0;
   min-height: 0;
   padding: 8px 10px;
   border-radius: 14px;
@@ -254,6 +256,10 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
   .cal-bar--split .cal-bar__center { grid-area: center; }
   .cal-bar--split .cal-bar__start { grid-area: start; }
   .cal-bar--split .cal-bar__end { grid-area: end; }
+  .cal-bar--split .cal-bar__start,
+  .cal-bar--split .cal-bar__end { max-width: 100%; }
+  .cal-bar--split .cal-bar__end { justify-content: center; }
+  .cal-bar__label { min-width: 0; }
 }
 
 .cal-day-modal { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -265,6 +271,9 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 }
 .cal-day-modal__sum { color: var(--muted); font-size: var(--fs-md); }
 .cal-day-modal__table {
+  max-width: 100%;
+  max-inline-size: 100%;
+  min-width: 0;
   max-height: min(60dvh, 560px);
   overflow: auto;
   border: 1px solid var(--line);
@@ -278,7 +287,12 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: none;
   }
-  .cal-month { min-height: 140px; }
+  .cal-month {
+    min-height: 140px;
+    overflow: auto;
+  }
+  .cal-bar--split .cal-bar__start { justify-self: stretch; }
+  .cal-bar--split .cal-bar__end { justify-self: stretch; justify-content: space-between; }
   .cal-mini__day { aspect-ratio: 1; }
   .cal-head__title { font-size: var(--fs-2xl); }
 }

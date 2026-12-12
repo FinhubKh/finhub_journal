@@ -50,12 +50,30 @@
   .kc__body { flex-direction: column; }
   .kc__tools { flex-direction: row; overflow-x: auto; overflow-y: visible; }
   .kc__sep { width: 1px; height: 24px; }
-  .kc__fly { top: 56px; left: 0; }
+  .kc__fly {
+    top: 56px;
+    left: 0;
+    z-index: 45;
+    max-width: calc(100vw - 24px);
+    max-height: min(60dvh, calc(100dvh - 200px - env(safe-area-inset-bottom)));
+    overflow-x: auto;
+    overflow-y: auto;
+  }
+  .kc__style {
+    left: 12px;
+    right: 12px;
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    transform: none;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
   /* On a horizontal tool strip, open menus below the trigger */
   .kc__toolmenu .v2-menu__pop,
   .kc__toolmenu .v2-menu__pop--start {
     top: calc(100% + 8px);
     left: 0;
     right: auto;
+    max-width: calc(100vw - 24px);
   }
 }

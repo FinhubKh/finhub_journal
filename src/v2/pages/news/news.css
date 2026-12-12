@@ -114,7 +114,14 @@
 
 /* ── Table ── */
 /* Prevent .v2-page's column flex layout from shrinking the card and clipping vertical scroll. */
-.nw-card { flex: 0 0 auto; overflow: hidden; overflow: clip; border-radius: var(--r-card); }
+.nw-card {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+  min-width: 0;
+  overflow: hidden;
+  overflow: clip;
+  border-radius: var(--r-card);
+}
 .nw-table-wrap { max-inline-size: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 .v2 .nw-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .nw-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--fs-md); }
@@ -186,8 +193,24 @@
 
 /* ── Phone: each event is a block; time / impact / currency on top, event and numbers below ── */
 @media (max-width: 639px) {
-  .nw-week__label { font-size: var(--fs-2xl); }
-  .nw-controls { width: 100%; }
+  .nw-head__bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .nw-week {
+    flex: 0 0 auto;
+    width: 100%;
+    justify-content: center;
+  }
+  .nw-week__label { font-size: var(--fs-2xl); text-align: center; }
+  .nw-controls {
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+  }
   .nw-dd,
   .nw-dd > .v2-menu__trigger,
   .nw-dd__btn { width: 100%; }
