@@ -91,6 +91,23 @@ function secondsUntilExpiry() {
   return _session.expires_at - Math.floor(Date.now() / 1000);
 }
 
+/**
+ * Copy the display name to the user's profiles row (the share card, leaderboard and admin read it
+ * from there). An UPDATE, not an upsert: users may update their own row but have no INSERT policy,
+ * so an upsert is rejected by row-level security. fetch does not throw on HTTP errors, so the
+ * status is checked here instead of being swallowed.
+ */
+export async function syncProfileDisplayName(userId, name) {
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(getToken()), Prefer: 'return=representation' },
+    body: JSON.stringify({ display_name: name }),
+  });
+  if (!res.ok) throw new Error(`profiles update failed (${res.status})`);
+  const rows = await res.json().catch(() => []);
+  if (!Array.isArray(rows) || rows.length === 0) throw new Error('profiles row not found for this user');
+}
+
 export async function updateUserDisplayName(name) {
   await ensureFreshSession();
   const userId = getUserId();
@@ -112,20 +129,11 @@ export async function updateUserDisplayName(name) {
 
   if (userId) {
     try {
-      await authFetch(`${SUPABASE_URL}/rest/v1/profiles?on_conflict=id`, {
-        method: 'POST',
-        headers: {
-          ...authHeaders(getToken()),
-          Prefer: 'resolution=merge-duplicates,return=minimal',
-        },
-        body: JSON.stringify({
-          id: userId,
-          email: getUserEmail(),
-          display_name: name,
-        }),
-      });
+      await syncProfileDisplayName(userId, name);
     } catch (e) {
       console.warn('Could not sync display_name to profiles table:', e);
+      // Surface it: otherwise Settings says "Saved!" while share cards and the leaderboard keep the old name.
+      throw new Error('Name saved, but it could not be updated on share cards and the leaderboard. Please try again.');
     }
   }
 
