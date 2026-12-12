@@ -48,14 +48,27 @@ async function settingsFor(deps, userId) {
 /**
  * Writes one claimed row. `saved` is false when the database refused the update because the claim
  * was lost (the row was reclaimed or already finished by another worker): the result is dropped,
- * so callers must not present `update` as what is stored.
+ * so callers must not present `update` as what is stored. `manual` marks a trader-triggered analysis.
  */
-async function runOne(row, deps) {
+async function runOne(row, deps, { manual = false } = {}) {
   const settings = await settingsFor(deps, row.user_id);
   const update = await generateDebrief(row, deps.makeGenerateDeps(row, settings), deps.now ? deps.now() : new Date());
+  // A manual analysis must not use up the automatic rewrite cap (the stale sweep only rewrites rows with fewer
+  // than 2 regenerations), so whatever generateDebrief added to the count is taken back.
+  if (manual && Object.hasOwn(update, 'regenerations')) update.regenerations = row.regenerations ?? 0;
   // Takes the row so the database layer can check the claim is still ours; resolves to true only if a row was updated.
   const saved = (await deps.db.saveDebrief(row, update)) === true;
   return { update, saved };
+}
+
+/** Gives a credit back and says whether it did. Never throws: a failed refund must not hide the write's own outcome or error. */
+async function refundQuietly(deps, creditUseId) {
+  try {
+    return (await deps.db.refundCredit(creditUseId)) === true;
+  } catch (err) {
+    console.warn('coach: refund failed', { creditUseId, message: err?.message });
+    return false;
+  }
 }
 
 export async function handleCoachRequest(req, deps) {
@@ -100,23 +113,26 @@ export async function handleCoachRequest(req, deps) {
     const { accountId, day } = await readJson(req);
     if (!isUuid(accountId) || !isDay(day)) return badRequest;
     const spent = await deps.db.spendAnalysis(user.id, accountId, day);
-    const refusal = SPEND_REFUSALS[spent?.outcome];
+    const refusal = Object.hasOwn(SPEND_REFUSALS, spent?.outcome) ? SPEND_REFUSALS[spent.outcome] : null;
     if (refusal) {
       const body = typeof spent.left === 'number' ? { ...refusal.body, credits: { left: spent.left } } : refusal.body;
       return { status: refusal.status, body };
     }
     if (spent?.outcome !== 'ok') throw new Error(`coach: unexpected spend outcome ${spent?.outcome}`);
     let wrote = false;
+    let refunded = false;
     try {
-      const { update, saved } = await runOne(spent.debrief, deps);
+      const { update, saved } = await runOne(spent.debrief, deps, { manual: true });
       wrote = saved && update.status === 'ready';
     } finally {
-      if (!wrote) await deps.db.refundCredit(spent.credit_use_id);
+      // Also runs when the write threw; refundQuietly never throws, so the write's own error is the one that propagates.
+      if (!wrote) refunded = await refundQuietly(deps, spent.credit_use_id);
     }
     const stored = await deps.db.getDebrief(spent.debrief.id);
+    if (!stored) return notFound;
     return {
       status: 200,
-      body: { debrief: stored, credits: { left: wrote ? spent.left : spent.left + 1, refunded: !wrote } },
+      body: { debrief: stored, credits: { left: refunded ? spent.left + 1 : spent.left, refunded } },
     };
   }
 
