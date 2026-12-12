@@ -532,26 +532,26 @@
     padding-bottom: calc(60px + env(safe-area-inset-bottom));
   }
 
-  /* Phone shell: denser topbar + dock so content gets the width. */
+  /* Phone shell: dock-matched chrome with room for account + sync. */
 
   .v2-top {
     flex-wrap: nowrap;
-    gap: 4px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0 2px 0 6px;
+    gap: 8px;
+    height: 48px;
+    min-height: 48px;
+    padding: 0 2px 0 8px;
   }
   .v2-top:has(.v2-top__controls) {
     flex-wrap: nowrap;
-    height: 44px;
-    min-height: 44px;
+    height: 48px;
+    min-height: 48px;
     padding-block: 0;
   }
-  .v2-top:not(:has(.v2-top__controls)) { height: 44px; }
+  .v2-top:not(:has(.v2-top__controls)) { height: 48px; }
   .v2-top__title {
     flex: 0 1 auto;
-    max-width: min(34vw, 8.5rem);
-    font-size: var(--fs-lg);
+    max-width: min(30vw, 7.5rem);
+    font-size: var(--fs-xl);
   }
   .v2-top__title-full { display: none; }
   .v2-top__title-short { display: inline; }
@@ -559,10 +559,10 @@
     order: 0;
     flex: 1 1 auto;
     flex-wrap: nowrap;
-    gap: 0;
+    gap: 2px;
     min-width: 0;
-    max-width: min(148px, 42vw);
-    padding: 2px;
+    max-width: min(210px, 56vw);
+    padding: 4px;
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
     background: var(--glass);
@@ -573,9 +573,9 @@
   .v2-top__util {
     flex-shrink: 0;
     flex-wrap: nowrap;
-    gap: 0;
+    gap: 2px;
     min-width: 0;
-    padding: 2px;
+    padding: 4px;
     border: 1px solid var(--line);
     border-radius: var(--r-pill);
     background: var(--glass);
@@ -590,20 +590,20 @@
   }
   .v2-top__add-label { display: none; }
   .v2-top__util .v2-iconbtn {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
     border-radius: var(--r-pill);
   }
   .v2-top__util .v2-menu__trigger {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border-radius: var(--r-pill);
   }
-  .v2-avatar { width: 26px; height: 26px; font-size: var(--fs-2xs); }
+  .v2-avatar { width: 28px; height: 28px; }
 
   .v2-card { padding: 10px 12px; }
   .v2-card__head { gap: 6px; margin-bottom: 8px; }
