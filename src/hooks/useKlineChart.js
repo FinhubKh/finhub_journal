@@ -48,7 +48,8 @@ export function chartStyles(t, isDark) {
       area: { lineColor: t.accent, backgroundColor: [{ offset: 0, color: `${t.accent}00` }, { offset: 1, color: `${t.accent}55` }] },
       tooltip: { text: { color: text, family: t.font } },
     },
-    indicator: { tooltip: { text: { color: text, family: t.font } } },
+    // Hide VOL/MA/RSI legend text in the pane — it stacks on itself and covers the bars.
+    indicator: { tooltip: { showRule: 'none', text: { color: text, family: t.font } } },
     xAxis: axis,
     yAxis: axis,
     separator: { color: t.line },
