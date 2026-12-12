@@ -251,3 +251,21 @@ describe('prompts make no promise about when debriefs arrive', () => {
     expect(p.system).not.toMatch(promised);
   });
 });
+
+describe('prompts give no concrete trade to copy', () => {
+  // The model once wrote "the 21:40 XAUUSD short" about a 00:55 BTCUSD buy: it copied the example in its rules.
+  const grade = { grade: 'B', reasons: [] };
+  const common = { language: 'en', stats: buildPerformanceSummary([trade(1)]), trades: [trade(1)], notes: [] };
+  const concrete = /\b\d{1,2}:\d{2}\s+[A-Z]{3,}/;
+
+  it('in the debrief and chat rules', () => {
+    for (const kind of ['daily', 'weekly']) {
+      const { system } = buildDebriefPrompt({ ...common, kind, periodStart: '2026-12-10', periodEnd: '2026-12-10', baseline: null, grade, previousFocus: null });
+      expect(system).not.toMatch(concrete);
+      expect(system).toContain("never with a time, symbol or direction that is not in that trade's row");
+    }
+    const chat = buildChatPrompt({ ...common, debriefs: [], history: [], question: 'q' });
+    expect(chat.system).not.toMatch(concrete);
+    expect(chat.system).toContain("never with a time, symbol or direction that is not in that trade's row");
+  });
+});

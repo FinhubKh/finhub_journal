@@ -22,7 +22,7 @@ const DAILY_RULES = `Task: write the debrief for one trading day.
 - main_mistake: exactly one, the costliest behaviour of the day.
 - followed_last_focus: judge data.previous_focus against today's trades. Use "n/a" only when previous_focus is null.
 - focus_next: one concrete rule for the next session (a time, a count, a size or a setup), not a vague tip.
-- In all text, describe trades by time and symbol (e.g. "the 21:40 XAUUSD short"), never by ref. Put the refs (T1, T2, ...) of every trade you talk about only in trade_refs.
+- Describe each trade you mention by its own open time, symbol and direction (buy or sell) from data.trades, copied exactly from that trade's row, never by ref, and never with a time, symbol or direction that is not in that trade's row. Put the refs (T1, T2, ...) of every trade you talk about only in trade_refs, never in the text.
 ${TIME_RULE}
 - headline: at most 140 characters.`;
 
@@ -34,7 +34,7 @@ const WEEKLY_RULES = `Task: write the debrief for one trading week.
 - week_vs_baseline: one or two sentences comparing the week with data.baseline_30d (say so if it is null).
 - followed_last_focus: judge data.previous_focus against this week. Use "n/a" only when previous_focus is null.
 - focus_next: one concrete rule for next week.
-- In all text, describe trades by day, time and symbol, never by ref. Put the refs of every trade you talk about only in trade_refs.
+- Describe each trade you mention by its day, its own open time, symbol and direction (buy or sell) from data.trades, copied exactly from that trade's row, never by ref, and never with a time, symbol or direction that is not in that trade's row. Put the refs of every trade you talk about only in trade_refs, never in the text.
 ${TIME_RULE}
 - headline: at most 140 characters.`;
 
@@ -43,7 +43,7 @@ const WEEKLY_SHAPE = '{"headline":"...","explanation":"2-4 sentences on why this
 
 const CHAT_RULES = `Task: answer the trader's latest message in the conversation.
 - Use only the data, the debriefs and the conversation. If they do not answer the question, say so plainly; do not guess.
-- Describe trades by date, time and symbol, never by ref.
+- Describe each trade you mention by its date, its own open time, symbol and direction (buy or sell) from data.trades, copied exactly from that trade's row, never by ref, and never with a time, symbol or direction that is not in that trade's row.
 ${TIME_RULE}
 - If asked whether to buy or sell something now, do not answer that; say what their own data shows about that market or setup instead.
 - Plain text, no markdown, about 150 words at most unless they ask for detail.
@@ -116,7 +116,7 @@ export function slimStats(summary) {
 
 /**
  * Newest-first trades with short refs; refMap maps ref → trade id.
- * open and close are wall-clock times in the trader's time zone, so "21:40" means 21:40 for them.
+ * open and close are wall-clock times in the trader's time zone (an open of 21:40 means 21:40 for them).
  */
 export function toPromptTrades(trades, cap, timeZone = DEFAULT_TIMEZONE) {
   const list = Array.isArray(trades) ? trades : [];
