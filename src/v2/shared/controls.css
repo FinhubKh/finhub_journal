@@ -72,6 +72,7 @@
 
 @media (pointer: coarse) {
   .hc-acct { height: 44px; }
+  .v2-menu__item.hc-opt { min-height: 44px; }
 }
 
 @media (max-width: 639px) {
