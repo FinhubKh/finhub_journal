@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MESSAGE_CHARS as BACKEND_MAX_MESSAGE_CHARS } from '../../supabase/functions/_shared/coach/chat.js';
 import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
-  canRetry, chatErrorMessage, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen,
+  canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen,
   dailyArrivalTime, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
   isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
   timezoneFallbackNote, timezoneOptions, zoneDraftFor,
@@ -418,5 +418,29 @@ describe('enableWithFallback', () => {
     const second = new Error('still no');
     const save = vi.fn().mockRejectedValueOnce(rejectsZone).mockRejectedValueOnce(second);
     await expect(enableWithFallback(save, 'Etc/Weird')).rejects.toBe(second);
+  });
+});
+
+describe('coachAccountId', () => {
+  const accounts = [{ id: 'a1' }, { id: 'a2', is_default: true }, { id: 'a3' }];
+  const first = [{ id: 'a1' }, { id: 'a2' }];
+
+  it('follows the account the switcher is on', () => {
+    expect(coachAccountId({ viewMode: 'account', activeAccountId: 'a3', accounts, picked: 'a1' })).toBe('a3');
+  });
+
+  it('in the all-accounts view, opens the default account, else the first one', () => {
+    expect(coachAccountId({ viewMode: 'portfolio', activeAccountId: '', accounts })).toBe('a2');
+    expect(coachAccountId({ viewMode: 'portfolio', activeAccountId: '', accounts: first })).toBe('a1');
+  });
+
+  it('in the all-accounts view, keeps the account picked on the page while it still exists', () => {
+    expect(coachAccountId({ viewMode: 'portfolio', accounts, picked: 'a3' })).toBe('a3');
+    expect(coachAccountId({ viewMode: 'portfolio', accounts: first, picked: 'gone' })).toBe('a1');
+  });
+
+  it('is null with no accounts', () => {
+    expect(coachAccountId({ viewMode: 'portfolio', accounts: [] })).toBeNull();
+    expect(coachAccountId({ viewMode: 'portfolio' })).toBeNull();
   });
 });

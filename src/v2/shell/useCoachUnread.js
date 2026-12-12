@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getCoachSettings, hasUnreadDebrief } from '../../api/coach';
 import { useAppData } from '../../context/AppDataContext';
-import { COACH_SEEN_EVENT, COACH_SETTINGS_EVENT } from '../../lib/coachView';
+import { COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, coachAccountId } from '../../lib/coachView';
 
-/** True when the coach is on and the selected account has a ready debrief nobody has looked at. */
+/** True when the coach is on and the account the Coach page opens on has a ready debrief nobody has looked at. */
 export function useCoachUnread() {
-  const { viewMode, activeAccountId } = useAppData();
+  const { viewMode, activeAccountId, tradingAccounts } = useAppData();
   const { pathname } = useLocation();
-  const accountId = viewMode === 'account' ? activeAccountId : null;
+  // In the all-accounts view, the account the Coach page opens on (the default or first one).
+  const accountId = coachAccountId({ viewMode, activeAccountId, accounts: tradingAccounts });
   // The answer is kept with the account it was asked for, so switching accounts (or to the
   // portfolio view) never shows the previous account's dot while the next answer loads.
   const [answer, setAnswer] = useState({ accountId: null, unread: false });

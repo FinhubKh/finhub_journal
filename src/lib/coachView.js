@@ -232,3 +232,14 @@ export function timezoneOptions(current) {
   const list = current && !zones.includes(current) ? [current, ...zones] : zones;
   return list.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }));
 }
+
+/**
+ * The account the coach shows. With one account selected in the switcher, that one. In the
+ * all-accounts view the coach still needs one account (debriefs and chat are per account): the one
+ * picked on the coach page while it exists, else the default account, else the first. Null with none.
+ */
+export function coachAccountId({ viewMode, activeAccountId, accounts = [], picked = null }) {
+  if (viewMode === 'account' && activeAccountId) return activeAccountId;
+  if (picked && accounts.some((a) => a.id === picked)) return picked;
+  return (accounts.find((a) => a.is_default) || accounts[0])?.id || null;
+}

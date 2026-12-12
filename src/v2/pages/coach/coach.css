@@ -4,6 +4,7 @@
 .co-page--wide { flex: 1; min-height: 0; }
 .co-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
 .co-head__sub { color: var(--muted); font-size: var(--fs-md); }
+.co-head .v2-select { min-width: 180px; max-width: 260px; }
 
 .co-notice {
   display: flex;

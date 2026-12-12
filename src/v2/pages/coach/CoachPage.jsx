@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useAppData } from '../../../context/AppDataContext';
-import { chatErrorMessage, dailyArrivalTime, timezoneFallbackNote } from '../../../lib/coachView';
+import { chatErrorMessage, coachAccountId, dailyArrivalTime, timezoneFallbackNote } from '../../../lib/coachView';
 import useMediaQuery from '../../shell/useMediaQuery';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
+import Select from '../../ui/Select';
 import Skeleton from '../../ui/Skeleton';
 import CoachChat from './CoachChat';
 import DebriefFeed from './DebriefFeed';
@@ -28,7 +29,7 @@ function CoachOff({ onEnable, busy, arrivalTime }) {
 }
 
 export default function CoachPage() {
-  const { viewMode, activeAccountId, activeAccount } = useAppData();
+  const { viewMode, activeAccountId, tradingAccounts, dataLoading } = useAppData();
   const { settings, error, reload, enable } = useCoachSettings();
   const [kind, setKind] = useState('daily');
   const [tab, setTab] = useState('debriefs');
@@ -37,11 +38,17 @@ export default function CoachPage() {
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
   const [notice, setNotice] = useState('');
+  // Account picked on this page in the all-accounts view (the switcher stays on all accounts).
+  const [picked, setPicked] = useState(null);
   const wide = useMediaQuery('(min-width: 1024px)');
   const zone = settings?.timezone;
   // When the daily debrief arrives in the trader's zone (07:00 in Phnom Penh, 09:00 in Tokyo, ...), for the copy below.
   const arrivalTime = useMemo(() => dailyArrivalTime(zone), [zone]);
-  const accountId = viewMode === 'account' ? activeAccountId : null;
+  const accountId = coachAccountId({ viewMode, activeAccountId, accounts: tradingAccounts, picked });
+  const account = tradingAccounts.find((a) => a.id === accountId) || null;
+  // Debriefs are per account: in the all-accounts view, choose which one here.
+  const pickAccount = viewMode !== 'account' && tradingAccounts.length > 1;
+  const accountOptions = useMemo(() => tradingAccounts.map((a) => ({ value: a.id, label: a.name })), [tradingAccounts]);
 
   // A thread belongs to one account: ignore it (instead of resetting it) when the account changes.
   const activeThread = thread && thread.account_id === accountId ? thread : null;
@@ -92,12 +99,13 @@ export default function CoachPage() {
     </p>
   ) : null;
 
+  if (!accountId && dataLoading) return <Skeleton height={320} />;
   if (!accountId) {
     return (
       <div className="co-page">
         {notes}
         <GlassCard className="co-empty">
-          <p>Pick one account in the account switcher to see its coach debriefs.</p>
+          <p>Add a trading account to get coach debriefs.</p>
         </GlassCard>
       </div>
     );
@@ -118,8 +126,11 @@ export default function CoachPage() {
   return (
     <div className={`co-page${wide ? ' co-page--wide' : ''}`}>
       <header className="co-head">
+        {pickAccount ? (
+          <Select aria-label="Account" options={accountOptions} value={accountId} onChange={(e) => setPicked(e.target.value)} />
+        ) : null}
         <p className="co-head__sub">
-          {activeAccount?.name ? `${activeAccount.name}: a` : 'A'} debrief at {arrivalTime} the day after you trade, a weekly one on Saturday.
+          {account?.name && !pickAccount ? `${account.name}: a` : 'A'} debrief at {arrivalTime} the day after you trade, a weekly one on Saturday.
         </p>
         {wide || tab === 'debriefs' ? <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} /> : null}
       </header>
