@@ -284,12 +284,16 @@
 .v2-error__actions { display: flex; justify-content: center; gap: 8px; }
 
 /* ── Shell ────────────────────────────────────────────── */
+/* Z-index ladder (do not invent higher ad-hoc values in page CSS):
+   content (auto) → sticky page chrome (~20) → topbar/public top (30) →
+   dock (40) → menus (60) → modals (70). Backdrop stays -1. */
 .v2-app {
   display: flex;
   gap: 12px;
   height: 100dvh;
   padding: 12px;
   overflow: hidden;
+  overflow-x: clip;
 }
 
 .v2-side {
@@ -495,7 +499,12 @@
 
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 1120px) {
-  .v2-top:has(.v2-top__controls) { flex-wrap: wrap; height: auto; min-height: 52px; padding-block: 6px; }
+  .v2-top:has(.v2-top__controls) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    padding-block: 6px;
+  }
   .v2-top__controls { order: 3; flex: 1 0 100%; }
 }
 
@@ -507,8 +516,10 @@
 }
 
 @media (max-width: 639px) {
-  .v2-top__acct { flex: 1 1 160px; width: auto; }
+  .v2-top__acct { flex: 1 1 160px; width: auto; min-width: 0; }
   .v2-top__add-label { display: none; }
+  .v2-top__controls,
+  .v2-top__util { min-width: 0; flex-wrap: wrap; }
   .v2-dock__item { padding: 0 12px; }
 }
 
@@ -561,7 +572,12 @@ html.v2-active.v2-solid .Toastify__toast {
 }
 
 /* ── Public shell (leaderboard, share pages) ──────────── */
-.v2-public { display: flex; flex-direction: column; min-height: 100dvh; }
+.v2-public {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
 
 .v2-public__top {
   position: sticky;
