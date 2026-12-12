@@ -1,9 +1,10 @@
 -- pg_cron jobs for the AI Coach (same pattern as economic_calendar_predict_cron.sql):
 --   • coach-enqueue  every 15 min: queue due daily/weekly debriefs (pure SQL)
---   • coach-run      every 5 min: call the coach function's /run 3× in parallel (one debrief each)
+--   • coach-run      every 5 min: call the coach function's /run once (one debrief). Raise the
+--     generate_series below to post in parallel once SEA-LION's rate limit is known.
 -- Prerequisites:
 --   1. Migrations 2026-12-11_ai_coach.sql and 2026-12-11_coach_notes_rpc.sql applied.
---   2. Edge secrets: COACH_ENABLED=true, COACH_SYNC_SECRET, SEALION_API_KEY (EMBED_FUNCTION_SECRET exists).
+--   2. Edge secrets: COACH_ENABLED=true, COACH_SYNC_SECRET, SEALION_API_KEYS and/or SEALION_API_KEY (EMBED_FUNCTION_SECRET exists).
 --   3. Vault: coach_sync_secret (same value as COACH_SYNC_SECRET); markets_functions_url exists.
 --   4. supabase functions deploy coach --project-ref eetscgfsqppcwlrzfiqh
 -- Run: supabase db query --linked -f backend/ops/coach_cron.sql
@@ -31,7 +32,7 @@ select cron.schedule(
     body := '{}'::jsonb,
     timeout_milliseconds := 150000
   ) as request_id
-  from generate_series(1, 3);
+  from generate_series(1, 1);
   $$
 );
 
