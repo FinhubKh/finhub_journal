@@ -134,3 +134,40 @@ describe('validateDebrief', () => {
     expect(validateDebrief(null, { kind: 'daily', refMap, hasPreviousFocus: false }).ok).toBe(false);
   });
 });
+
+describe('validateDebrief: invented trades', () => {
+  const trades = [{ ref: 'T1', open: '2026-12-07 00:55', close: '2026-12-07 01:12', symbol: 'BTCUSD', direction: 'buy' }];
+  const opts = { kind: 'daily', refMap, hasPreviousFocus: true, trades };
+
+  it('rejects a reply that describes a trade the data does not have', () => {
+    const r = validateDebrief(daily({ main_mistake: 'The 21:40 XAUUSD short cost you $6724.' }), opts);
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toContain('21:40 XAUUSD');
+  });
+
+  it('accepts a reply that describes the trade from its own row', () => {
+    const r = validateDebrief(daily({ main_mistake: 'The 00:55 BTCUSD buy cost you $6724.' }), opts);
+    expect(r.ok).toBe(true);
+  });
+
+  it('checks every text field, weekly ones included', () => {
+    const weekly = (over) => daily({ patterns: ['Buys beat sells', 'Asia was green'], week_vs_baseline: 'Worse than usual.', ...over });
+    const wOpts = { ...opts, kind: 'weekly' };
+    expect(validateDebrief(weekly({}), wOpts).ok).toBe(true);
+    for (const over of [
+      { headline: 'EURUSD hurt' }, { explanation: 'EURUSD hurt' }, { went_well: ['EURUSD was fine'] },
+      { focus_next: 'Skip EURUSD' }, { patterns: ['EURUSD again', 'x'] }, { week_vs_baseline: 'EURUSD worse' },
+    ]) {
+      expect(validateDebrief(weekly(over), wOpts).ok).toBe(false);
+    }
+  });
+
+  it('accepts a symbol known only from the stats (the trade list is capped)', () => {
+    const r = validateDebrief(daily({ went_well: ['XAUUSD was green'] }), { ...opts, symbols: ['XAUUSDc'] });
+    expect(r.ok).toBe(true);
+  });
+
+  it('skips the check when no trades are given', () => {
+    expect(validateDebrief(daily({ main_mistake: 'The 21:40 XAUUSD short' }), { kind: 'daily', refMap, hasPreviousFocus: true }).ok).toBe(true);
+  });
+});

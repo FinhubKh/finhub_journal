@@ -89,7 +89,14 @@ export async function generateDebrief(row, deps, now = new Date()) {
       }
       return reply;
     };
-    const validateOpts = { kind: row.kind, refMap: prompt.refMap, hasPreviousFocus: Boolean(previousFocus) };
+    const validateOpts = {
+      kind: row.kind,
+      refMap: prompt.refMap,
+      hasPreviousFocus: Boolean(previousFocus),
+      // Invented-trade check: the rows the model saw, plus every symbol in the stats (the row list is capped).
+      trades: prompt.trades,
+      symbols: (stats.by_symbol || []).map((s) => s.name),
+    };
 
     let reply = await call(prompt.user);
     if (reply.status !== 200) return modelFailure(row, reply, now);

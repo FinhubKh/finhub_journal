@@ -173,7 +173,7 @@ export function buildDebriefPrompt({ kind, language, timeZone, periodStart, peri
     journal_notes: promptNotes(notes),
   };
   const user = `Write the ${kind} debrief for this data.\n<data>\n${dataJson(input)}\n</data>`;
-  return { system, user, refMap };
+  return { system, user, refMap, trades: rows };
 }
 
 export function buildChatPrompt({ language, timeZone, debriefs, stats, trades, notes, history, question }) {

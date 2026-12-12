@@ -1,4 +1,5 @@
 /** Checks a model reply before it is stored (spec: "Validation"). */
+import { factCheck } from './factcheck.js';
 
 const FOCUS_VALUES = ['yes', 'partly', 'no', 'n/a'];
 export const HEADLINE_MAX = 140;
@@ -25,7 +26,11 @@ export function parseJsonReply(text) {
   }
 }
 
-export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
+/**
+ * `trades` (the prompt's trade rows) and `symbols` (every symbol in the stats) turn on the invented-trade check
+ * (factcheck.js); without `trades` it is skipped.
+ */
+export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = null, symbols = [] }) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     return { ok: false, errors: ['reply is not a JSON object'] };
   }
@@ -84,6 +89,12 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus }) {
   if (kind === 'weekly') {
     value.patterns = obj.patterns.map((s) => s.trim());
     value.week_vs_baseline = obj.week_vs_baseline.trim();
+  }
+  if (trades) {
+    const texts = [value.headline, value.explanation, ...value.went_well, value.main_mistake, value.focus_next,
+      ...(value.patterns || []), value.week_vs_baseline];
+    const invented = factCheck(texts, trades, symbols);
+    if (invented.length) return { ok: false, errors: invented };
   }
   return { ok: true, value };
 }
