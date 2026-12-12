@@ -80,13 +80,30 @@
   .hc-sync { width: auto; gap: 2px 8px; }
   .hc-sync__status { max-width: 100%; }
 
-  /* Topbar: keep View + Sync on the title row — drop eyebrow / Sync label for space. */
+  /* Topbar cluster: same glass-pill language as the dock (flat cells inside). */
   .v2-top__controls .hc-acct__eyebrow { display: none; }
+  .v2-top__controls .hc-switch > .v2-menu__trigger { border-radius: var(--r-pill); }
+  .v2-top__controls .hc-acct {
+    height: 40px;
+    padding: 0 8px 0 12px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    font-size: var(--fs-sm);
+  }
   .v2-top__controls .hc-sync { flex-shrink: 0; }
   .v2-top__controls .hc-sync .v2-btn {
-    width: 34px;
-    min-width: 34px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
     padding: 0;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+  }
+  .v2-top__controls .hc-sync .v2-btn:hover {
+    background: var(--well);
   }
   .v2-top__controls .hc-sync .v2-btn > span { display: none; }
 }
@@ -94,6 +111,7 @@
 @media (max-width: 639px) and (pointer: coarse) {
   .hc-acct { height: 40px; }
   .v2-menu__item.hc-opt { min-height: 40px; }
+  .v2-top__controls .hc-acct { height: 40px; }
   .v2-top__controls .hc-sync .v2-btn {
     width: 40px;
     min-width: 40px;
