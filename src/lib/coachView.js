@@ -115,13 +115,16 @@ const ERRORS = {
   Unauthorized: 'Could not verify your session. Reload the page and try again.',
 };
 
+// Only a table's own keys count: a code such as 'constructor' must not find Object.prototype's.
+const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
+
 // A bare identifier such as `coach_off` is a code, not something to show.
 const LOOKS_LIKE_CODE = /^[A-Za-z]+(?:_[A-Za-z]+)+$/;
 const GENERIC_ERROR = 'Something went wrong.';
 
 /** A sentence for an error from the coach function or PostgREST: a mapped code, else its readable message. */
 export function chatErrorMessage(err) {
-  const mapped = ERRORS[err?.code];
+  const mapped = own(ERRORS, err?.code);
   if (mapped) return mapped;
   const message = err?.message;
   if (!message || message === err?.code || LOOKS_LIKE_CODE.test(message)) return GENERIC_ERROR;
@@ -242,4 +245,66 @@ export function coachAccountId({ viewMode, activeAccountId, accounts = [], picke
   if (viewMode === 'account' && activeAccountId) return activeAccountId;
   if (picked && accounts.some((a) => a.id === picked)) return picked;
   return (accounts.find((a) => a.is_default) || accounts[0])?.id || null;
+}
+
+/** Analyses a trader may start a day (the database's coach_credit_limit()). */
+export const COACH_DAILY_CREDITS = 3;
+
+/** The counter under the Analyze bar; '' while credits are unknown. */
+export function creditsLabel(credits) {
+  if (!credits) return '';
+  if (credits.left <= 0) return 'No analyses left today · back at midnight';
+  return `${credits.left} of ${credits.limit ?? COACH_DAILY_CREDITS} analyses left today · resets at midnight`;
+}
+
+/** One option of the day select, e.g. 'Mon 7 Dec · 11 trades · analyzed'. */
+export function tradeDayLabel(row) {
+  const day = periodLabel({ kind: 'daily', period_start: row.day, period_end: row.day });
+  const trades = `${row.trades} trade${row.trades === 1 ? '' : 's'}`;
+  const analyzed = row.debrief_status === 'ready' || row.debrief_status === 'stale';
+  return `${day} · ${trades}${analyzed ? ' · analyzed' : ''}`;
+}
+
+/**
+ * The Analyze button for the picked day: label and whether it can be pressed. Order: a press in flight, a write
+ * running, then a failed write the worker will retry on its own (a pending or stale row with an `error`; the
+ * database refuses Analyze for it as `busy` until the retry is due), then the credits.
+ */
+export function analyzeAction({ debrief, credits, busy }) {
+  if (busy) return { label: 'Analyzing…', disabled: true };
+  if (debrief?.status === 'running') return { label: 'Writing…', disabled: true };
+  if ((debrief?.status === 'pending' || debrief?.status === 'stale') && debrief.error) return { label: 'Retrying soon…', disabled: true };
+  const label = debrief?.content ? 'Analyze again · 1 credit' : 'Analyze · 1 credit';
+  return { label, disabled: !credits || credits.left <= 0 };
+}
+
+/**
+ * The note under the bar after an Analyze press, read from the row the server stored and whether the credit came
+ * back, so it also tells the truth when the press did not write a new debrief. '' when the day was written and the
+ * credit stays spent. A rewrite that kept failing ends 'ready' with its old text and an `error`: not a new write.
+ */
+export function analyzeNote({ debrief, refunded }) {
+  if (debrief?.status === 'ready' && !debrief.error) {
+    return refunded ? 'Your credit is back; the coach had already written this day.' : '';
+  }
+  if (!refunded) return "The coach didn't finish. It will try again on its own.";
+  if (debrief?.status === 'failed') return "The coach couldn't analyze this day. Your credit is back.";
+  if (debrief?.status === 'ready') return "The coach couldn't rewrite this day. Your credit is back; the earlier debrief is still here.";
+  return "The coach didn't finish. Your credit is back; it will try again on its own.";
+}
+
+const ANALYZE_ERRORS = {
+  no_credits: 'No analyses left today. Back at midnight, bro.',
+  busy: 'Your coach is on this day or will retry it shortly. Check back in a few minutes.',
+  bad_day: 'That day can\'t be analyzed. Pick a day you traded in the last 90 days.',
+  coach_off: 'Turn the coach on in Settings first.',
+};
+
+/**
+ * A sentence for a failed POST /coach/analyze. The database also refuses at 6 presses a day, refunded ones included,
+ * and that answer is `no_credits` while some credits are still left: it must not say there are none.
+ */
+export function analyzeErrorMessage(err) {
+  if (err?.code === 'no_credits' && err.credits?.left > 0) return 'You\'ve reached today\'s limit on tries. Back at midnight.';
+  return own(ANALYZE_ERRORS, err?.code) || chatErrorMessage(err);
 }

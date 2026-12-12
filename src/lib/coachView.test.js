@@ -4,13 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MESSAGE_CHARS as BACKEND_MAX_MESSAGE_CHARS } from '../../supabase/functions/_shared/coach/chat.js';
 import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
-  canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS, COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen,
+  analyzeAction, analyzeErrorMessage, analyzeNote, canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_CREDITS, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS,
+  COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen, creditsLabel,
   dailyArrivalTime, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
   isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
-  timezoneFallbackNote, timezoneOptions, zoneDraftFor,
+  timezoneFallbackNote, timezoneOptions, tradeDayLabel, zoneDraftFor,
 } from './coachView.js';
 
 const migrationSource = () => readFileSync(fileURLToPath(new URL('../../backend/migrations/2026-12-11_ai_coach.sql', import.meta.url)), 'utf8');
+const creditsMigration = () => readFileSync(fileURLToPath(new URL('../../backend/migrations/2026-12-12_coach_credits.sql', import.meta.url)), 'utf8');
 const sharedSource = (path) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/_shared/${path}`, import.meta.url)), 'utf8');
 
 describe('coachView', () => {
@@ -77,6 +79,12 @@ describe('coachView', () => {
       expect(bound, 'claim_coach_debrief no longer has the Retry bound this test reads').not.toBeNull();
       expect(MAX_TOTAL_ATTEMPTS).toBe(Number(bound[1]));
       expect(MAX_TOTAL_ATTEMPTS).toBe(2 * WORKER_MAX_ATTEMPTS);
+    });
+
+    it('states the daily credit limit from one constant, equal to the database\'s', () => {
+      const limit = creditsMigration().match(/coach_credit_limit\(\)\s+returns integer\s+language sql\s+immutable\s+as \$\$ select (\d+) \$\$/);
+      expect(limit).not.toBeNull();
+      expect(COACH_DAILY_CREDITS).toBe(Number(limit[1]));
     });
   });
 
@@ -442,5 +450,112 @@ describe('coachAccountId', () => {
   it('is null with no accounts', () => {
     expect(coachAccountId({ viewMode: 'portfolio', accounts: [] })).toBeNull();
     expect(coachAccountId({ viewMode: 'portfolio' })).toBeNull();
+  });
+});
+
+describe('analyze a day', () => {
+  it('labels the credit counter', () => {
+    expect(creditsLabel({ left: 2, limit: 3 })).toBe('2 of 3 analyses left today · resets at midnight');
+    expect(creditsLabel({ left: 1, limit: 3 })).toBe('1 of 3 analyses left today · resets at midnight');
+    expect(creditsLabel({ left: 0, limit: 3 })).toBe('No analyses left today · back at midnight');
+    expect(creditsLabel(null)).toBe('');
+  });
+
+  it('falls back to the daily credit constant when the counter has no limit', () => {
+    expect(creditsLabel({ left: 2 })).toBe(`2 of ${COACH_DAILY_CREDITS} analyses left today · resets at midnight`);
+    expect(creditsLabel({ left: 0 })).toBe('No analyses left today · back at midnight');
+  });
+
+  it('labels a trading day with its trade count and whether it has a debrief', () => {
+    expect(tradeDayLabel({ day: '2026-12-07', trades: 11, debrief_status: null })).toBe('Mon 7 Dec · 11 trades');
+    expect(tradeDayLabel({ day: '2026-12-08', trades: 1, debrief_status: 'ready' })).toBe('Tue 8 Dec · 1 trade · analyzed');
+    expect(tradeDayLabel({ day: '2026-12-08', trades: 2, debrief_status: 'stale' })).toBe('Tue 8 Dec · 2 trades · analyzed');
+    expect(tradeDayLabel({ day: '2026-12-08', trades: 2, debrief_status: 'pending' })).toBe('Tue 8 Dec · 2 trades');
+  });
+
+  it('decides the button for the picked day', () => {
+    const credits = { left: 2, limit: 3 };
+    expect(analyzeAction({ debrief: null, credits, busy: false })).toEqual({ label: 'Analyze · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: { status: 'ready', content: {} }, credits, busy: false })).toEqual({ label: 'Analyze again · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: { status: 'failed', content: null }, credits, busy: false })).toEqual({ label: 'Analyze · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: null, credits: { left: 0, limit: 3 }, busy: false }).disabled).toBe(true);
+    expect(analyzeAction({ debrief: null, credits, busy: true })).toEqual({ label: 'Analyzing…', disabled: true });
+    expect(analyzeAction({ debrief: { status: 'running', content: null }, credits, busy: false })).toEqual({ label: 'Writing…', disabled: true });
+    expect(analyzeAction({ debrief: null, credits: null, busy: false }).disabled).toBe(true);
+  });
+
+  it('lets a trader press Analyze on a row waiting for the worker with no error behind it', () => {
+    const credits = { left: 2, limit: 3 };
+    expect(analyzeAction({ debrief: { status: 'pending', content: null, error: null }, credits, busy: false })).toEqual({ label: 'Analyze · 1 credit', disabled: false });
+    expect(analyzeAction({ debrief: { status: 'stale', content: { headline: 'old' }, error: null }, credits, busy: false })).toEqual({ label: 'Analyze again · 1 credit', disabled: false });
+  });
+
+  it('waits while the worker retries a failed write on its own', () => {
+    const credits = { left: 2, limit: 3 };
+    const retrying = { label: 'Retrying soon…', disabled: true };
+    expect(analyzeAction({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, credits, busy: false })).toEqual(retrying);
+    expect(analyzeAction({ debrief: { status: 'stale', content: { headline: 'old' }, error: 'ai_unavailable' }, credits, busy: false })).toEqual(retrying);
+  });
+
+  it('puts busy first, then a running write, then a pending retry', () => {
+    const credits = { left: 2, limit: 3 };
+    expect(analyzeAction({ debrief: { status: 'running', content: null }, credits, busy: true })).toEqual({ label: 'Analyzing…', disabled: true });
+    expect(analyzeAction({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, credits, busy: true })).toEqual({ label: 'Analyzing…', disabled: true });
+    expect(analyzeAction({ debrief: { status: 'running', content: null, error: 'ai_unavailable' }, credits, busy: false })).toEqual({ label: 'Writing…', disabled: true });
+  });
+
+  it('keeps the label of the existing debrief when no credits are left', () => {
+    expect(analyzeAction({ debrief: { status: 'ready', content: {} }, credits: { left: 0, limit: 3 }, busy: false }))
+      .toEqual({ label: 'Analyze again · 1 credit', disabled: true });
+  });
+
+  it('says why an analysis did not happen', () => {
+    expect(analyzeErrorMessage({ code: 'no_credits' })).toBe('No analyses left today. Back at midnight, bro.');
+    expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 0 } })).toBe('No analyses left today. Back at midnight, bro.');
+    // The day's press cap (refunded presses count) can be hit with credits still showing.
+    expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 1 } })).toBe('You\'ve reached today\'s limit on tries. Back at midnight.');
+    expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your coach is on this day or will retry it shortly. Check back in a few minutes.');
+    expect(analyzeErrorMessage({ code: 'bad_day' })).toBe('That day can\'t be analyzed. Pick a day you traded in the last 90 days.');
+    expect(analyzeErrorMessage({ code: 'coach_off' })).toBe('Turn the coach on in Settings first.');
+    expect(analyzeErrorMessage({ code: 'not_found' })).toBe(chatErrorMessage({ code: 'not_found' }));
+    expect(analyzeErrorMessage(new Error('Network down'))).toBe('Network down');
+  });
+
+  it('words the note after a press from the stored row and the refund', () => {
+    const ready = { status: 'ready', content: { headline: 'h' }, error: null };
+    // Written, credit spent: nothing to say.
+    expect(analyzeNote({ debrief: ready, refunded: false })).toBe('');
+    // Another writer finished the day first, so this press was refunded.
+    expect(analyzeNote({ debrief: ready, refunded: true })).toBe('Your credit is back; the coach had already written this day.');
+    // Refunded, and the worker will try again.
+    const retrying = "The coach didn't finish. Your credit is back; it will try again on its own.";
+    expect(analyzeNote({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, refunded: true })).toBe(retrying);
+    expect(analyzeNote({ debrief: { status: 'stale', content: {}, error: 'ai_unavailable' }, refunded: true })).toBe(retrying);
+    // Refunded, and every try is used up.
+    expect(analyzeNote({ debrief: { status: 'failed', content: null, error: 'ai_unavailable' }, refunded: true }))
+      .toBe("The coach couldn't analyze this day. Your credit is back.");
+    // Not refunded, and not written: say it will try again, never that the credit is back.
+    const unrefunded = "The coach didn't finish. It will try again on its own.";
+    expect(analyzeNote({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, refunded: false })).toBe(unrefunded);
+    expect(analyzeNote({ debrief: { status: 'failed', content: null, error: 'internal' }, refunded: false })).toBe(unrefunded);
+    expect(analyzeNote({ debrief: { ...ready, error: 'ai_unavailable' }, refunded: false })).toBe(unrefunded);
+  });
+
+  it('does not call a rewrite that fell back to its old text a new debrief', () => {
+    const fellBack = { status: 'ready', content: { headline: 'old' }, error: 'ai_unavailable' };
+    expect(analyzeNote({ debrief: fellBack, refunded: true }))
+      .toBe("The coach couldn't rewrite this day. Your credit is back; the earlier debrief is still here.");
+  });
+
+  it('has a note even when the stored row is missing', () => {
+    expect(analyzeNote({ debrief: null, refunded: true })).toBe("The coach didn't finish. Your credit is back; it will try again on its own.");
+    expect(analyzeNote({ debrief: undefined, refunded: false })).toBe("The coach didn't finish. It will try again on its own.");
+  });
+
+  it('does not read a code off the object prototype', () => {
+    for (const code of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+      expect(chatErrorMessage({ code }), code).toBe('Something went wrong.');
+      expect(analyzeErrorMessage({ code }), code).toBe('Something went wrong.');
+    }
   });
 });

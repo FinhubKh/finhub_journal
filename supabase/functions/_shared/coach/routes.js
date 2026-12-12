@@ -18,6 +18,21 @@ const coachOff = { status: 403, body: { error: 'coach_off' } };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value) => typeof value === 'string' && UUID_RE.test(value);
 
+// A real calendar date as YYYY-MM-DD (2026-02-30 is refused: Date would roll it over to March).
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isDay = (value) => typeof value === 'string' && DAY_RE.test(value)
+  && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+  && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
+// coach_spend_analysis outcomes other than ok. Only ok spends a credit.
+const SPEND_REFUSALS = {
+  not_found: notFound,
+  coach_off: coachOff,
+  bad_day: { status: 400, body: { error: 'bad_day' } },
+  no_credits: { status: 429, body: { error: 'no_credits' } },
+  busy: { status: 409, body: { error: 'busy' } },
+};
+
 async function readJson(req) {
   try {
     return (await req.json()) || {};
@@ -33,14 +48,27 @@ async function settingsFor(deps, userId) {
 /**
  * Writes one claimed row. `saved` is false when the database refused the update because the claim
  * was lost (the row was reclaimed or already finished by another worker): the result is dropped,
- * so callers must not present `update` as what is stored.
+ * so callers must not present `update` as what is stored. `manual` marks a trader-triggered analysis.
  */
-async function runOne(row, deps) {
+async function runOne(row, deps, { manual = false } = {}) {
   const settings = await settingsFor(deps, row.user_id);
   const update = await generateDebrief(row, deps.makeGenerateDeps(row, settings), deps.now ? deps.now() : new Date());
+  // A manual analysis must not use up the automatic rewrite cap (the stale sweep only rewrites rows with fewer
+  // than 2 regenerations), so whatever generateDebrief added to the count is taken back.
+  if (manual && Object.hasOwn(update, 'regenerations')) update.regenerations = row.regenerations ?? 0;
   // Takes the row so the database layer can check the claim is still ours; resolves to true only if a row was updated.
   const saved = (await deps.db.saveDebrief(row, update)) === true;
   return { update, saved };
+}
+
+/** Gives a credit back and says whether it did. Never throws: a failed refund must not hide the write's own outcome or error. */
+async function refundQuietly(deps, creditUseId) {
+  try {
+    return (await deps.db.refundCredit(creditUseId)) === true;
+  } catch (err) {
+    console.warn('coach: refund failed', { creditUseId, message: err?.message });
+    return false;
+  }
 }
 
 export async function handleCoachRequest(req, deps) {
@@ -77,6 +105,36 @@ export async function handleCoachRequest(req, deps) {
     // Always the stored row (one shape, and the winner's text if our claim was lost), never the dropped result.
     const stored = await deps.db.getDebrief(debriefId);
     return stored ? { status: 200, body: { debrief: stored } } : notFound;
+  }
+
+  // Analyze a day: spend one credit and write that day's daily debrief now. The credit comes back
+  // unless this request saved a ready debrief; a failed write still retries later, free, via the cron.
+  if (route === 'analyze' && req.method === 'POST') {
+    const { accountId, day } = await readJson(req);
+    if (!isUuid(accountId) || !isDay(day)) return badRequest;
+    const spent = await deps.db.spendAnalysis(user.id, accountId, day);
+    const refusal = Object.hasOwn(SPEND_REFUSALS, spent?.outcome) ? SPEND_REFUSALS[spent.outcome] : null;
+    if (refusal) {
+      const body = typeof spent.left === 'number' ? { ...refusal.body, credits: { left: spent.left } } : refusal.body;
+      return { status: refusal.status, body };
+    }
+    if (spent?.outcome !== 'ok') throw new Error(`coach: unexpected spend outcome ${spent?.outcome}`);
+    let wrote = false;
+    let refunded = false;
+    try {
+      const { update, saved } = await runOne(spent.debrief, deps, { manual: true });
+      // A rewrite that keeps failing ends 'ready' with its old text and an error: that is not a new debrief.
+      wrote = saved && update.status === 'ready' && !update.error;
+    } finally {
+      // Also runs when the write threw; refundQuietly never throws, so the write's own error is the one that propagates.
+      if (!wrote) refunded = await refundQuietly(deps, spent.credit_use_id);
+    }
+    const stored = await deps.db.getDebrief(spent.debrief.id);
+    if (!stored) return notFound;
+    return {
+      status: 200,
+      body: { debrief: stored, credits: { left: refunded ? spent.left + 1 : spent.left, refunded } },
+    };
   }
 
   if (route === 'chat') {

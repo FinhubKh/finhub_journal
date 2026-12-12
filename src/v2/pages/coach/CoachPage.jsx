@@ -7,6 +7,7 @@ import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import Select from '../../ui/Select';
 import Skeleton from '../../ui/Skeleton';
+import AnalyzeDayBar from './AnalyzeDayBar';
 import CoachChat from './CoachChat';
 import DebriefFeed from './DebriefFeed';
 import { useCoachSettings } from './useCoachSettings';
@@ -38,6 +39,7 @@ export default function CoachPage() {
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
   const [notice, setNotice] = useState('');
+  const [feedVersion, setFeedVersion] = useState(0); // bumped after an analysis so the feed reloads
   // Account picked on this page in the all-accounts view (the switcher stays on all accounts).
   const [picked, setPicked] = useState(null);
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -59,6 +61,7 @@ export default function CoachPage() {
     setFocusChat(true);
   }, []);
   const chatFocused = useCallback(() => setFocusChat(false), []);
+  const analyzed = useCallback(() => setFeedVersion((v) => v + 1), []);
 
   async function turnOn() {
     setEnabling(true);
@@ -111,7 +114,12 @@ export default function CoachPage() {
     );
   }
 
-  const feed = <DebriefFeed key={`${accountId}:${kind}`} accountId={accountId} kind={kind} onAsk={askAbout} timeZone={zone} />;
+  const feed = (
+    <>
+      {kind === 'daily' ? <AnalyzeDayBar key={accountId} accountId={accountId} onAsk={askAbout} onAnalyzed={analyzed} /> : null}
+      <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} timeZone={zone} />
+    </>
+  );
   const chat = (
     <CoachChat
       accountId={accountId}

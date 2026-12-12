@@ -93,3 +93,13 @@
 .co-empty p, .co-off p { color: var(--muted); margin-bottom: 12px; }
 .co-empty .co-error { color: var(--bad); }
 .co-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* ── Analyze a day ───────────────────────────────────── */
+.co-analyze { display: flex; flex-direction: column; gap: 10px; }
+/* Wide: .co-feed is a plain block (no gap between the bar and the list). Narrow: .co-page's gap already spaces them. */
+.co-feed .co-analyze { margin-bottom: 12px; }
+.co-analyze__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.co-analyze__row .v2-select { flex: 1 1 220px; max-width: 320px; }
+.co-analyze__credits { color: var(--muted); font-size: var(--fs-sm); }
+.co-analyze__note { color: var(--muted); font-size: var(--fs-sm); }
+.co-analyze__writing { display: flex; flex-direction: column; gap: 8px; }
