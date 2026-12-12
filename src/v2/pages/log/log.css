@@ -295,7 +295,7 @@
 @media (max-width: 639px) {
   .lg-card { flex: none; min-height: 70dvh; }
   /* Grow with content so the table never becomes a nested vertical scroller. */
-  .lg-card .v2-table-wrap { flex: 1 0 auto; }
+  .lg-card .v2-table-wrap { flex: 1 0 auto; max-inline-size: 100%; }
   .lg-toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -306,5 +306,10 @@
     margin-left: 0;
     text-align: center;
   }
-  .lg-filters__bar { justify-content: center; }
+  .lg-filters__bar {
+    justify-content: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
 }

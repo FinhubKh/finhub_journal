@@ -153,5 +153,6 @@
   .ac-head__title,
   .ac-hero__name { font-size: var(--fs-2xl); }
   .ac-grid { grid-template-columns: minmax(0, 1fr); }
+  .ac-table-card .v2-table-wrap { max-inline-size: 100%; }
   .ac-head .v2-btn { width: 100%; }
 }
