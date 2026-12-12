@@ -84,6 +84,49 @@ export async function generateDebrief(debriefId) {
   return body.debrief;
 }
 
+/** { limit, used, left, resets_at } for the signed-in trader (coach_credits()). */
+export async function getCoachCredits() {
+  return parse(await rest('rpc/coach_credits', { method: 'POST', body: '{}' }), 'Could not load coach credits');
+}
+
+/** The account's trading days in the last 90 days, newest first: [{ day, trades, debrief_status }]. */
+export async function getTradeDays(accountId) {
+  return parse(
+    await rest('rpc/coach_trade_days', { method: 'POST', body: JSON.stringify({ p_account_id: accountId }) }),
+    'Could not load your trading days',
+  );
+}
+
+/** The account's daily debrief for one day, or null. */
+export async function getDailyDebrief(accountId, day) {
+  const p = new URLSearchParams({
+    select: DEBRIEF_COLUMNS, account_id: `eq.${accountId}`, kind: 'eq.daily', period_start: `eq.${day}`, limit: '1',
+  });
+  const rows = await parse(await rest(`coach_debriefs?${p}`), 'Could not load the debrief');
+  return rows[0] || null;
+}
+
+/**
+ * Spends one credit and writes that day's daily debrief now.
+ * Resolves to { debrief, credits: { left, refunded } }. A refusal throws with .code
+ * (no_credits, busy, bad_day, coach_off, not_found) and .credits ({ left }) when the server sent it.
+ */
+export async function analyzeDay(accountId, day) {
+  const res = await fn('analyze', { method: 'POST', body: JSON.stringify({ accountId, day }) });
+  let body = null;
+  try {
+    body = await res.clone().json();
+  } catch {
+    body = null;
+  }
+  try {
+    return await parse(res, 'Coach could not analyze this day');
+  } catch (err) {
+    if (body?.credits) err.credits = body.credits;
+    throw err;
+  }
+}
+
 export async function loadCoachThread({ accountId, debriefId = null }) {
   const p = new URLSearchParams({ accountId });
   if (debriefId) p.append('debriefId', debriefId);
