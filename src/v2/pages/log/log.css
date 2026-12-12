@@ -204,10 +204,6 @@
 .v2-table .lg-strong { color: var(--text); font-weight: 600; }
 .lg-meta { color: var(--faint); font-size: var(--fs-2xs); }
 
-.lg-row td:first-child { box-shadow: inset 3px 0 0 transparent; }
-.lg-row[data-result="win"] td:first-child { box-shadow: inset 3px 0 0 var(--good); }
-.lg-row[data-result="loss"] td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-.lg-row[data-result="be"] td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .lg-row[data-cash="true"] td { background: color-mix(in oklab, var(--well) 70%, transparent); }
 
 .lg-side {
