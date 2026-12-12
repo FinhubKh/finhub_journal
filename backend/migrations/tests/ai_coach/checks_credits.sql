@@ -186,6 +186,7 @@ begin
   assert not has_table_privilege('authenticated', 'public.coach_credit_uses', 'insert');
   assert not has_table_privilege('authenticated', 'public.coach_credit_uses', 'update');
   assert has_table_privilege('authenticated', 'public.coach_credit_uses', 'select');
+  assert exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'coach_credit_uses_debrief_idx'), 'index for the debrief_id foreign key';
   raise notice 'ok C11: privileges';
 end $$;
 
@@ -301,7 +302,8 @@ begin
   r := public.coach_spend_analysis(a1, acc1, '2026-12-02', '2026-12-02 10:00+00');
   assert r->>'outcome' = 'ok', r::text;
   id1 := (r->'debrief'->>'id')::uuid;
-  update public.coach_debriefs set status = 'ready', content = '{"headline":"mid-day"}', trade_count = 1, claimed_at = null where id = id1;
+  -- error: a rewrite that failed and fell back to its old text leaves it set on a ready row.
+  update public.coach_debriefs set status = 'ready', content = '{"headline":"mid-day"}', trade_count = 1, claimed_at = null, error = 'invalid_reply' where id = id1;
   insert into public.trades (user_id, account_id, date, result) values (a1, acc1, '2026-12-02', 'loss');
 
   perform public.enqueue_coach_debriefs('2026-12-02 12:00+00');
@@ -311,6 +313,7 @@ begin
   assert (select status from public.coach_debriefs where id = id1) = 'ready', 'flagged before the UTC day ended';
   perform public.enqueue_coach_debriefs('2026-12-03 00:00+00');
   assert (select status from public.coach_debriefs where id = id1) = 'stale', 'not flagged once the day is due';
+  assert (select error from public.coach_debriefs where id = id1) is null, 'a stale row kept its old error';
 
   -- New York (UTC-5): UTC day over at 19:00 local, but 06:00 on D+1 is 11:00 UTC.
   insert into public.trades (user_id, account_id, date, result) values (a3, acc3, '2026-12-02', 'win');

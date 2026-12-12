@@ -11,6 +11,11 @@
 
 begin;
 
+-- Creating the foreign keys below briefly locks coach_debriefs and auth.users. If a long statement holds
+-- them, fail after 5s (and run this again) rather than queue behind it: a waiting lock request would
+-- block every later query on those tables, logins included.
+set local lock_timeout = '5s';
+
 -- ── Credit log: one row per Analyze press ──────────────────────────────────
 -- Credits left today = limit − this day's rows that were not refunded. A new local day has no rows,
 -- so nothing needs resetting. Rows outlive their debrief (set null) and their account, so deleting an
@@ -25,6 +30,8 @@ create table if not exists public.coach_credit_uses (
 );
 
 create index if not exists coach_credit_uses_user_day_idx on public.coach_credit_uses (user_id, local_day);
+-- For the on delete set null foreign key: deleting a debrief finds its credit rows without scanning the table.
+create index if not exists coach_credit_uses_debrief_idx on public.coach_credit_uses (debrief_id) where debrief_id is not null;
 
 alter table public.coach_credit_uses enable row level security;
 drop policy if exists "Users read own coach credit uses" on public.coach_credit_uses;
@@ -282,7 +289,9 @@ begin
   queued := queued + n;
 
   update public.coach_debriefs d
-     set status = 'stale', attempts = 0, next_attempt_at = p_now, updated_at = p_now
+     -- error = null: a rewrite that failed and fell back to its old text keeps its error on the row; flagged
+     -- again and due now, the page would show "Retrying soon" for a row that is waiting for the worker.
+     set status = 'stale', attempts = 0, next_attempt_at = p_now, updated_at = p_now, error = null
     from (
       select d2.id, count(t.id)::integer as n
       from public.coach_debriefs d2
