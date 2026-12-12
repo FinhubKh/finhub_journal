@@ -33,11 +33,11 @@ export function crowdingRegime(pct) {
 }
 
 export const REGIME_TEXT = Object.freeze({
-  'crowded-long': 'Near its most-long levels',
-  'leaning-long': 'Leaning long versus its history',
-  balanced: 'Mid-range',
-  'leaning-short': 'Leaning short versus its history',
-  'crowded-short': 'Near its most-short levels',
+  'crowded-long': 'Far more bullish than usual',
+  'leaning-long': 'More bullish than usual',
+  balanced: 'About normal for them',
+  'leaning-short': 'Less bullish than usual',
+  'crowded-short': 'Far less bullish than usual',
   unavailable: 'Not enough history',
 });
 
@@ -167,4 +167,53 @@ export function formatSigned(v) {
   if (!finite(v)) return '-';
   const n = Math.round(v);
   return `${n > 0 ? '+' : ''}${n.toLocaleString('en-US')}`;
+}
+
+/** How a long share reads in everyday words. */
+export function leanWords(longPct) {
+  if (!finite(longPct)) return { text: 'No data', side: 'none' };
+  if (longPct >= 70) return { text: 'Mostly betting on a rise', side: 'up' };
+  if (longPct >= 57) return { text: 'Leaning toward a rise', side: 'up' };
+  if (longPct > 43) return { text: 'Split evenly', side: 'even' };
+  if (longPct > 30) return { text: 'Leaning toward a fall', side: 'down' };
+  return { text: 'Mostly betting on a fall', side: 'down' };
+}
+
+const rangeWords = (pct) => {
+  if (!finite(pct)) return null;
+  const p = Math.round(pct);
+  if (pct >= 80) return `Compared with their own last 3 years, that is far more bullish than usual (they were less bullish in ${p}% of weeks).`;
+  if (pct >= 60) return `Compared with their own last 3 years, that is more bullish than usual (less bullish in ${p}% of weeks).`;
+  if (pct > 40) return 'Compared with their own last 3 years, that is about normal for them.';
+  if (pct >= 20) return `Compared with their own last 3 years, that is less bullish than usual (more bullish in ${100 - p}% of weeks).`;
+  return `Compared with their own last 3 years, that is far less bullish than usual (more bullish in ${100 - p}% of weeks).`;
+};
+
+/**
+ * Short sentences a non-expert can read. `inverted` flips the story for contracts that move opposite
+ * to the pair (the sentences then describe the pair, not the futures contract).
+ */
+export function plainSummary(analysis, { inverted = false, pair = '' } = {}) {
+  if (!analysis) return [];
+  const lines = [];
+  const lead = analysis.lead;
+  const flip = (v) => (inverted && finite(v) ? -v : v);
+  const longPct = inverted && finite(lead.longPct) ? 100 - lead.longPct : lead.longPct;
+  const who = lead.label.replace(/\s*\(.*\)/, '');
+  const lean = leanWords(longPct);
+  if (lean.side !== 'none') {
+    lines.push(`${who} are ${lean.text.charAt(0).toLowerCase()}${lean.text.slice(1)}${pair ? ` on ${pair}` : ''}: ${Math.round(longPct)}% of their positions bet on a rise.`);
+  }
+  const ch = flip(lead.change1w);
+  if (finite(ch) && ch !== 0) {
+    lines.push(`Last week they became ${ch > 0 ? 'more bullish' : 'more bearish'} (net ${ch > 0 ? '+' : '-'}${Math.abs(Math.round(ch)).toLocaleString('en-US')} contracts).`);
+  }
+  const range = rangeWords(inverted && finite(lead.percentile) ? 100 - lead.percentile : lead.percentile);
+  if (range) lines.push(range);
+  const small = analysis.groups.find((g) => g.key === 'smallTraders');
+  const smallPct = small && finite(small.longPct) ? (inverted ? 100 - small.longPct : small.longPct) : null;
+  if (finite(smallPct)) {
+    lines.push(`Small traders are ${leanWords(smallPct).text.charAt(0).toLowerCase()}${leanWords(smallPct).text.slice(1)} (${Math.round(smallPct)}% long).`);
+  }
+  return lines;
 }
