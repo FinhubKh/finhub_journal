@@ -3,7 +3,8 @@
 .lb-head__title { margin-top: 2px; font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -0.02em; }
 .lb-head__sub { max-width: 620px; margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
 .lb-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.lb-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-card); }
+.lb-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--r-card); }
+.lb-card .v2-table-wrap { max-inline-size: 100%; }
 
 .lb-rank {
   display: inline-grid;
@@ -59,6 +60,7 @@
 
 @media (max-width: 639px) {
   .lb-head__title { font-size: var(--fs-2xl); }
+  .lb-bar__sub .v2-select { width: min(200px, 100%); }
   /* Phones: rank, trader (account under it), the sorted metric and View fit without sideways
      scrolling; the other columns hide. The table's desktop min-width is an inline style. */
   .lb-card .v2-table { min-width: 0 !important; }

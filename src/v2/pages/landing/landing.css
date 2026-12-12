@@ -229,13 +229,15 @@ a.ld-trader__name:hover { color: var(--accent); }
 }
 
 @media (max-width: 639px) {
-  .ld-rule__name span:last-child { white-space: normal; }
-  .ld-section { padding: 64px 0; }
+  .ld-hero { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 32px 0; }
   .ld-grid4 { grid-template-columns: minmax(0, 1fr); }
   .ld-hero-mock__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ld-hero-mock__main { grid-template-columns: minmax(0, 1fr); }
-  .ld-ctas .ld-hide-sm { display: none; }
   .ld-trader { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .ld-feature { grid-template-columns: minmax(0, 1fr); }
+  .ld-rule__name span:last-child { white-space: normal; }
+  .ld-section { padding: 64px 0; }
+  .ld-ctas .ld-hide-sm { display: none; }
   .ld-trader__wr { display: none; }
   .ld-final { padding: 36px 20px; }
 }
