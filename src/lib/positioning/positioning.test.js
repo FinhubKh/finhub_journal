@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeCftc, crowdingRegime, daysSince, fearGreedBand, longShare, netOf, percentileRank, retailBias, seasonality } from './analysis.js';
+import { analyzeCftc, crowdingRegime, leanWords, plainSummary, daysSince, fearGreedBand, longShare, netOf, percentileRank, retailBias, seasonality } from './analysis.js';
 import { MARKETS, REPORT_GROUPS, marketById } from './markets.js';
 import { CFTC_DATASETS, POSITIONING_MARKETS, fetchCftc, fetchMonthly, fetchSentiment, findPositioningMarket, parseCftcRow } from '../../../backend/api/positioning-handler.mjs';
 
@@ -150,5 +150,27 @@ describe('server parsing', () => {
     const r = await fetchSentiment(findPositioningMarket('BTCUSD'), fetchImpl);
     expect(r.body.fearGreed.value).toBe(7);
     expect(r.body.crypto).toBeNull();
+  });
+});
+
+describe('plain English', () => {
+  it('words a long share', () => {
+    expect(leanWords(84).side).toBe('up');
+    expect(leanWords(50).side).toBe('even');
+    expect(leanWords(20).text).toBe('Mostly betting on a fall');
+    expect(leanWords(null).side).toBe('none');
+  });
+  const rows = Array.from({ length: 60 }, (_, i) => row(`2026-01-${String(60 - i).padStart(2, '0')}`, { long: 70, short: 30 }, { long: 100 + (60 - i), short: 50 }));
+  it('summarises in sentences and flips for inverted contracts', () => {
+    const a = analyzeCftc(rows, 'disaggregated');
+    const up = plainSummary(a, { pair: 'Gold' });
+    expect(up[0]).toMatch(/betting on a rise on Gold/);
+    expect(up.some((l) => /more bullish/.test(l))).toBe(true);
+    const flipped = plainSummary(a, { inverted: true, pair: 'USD/JPY' });
+    expect(flipped[0]).toMatch(/fall/);
+    expect(flipped.some((l) => /more bearish/.test(l))).toBe(true);
+  });
+  it('returns nothing without data', () => {
+    expect(plainSummary(null)).toEqual([]);
   });
 });

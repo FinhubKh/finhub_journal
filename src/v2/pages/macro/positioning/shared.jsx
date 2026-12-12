@@ -57,7 +57,7 @@ export function Gauge({ percentile, regime, label }) {
       <div className="pos-gauge__bar" role="img" aria-label={known ? `${label}: ${REGIME_TEXT[regime]}, ${Math.round(percentile)}th percentile` : `${label}: not enough history`}>
         {known ? <span className="pos-gauge__mark" style={{ left: `${Math.max(1, Math.min(99, percentile))}%` }} /> : null}
       </div>
-      <div className="pos-gauge__ends" aria-hidden="true"><span>Short</span><span>Long</span></div>
+      <div className="pos-gauge__ends" aria-hidden="true"><span>Least bullish</span><span>Most bullish</span></div>
     </div>
   );
 }
