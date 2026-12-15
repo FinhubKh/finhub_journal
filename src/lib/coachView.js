@@ -111,6 +111,7 @@ const ERRORS = {
   message_required: 'Type a message first.',
   message_too_long: `Keep it under ${COACH_MAX_CHARS.toLocaleString('en-US')} characters.`,
   not_found: 'That account or debrief was not found.',
+  no_trades: 'No closed trades found in this date range yet.',
   internal_error: 'AI Advisor hit a snag. Try again in a bit.',
   Unauthorized: 'Could not verify your session. Reload the page and try again.',
 };

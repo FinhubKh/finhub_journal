@@ -163,3 +163,26 @@ export async function saveCoachSettings({ enabled, language, timezone }) {
   }), 'Could not save AI Advisor settings');
   return rows[0];
 }
+
+/** Deterministic Pre-Session Game Plan for today (weekday edge, news blackouts, focus rule). */
+export async function getPreSessionBrief(accountId) {
+  const p = new URLSearchParams({ accountId });
+  const body = await parse(await fn(`brief?${p}`), 'Could not load pre-session brief');
+  return body.brief || null;
+}
+
+/** Deterministic Playbook & Multi-Period Audit (range: month | 30d | 90d | all). */
+export async function getPlaybookAudit(accountId, range = '90d') {
+  const p = new URLSearchParams({ accountId, range });
+  const body = await parse(await fn(`playbook?${p}`), 'Could not load playbook audit');
+  return body.audit || null;
+}
+
+/** On-demand AI Executive Memo grounded in the Playbook & Multi-Period Audit. */
+export async function generatePlaybookMemo(accountId, range = '90d') {
+  const body = await parse(
+    await fn('playbook', { method: 'POST', body: JSON.stringify({ accountId, range }) }),
+    'AI Advisor could not generate executive audit',
+  );
+  return body;
+}

@@ -562,6 +562,70 @@ describe('handleCoachRequest', () => {
     });
   });
 
+  describe('brief & playbook', () => {
+    const sampleTrades = [
+      { id: 't1', date: '2026-12-10', symbol: 'XAUUSD', session: 'London', direction: 'sell', result: 'win', pnl_usd: 150, r_value: 2, lot_size: 0.1, open_time: '2026-12-10T08:00:00Z', close_time: '2026-12-10T08:20:00Z' },
+      { id: 't2', date: '2026-12-10', symbol: 'XAUUSD', session: 'London', direction: 'sell', result: 'win', pnl_usd: 120, r_value: 1.5, lot_size: 0.1, open_time: '2026-12-10T09:00:00Z', close_time: '2026-12-10T09:20:00Z' },
+      { id: 't3', date: '2026-12-10', symbol: 'XAUUSD', session: 'London', direction: 'sell', result: 'win', pnl_usd: 90, r_value: 1.2, lot_size: 0.1, open_time: '2026-12-10T10:00:00Z', close_time: '2026-12-10T10:20:00Z' },
+    ];
+
+    it('GET /brief returns deterministic pre-session brief for the owner', async () => {
+      const d = deps({
+        makeBriefDeps: () => ({
+          today: '2026-12-15',
+          loadTrades: async () => sampleTrades,
+          loadHighImpactEvents: async () => [
+            { currency: 'USD', title: 'Core CPI m/m', impact: 'high', all_day: false, starts_at: '2026-12-15T13:30:00Z' },
+          ],
+          loadLatestDebrief: async () => ({ period_start: '2026-12-14', content: { focus_next: 'Max 3 trades.' } }),
+        }),
+      });
+      const r = await handleCoachRequest(new Request(`${BASE}/brief?accountId=${A1}`, { headers: AUTH }), d);
+      expect(r.status).toBe(200);
+      expect(r.body.brief.active_focus).toBe('Max 3 trades.');
+      expect(r.body.brief.news_blackouts).toHaveLength(1);
+    });
+
+    it('GET /playbook returns deterministic audit and POST /playbook adds AI executive memo', async () => {
+      const memoJson = JSON.stringify({
+        headline: 'Strong London gold edge',
+        executive_summary: 'Three winning trades totaling +$360.',
+        trade_more: ['London XAUUSD sells'],
+        stop_doing: ['None flagged'],
+        top_priority_rule: 'Keep lot sizing constant.',
+        prop_verdict: 'Consistent positive expectancy.',
+      });
+      const d = deps({
+        makePlaybookDeps: () => ({
+          today: '2026-12-15',
+          loadTrades: async () => sampleTrades,
+          loadHighImpactEvents: async () => [],
+          llm: vi.fn(async () => ({ status: 200, content: memoJson })),
+        }),
+      });
+      const getRes = await handleCoachRequest(new Request(`${BASE}/playbook?accountId=${A1}&range=30d`, { headers: AUTH }), d);
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.audit.overview.net_pnl).toBe(360);
+
+      const postRes = await handleCoachRequest(req('playbook', { body: { accountId: A1, range: '30d' }, headers: AUTH }), d);
+      expect(postRes.status).toBe(200);
+      expect(postRes.body.memo.headline).toBe('Strong London gold edge');
+    });
+
+    it('POST /playbook returns 400 no_trades when window is empty', async () => {
+      const d = deps({
+        makePlaybookDeps: () => ({
+          today: '2026-12-15',
+          loadTrades: async () => [],
+          loadHighImpactEvents: async () => [],
+          llm: vi.fn(),
+        }),
+      });
+      const res = await handleCoachRequest(req('playbook', { body: { accountId: A1, range: 'month' }, headers: AUTH }), d);
+      expect(res).toEqual({ status: 400, body: { error: 'no_trades' } });
+    });
+  });
+
   it('unknown route: 404', async () => {
     expect((await handleCoachRequest(req('nope', { headers: AUTH }), deps())).status).toBe(404);
   });

@@ -26,7 +26,9 @@ function MessageBubble({ message }) {
  * `wide` is the side-by-side layout: focus goes to the message box there. On a phone it goes to the
  * conversation instead, so the on-screen keyboard does not cover the thread that was just opened.
  */
-export default function CoachChat({ accountId, thread, latestDebrief = null, onThreadChange, autoFocus = false, onFocused, wide = false }) {
+export default function CoachChat({
+  accountId, thread, latestDebrief = null, queuedPrompt = null, onPromptConsumed, onThreadChange, autoFocus = false, onFocused, wide = false,
+}) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [busyKey, setBusyKey] = useState(null); // the thread waiting for a reply; sending stays locked everywhere meanwhile
@@ -65,6 +67,13 @@ export default function CoachChat({ accountId, thread, latestDebrief = null, onT
     (wide ? inputRef : msgsRef).current?.focus();
     onFocused?.();
   }, [autoFocus, wide, onFocused]);
+
+  useEffect(() => {
+    if (!queuedPrompt?.text || loading || busy) return;
+    const textToSend = queuedPrompt.text;
+    onPromptConsumed?.();
+    send(textToSend);
+  }, [queuedPrompt, loading, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function send(raw) {
     const message = raw.trim();

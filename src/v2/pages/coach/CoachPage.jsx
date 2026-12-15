@@ -10,11 +10,17 @@ import Skeleton from '../../ui/Skeleton';
 import AnalyzeDayBar from './AnalyzeDayBar';
 import CoachChat from './CoachChat';
 import DebriefFeed from './DebriefFeed';
+import PlaybookTab from './PlaybookTab';
+import PreSessionCard from './PreSessionCard';
 import { useCoachSettings } from './useCoachSettings';
 import './coach.css';
 
-const KINDS = [{ id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }];
-const TABS = [{ id: 'debriefs', label: 'Debriefs' }, { id: 'chat', label: 'Chat' }];
+const KINDS = [
+  { id: 'daily', label: 'Daily' },
+  { id: 'weekly', label: 'Weekly' },
+  { id: 'playbook', label: 'Playbook' },
+];
+const TABS = [{ id: 'debriefs', label: 'Insights' }, { id: 'chat', label: 'Chat' }];
 
 function CoachOff({ onEnable, busy, arrivalTime }) {
   return (
@@ -36,6 +42,7 @@ export default function CoachPage() {
   const [tab, setTab] = useState('debriefs');
   const [thread, setThread] = useState(null);
   const [latestDebrief, setLatestDebrief] = useState(null);
+  const [queuedPrompt, setQueuedPrompt] = useState(null);
   const [focusChat, setFocusChat] = useState(false);
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
@@ -61,6 +68,13 @@ export default function CoachPage() {
     setTab('chat');
     setFocusChat(true);
   }, []);
+  const askPrompt = useCallback((promptText) => {
+    setThread(null);
+    setQueuedPrompt({ id: Date.now(), text: promptText });
+    setTab('chat');
+    setFocusChat(true);
+  }, []);
+  const promptConsumed = useCallback(() => setQueuedPrompt(null), []);
   const chatFocused = useCallback(() => setFocusChat(false), []);
   const analyzed = useCallback(() => setFeedVersion((v) => v + 1), []);
 
@@ -115,8 +129,11 @@ export default function CoachPage() {
     );
   }
 
-  const feed = (
+  const feed = kind === 'playbook' ? (
+    <PlaybookTab key={accountId} accountId={accountId} onAskPrompt={askPrompt} />
+  ) : (
     <>
+      <PreSessionCard key={`pre:${accountId}`} accountId={accountId} />
       {kind === 'daily' ? <AnalyzeDayBar key={accountId} accountId={accountId} onAsk={askAbout} onAnalyzed={analyzed} /> : null}
       <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} onLatest={setLatestDebrief} timeZone={zone} />
     </>
@@ -127,6 +144,8 @@ export default function CoachPage() {
       accountId={accountId}
       thread={activeThread}
       latestDebrief={activeLatest}
+      queuedPrompt={queuedPrompt}
+      onPromptConsumed={promptConsumed}
       onThreadChange={setThread}
       autoFocus={focusChat}
       onFocused={chatFocused}

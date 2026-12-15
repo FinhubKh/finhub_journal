@@ -200,3 +200,38 @@ export function buildChatPrompt({ language, timeZone, debriefs, stats, trades, n
   const user = `<data>\n${dataJson(input)}\n</data>\n\n<conversation>\n${convo}\n</conversation>\n\nTrader: ${question}\nAdvisor:`;
   return { system, user };
 }
+
+const PLAYBOOK_RULES = `Task: write an executive performance & playbook audit from the trader's multi-period statistics.
+- Cite exact dollar amounts, win rates, profit factors, and What-If deltas from <data>. Never invent numbers or symbols.
+- headline: crisp institutional verdict, at most 120 characters.
+- executive_summary: 2-3 sentences summarizing edge quality, monthly trajectory, and risk profile.
+- trade_more: 1 to 3 concrete setups/sessions to scale up (from edge_matrix.trade_more or best sessions/symbols).
+- stop_doing: 1 to 3 concrete bleeders or behavioral leaks to cut immediately (from edge_matrix.stop_trading, behavioral leaks, or top What-If savings).
+- top_priority_rule: one single, measurable rule backed by the highest-impact What-If scenario or leak.
+- prop_verdict: 1-2 sentences assessing prop-firm / funded account readiness from prop_readiness checks.`;
+
+const PLAYBOOK_SHAPE = '{"headline":"...","executive_summary":"...","trade_more":["..."],"stop_doing":["..."],"top_priority_rule":"...","prop_verdict":"..."}';
+
+export function buildPlaybookPrompt({ audit, language = 'en' }) {
+  const system = [
+    COACH_PERSONA,
+    PLAYBOOK_RULES,
+    `Return ONLY valid JSON in exactly this shape, no markdown, no code fences:\n${PLAYBOOK_SHAPE}`,
+    languageLine(language, true),
+  ].join('\n\n');
+  const compact = {
+    range: audit.range,
+    overview: audit.overview,
+    streaks: audit.streaks,
+    monthly: audit.monthly,
+    edge_matrix: {
+      trade_more: audit.edge_matrix?.trade_more || [],
+      stop_trading: audit.edge_matrix?.stop_trading || [],
+    },
+    what_if: audit.what_if || [],
+    behavioral_leaks: audit.leaks || null,
+    prop_readiness: audit.prop_readiness || null,
+  };
+  const user = `Write the executive playbook audit for this data.\n<data>\n${dataJson(compact)}\n</data>`;
+  return { system, user };
+}

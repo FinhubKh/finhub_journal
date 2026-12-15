@@ -4,7 +4,11 @@
  */
 import { secretMatches } from '../markets/secret.js';
 import { answerChat as defaultAnswerChat } from './chat.js';
+import { addDaysIso } from './dates.js';
 import { generateDebrief } from './debrief.js';
+import { buildPlaybookAudit, buildPreSessionBrief, resolveAuditRange } from './playbook.js';
+import { buildPlaybookPrompt, tokenBudget } from './prompts.js';
+import { parseJsonReply } from './validate.js';
 
 export const THREAD_LIMIT = 50;
 const DEFAULT_SETTINGS = { language: 'en', timezone: 'Asia/Phnom_Penh' };
@@ -163,6 +167,81 @@ export async function handleCoachRequest(req, deps) {
       { message: body.message, language: settings.language, threadDebrief },
       deps.makeChatDeps(user, accountId, debriefId, settings),
     );
+  }
+
+  // Pre-Session Game Plan: fast deterministic weekday edge + today's high-impact news blackouts + focus rule.
+  if (route === 'brief' && req.method === 'GET') {
+    const accountId = url.searchParams.get('accountId');
+    if (!accountId) return { status: 400, body: { error: 'accountId_required' } };
+    if (!isUuid(accountId)) return badRequest;
+    const account = await deps.db.getAccount(accountId);
+    if (!account || account.user_id !== user.id) return notFound;
+    const settings = await settingsFor(deps, user.id);
+    if (settings.enabled !== true) return coachOff;
+    if (typeof deps.makeBriefDeps !== 'function') return notFound;
+    const bdeps = deps.makeBriefDeps(user, accountId, settings);
+    const from90d = addDaysIso(bdeps.today, -89);
+    const [trades, events, latestDebrief] = await Promise.all([
+      bdeps.loadTrades(from90d, bdeps.today),
+      bdeps.loadHighImpactEvents(bdeps.today, bdeps.today),
+      bdeps.loadLatestDebrief(),
+    ]);
+    const brief = buildPreSessionBrief({
+      trades,
+      economicEvents: events,
+      latestDebrief,
+      todayIso: bdeps.today,
+      timeZone: settings.timezone,
+    });
+    return { status: 200, body: { brief } };
+  }
+
+  // Playbook & Multi-Period Audit: GET = instant deterministic audit; POST = audit + AI Executive Memo.
+  if (route === 'playbook' && (req.method === 'GET' || req.method === 'POST')) {
+    const isPost = req.method === 'POST';
+    const body = isPost ? await readJson(req) : {};
+    const accountId = isPost ? body.accountId : url.searchParams.get('accountId');
+    const rangeParam = (isPost ? body.range : url.searchParams.get('range')) || '90d';
+    if (!accountId) return { status: 400, body: { error: 'accountId_required' } };
+    if (!isUuid(accountId)) return badRequest;
+    const account = await deps.db.getAccount(accountId);
+    if (!account || account.user_id !== user.id) return notFound;
+    const settings = await settingsFor(deps, user.id);
+    if (settings.enabled !== true) return coachOff;
+    if (typeof deps.makePlaybookDeps !== 'function') return notFound;
+
+    const pdeps = deps.makePlaybookDeps(user, accountId, settings);
+    const range = resolveAuditRange(rangeParam, pdeps.today);
+    const [trades, events] = await Promise.all([
+      pdeps.loadTrades(range.from, range.to),
+      pdeps.loadHighImpactEvents(range.from, range.to),
+    ]);
+    const audit = buildPlaybookAudit(trades, events, range);
+    if (!isPost) return { status: 200, body: { audit } };
+
+    if (!trades.length) return { status: 400, body: { error: 'no_trades' } };
+    const prompt = buildPlaybookPrompt({ audit, language: settings.language });
+    const reply = await pdeps.llm({
+      system: prompt.system,
+      user: prompt.user,
+      temperature: 0.35,
+      maxTokens: tokenBudget(1000, settings.language),
+    });
+    if (reply.status !== 200) return { status: 503, body: { error: 'coach_offline' } };
+    const parsed = parseJsonReply(reply.content);
+    if (!parsed || typeof parsed !== 'object' || !parsed.executive_summary) {
+      return { status: 503, body: { error: 'coach_offline' } };
+    }
+    const cleanList = (arr) => (Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 4) : []);
+    const memo = {
+      headline: String(parsed.headline || '').trim(),
+      executive_summary: String(parsed.executive_summary || '').trim(),
+      trade_more: cleanList(parsed.trade_more),
+      stop_doing: cleanList(parsed.stop_doing),
+      top_priority_rule: String(parsed.top_priority_rule || '').trim(),
+      prop_verdict: String(parsed.prop_verdict || '').trim(),
+    };
+    return { status: 200, body: { audit, memo } };
   }
 
   return notFound;

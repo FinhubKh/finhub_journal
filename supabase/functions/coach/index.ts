@@ -249,6 +249,18 @@ const deps: any = {
     },
     llm,
   }),
+  makeBriefDeps: (user: any, accountId: string, settings: any) => ({
+    today: localToday(settings.timezone),
+    loadTrades: (from: string, to: string) => loadTrades(user.id, accountId, from, to),
+    loadHighImpactEvents: (from: string, to: string) => loadHighImpactEvents(from, to),
+    loadLatestDebrief: async () => (await latestDebrief(user.id, accountId, 'daily')) || (await latestDebrief(user.id, accountId, 'weekly')),
+  }),
+  makePlaybookDeps: (user: any, accountId: string, settings: any) => ({
+    today: localToday(settings.timezone),
+    loadTrades: (from: string, to: string) => loadTrades(user.id, accountId, from, to),
+    loadHighImpactEvents: (from: string, to: string) => loadHighImpactEvents(from, to),
+    llm,
+  }),
 };
 
 Deno.serve(async (req) => {
