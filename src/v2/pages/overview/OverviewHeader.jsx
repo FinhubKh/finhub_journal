@@ -1,6 +1,6 @@
 import { platformShort } from '../../../lib/accounts';
 
-export default function OverviewHeader({ isAccountView, activeAccount, denomination }) {
+export default function OverviewHeader({ isAccountView, activeAccount, denomination, tabs = null }) {
   const subtitle = isAccountView
     ? [activeAccount.broker, platformShort(activeAccount.platform)].filter(Boolean).join(' · ') || 'Single account'
     : 'Combined performance across all accounts';
@@ -16,6 +16,7 @@ export default function OverviewHeader({ isAccountView, activeAccount, denominat
           </span>
         </p>
       </div>
+      {tabs ? <div className="ov-head__tabs">{tabs}</div> : null}
     </header>
   );
 }

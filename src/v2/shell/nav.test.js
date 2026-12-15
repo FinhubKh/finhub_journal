@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'journal-book', 'coach', 'calendar', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'coach', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(13);
+    expect(ALL_NAV).toHaveLength(12);
   });
 
   it('points every item at a defined dashboard route', () => {
@@ -53,7 +53,7 @@ describe('nav items', () => {
   it('marks the routes that manage their own scrolling as fill-height', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'backtests/*', 'calendar', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
+      'backtests/*', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
       'journal-book', 'log', 'overview',
       'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare',
     ]);
@@ -99,7 +99,7 @@ describe('navItemForPath', () => {
 
 describe('legacyTabToV2Path', () => {
   it('maps plain tabs to their URL', () => {
-    expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/calendar');
+    expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/overview?view=calendar');
     expect(legacyTabToV2Path('backtests')).toBe('/v2/dashboard/strategy-lab');
     expect(legacyTabToV2Path('macro')).toBe('/v2/dashboard/macro');
   });

@@ -14,7 +14,6 @@ export const PRIMARY_NAV = [
   { id: 'log', label: 'Trade history', path: `${V2_DASHBOARD}/log` },
   { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
   { id: 'coach', label: 'Coach', path: `${V2_DASHBOARD}/coach` },
-  { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
@@ -39,7 +38,8 @@ export const DASHBOARD_ROUTES = [
   { path: 'log', page: 'log', fill: true },
   { path: 'journal-book', page: 'journalBook', fill: true },
   { path: 'coach', page: 'coach', fill: true },
-  { path: 'calendar', page: 'calendar', fill: true },
+  // Calendar is a tab of Overview now; the old URL redirects there.
+  { path: 'calendar', page: 'calendarRedirect', fill: false },
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
@@ -88,6 +88,7 @@ export function topbarShortTitleForPath(pathname) {
 
 /** Classic tab aliases (DashboardPage.jsx; classic has no economic calendar any more, v2 does). */
 const TAB_ALIASES = {
+  calendar: 'overview?view=calendar',
   news: 'overview',
   'economic-calendar': 'news',
   'world-news': 'overview',
@@ -103,9 +104,11 @@ const ACCOUNT_SETTINGS_SECTIONS = new Set(['mt5-setup', 'setup', 'trading-accoun
 /** Classic code navigates to `/dashboard` with `state.tab`; v2 turns that into a real URL. */
 export function legacyTabToV2Path(tab, section = null) {
   if (tab === 'settings' && ACCOUNT_SETTINGS_SECTIONS.has(section)) return `${V2_DASHBOARD}/accounts`;
-  const id = TAB_ALIASES[tab] || tab;
+  const alias = String(TAB_ALIASES[tab] || tab || '');
+  const [id, query] = alias.split('?');
   const item = ALL_NAV.find((n) => n.id === id);
-  return item ? item.path : `${V2_DASHBOARD}/overview`;
+  const path = item ? item.path : `${V2_DASHBOARD}/overview`;
+  return query ? `${path}?${query}` : path;
 }
 
 export const NAV_PREF_KEY = 'finhub:v2:nav';

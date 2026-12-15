@@ -1,11 +1,16 @@
-import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Suspense, lazy, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppData } from '../../../context/AppDataContext';
 import { useTradeExtremes } from '../../../hooks/useTradeExtremes';
 import { viewPnlDenomination } from '../../../lib/accounts';
 import { computeOverviewMetrics } from '../../../lib/overviewMetrics';
+import { OVERVIEW_TABS, overviewTabFromParam } from '../../../lib/overviewTabs';
 import { SIAC_ENABLED } from '../../../lib/siacView';
 import { V2_DASHBOARD } from '../../shell/nav';
+import Seg from '../../ui/Seg';
+import Spinner from '../../ui/Spinner';
+import Heatmap from '../backtests/Heatmap';
+import '../backtests/backtests.css';
 import BreakdownCard from './BreakdownCard';
 import CoachCard from './CoachCard';
 import EquityCard from './EquityCard';
@@ -19,8 +24,18 @@ import SiacSection from './SiacSection';
 import WinRateCard from './WinRateCard';
 import './overview.css';
 
+const CalendarPage = lazy(() => import('../calendar/CalendarPage'));
+
 export default function OverviewPage() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = overviewTabFromParam(params.get('view'));
+  function selectTab(next) {
+    const p = new URLSearchParams(params);
+    if (next === 'overview') p.delete('view');
+    else p.set('view', next);
+    setParams(p, { replace: true });
+  }
   const {
     journalStats: stats,
     journalDaily: daily,
@@ -56,9 +71,16 @@ export default function OverviewPage() {
         isAccountView={isAccountView}
         activeAccount={activeAccount}
         denomination={denomination}
+        tabs={<Seg label="Overview views" options={OVERVIEW_TABS} value={tab} onChange={selectTab} />}
       />
 
-      {dataLoading ? (
+      {tab === 'calendar' ? (
+        <Suspense fallback={<Spinner />}>
+          <CalendarPage />
+        </Suspense>
+      ) : tab === 'heatmap' ? (
+        dataLoading ? <OverviewSkeleton /> : <Heatmap daily={daily} denomination={denomination} />
+      ) : dataLoading ? (
         <OverviewSkeleton />
       ) : (
         <>
