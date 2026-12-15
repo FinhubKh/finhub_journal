@@ -26,12 +26,12 @@ export default function CoachCard({ accountId }) {
   return (
     <GlassCard
       className="ov-coach"
-      title={`Coach · ${periodLabel(debrief)}`}
+      title={`AI Advisor · ${periodLabel(debrief)}`}
       actions={debrief.grade ? <Badge tone={gradeTone(debrief.grade)}>Grade {debrief.grade}</Badge> : null}
     >
       <p className="ov-coach__headline">{c.headline}</p>
       <p className="ov-coach__focus"><span>Focus next:</span> {c.focus_next}</p>
-      <Link className="ov-coach__link" to={`${V2_DASHBOARD}/coach`}>Open coach →</Link>
+      <Link className="ov-coach__link" to={`${V2_DASHBOARD}/coach`}>Open AI Advisor →</Link>
     </GlassCard>
   );
 }

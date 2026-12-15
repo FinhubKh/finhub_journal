@@ -101,17 +101,17 @@ export function followedLabel(value) {
 // Codes the coach Edge Function answers with (supabase/functions/_shared/coach/routes.js, chat.js).
 // The client puts the code in `err.code`, and also in `err.message`, so each one needs a plain sentence here.
 const ERRORS = {
-  coach_daily_limit: `You've used today's ${COACH_DAILY_MESSAGE_LIMIT} coach messages. Back tomorrow, bro.`,
-  coach_offline: 'Coach is offline, try again in a bit.',
-  coach_disabled: 'Coach is switched off right now.',
-  coach_off: 'Turn the coach on in Settings to chat.',
+  coach_daily_limit: `You've used today's ${COACH_DAILY_MESSAGE_LIMIT} AI Advisor messages. Back tomorrow, bro.`,
+  coach_offline: 'AI Advisor is offline, try again in a bit.',
+  coach_disabled: 'AI Advisor is switched off right now.',
+  coach_off: 'Turn AI Advisor on in Settings to chat.',
   bad_request: 'That request looked wrong. Reload the page and try again.',
   accountId_required: 'That request looked wrong. Reload the page and try again.',
   debriefId_required: 'That request looked wrong. Reload the page and try again.',
   message_required: 'Type a message first.',
   message_too_long: `Keep it under ${COACH_MAX_CHARS.toLocaleString('en-US')} characters.`,
   not_found: 'That account or debrief was not found.',
-  internal_error: 'Coach hit a snag. Try again in a bit.',
+  internal_error: 'AI Advisor hit a snag. Try again in a bit.',
   Unauthorized: 'Could not verify your session. Reload the page and try again.',
 };
 
@@ -285,19 +285,19 @@ export function analyzeAction({ debrief, credits, busy }) {
  */
 export function analyzeNote({ debrief, refunded }) {
   if (debrief?.status === 'ready' && !debrief.error) {
-    return refunded ? 'Your credit is back; the coach had already written this day.' : '';
+    return refunded ? 'Your credit is back; AI Advisor had already written this day.' : '';
   }
-  if (!refunded) return "The coach didn't finish. It will try again on its own.";
-  if (debrief?.status === 'failed') return "The coach couldn't analyze this day. Your credit is back.";
-  if (debrief?.status === 'ready') return "The coach couldn't rewrite this day. Your credit is back; the earlier debrief is still here.";
-  return "The coach didn't finish. Your credit is back; it will try again on its own.";
+  if (!refunded) return "AI Advisor didn't finish. It will try again on its own.";
+  if (debrief?.status === 'failed') return "AI Advisor couldn't analyze this day. Your credit is back.";
+  if (debrief?.status === 'ready') return "AI Advisor couldn't rewrite this day. Your credit is back; the earlier debrief is still here.";
+  return "AI Advisor didn't finish. Your credit is back; it will try again on its own.";
 }
 
 const ANALYZE_ERRORS = {
   no_credits: 'No analyses left today. Back at midnight, bro.',
-  busy: 'Your coach is on this day or will retry it shortly. Check back in a few minutes.',
+  busy: 'Your AI Advisor is on this day or will retry it shortly. Check back in a few minutes.',
   bad_day: 'That day can\'t be analyzed. Pick a day you traded in the last 90 days.',
-  coach_off: 'Turn the coach on in Settings first.',
+  coach_off: 'Turn AI Advisor on in Settings first.',
 };
 
 /**

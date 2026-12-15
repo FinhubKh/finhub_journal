@@ -144,4 +144,16 @@ describe('serverFieldState', () => {
       showBroker: true, showServerSelect: false, showCustom: false,
     });
   });
+
+  it('includes ATFX Cambodia and global MT5/MT4 live and demo servers without duplicates', () => {
+    const mt5 = serverSelectOptions('atfx', 'mt5').filter((o) => o.value !== CUSTOM_SERVER_VALUE);
+    const mt4 = serverSelectOptions('atfx', 'mt4').filter((o) => o.value !== CUSTOM_SERVER_VALUE);
+    expect(mt5[0].value).toBe('ATFXKH-LIVE2');
+    expect(mt5.some((o) => o.value === 'ATFXGM18-Live')).toBe(true);
+    expect(mt5.some((o) => o.value === 'ATFXGM-DEMO' && o.label.includes('(demo)'))).toBe(true);
+    expect(new Set(mt5.map((o) => o.value)).size).toBe(mt5.length);
+    expect(mt4.some((o) => o.value === 'ATFXGM1-Live')).toBe(true);
+    expect(mt4.some((o) => o.value === 'ATFXGM15-DEMO' && o.label.includes('(demo)'))).toBe(true);
+    expect(new Set(mt4.map((o) => o.value)).size).toBe(mt4.length);
+  });
 });

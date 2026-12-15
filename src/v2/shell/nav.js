@@ -13,7 +13,7 @@ export const PRIMARY_NAV = [
   { id: 'overview', label: 'Overview', path: `${V2_DASHBOARD}/overview` },
   { id: 'log', label: 'Trade history', path: `${V2_DASHBOARD}/log` },
   { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
-  { id: 'coach', label: 'Coach', path: `${V2_DASHBOARD}/coach` },
+  { id: 'coach', label: 'AI Advisor', path: `${V2_DASHBOARD}/coach` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },

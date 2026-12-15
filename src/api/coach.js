@@ -61,7 +61,7 @@ export async function latestReadyDebrief(accountId) {
     order: 'period_end.desc,kind.asc',
     limit: '1',
   });
-  const rows = await parse(await rest(`coach_debriefs?${p}`), 'Could not load the coach debrief');
+  const rows = await parse(await rest(`coach_debriefs?${p}`), 'Could not load the AI Advisor debrief');
   return rows[0] || null;
 }
 
@@ -83,14 +83,14 @@ export async function getTradesByIds(ids) {
 
 /** Writes a pending debrief now. Resolves to the stored row (the same shape as listDebriefs). */
 export async function generateDebrief(debriefId) {
-  const body = await parse(await fn('generate', { method: 'POST', body: JSON.stringify({ debriefId }) }), 'Coach could not write this debrief');
-  if (!hasDebrief(body)) throw new Error('Coach could not write this debrief');
+  const body = await parse(await fn('generate', { method: 'POST', body: JSON.stringify({ debriefId }) }), 'AI Advisor could not write this debrief');
+  if (!hasDebrief(body)) throw new Error('AI Advisor could not write this debrief');
   return body.debrief;
 }
 
 /** { limit, used, left, resets_at } for the signed-in trader (coach_credits()). */
 export async function getCoachCredits() {
-  return parse(await rest('rpc/coach_credits', { method: 'POST', body: '{}' }), 'Could not load coach credits');
+  return parse(await rest('rpc/coach_credits', { method: 'POST', body: '{}' }), 'Could not load AI Advisor credits');
 }
 
 /** The account's trading days in the last 90 days, newest first: [{ day, trades, debrief_status }]. */
@@ -124,8 +124,8 @@ export async function analyzeDay(accountId, day) {
     body = null;
   }
   try {
-    const result = await parse(res, 'Coach could not analyze this day');
-    if (!hasDebrief(result)) throw new Error('Coach could not analyze this day');
+    const result = await parse(res, 'AI Advisor could not analyze this day');
+    if (!hasDebrief(result)) throw new Error('AI Advisor could not analyze this day');
     return result;
   } catch (err) {
     if (body?.credits) err.credits = body.credits;
@@ -143,14 +143,14 @@ export async function loadCoachThread({ accountId, debriefId = null }) {
 export async function sendCoachMessage({ accountId, debriefId = null, message }) {
   const body = await parse(
     await fn('chat', { method: 'POST', body: JSON.stringify({ accountId, debriefId, message }) }),
-    'Coach could not answer',
+    'AI Advisor could not answer',
   );
   return body.reply;
 }
 
 /** The caller's settings, or null before they first turn the coach on. */
 export async function getCoachSettings() {
-  const rows = await parse(await rest('coach_settings?select=enabled,language,timezone&limit=1'), 'Could not load coach settings');
+  const rows = await parse(await rest('coach_settings?select=enabled,language,timezone&limit=1'), 'Could not load AI Advisor settings');
   return rows[0] || null;
 }
 
@@ -160,6 +160,6 @@ export async function saveCoachSettings({ enabled, language, timezone }) {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
     body: JSON.stringify({ user_id: getUserId(), enabled, language, timezone }),
-  }), 'Could not save coach settings');
+  }), 'Could not save AI Advisor settings');
   return rows[0];
 }

@@ -84,24 +84,24 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
   return (
     <GlassCard
       className="co-chatcard"
-      title={thread ? `About ${periodLabel(thread)}` : 'Ask your coach'}
+      title={thread ? `About ${periodLabel(thread)}` : 'Ask your AI Advisor'}
       actions={thread ? <Button onClick={() => onThreadChange(null)}>General chat</Button> : null}
     >
       <div
         ref={msgsRef}
         className="co-msgs"
         role="log"
-        aria-label={thread ? `Conversation about ${periodLabel(thread)}` : 'Conversation with your coach'}
+        aria-label={thread ? `Conversation about ${periodLabel(thread)}` : 'Conversation with your AI Advisor'}
         aria-busy={loading}
         tabIndex={-1}
       >
         {!loading && !messages.length && !typing ? (
-          <p className="co-hint">Ask anything about your trading. Your coach reads your trades, notes and debriefs.</p>
+          <p className="co-hint">Ask anything about your trading. Your AI Advisor reads your trades, notes and debriefs.</p>
         ) : null}
         {messages.map((m) => (
           <p key={m.id} className="co-bubble" data-role={m.role}>{m.content}</p>
         ))}
-        {typing ? <p className="co-bubble co-typing" data-role="assistant">Coach is typing…</p> : null}
+        {typing ? <p className="co-bubble co-typing" data-role="assistant">AI Advisor is typing…</p> : null}
       </div>
 
       <div className="co-starters">
@@ -118,8 +118,8 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
           rows={2}
           value={text}
           maxLength={COACH_MAX_CHARS}
-          placeholder="Message your coach…"
-          aria-label="Message your coach"
+          placeholder="Message your AI Advisor…"
+          aria-label="Message your AI Advisor"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             // Enter that confirms an IME word (Khmer, Japanese…) must not send. Safari reports it with

@@ -66,7 +66,7 @@ describe('coachView', () => {
   describe('values the backend also holds', () => {
     it('states the daily chat limit from one constant, equal to the backend\'s', () => {
       expect(COACH_DAILY_MESSAGE_LIMIT).toBe(BACKEND_DAILY_MESSAGE_LIMIT);
-      expect(chatErrorMessage({ code: 'coach_daily_limit' })).toContain(`${COACH_DAILY_MESSAGE_LIMIT} coach messages`);
+      expect(chatErrorMessage({ code: 'coach_daily_limit' })).toContain(`${COACH_DAILY_MESSAGE_LIMIT} AI Advisor messages`);
     });
 
     it('states the message length limit from one constant, equal to the backend\'s', () => {
@@ -514,9 +514,9 @@ describe('analyze a day', () => {
     expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 0 } })).toBe('No analyses left today. Back at midnight, bro.');
     // The day's press cap (refunded presses count) can be hit with credits still showing.
     expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 1 } })).toBe('You\'ve reached today\'s limit on tries. Back at midnight.');
-    expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your coach is on this day or will retry it shortly. Check back in a few minutes.');
+    expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your AI Advisor is on this day or will retry it shortly. Check back in a few minutes.');
     expect(analyzeErrorMessage({ code: 'bad_day' })).toBe('That day can\'t be analyzed. Pick a day you traded in the last 90 days.');
-    expect(analyzeErrorMessage({ code: 'coach_off' })).toBe('Turn the coach on in Settings first.');
+    expect(analyzeErrorMessage({ code: 'coach_off' })).toBe('Turn AI Advisor on in Settings first.');
     expect(analyzeErrorMessage({ code: 'not_found' })).toBe(chatErrorMessage({ code: 'not_found' }));
     expect(analyzeErrorMessage(new Error('Network down'))).toBe('Network down');
   });
@@ -526,16 +526,16 @@ describe('analyze a day', () => {
     // Written, credit spent: nothing to say.
     expect(analyzeNote({ debrief: ready, refunded: false })).toBe('');
     // Another writer finished the day first, so this press was refunded.
-    expect(analyzeNote({ debrief: ready, refunded: true })).toBe('Your credit is back; the coach had already written this day.');
+    expect(analyzeNote({ debrief: ready, refunded: true })).toBe('Your credit is back; AI Advisor had already written this day.');
     // Refunded, and the worker will try again.
-    const retrying = "The coach didn't finish. Your credit is back; it will try again on its own.";
+    const retrying = "AI Advisor didn't finish. Your credit is back; it will try again on its own.";
     expect(analyzeNote({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, refunded: true })).toBe(retrying);
     expect(analyzeNote({ debrief: { status: 'stale', content: {}, error: 'ai_unavailable' }, refunded: true })).toBe(retrying);
     // Refunded, and every try is used up.
     expect(analyzeNote({ debrief: { status: 'failed', content: null, error: 'ai_unavailable' }, refunded: true }))
-      .toBe("The coach couldn't analyze this day. Your credit is back.");
+      .toBe("AI Advisor couldn't analyze this day. Your credit is back.");
     // Not refunded, and not written: say it will try again, never that the credit is back.
-    const unrefunded = "The coach didn't finish. It will try again on its own.";
+    const unrefunded = "AI Advisor didn't finish. It will try again on its own.";
     expect(analyzeNote({ debrief: { status: 'pending', content: null, error: 'ai_unavailable' }, refunded: false })).toBe(unrefunded);
     expect(analyzeNote({ debrief: { status: 'failed', content: null, error: 'internal' }, refunded: false })).toBe(unrefunded);
     expect(analyzeNote({ debrief: { ...ready, error: 'ai_unavailable' }, refunded: false })).toBe(unrefunded);
@@ -544,12 +544,12 @@ describe('analyze a day', () => {
   it('does not call a rewrite that fell back to its old text a new debrief', () => {
     const fellBack = { status: 'ready', content: { headline: 'old' }, error: 'ai_unavailable' };
     expect(analyzeNote({ debrief: fellBack, refunded: true }))
-      .toBe("The coach couldn't rewrite this day. Your credit is back; the earlier debrief is still here.");
+      .toBe("AI Advisor couldn't rewrite this day. Your credit is back; the earlier debrief is still here.");
   });
 
   it('has a note even when the stored row is missing', () => {
-    expect(analyzeNote({ debrief: null, refunded: true })).toBe("The coach didn't finish. Your credit is back; it will try again on its own.");
-    expect(analyzeNote({ debrief: undefined, refunded: false })).toBe("The coach didn't finish. It will try again on its own.");
+    expect(analyzeNote({ debrief: null, refunded: true })).toBe("AI Advisor didn't finish. Your credit is back; it will try again on its own.");
+    expect(analyzeNote({ debrief: undefined, refunded: false })).toBe("AI Advisor didn't finish. It will try again on its own.");
   });
 
   it('does not read a code off the object prototype', () => {

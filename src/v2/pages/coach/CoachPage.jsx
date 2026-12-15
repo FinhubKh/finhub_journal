@@ -18,13 +18,13 @@ const TABS = [{ id: 'debriefs', label: 'Debriefs' }, { id: 'chat', label: 'Chat'
 
 function CoachOff({ onEnable, busy, arrivalTime }) {
   return (
-    <GlassCard className="co-off" title="Your AI coach (beta)">
+    <GlassCard className="co-off" title="Your AI Advisor (beta)">
       <p>
-        Turn it on and your coach writes a short debrief at {arrivalTime} the day after each day you trade, plus a
+        Turn it on and your AI Advisor writes a short debrief at {arrivalTime} the day after each day you trade, plus a
         weekly review on Saturday: what went well, your main mistake, and one thing to focus on next.
         You can also ask it anything about your trades.
       </p>
-      <Button variant="primary" onClick={onEnable} disabled={busy}>Turn on coach</Button>
+      <Button variant="primary" onClick={onEnable} disabled={busy}>Turn on AI Advisor</Button>
     </GlassCard>
   );
 }
@@ -108,7 +108,7 @@ export default function CoachPage() {
       <div className="co-page">
         {notes}
         <GlassCard className="co-empty">
-          <p>Add a trading account to get coach debriefs.</p>
+          <p>Add a trading account to get AI Advisor debriefs.</p>
         </GlassCard>
       </div>
     );
@@ -146,11 +146,11 @@ export default function CoachPage() {
       {wide ? (
         <div className="co-grid">
           <section className="co-feed" aria-label="Debriefs">{feed}</section>
-          <section className="co-chat" aria-label="Coach chat">{chat}</section>
+          <section className="co-chat" aria-label="AI Advisor chat">{chat}</section>
         </div>
       ) : (
         <>
-          <Seg label="Coach view" options={TABS} value={tab} onChange={setTab} />
+          <Seg label="AI Advisor view" options={TABS} value={tab} onChange={setTab} />
           {tab === 'debriefs' ? feed : chat}
         </>
       )}

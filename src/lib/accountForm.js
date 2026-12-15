@@ -193,7 +193,11 @@ export function adjustedTradesNotice(count) {
 }
 
 export function accountSaveError(err, isEdit) {
-  return err?.message || `Could not ${isEdit ? 'save' : 'add'} account.`;
+  const raw = String(err?.message || '').trim();
+  if (/trading_accounts_user_id_slug_key|duplicate key.*slug/i.test(raw) || String(err?.code || '') === '23505') {
+    return 'An account with that name already exists. Try a different name.';
+  }
+  return raw || `Could not ${isEdit ? 'save' : 'add'} account.`;
 }
 
 export function accountFormTitle(isEdit, account) {

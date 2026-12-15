@@ -138,6 +138,9 @@ describe('copy', () => {
   it('words errors and the title', () => {
     expect(accountLimitError(2)).toBe('You can create at most 2 trading accounts.');
     expect(accountSaveError(new Error('Nope'), true)).toBe('Nope');
+    expect(accountSaveError({ code: '23505', message: 'duplicate key value violates unique constraint "trading_accounts_user_id_slug_key"' }, false)).toBe(
+      'An account with that name already exists. Try a different name.',
+    );
     expect(accountSaveError(null, true)).toBe('Could not save account.');
     expect(accountSaveError({}, false)).toBe('Could not add account.');
     expect(accountFormTitle(true, { name: 'Gold' })).toBe('Edit account — Gold');

@@ -217,7 +217,7 @@ export default function AnalyzeDayBar({ accountId, onAsk, onAnalyzed }) {
       {busy && !debrief?.content ? (
         <div className="co-analyze__writing">
           <Skeleton height={120} />
-          <p className="co-analyze__note">Your coach is reading this day… about 20–50 seconds.</p>
+          <p className="co-analyze__note">Your AI Advisor is reading this day… about 20–50 seconds.</p>
         </div>
       ) : null}
       {debrief && !(busy && !debrief.content) ? <DebriefCard debrief={debrief} onAsk={onAsk} onRetry={retry} /> : null}

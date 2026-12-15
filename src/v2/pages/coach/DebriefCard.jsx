@@ -23,7 +23,7 @@ function TradeChips({ ids }) {
   }, [key]);
   if (!trades.length) return null;
   return (
-    <div className="co-chips" role="group" aria-label="Trades the coach refers to">
+    <div className="co-chips" role="group" aria-label="Trades the AI Advisor refers to">
       {trades.map((t) => (
         <button key={t.id} type="button" className="co-chip" onClick={() => open(t)}>
           {t.symbol || 'Trade'} · {t.date}
@@ -41,7 +41,7 @@ function FailedNote({ debrief, onRetry, retryError }) {
   if (debrief.error === 'no_trades') {
     return <p className="co-failed">The trades for this period were removed, so there is nothing to review.</p>;
   }
-  if (!canRetry(debrief)) return <p className="co-failed">Coach couldn't write this one.</p>;
+  if (!canRetry(debrief)) return <p className="co-failed">AI Advisor couldn't write this one.</p>;
   return (
     <div className="co-failed-wrap">
       <div className="co-failed">
@@ -96,7 +96,7 @@ export default function DebriefCard({ debrief, onAsk, onRetry, retryError = '' }
       {view === 'working' ? (
         <div className="co-working" role="status">
           <Skeleton height={14} />
-          <p>Coach is reviewing your {debrief.kind === 'weekly' ? 'week' : 'day'}…</p>
+          <p>AI Advisor is reviewing your {debrief.kind === 'weekly' ? 'week' : 'day'}…</p>
         </div>
       ) : null}
 

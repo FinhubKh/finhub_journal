@@ -73,7 +73,7 @@ export default function CoachSettingsCard() {
   }, [zoneDraft, saveZone]);
 
   return (
-    <GlassCard className="st-card" title="Coach (beta)">
+    <GlassCard className="st-card" title="AI Advisor (beta)">
       {error ? (
         <div className="st-row">
           <div className="st-row__text"><p className="st-msg" role="alert" data-tone="bad">{error}</p></div>
@@ -85,7 +85,7 @@ export default function CoachSettingsCard() {
         <>
           <div className="st-row">
             <div className="st-row__text">
-              <p className="st-row__title" id={onId}>AI coach</p>
+              <p className="st-row__title" id={onId}>AI Advisor</p>
               <p className="st-row__sub" id={onHintId}>
                 Daily and weekly debriefs on your trades. Turning it off keeps your past debriefs.
               </p>
@@ -99,7 +99,7 @@ export default function CoachSettingsCard() {
           </div>
           <div className="st-row">
             <div className="st-row__text"><p className="st-row__title">Language</p></div>
-            <Seg label="Coach language" options={LANGUAGES} value={settings.language} onChange={(v) => update({ language: v })} />
+            <Seg label="AI Advisor language" options={LANGUAGES} value={settings.language} onChange={(v) => update({ language: v })} />
           </div>
           <div className="st-row">
             <div className="st-row__text">

@@ -79,7 +79,7 @@ describe('navItemForPath', () => {
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
     expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
     expect(navItemForPath('/v2/dashboard/coach')?.id).toBe('coach');
-    expect(topbarTitleForPath('/v2/dashboard/coach')).toBe('Coach');
+    expect(topbarTitleForPath('/v2/dashboard/coach')).toBe('AI Advisor');
   });
 
   it('matches nested paths to their parent item', () => {
