@@ -156,12 +156,14 @@ export default function CoachPage() {
   return (
     <div className={`co-page${wide ? ' co-page--wide' : ''}`}>
       <header className="co-head">
-        {pickAccount ? (
-          <Select aria-label="Account" options={accountOptions} value={accountId} onChange={(e) => setPicked(e.target.value)} />
-        ) : null}
-        <p className="co-head__sub">
-          {account?.name && !pickAccount ? `${account.name}: a` : 'A'} debrief at {arrivalTime} the day after you trade, a weekly one on Saturday.
-        </p>
+        <div className="co-head__left">
+          {pickAccount ? (
+            <Select aria-label="Account" options={accountOptions} value={accountId} onChange={(e) => setPicked(e.target.value)} />
+          ) : null}
+          <p className="co-head__sub">
+            {account?.name && !pickAccount ? `${account.name}: a` : 'A'} debrief at {arrivalTime} the day after you trade, a weekly one on Saturday.
+          </p>
+        </div>
         {wide || tab === 'debriefs' ? <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} /> : null}
       </header>
       {notes}
