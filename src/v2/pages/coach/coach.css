@@ -22,8 +22,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  flex: 1 1 320px;
+  flex: 1 1 300px;
   min-width: 0;
+}
+.co-head__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .co-head__sub {
   margin: 0;
@@ -34,6 +41,7 @@
 }
 .co-head .v2-select { min-width: 180px; max-width: 240px; flex-shrink: 0; }
 .co-head .v2-seg { flex-shrink: 0; }
+.co-chat-trigger { flex-shrink: 0; }
 
 .co-notice {
   display: flex;
@@ -51,11 +59,14 @@
 
 .co-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   flex: 1;
   min-height: 0;
   min-width: 0;
+}
+.co-grid--open {
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 34vw, 440px);
 }
 /* Padding + matching negative margin keep card rings from clipping inside the scroll box.
    Flex column with flex-shrink:0 on direct children enforces uniform 12px rhythm with zero overlap. */
@@ -69,8 +80,62 @@
   padding: 4px;
   margin: -4px;
 }
+.co-feed--narrow {
+  overflow-y: visible;
+  padding: 0;
+  margin: 0;
+}
 .co-feed > * { flex-shrink: 0; }
 .co-chat { display: flex; min-height: 0; min-width: 0; }
+.co-sidechat {
+  animation: co-sidechat-in 0.22s var(--ease);
+}
+@keyframes co-sidechat-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Native top-layer right drawer on viewports < 1024px */
+.co-drawer {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.co-drawer[open] {
+  display: flex;
+  justify-content: flex-end;
+}
+.co-drawer::backdrop {
+  background: var(--scrim);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.co-drawer__sheet {
+  display: flex;
+  width: min(440px, 92dvw);
+  height: 100dvh;
+  padding: 12px;
+  box-sizing: border-box;
+  animation: co-sidechat-in 0.22s var(--ease);
+}
+.co-drawer__sheet .co-chatcard {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--float);
+  box-shadow: var(--shadow-pop);
+}
+.co-drawer__sheet .co-msgs {
+  max-height: none !important;
+}
 .co-feed__list { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .co-sentinel { height: 1px; }
 
@@ -706,8 +771,10 @@
   .co-page { gap: 8px; }
   .co-head { gap: 8px; }
   .co-head__left { flex-basis: 100%; gap: 6px; }
+  .co-head__right { width: 100%; justify-content: space-between; }
   .co-head .v2-select { width: 100%; max-width: none; min-width: 0; }
   .co-analyze__row .v2-select { flex: 1 1 100%; max-width: none; }
+  .co-drawer__sheet { width: 100dvw; padding: 8px; }
   .co-presession__grid,
   .co-whatif-grid,
   .co-playbook-split,

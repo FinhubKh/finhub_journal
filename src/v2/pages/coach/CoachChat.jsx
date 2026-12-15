@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LuX } from 'react-icons/lu';
 import { loadCoachThread, sendCoachMessage } from '../../../api/coach';
 import { buildChatStarters, chatErrorMessage, COACH_MAX_CHARS, parseAdvisorBlocks, periodLabel } from '../../../lib/coachView';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
+import { IconButton } from '../../ui/IconButton';
 import Textarea from '../../ui/Textarea';
 
 function MessageBubble({ message }) {
@@ -27,7 +29,7 @@ function MessageBubble({ message }) {
  * conversation instead, so the on-screen keyboard does not cover the thread that was just opened.
  */
 export default function CoachChat({
-  accountId, thread, latestDebrief = null, queuedPrompt = null, onPromptConsumed, onThreadChange, autoFocus = false, onFocused, wide = false,
+  accountId, thread, latestDebrief = null, queuedPrompt = null, onPromptConsumed, onThreadChange, onClose, autoFocus = false, onFocused, wide = false,
 }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
@@ -103,11 +105,17 @@ export default function CoachChat({
   }
 
   const starters = useMemo(() => buildChatStarters(thread, latestDebrief), [thread, latestDebrief]);
+  const actions = (thread || onClose) ? (
+    <>
+      {thread ? <Button onClick={() => onThreadChange(null)}>General chat</Button> : null}
+      {onClose ? <IconButton label="Close AI Advisor chat" onClick={onClose}><LuX /></IconButton> : null}
+    </>
+  ) : null;
   return (
     <GlassCard
       className="co-chatcard"
       title={thread ? `About ${periodLabel(thread)}` : 'Ask your AI Advisor'}
-      actions={thread ? <Button onClick={() => onThreadChange(null)}>General chat</Button> : null}
+      actions={actions}
     >
       <div
         ref={msgsRef}

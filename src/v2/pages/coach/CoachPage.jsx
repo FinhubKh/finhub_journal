@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LuMessageSquare } from 'react-icons/lu';
 import { useAppData } from '../../../context/AppDataContext';
 import { chatErrorMessage, coachAccountId, dailyArrivalTime, timezoneFallbackNote } from '../../../lib/coachView';
 import useMediaQuery from '../../shell/useMediaQuery';
@@ -20,7 +21,6 @@ const KINDS = [
   { id: 'weekly', label: 'Weekly' },
   { id: 'playbook', label: 'Playbook' },
 ];
-const TABS = [{ id: 'debriefs', label: 'Insights' }, { id: 'chat', label: 'Chat' }];
 
 function CoachOff({ onEnable, busy, arrivalTime }) {
   return (
@@ -35,11 +35,54 @@ function CoachOff({ onEnable, busy, arrivalTime }) {
   );
 }
 
+/** Right-side native <dialog> drawer for narrow viewports (< 1024px). */
+function SideChatDrawer({ open, onClose, children }) {
+  const dialogRef = useRef(null);
+  const sheetRef = useRef(null);
+  const pressedOutside = useRef(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    } else if (!open && dialog.open) {
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+    }
+  }, [open]);
+
+  const isOutsideSheet = (e) => {
+    const sheet = sheetRef.current;
+    if (!sheet) return false;
+    const r = sheet.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      id="co-sidechat"
+      className="co-drawer"
+      aria-label="Ask your AI Advisor"
+      closedby="any"
+      onClose={() => { if (open) onClose(); }}
+      onPointerDown={(e) => { pressedOutside.current = isOutsideSheet(e); }}
+      onPointerUp={(e) => { if (pressedOutside.current && isOutsideSheet(e)) onClose(); }}
+    >
+      <div ref={sheetRef} className="co-drawer__sheet">
+        {open ? children : null}
+      </div>
+    </dialog>
+  );
+}
+
 export default function CoachPage() {
   const { viewMode, activeAccountId, tradingAccounts, dataLoading } = useAppData();
   const { settings, error, reload, enable } = useCoachSettings();
   const [kind, setKind] = useState('daily');
-  const [tab, setTab] = useState('debriefs');
+  const [chatOpen, setChatOpen] = useState(false);
   const [thread, setThread] = useState(null);
   const [latestDebrief, setLatestDebrief] = useState(null);
   const [queuedPrompt, setQueuedPrompt] = useState(null);
@@ -50,6 +93,7 @@ export default function CoachPage() {
   const [feedVersion, setFeedVersion] = useState(0); // bumped after an analysis so the feed reloads
   // Account picked on this page in the all-accounts view (the switcher stays on all accounts).
   const [picked, setPicked] = useState(null);
+  const triggerRef = useRef(null);
   const wide = useMediaQuery('(min-width: 1024px)');
   const zone = settings?.timezone;
   // When the daily debrief arrives in the trader's zone (07:00 in Phnom Penh, 09:00 in Tokyo, ...), for the copy below.
@@ -63,15 +107,29 @@ export default function CoachPage() {
   // A thread belongs to one account: ignore it (instead of resetting it) when the account changes.
   const activeThread = thread && thread.account_id === accountId ? thread : null;
 
+  const openChat = useCallback(() => {
+    setChatOpen(true);
+    setFocusChat(true);
+  }, []);
+  const closeChat = useCallback(() => {
+    setChatOpen(false);
+    setFocusChat(false);
+    if (wide) triggerRef.current?.focus();
+  }, [wide]);
+  const toggleChat = useCallback(() => {
+    if (chatOpen) closeChat();
+    else openChat();
+  }, [chatOpen, openChat, closeChat]);
+
   const askAbout = useCallback((debrief) => {
     setThread(debrief);
-    setTab('chat');
+    setChatOpen(true);
     setFocusChat(true);
   }, []);
   const askPrompt = useCallback((promptText) => {
     setThread(null);
     setQueuedPrompt({ id: Date.now(), text: promptText });
-    setTab('chat');
+    setChatOpen(true);
     setFocusChat(true);
   }, []);
   const promptConsumed = useCallback(() => setQueuedPrompt(null), []);
@@ -147,6 +205,7 @@ export default function CoachPage() {
       queuedPrompt={queuedPrompt}
       onPromptConsumed={promptConsumed}
       onThreadChange={setThread}
+      onClose={closeChat}
       autoFocus={focusChat}
       onFocused={chatFocused}
       wide={wide}
@@ -164,18 +223,42 @@ export default function CoachPage() {
             {account?.name && !pickAccount ? `${account.name}: a` : 'A'} debrief at {arrivalTime} the day after you trade, a weekly one on Saturday.
           </p>
         </div>
-        {wide || tab === 'debriefs' ? <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} /> : null}
+        <div className="co-head__right">
+          <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} />
+          <Button
+            ref={triggerRef}
+            variant={chatOpen ? 'ghost' : 'primary'}
+            className="co-chat-trigger"
+            aria-expanded={chatOpen}
+            aria-controls="co-sidechat"
+            onClick={toggleChat}
+          >
+            <LuMessageSquare aria-hidden="true" />
+            <span>{chatOpen ? 'Close chat' : 'Ask AI Advisor'}</span>
+          </Button>
+        </div>
       </header>
       {notes}
       {wide ? (
-        <div className="co-grid">
+        <div className={`co-grid${chatOpen ? ' co-grid--open' : ''}`}>
           <section className="co-feed" aria-label="Debriefs">{feed}</section>
-          <section className="co-chat" aria-label="AI Advisor chat">{chat}</section>
+          {chatOpen ? (
+            <aside
+              id="co-sidechat"
+              className="co-chat co-sidechat"
+              aria-label="AI Advisor side chat"
+              onKeyDown={(e) => { if (e.key === 'Escape') closeChat(); }}
+            >
+              {chat}
+            </aside>
+          ) : null}
         </div>
       ) : (
         <>
-          <Seg label="AI Advisor view" options={TABS} value={tab} onChange={setTab} />
-          {tab === 'debriefs' ? feed : chat}
+          <section className="co-feed co-feed--narrow" aria-label="Debriefs">{feed}</section>
+          <SideChatDrawer open={chatOpen} onClose={closeChat}>
+            {chat}
+          </SideChatDrawer>
         </>
       )}
     </div>
