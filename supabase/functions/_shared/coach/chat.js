@@ -1,5 +1,6 @@
 /** One coach chat turn (spec: "Chat"). */
 import { addDaysIso } from './dates.js';
+import { detectBehavioralLeaks } from './leaks.js';
 import { buildChatPrompt, tokenBudget } from './prompts.js';
 import { parseQuestion } from './question.js';
 import { buildPerformanceSummary } from './stats.js';
@@ -26,12 +27,17 @@ async function finishTurn({ text, language, threadDebrief, history }, deps) {
     return { status: 429, body: { error: 'coach_daily_limit' } };
   }
 
-  const [debriefs, symbols, recent] = await Promise.all([
+  const from30d = addDaysIso(deps.today, -30);
+  const [debriefs, symbols, recent, highImpactEvents] = await Promise.all([
     threadDebrief ? Promise.resolve([threadDebrief]) : deps.loadLatestDebriefs(),
     deps.loadSymbols(),
-    deps.loadTrades(addDaysIso(deps.today, -30), deps.today),
+    deps.loadTrades(from30d, deps.today),
+    typeof deps.loadHighImpactEvents === 'function'
+      ? deps.loadHighImpactEvents(from30d, deps.today).catch(() => [])
+      : Promise.resolve([]),
   ]);
   const stats = buildPerformanceSummary(recent);
+  const leaks = detectBehavioralLeaks(recent, highImpactEvents);
 
   const parsed = parseQuestion(text, { today: deps.today, symbols });
   let trades = [];
@@ -52,6 +58,7 @@ async function finishTurn({ text, language, threadDebrief, history }, deps) {
     notes: notes.slice(0, CHAT_NOTES),
     history,
     question: text,
+    leaks,
   });
   const reply = await deps.llm({ system: prompt.system, user: prompt.user, temperature: 0.5, maxTokens: tokenBudget(CHAT_MAX_TOKENS, language) });
   if (reply.finish_reason === 'length') {

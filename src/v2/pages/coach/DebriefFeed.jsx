@@ -17,7 +17,7 @@ const POLL_LIMIT_MS = 10 * 60_000;
 // unchanged "running" row. Waiting on the same promise gives every caller the finished row.
 const writeDebrief = singleFlight(generateDebrief);
 
-export default function DebriefFeed({ accountId, kind, onAsk, timeZone }) {
+export default function DebriefFeed({ accountId, kind, onAsk, onLatest, timeZone }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -38,6 +38,7 @@ export default function DebriefFeed({ accountId, kind, onAsk, timeZone }) {
         if (!alive) return;
         setItems(rows);
         setHasMore(rows.length === PAGE);
+        onLatest?.(rows.find((r) => r.status === 'ready') || rows[0] || null);
       })
       .catch((e) => alive && setLoadError(chatErrorMessage(e)))
       .finally(() => alive && setLoading(false));

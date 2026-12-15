@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getTradesByIds, markDebriefSeen } from '../../../api/coach';
 import { useTradeModal } from '../../../context/TradeModalContext';
 import {
-  canRetry, COACH_SEEN_EVENT, countsAsSeen, debriefView, followedLabel, gradeTone, orderByIds, periodLabel,
+  canRetry, COACH_SEEN_EVENT, countsAsSeen, debriefMetrics, debriefView, followedLabel,
+  formatDebriefCopyText, formatSignedUsd, gradeTone, orderByIds, periodLabel,
 } from '../../../lib/coachView';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -63,10 +64,81 @@ function List({ title, items }) {
   );
 }
 
+function MetricsStrip({ metrics }) {
+  if (!metrics?.hasOverview) return null;
+  const pnlTone = metrics.netPnl > 0 ? 'good' : metrics.netPnl < 0 ? 'bad' : 'neutral';
+  const pfLabel = metrics.profitFactor == null
+    ? (metrics.netPnl > 0 ? '∞' : '—')
+    : metrics.profitFactor.toFixed(2);
+  return (
+    <dl className="co-kpis" aria-label="Period performance metrics">
+      <div className="co-kpi">
+        <dt>Net PnL</dt>
+        <dd data-tone={pnlTone}>{formatSignedUsd(metrics.netPnl)}</dd>
+      </div>
+      <div className="co-kpi">
+        <dt>Trades</dt>
+        <dd>{metrics.trades} <span>({metrics.wins}W/{metrics.losses}L)</span></dd>
+      </div>
+      <div className="co-kpi">
+        <dt>Win Rate</dt>
+        <dd>{metrics.winRate.toFixed(1)}%</dd>
+      </div>
+      <div className="co-kpi">
+        <dt>Profit Factor</dt>
+        <dd>{pfLabel}</dd>
+      </div>
+      <div className="co-kpi">
+        <dt>Worst Loss</dt>
+        <dd data-tone={metrics.worstLoss != null ? 'bad' : 'neutral'}>
+          {metrics.worstLoss != null ? formatSignedUsd(metrics.worstLoss) : '—'}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function LeakAlerts({ alerts }) {
+  if (!alerts?.length) return null;
+  return (
+    <ul className="co-leaks" aria-label="Detected execution flags">
+      {alerts.map((a) => (
+        <li key={a.label} className="co-leak" data-tone={a.tone || 'warn'}>{a.label}</li>
+      ))}
+    </ul>
+  );
+}
+
+function GradeBreakdown({ score, reasons }) {
+  if (!reasons?.length) return null;
+  return (
+    <details className="co-grade-detail">
+      <summary className="co-grade-summary">
+        Score breakdown{score != null ? ` (${score}/4)` : ''}
+      </summary>
+      <ul className="co-grade-reasons">
+        {reasons.map((reason, idx) => <li key={`${idx}:${reason}`}>{reason}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 export default function DebriefCard({ debrief, onAsk, onRetry, retryError = '' }) {
   const view = debriefView(debrief);
   const ref = useRef(null);
+  const [copied, setCopied] = useState(false);
   const c = debrief.content || {};
+  const metrics = useMemo(() => debriefMetrics(debrief), [debrief]);
+
+  async function copyBrief() {
+    try {
+      await navigator.clipboard?.writeText(formatDebriefCopyText(debrief));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  }
 
   // Mark seen once half the card (or, for a tall card, half the screen) is showing.
   // Fine thresholds, so the callback also fires while a tall card scrolls past.
@@ -105,6 +177,9 @@ export default function DebriefCard({ debrief, onAsk, onRetry, retryError = '' }
       {view === 'ready' ? (
         <div className="co-body">
           {!debrief.seen_at ? <span className="co-new">New</span> : null}
+          <MetricsStrip metrics={metrics} />
+          <LeakAlerts alerts={metrics?.leaksAlerts} />
+          <GradeBreakdown score={metrics?.gradeScore} reasons={metrics?.gradeReasons} />
           <p className="co-headline">{c.headline}</p>
           <p className="co-expl">{c.explanation}</p>
           <List title="Went well" items={c.went_well} />
@@ -124,6 +199,7 @@ export default function DebriefCard({ debrief, onAsk, onRetry, retryError = '' }
             <p className="co-note">Updating with newly synced trades…</p>
           ) : null}
           <div className="co-card__foot">
+            <Button onClick={copyBrief}>{copied ? 'Copied' : 'Copy brief'}</Button>
             <Button onClick={() => onAsk(debrief)}>Ask about this</Button>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { TRADE_SELECT } from './index';
 
 const FN = `${SUPABASE_URL}/functions/v1/coach`;
 const REST = `${SUPABASE_URL}/rest/v1`;
-const DEBRIEF_COLUMNS = 'id,account_id,kind,period_start,period_end,status,grade,content,attempts,error,seen_at,created_at,updated_at';
+const DEBRIEF_COLUMNS = 'id,account_id,kind,period_start,period_end,status,grade,content,stats_snapshot,attempts,error,seen_at,created_at,updated_at';
 
 async function parse(res, fallback) {
   let body = null;

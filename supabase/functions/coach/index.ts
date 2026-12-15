@@ -14,7 +14,7 @@
 
 import { requireUser, serviceClient } from '../_shared/auth.ts';
 import { corsHeadersFor, jsonResponse } from '../_shared/cors.ts';
-import { focusCutoff, localToday } from '../_shared/coach/dates.js';
+import { addDaysIso, focusCutoff, localToday } from '../_shared/coach/dates.js';
 import { handleCoachRequest } from '../_shared/coach/routes.js';
 import { FAST_MODEL, keyRotator, parseApiKeys, sealionChat } from '../_shared/coach/sealion.js';
 
@@ -22,8 +22,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const EMBED_SECRET = Deno.env.get('EMBED_FUNCTION_SECRET') ?? '';
 const nextSealionKey = keyRotator(parseApiKeys(Deno.env.get('SEALION_API_KEYS'), Deno.env.get('SEALION_API_KEY')));
 const MODEL = Deno.env.get('SEALION_MODEL') || FAST_MODEL;
-const TRADE_COLUMNS = 'id,date,result,r_value,pnl_usd,notes,model,session,symbol,direction,open_time,close_time';
-const DEBRIEF_COLUMNS = 'id,user_id,account_id,kind,period_start,period_end,status,grade,content,attempts,regenerations,seen_at,error,created_at,updated_at';
+const TRADE_COLUMNS = 'id,date,result,r_value,pnl_usd,lot_size,notes,model,session,symbol,direction,open_time,close_time';
+const DEBRIEF_COLUMNS = 'id,user_id,account_id,kind,period_start,period_end,status,grade,content,stats_snapshot,attempts,regenerations,seen_at,error,created_at,updated_at';
 
 const db = serviceClient();
 
@@ -46,6 +46,29 @@ async function loadTrades(userId: string, accountId: string, from: string, to: s
       .limit(1000),
   ) ?? [];
   return [...newestFirst].reverse();
+}
+
+async function loadHighImpactEvents(from: string, to: string): Promise<any[]> {
+  try {
+    const startIso = `${addDaysIso(from, -1)}T00:00:00Z`;
+    const endIso = `${addDaysIso(to, 1)}T23:59:59Z`;
+    const { data, error } = await db
+      .from('economic_events')
+      .select('currency,title,starts_at,impact,all_day')
+      .eq('impact', 'high')
+      .eq('all_day', false)
+      .gte('starts_at', startIso)
+      .lte('starts_at', endIso)
+      .limit(400);
+    if (error) {
+      console.warn('coach: high-impact calendar lookup failed', { message: error.message });
+      return [];
+    }
+    return data ?? [];
+  } catch (err) {
+    console.warn('coach: high-impact calendar lookup threw', { message: (err as Error)?.message || String(err) });
+    return [];
+  }
 }
 
 async function embed(text: string): Promise<number[] | null> {
@@ -158,6 +181,7 @@ const deps: any = {
   },
   makeGenerateDeps: (row: any, settings: any) => ({
     loadTrades: (from: string, to: string) => loadTrades(row.user_id, row.account_id, from, to),
+    loadHighImpactEvents: (from: string, to: string) => loadHighImpactEvents(from, to),
     // Only a recent debrief's focus counts: its period must have ended within 7 days (daily) or 14 (weekly) of this one's start.
     loadPreviousFocus: async () => {
       const prev = must(
@@ -198,6 +222,7 @@ const deps: any = {
       return [daily, weekly].filter(Boolean);
     },
     loadTrades: (from: string, to: string) => loadTrades(user.id, accountId, from, to),
+    loadHighImpactEvents: (from: string, to: string) => loadHighImpactEvents(from, to),
     loadSymbols: async () => {
       const rows = must(
         await db.from('trades').select('symbol').eq('user_id', user.id).eq('account_id', accountId)

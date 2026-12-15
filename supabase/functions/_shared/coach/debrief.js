@@ -6,6 +6,7 @@
 import { addDaysIso } from './dates.js';
 import { symbolWords } from './factcheck.js';
 import { computeGrade } from './grade.js';
+import { detectBehavioralLeaks } from './leaks.js';
 import { buildDebriefPrompt, slimStats, tokenBudget } from './prompts.js';
 import { buildAdvisorBrief, buildPerformanceSummary } from './stats.js';
 import { parseJsonReply, validateDebrief } from './validate.js';
@@ -62,9 +63,13 @@ export async function generateDebrief(row, deps, now = new Date()) {
       return { status: 'failed', error: 'no_trades', content: null, grade: null, stats_snapshot: null, trade_count: 0, claimed_at: null };
     }
     const baselineTrades = await deps.loadTrades(addDaysIso(row.period_start, -BASELINE_DAYS), addDaysIso(row.period_start, -1));
+    const highImpactEvents = typeof deps.loadHighImpactEvents === 'function'
+      ? await deps.loadHighImpactEvents(row.period_start, row.period_end).catch(() => [])
+      : [];
     const stats = buildPerformanceSummary(trades, { from_date: row.period_start, to_date: row.period_end });
     const baseline = buildPerformanceSummary(baselineTrades);
     const grade = computeGrade({ period: stats, baseline });
+    const leaks = detectBehavioralLeaks(trades, highImpactEvents);
     const previousFocus = await deps.loadPreviousFocus();
     const notes = row.kind === 'weekly' ? await deps.searchNotes(notesQuery(stats)) : [];
 
@@ -80,6 +85,7 @@ export async function generateDebrief(row, deps, now = new Date()) {
       trades,
       previousFocus,
       notes: notes.slice(0, 5),
+      leaks,
     });
     const maxTokens = tokenBudget(row.kind === 'weekly' ? 1400 : 900, deps.language);
     const call = async (user) => {
@@ -124,7 +130,9 @@ export async function generateDebrief(row, deps, now = new Date()) {
       stats_snapshot: {
         period: slimStats(stats),
         baseline: baseline.trade_count > 0 ? buildAdvisorBrief(baseline).overview : null,
+        grade_score: grade.score,
         grade_reasons: grade.reasons,
+        leaks,
       },
       trade_count: trades.length,
       model: deps.model,

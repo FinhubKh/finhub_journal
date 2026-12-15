@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { COACH_DAILY_MESSAGE_LIMIT as BACKEND_DAILY_MESSAGE_LIMIT, COACH_MAX_MESSAGE_CHARS as BACKEND_MAX_MESSAGE_CHARS } from '../../supabase/functions/_shared/coach/chat.js';
 import { MAX_ATTEMPTS as WORKER_MAX_ATTEMPTS } from '../../supabase/functions/_shared/coach/debrief.js';
 import {
-  analyzeAction, analyzeErrorMessage, analyzeNote, canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_CREDITS, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS,
+  analyzeAction, analyzeErrorMessage, analyzeNote, buildChatStarters, canRetry, chatErrorMessage, coachAccountId, COACH_DAILY_CREDITS, COACH_DAILY_MESSAGE_LIMIT, COACH_MAX_CHARS,
   COACH_SEEN_EVENT, COACH_SETTINGS_EVENT, countsAsSeen, creditsLabel,
-  dailyArrivalTime, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel, gradeTone, isNotOlder, isUnknownTimezone,
-  isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, periodLabel, saveWithZoneFallback, settingsToSave,
+  dailyArrivalTime, debriefMetrics, DEFAULT_TIMEZONE, debriefView, detectTimezone, enableWithFallback, followedLabel,
+  formatDebriefCopyText, formatSignedUsd, gradeTone, isNotOlder, isUnknownTimezone,
+  isWorking, MAX_TOTAL_ATTEMPTS, newestWorkingId, orderByIds, parseAdvisorBlocks, periodLabel, saveWithZoneFallback, settingsToSave,
   timezoneFallbackNote, timezoneOptions, tradeDayLabel, zoneDraftFor,
 } from './coachView.js';
 
@@ -510,8 +511,8 @@ describe('analyze a day', () => {
   });
 
   it('says why an analysis did not happen', () => {
-    expect(analyzeErrorMessage({ code: 'no_credits' })).toBe('No analyses left today. Back at midnight, bro.');
-    expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 0 } })).toBe('No analyses left today. Back at midnight, bro.');
+    expect(analyzeErrorMessage({ code: 'no_credits' })).toBe('No analyses left today. Credits reset at midnight.');
+    expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 0 } })).toBe('No analyses left today. Credits reset at midnight.');
     // The day's press cap (refunded presses count) can be hit with credits still showing.
     expect(analyzeErrorMessage({ code: 'no_credits', credits: { left: 1 } })).toBe('You\'ve reached today\'s limit on tries. Back at midnight.');
     expect(analyzeErrorMessage({ code: 'busy' })).toBe('Your AI Advisor is on this day or will retry it shortly. Check back in a few minutes.');
@@ -557,5 +558,80 @@ describe('analyze a day', () => {
       expect(chatErrorMessage({ code }), code).toBe('Something went wrong.');
       expect(analyzeErrorMessage({ code }), code).toBe('Something went wrong.');
     }
+  });
+});
+
+describe('pro debrief metrics, starters, and structured chat parsing', () => {
+  const richDebrief = {
+    kind: 'daily',
+    period_start: '2026-12-10',
+    period_end: '2026-12-10',
+    grade: 'C',
+    content: {
+      headline: 'Early gains erased by late revenge entries',
+      explanation: 'Positive start gave back profits after 14:00.',
+      main_mistake: 'Revenge entries within 10 minutes of losses.',
+      focus_next: 'Stop trading after 3 trades per session.',
+    },
+    stats_snapshot: {
+      period: {
+        overview: { trades: 5, wins: 3, losses: 2, win_rate_pct: 60, net_pnl: -85.5, profit_factor: 0.72, expectancy: -17.1 },
+        worst_trade: { pnl_usd: -160 },
+        by_symbol: [{ name: 'XAUUSD', pnl: -120 }, { name: 'EURUSD', pnl: 34.5 }],
+      },
+      grade_score: 2,
+      grade_reasons: ['expectancy -$17.10 (+0)', 'longest losing streak 2 (+1)', 'biggest loss within 2x (+1)'],
+      leaks: {
+        alerts: [{ kind: 'revenge', tone: 'bad', label: 'Revenge entries (≤10m): 2 (-$185.00)' }],
+      },
+    },
+  };
+
+  it('extracts metrics, score, and leaks from stats_snapshot', () => {
+    expect(formatSignedUsd(120.5)).toBe('+$120.50');
+    expect(formatSignedUsd(-45)).toBe('-$45.00');
+    expect(formatSignedUsd(0)).toBe('$0.00');
+    const m = debriefMetrics(richDebrief);
+    expect(m).toMatchObject({
+      hasOverview: true,
+      netPnl: -85.5,
+      trades: 5,
+      wins: 3,
+      losses: 2,
+      winRate: 60,
+      profitFactor: 0.72,
+      worstLoss: -160,
+      gradeScore: 2,
+    });
+    expect(m.leaksAlerts).toHaveLength(1);
+    expect(debriefMetrics({ grade: 'B' })).toBeNull();
+  });
+
+  it('builds data-driven starter chips from detected leaks and worst symbols', () => {
+    const general = buildChatStarters(null, richDebrief);
+    expect(general).toHaveLength(3);
+    expect(general[0]).toContain('revenge');
+    expect(general[1]).toContain('XAUUSD');
+
+    const thread = buildChatStarters(richDebrief, null);
+    expect(thread[0]).toBe('Why this grade?');
+    expect(thread[1]).toContain('revenge');
+  });
+
+  it('parses advisor plain text into paragraphs and bullet lists safely', () => {
+    const blocks = parseAdvisorBlocks('Summary line.\n\n- First leak\n- Second leak\n\nClosing rule.');
+    expect(blocks).toEqual([
+      { type: 'p', text: 'Summary line.' },
+      { type: 'ul', items: ['First leak', 'Second leak'] },
+      { type: 'p', text: 'Closing rule.' },
+    ]);
+  });
+
+  it('formats a clean plain-text copy report', () => {
+    const report = formatDebriefCopyText(richDebrief);
+    expect(report).toContain('FinHubKH AI Advisor');
+    expect(report).toContain('-$85.50');
+    expect(report).toContain('Revenge entries');
+    expect(report).toContain('Focus next: Stop trading after 3 trades per session.');
   });
 });

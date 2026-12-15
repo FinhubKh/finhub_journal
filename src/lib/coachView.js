@@ -101,7 +101,7 @@ export function followedLabel(value) {
 // Codes the coach Edge Function answers with (supabase/functions/_shared/coach/routes.js, chat.js).
 // The client puts the code in `err.code`, and also in `err.message`, so each one needs a plain sentence here.
 const ERRORS = {
-  coach_daily_limit: `You've used today's ${COACH_DAILY_MESSAGE_LIMIT} AI Advisor messages. Back tomorrow, bro.`,
+  coach_daily_limit: `You've reached today's ${COACH_DAILY_MESSAGE_LIMIT} AI Advisor messages. Limits reset tomorrow.`,
   coach_offline: 'AI Advisor is offline, try again in a bit.',
   coach_disabled: 'AI Advisor is switched off right now.',
   coach_off: 'Turn AI Advisor on in Settings to chat.',
@@ -294,7 +294,7 @@ export function analyzeNote({ debrief, refunded }) {
 }
 
 const ANALYZE_ERRORS = {
-  no_credits: 'No analyses left today. Back at midnight, bro.',
+  no_credits: 'No analyses left today. Credits reset at midnight.',
   busy: 'Your AI Advisor is on this day or will retry it shortly. Check back in a few minutes.',
   bad_day: 'That day can\'t be analyzed. Pick a day you traded in the last 90 days.',
   coach_off: 'Turn AI Advisor on in Settings first.',
@@ -307,4 +307,164 @@ const ANALYZE_ERRORS = {
 export function analyzeErrorMessage(err) {
   if (err?.code === 'no_credits' && err.credits?.left > 0) return 'You\'ve reached today\'s limit on tries. Back at midnight.';
   return own(ANALYZE_ERRORS, err?.code) || chatErrorMessage(err);
+}
+
+/** Signed USD string for debrief KPIs (+$120.50, -$45.00, $0.00). */
+export function formatSignedUsd(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  const rounded = Math.round(n * 100) / 100;
+  if (Math.abs(rounded) < 0.005) return '$0.00';
+  const sign = rounded < 0 ? '-' : '+';
+  return `${sign}$${Math.abs(rounded).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function inferScoreFromReasons(reasons, grade) {
+  if (Array.isArray(reasons) && reasons.length) {
+    let sum = 0;
+    let matched = false;
+    for (const r of reasons) {
+      const m = String(r).match(/\(\+(\d+)\)/);
+      if (m) {
+        sum += Number(m[1]);
+        matched = true;
+      }
+    }
+    if (matched) return sum;
+  }
+  return { A: 4, B: 3, C: 2, D: 1 }[grade] ?? null;
+}
+
+/** Extract structured KPIs, score breakdown, and leak alerts from a debrief's stats_snapshot. */
+export function debriefMetrics(debrief) {
+  const snap = debrief?.stats_snapshot;
+  if (!snap || typeof snap !== 'object') return null;
+  const ov = snap.period?.overview;
+  const gradeReasons = Array.isArray(snap.grade_reasons) ? snap.grade_reasons.filter(Boolean) : [];
+  const leaksAlerts = Array.isArray(snap.leaks?.alerts) ? snap.leaks.alerts.filter((a) => a?.label) : [];
+  if (!ov && !gradeReasons.length && !leaksAlerts.length) return null;
+
+  const worstRaw = Number(snap.period?.worst_trade?.pnl_usd);
+  const worstLoss = Number.isFinite(worstRaw) && worstRaw < 0 ? worstRaw : null;
+  const gradeScore = typeof snap.grade_score === 'number'
+    ? snap.grade_score
+    : inferScoreFromReasons(gradeReasons, debrief?.grade);
+
+  return {
+    hasOverview: Boolean(ov && Number(ov.trades) > 0),
+    netPnl: Number(ov?.net_pnl ?? 0),
+    trades: Number(ov?.trades ?? 0),
+    wins: Number(ov?.wins ?? 0),
+    losses: Number(ov?.losses ?? 0),
+    winRate: Number(ov?.win_rate_pct ?? 0),
+    profitFactor: ov?.profit_factor == null ? null : Number(ov.profit_factor),
+    expectancy: Number(ov?.expectancy ?? 0),
+    worstLoss,
+    bySymbol: Array.isArray(snap.period?.by_symbol) ? snap.period.by_symbol : [],
+    gradeScore,
+    gradeReasons,
+    leaksAlerts,
+  };
+}
+
+const LEAK_STARTERS = {
+  revenge: 'How much did my revenge entries cost and how do I stop them?',
+  overtrading: 'Why did my performance drop after trade #3?',
+  lot_spike: 'Review my post-loss lot size spikes',
+  hold_time: 'Why am I holding losing trades longer than winners?',
+  news: 'Which high-impact news releases hurt my execution?',
+};
+
+/** Context-aware chat starter chips driven by the active thread or latest debrief metrics. */
+export function buildChatStarters(thread, latestDebrief = null) {
+  const source = thread || latestDebrief;
+  const metrics = debriefMetrics(source);
+  const starters = [];
+  const add = (q) => {
+    if (q && !starters.includes(q) && starters.length < 3) starters.push(q);
+  };
+
+  if (thread) {
+    add('Why this grade?');
+    const topLeak = metrics?.leaksAlerts?.[0]?.kind;
+    if (topLeak && LEAK_STARTERS[topLeak]) add(LEAK_STARTERS[topLeak]);
+    add('Show me the trades behind the main mistake');
+    add('How do I enforce this rule next session?');
+    return starters;
+  }
+
+  const topLeak = metrics?.leaksAlerts?.[0]?.kind;
+  if (topLeak && LEAK_STARTERS[topLeak]) add(LEAK_STARTERS[topLeak]);
+
+  const worstSym = (metrics?.bySymbol || [])
+    .filter((s) => Number(s.pnl) < 0)
+    .sort((a, b) => Number(a.pnl) - Number(b.pnl))[0];
+  if (worstSym?.name) {
+    add(`Why did ${worstSym.name} cost me ${formatSignedUsd(worstSym.pnl)}?`);
+  }
+
+  add('What is my highest-cost execution leak?');
+  add('How was my week vs my 30-day baseline?');
+  add('What rule should I enforce next session?');
+  return starters;
+}
+
+/** Parse plain-text advisor output into safe paragraph and bullet-list blocks (no raw HTML). */
+export function parseAdvisorBlocks(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  const blocks = [];
+  let para = [];
+  let list = [];
+
+  const flushPara = () => {
+    if (!para.length) return;
+    blocks.push({ type: 'p', text: para.join('\n') });
+    para = [];
+  };
+  const flushList = () => {
+    if (!list.length) return;
+    blocks.push({ type: 'ul', items: list });
+    list = [];
+  };
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      flushPara();
+      flushList();
+      continue;
+    }
+    const bullet = trimmed.match(/^(?:[-•*])\s+(.+)$/);
+    if (bullet) {
+      flushPara();
+      list.push(bullet[1]);
+    } else {
+      flushList();
+      para.push(trimmed);
+    }
+  }
+  flushPara();
+  flushList();
+  return blocks;
+}
+
+/** Clean plain-text report for 1-click Copy on a debrief card. */
+export function formatDebriefCopyText(debrief) {
+  const c = debrief?.content || {};
+  const m = debriefMetrics(debrief);
+  const lines = [
+    `FinHubKH AI Advisor — ${periodLabel(debrief)}${debrief?.grade ? ` (Grade ${debrief.grade})` : ''}`,
+  ];
+  if (m?.hasOverview) {
+    const pf = m.profitFactor == null ? '—' : m.profitFactor.toFixed(2);
+    lines.push(`Stats: ${formatSignedUsd(m.netPnl)} | ${m.trades} trades (${m.wins}W/${m.losses}L, ${m.winRate.toFixed(1)}% WR) | PF ${pf}`);
+  }
+  if (m?.leaksAlerts?.length) {
+    lines.push(`Flags: ${m.leaksAlerts.map((a) => a.label).join(' · ')}`);
+  }
+  if (c.headline) lines.push('', c.headline);
+  if (c.explanation) lines.push(c.explanation);
+  if (c.main_mistake) lines.push('', `Main mistake: ${c.main_mistake}`);
+  if (c.focus_next) lines.push(`Focus next: ${c.focus_next}`);
+  return lines.join('\n');
 }

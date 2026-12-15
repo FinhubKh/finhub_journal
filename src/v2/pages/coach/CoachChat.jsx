@@ -1,19 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCoachThread, sendCoachMessage } from '../../../api/coach';
-import { chatErrorMessage, COACH_MAX_CHARS, periodLabel } from '../../../lib/coachView';
+import { buildChatStarters, chatErrorMessage, COACH_MAX_CHARS, parseAdvisorBlocks, periodLabel } from '../../../lib/coachView';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import Textarea from '../../ui/Textarea';
 
-const THREAD_STARTERS = ['Why this grade?', 'Show me the trades behind the mistake', 'How do I fix this tomorrow?'];
-const GENERAL_STARTERS = ['How was my week?', "What's my biggest leak?", 'What should I focus on tomorrow?'];
+function MessageBubble({ message }) {
+  if (message.role === 'user') {
+    return <p className="co-bubble" data-role="user">{message.content}</p>;
+  }
+  const blocks = parseAdvisorBlocks(message.content);
+  return (
+    <div className="co-bubble" data-role="assistant">
+      {blocks.length ? blocks.map((b, i) => (
+        b.type === 'ul'
+          ? <ul key={i} className="co-bubble__list">{b.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
+          : <p key={i} className="co-bubble__p">{b.text}</p>
+      )) : <p className="co-bubble__p">{message.content}</p>}
+    </div>
+  );
+}
 
 /**
  * autoFocus: move focus here (set when a thread is opened from "Ask about this"); onFocused clears it.
  * `wide` is the side-by-side layout: focus goes to the message box there. On a phone it goes to the
  * conversation instead, so the on-screen keyboard does not cover the thread that was just opened.
  */
-export default function CoachChat({ accountId, thread, onThreadChange, autoFocus = false, onFocused, wide = false }) {
+export default function CoachChat({ accountId, thread, latestDebrief = null, onThreadChange, autoFocus = false, onFocused, wide = false }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [busyKey, setBusyKey] = useState(null); // the thread waiting for a reply; sending stays locked everywhere meanwhile
@@ -80,7 +93,7 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
     }
   }
 
-  const starters = thread ? THREAD_STARTERS : GENERAL_STARTERS;
+  const starters = useMemo(() => buildChatStarters(thread, latestDebrief), [thread, latestDebrief]);
   return (
     <GlassCard
       className="co-chatcard"
@@ -96,12 +109,12 @@ export default function CoachChat({ accountId, thread, onThreadChange, autoFocus
         tabIndex={-1}
       >
         {!loading && !messages.length && !typing ? (
-          <p className="co-hint">Ask anything about your trading. Your AI Advisor reads your trades, notes and debriefs.</p>
+          <p className="co-hint">Ask anything about your trading. Your AI Advisor reads your trades, behavioral leaks, notes, and debriefs.</p>
         ) : null}
         {messages.map((m) => (
-          <p key={m.id} className="co-bubble" data-role={m.role}>{m.content}</p>
+          <MessageBubble key={m.id} message={m} />
         ))}
-        {typing ? <p className="co-bubble co-typing" data-role="assistant">AI Advisor is typing…</p> : null}
+        {typing ? <p className="co-bubble co-typing" data-role="assistant">AI Advisor is analyzing…</p> : null}
       </div>
 
       <div className="co-starters">

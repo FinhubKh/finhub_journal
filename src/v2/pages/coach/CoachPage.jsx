@@ -35,6 +35,7 @@ export default function CoachPage() {
   const [kind, setKind] = useState('daily');
   const [tab, setTab] = useState('debriefs');
   const [thread, setThread] = useState(null);
+  const [latestDebrief, setLatestDebrief] = useState(null);
   const [focusChat, setFocusChat] = useState(false);
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
@@ -117,13 +118,15 @@ export default function CoachPage() {
   const feed = (
     <>
       {kind === 'daily' ? <AnalyzeDayBar key={accountId} accountId={accountId} onAsk={askAbout} onAnalyzed={analyzed} /> : null}
-      <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} timeZone={zone} />
+      <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} onLatest={setLatestDebrief} timeZone={zone} />
     </>
   );
+  const activeLatest = latestDebrief && latestDebrief.account_id === accountId ? latestDebrief : null;
   const chat = (
     <CoachChat
       accountId={accountId}
       thread={activeThread}
+      latestDebrief={activeLatest}
       onThreadChange={setThread}
       autoFocus={focusChat}
       onFocused={chatFocused}

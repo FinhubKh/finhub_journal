@@ -83,7 +83,8 @@ describe('buildDebriefPrompt', () => {
       kind: 'daily', language: 'km', periodStart: '2026-12-10', periodEnd: '2026-12-10',
       stats, baseline: buildPerformanceSummary([]), grade, trades, previousFocus: null, notes: [],
     });
-    expect(p.system).toContain('older brother');
+    expect(p.system).toContain('AI Advisor');
+    expect(p.system).toContain('performance and risk analyst');
     expect(p.system).toContain('"followed_last_focus"');
     expect(p.system).toContain('Khmer');
     expect(p.system).not.toContain('"patterns"');
@@ -175,8 +176,8 @@ describe('buildChatPrompt', () => {
       question: 'why C?',
     });
     expect(p.system).toContain('never by ref');
-    expect(p.user).toContain('Trader: hi\nCoach: yo');
-    expect(p.user.trim().endsWith('Trader: why C?\nCoach:')).toBe(true);
+    expect(p.user).toContain('Trader: hi\nAdvisor: yo');
+    expect(p.user.trim().endsWith('Trader: why C?\nAdvisor:')).toBe(true);
     const data = dataOf(p.user);
     expect(data.debriefs[0].content).not.toHaveProperty('trade_ids');
     expect(data.trades[0]).not.toHaveProperty('ref');
