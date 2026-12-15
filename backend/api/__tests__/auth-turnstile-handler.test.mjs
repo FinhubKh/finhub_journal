@@ -11,7 +11,7 @@ const ENV = {
   VITE_SUPABASE_URL: 'https://example.supabase.co',
   VITE_SUPABASE_ANON_KEY: 'anon-key',
   TURNSTILE_SECRET: 'test-secret',
-  TURNSTILE_HOSTNAMES: 'localhost,journal.finhubkh.com',
+  TURNSTILE_HOSTNAMES: 'localhost,desk.finhubkh.com',
 };
 
 const allowRate = () => ({ ok: true });

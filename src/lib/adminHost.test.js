@@ -14,9 +14,9 @@ import {
 describe('adminHost', () => {
   it('knows production hosts', () => {
     expect(ADMIN_HOST).toBe('admin.finhubkh.com');
-    expect(JOURNAL_HOST).toBe('journal.finhubkh.com');
+    expect(JOURNAL_HOST).toBe('desk.finhubkh.com');
     expect(ADMIN_ORIGIN).toBe('https://admin.finhubkh.com');
-    expect(JOURNAL_ORIGIN).toBe('https://journal.finhubkh.com');
+    expect(JOURNAL_ORIGIN).toBe('https://desk.finhubkh.com');
   });
 
   it('detects admin vs journal vs local hosts', () => {

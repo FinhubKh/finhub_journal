@@ -3,6 +3,7 @@
  */
 
 const ALLOWED_ORIGINS = new Set([
+  'https://desk.finhubkh.com',
   'https://journal.finhubkh.com',
   'https://admin.finhubkh.com',
   'https://finhubjournal.vercel.app',

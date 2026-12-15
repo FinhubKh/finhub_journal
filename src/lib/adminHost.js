@@ -1,10 +1,10 @@
 /**
- * Host split: trader UI on journal.finhubkh.com, admin console on admin.finhubkh.com.
+ * Host split: trader UI on desk.finhubkh.com, admin console on admin.finhubkh.com.
  * Same Vercel deploy; routing/guards branch on hostname.
  */
 
 export const ADMIN_HOST = 'admin.finhubkh.com';
-export const JOURNAL_HOST = 'journal.finhubkh.com';
+export const JOURNAL_HOST = 'desk.finhubkh.com';
 export const ADMIN_ORIGIN = `https://${ADMIN_HOST}`;
 export const JOURNAL_ORIGIN = `https://${JOURNAL_HOST}`;
 

@@ -3,7 +3,7 @@
 Trading journal for MT4/MT5 traders. React 19 + Vite frontend, Supabase for auth and data, Vercel serverless functions for the API.
 
 ## Hosts
-- **Journal (traders):** `https://journal.finhubkh.com`
+- **Finhub Desk (traders):** `https://desk.finhubkh.com` (old `journal.finhubkh.com` stays allowed and should redirect here)
 - **Admin console:** `https://admin.finhubkh.com` (same Vercel project + build; host-based routing)
 
 ### Attach `admin.finhubkh.com` (one-time)

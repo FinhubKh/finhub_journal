@@ -58,7 +58,7 @@ sudo systemctl reload caddy
 PORT=8787
 HOST=127.0.0.1
 ALLTICK_TOKEN=            # filled in once we have it
-ALLOWED_ORIGINS=https://journal.finhubkh.com
+ALLOWED_ORIGINS=https://desk.finhubkh.com,https://journal.finhubkh.com
 ```
 ```bash
 sudo install -m 600 -o root -g root /dev/null /etc/chart-relay.env   # then edit it

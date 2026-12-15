@@ -1,6 +1,7 @@
 /** Shared CORS for Edge Functions — mirror Vercel api/_cors.js allowlist (no *). */
 
 const ALLOWED_ORIGINS = new Set([
+  'https://desk.finhubkh.com',
   'https://journal.finhubkh.com',
   'https://finhubjournal.vercel.app',
   'http://localhost:5173',
