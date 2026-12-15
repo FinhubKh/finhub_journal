@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getPreSessionBrief } from '../../../api/coach';
-import { formatSignedUsd } from '../../../lib/coachView';
+import { formatSignedUsd, periodLabel } from '../../../lib/coachView';
 import Badge from '../../ui/Badge';
 import GlassCard from '../../ui/GlassCard';
 
@@ -35,7 +35,12 @@ export default function PreSessionCard({ accountId }) {
     >
       {brief.active_focus ? (
         <div className="co-focus">
-          <p className="co-sec__title">Active session rule</p>
+          <p className="co-sec__title">
+            Active session rule
+            {brief.active_focus_from
+              ? ` · from ${periodLabel({ kind: 'daily', period_start: brief.active_focus_from, period_end: brief.active_focus_from })}`
+              : ''}
+          </p>
           <p>{brief.active_focus}</p>
         </div>
       ) : null}

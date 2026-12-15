@@ -13,6 +13,9 @@ function round(n, digits = 2) {
   return Math.round(x * p) / p;
 }
 
+export const CLUSTER_OPEN_GAP_MS = 60_000;
+export const CLUSTER_CLOSE_GAP_MS = 5_000;
+
 /**
  * Sort key that puts trades in the order they happened: close time, else open time, else date.
  * Rows without time columns (the advisor's) fall back to the date, as before. A date-only key
@@ -20,6 +23,132 @@ function round(n, digits = 2) {
  */
 export function tradeTimeKey(t) {
   return String(t.close_time || t.open_time || t.date || '');
+}
+
+function parseMs(value) {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function normSymbol(s) {
+  return String(s || '').trim().toUpperCase();
+}
+
+function normDir(d) {
+  const v = String(d || '').trim().toLowerCase();
+  if (v === 'long' || v === 'buy') return 'buy';
+  if (v === 'short' || v === 'sell') return 'sell';
+  return v;
+}
+
+/**
+ * Group simultaneous / layered MT5 split tickets into logical trade positions (ideas).
+ * Two trades merge only when they share symbol + direction AND either:
+ *   - opened within CLUSTER_OPEN_GAP_MS (60s) of the previous leg in the cluster, OR
+ *   - overlapped while open and closed together within CLUSTER_CLOSE_GAP_MS (5s).
+ * Single-ticket trades or trades lacking timestamps/symbol/direction stay 1-to-1.
+ */
+export function clusterPositions(trades) {
+  const list = Array.isArray(trades) ? trades : [];
+  if (!list.length) return [];
+
+  const sorted = [...list].sort((a, b) => {
+    const ka = String(a.open_time || a.close_time || a.date || '');
+    const kb = String(b.open_time || b.close_time || b.date || '');
+    if (ka !== kb) return ka.localeCompare(kb);
+    const ca = String(a.close_time || '');
+    const cb = String(b.close_time || '');
+    if (ca !== cb) return ca.localeCompare(cb);
+    const sa = normSymbol(a.symbol);
+    const sb = normSymbol(b.symbol);
+    if (sa !== sb) return sa.localeCompare(sb);
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+
+  const clusters = [];
+  for (const t of sorted) {
+    const sym = normSymbol(t.symbol);
+    const dir = normDir(t.direction);
+    const openMs = parseMs(t.open_time);
+    const closeMs = parseMs(t.close_time);
+
+    let target = null;
+    if (sym && dir && (openMs != null || closeMs != null)) {
+      for (let i = clusters.length - 1; i >= 0; i -= 1) {
+        const c = clusters[i];
+        if (c._sym !== sym || c._dir !== dir) continue;
+        // Stop scanning very old clusters (more than 24h earlier)
+        if (openMs != null && c._lastOpenMs != null && openMs - c._lastOpenMs > 86_400_000) break;
+
+        const sameEntryBurst = openMs != null && c._lastOpenMs != null
+          && openMs - c._lastOpenMs >= 0 && openMs - c._lastOpenMs <= CLUSTER_OPEN_GAP_MS;
+        const overlapping = openMs != null && c._maxCloseMs != null && openMs <= c._maxCloseMs;
+        const sameCloseExit = overlapping && closeMs != null && c._maxCloseMs != null
+          && Math.abs(closeMs - c._maxCloseMs) <= CLUSTER_CLOSE_GAP_MS;
+
+        // Avoid merging an entry burst that exited at a totally different time with opposite outcome
+        if (sameCloseExit || (sameEntryBurst && (closeMs == null || c._maxCloseMs == null || Math.abs(closeMs - c._maxCloseMs) <= CLUSTER_CLOSE_GAP_MS || overlapping))) {
+          if (sameEntryBurst && !sameCloseExit && closeMs != null && c._maxCloseMs != null && Math.abs(closeMs - c._maxCloseMs) > CLUSTER_CLOSE_GAP_MS) {
+            // Different exit times (>5s apart): only merge if both closed with the same sign/result
+            const sameSign = (Number(t.pnl_usd) || 0) * c.pnl_usd >= 0;
+            if (!sameSign) continue;
+          }
+          target = c;
+          break;
+        }
+      }
+    }
+
+    const pnl = Number(t.pnl_usd) || 0;
+    const lot = Number(t.lot_size) || 0;
+    if (!target) {
+      clusters.push({
+        id: t.id || null,
+        ids: t.id ? [t.id] : [],
+        date: t.date || null,
+        symbol: t.symbol || null,
+        direction: t.direction || null,
+        session: t.session || null,
+        model: t.model || null,
+        open_time: t.open_time || null,
+        close_time: t.close_time || null,
+        pnl_usd: pnl,
+        r_value: Number(t.r_value) || 0,
+        lot_size: lot,
+        tickets: 1,
+        result: t.result || (pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'be'),
+        _sym: sym,
+        _dir: dir,
+        _firstOpenMs: openMs,
+        _lastOpenMs: openMs,
+        _maxCloseMs: closeMs,
+      });
+    } else {
+      if (t.id) target.ids.push(t.id);
+      target.tickets += 1;
+      target.pnl_usd += pnl;
+      target.r_value += Number(t.r_value) || 0;
+      target.lot_size += lot;
+      if (openMs != null && (target._lastOpenMs == null || openMs > target._lastOpenMs)) {
+        target._lastOpenMs = openMs;
+      }
+      if (closeMs != null && (target._maxCloseMs == null || closeMs > target._maxCloseMs)) {
+        target._maxCloseMs = closeMs;
+        target.close_time = t.close_time;
+      }
+      target.result = target.pnl_usd > 0 ? 'win' : target.pnl_usd < 0 ? 'loss' : 'be';
+    }
+  }
+
+  return clusters
+    .map(({ _sym, _dir, _firstOpenMs, _lastOpenMs, _maxCloseMs, ...rest }) => ({
+      ...rest,
+      pnl_usd: round(rest.pnl_usd),
+      r_value: round(rest.r_value),
+      lot_size: round(rest.lot_size, 3),
+    }))
+    .sort((a, b) => tradeTimeKey(a).localeCompare(tradeTimeKey(b)));
 }
 
 function mean(arr) {
@@ -121,9 +250,9 @@ function groupBy(trades, keyFn) {
     .slice(0, MAX_GROUP_KEYS);
 }
 
-/** Compute win/loss streaks: best and worst ever seen, plus current trailing streak. */
+/** Compute win/loss streaks on logical clustered positions so split MT5 tickets don't inflate streaks. */
 export function calcStreaks(trades) {
-  const sorted = [...trades].sort((a, b) => tradeTimeKey(a).localeCompare(tradeTimeKey(b)));
+  const sorted = clusterPositions(trades);
   let bestWin = 0;
   let worstLoss = 0;
   let curWin = 0;
@@ -177,6 +306,7 @@ export function buildAdvisorBrief(summary) {
     range: { from: s.from_date, to: s.to_date },
     overview: {
       trades: s.trade_count,
+      positions: s.position_count ?? s.trade_count,
       wins: s.wins,
       losses: s.losses,
       breakeven: s.breakeven,
@@ -252,12 +382,15 @@ export function buildPerformanceSummary(trades, meta = {}) {
       model: t.model || null,
     }));
 
+  const positions = clusterPositions(list);
+
   return {
     account_id: meta.account_id || null,
     account_name: meta.account_name || null,
     from_date: meta.from_date || null,
     to_date: meta.to_date || null,
     trade_count: total,
+    position_count: positions.length,
     wins: wins.length,
     losses: losses.length,
     breakeven: total - wins.length - losses.length,

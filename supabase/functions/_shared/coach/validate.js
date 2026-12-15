@@ -28,9 +28,9 @@ export function parseJsonReply(text) {
 
 /**
  * `trades` (the prompt's trade rows) and `symbols` (every other symbol the prompt showed) turn on the invented-trade check
- * (factcheck.js); without `trades` it is skipped.
+ * (factcheck.js); without `trades` it is skipped. `grade` activates anti-contradiction checks against passed criteria.
  */
-export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = null, symbols = [] }) {
+export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = null, symbols = [], grade = null }) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     return { ok: false, errors: ['reply is not a JSON object'] };
   }
@@ -93,8 +93,46 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = 
   if (trades) {
     const texts = [value.headline, value.explanation, ...value.went_well, value.main_mistake, value.focus_next,
       ...(value.patterns || []), value.week_vs_baseline];
-    const invented = factCheck(texts, trades, { symbols, refs: Object.keys(refMap || {}) });
+    const invented = factCheck(texts, trades, { symbols, refs: Object.keys(refMap || {}), grade });
     if (invented.length) return { ok: false, errors: invented };
   }
+  return { ok: true, value };
+}
+
+export function validatePlaybookMemo(obj, { symbols = [] } = {}) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    return { ok: false, errors: ['reply is not a JSON object'] };
+  }
+  const errors = [];
+  const str = (key) => {
+    const v = obj[key];
+    if (typeof v !== 'string' || !v.trim()) errors.push(`${key} must be a non-empty string`);
+  };
+  str('headline');
+  str('executive_summary');
+  str('top_priority_rule');
+  str('prop_verdict');
+  if (errors.length) return { ok: false, errors };
+
+  const cleanList = (arr) => (Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 4) : []);
+  const value = {
+    headline: clip(obj.headline.trim(), 120),
+    executive_summary: obj.executive_summary.trim(),
+    trade_more: cleanList(obj.trade_more),
+    stop_doing: cleanList(obj.stop_doing),
+    top_priority_rule: obj.top_priority_rule.trim(),
+    prop_verdict: obj.prop_verdict.trim(),
+  };
+
+  const texts = [
+    value.headline,
+    value.executive_summary,
+    ...value.trade_more,
+    ...value.stop_doing,
+    value.top_priority_rule,
+    value.prop_verdict,
+  ];
+  const problems = factCheck(texts, [], { symbols });
+  if (problems.length) return { ok: false, errors: problems };
   return { ok: true, value };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPerformanceSummary, calcMaxDrawdown, calcStreaks, tradeTimeKey } from './stats.js';
+import { buildPerformanceSummary, calcMaxDrawdown, calcStreaks, clusterPositions, tradeTimeKey } from './stats.js';
 
 describe('tradeTimeKey', () => {
   it('prefers close time, then open time, then date, then empty', () => {
@@ -40,5 +40,26 @@ describe('time ordering inside one day', () => {
     const newestFirst = [...ordered].reverse();
     expect(summary(newestFirst)).toEqual(summary(ordered));
     expect(summary(shuffled)).toEqual(summary(ordered));
+  });
+});
+
+describe('clusterPositions & layered MT5 orders', () => {
+  it('groups simultaneous split tickets into one logical position so streaks are not inflated', () => {
+    const layeredDay = [
+      // 4 layered XAUUSD buys opened within 11s and stopped out at the exact same second
+      { id: '1', date: '2026-12-14', symbol: 'XAUUSD', direction: 'buy', open_time: '2026-12-14T06:58:48Z', close_time: '2026-12-14T07:25:26Z', result: 'loss', pnl_usd: -2.64, lot_size: 0.02 },
+      { id: '2', date: '2026-12-14', symbol: 'XAUUSD', direction: 'buy', open_time: '2026-12-14T06:58:50Z', close_time: '2026-12-14T07:25:26Z', result: 'loss', pnl_usd: -2.60, lot_size: 0.02 },
+      { id: '3', date: '2026-12-14', symbol: 'XAUUSD', direction: 'buy', open_time: '2026-12-14T06:58:59Z', close_time: '2026-12-14T07:25:26Z', result: 'loss', pnl_usd: -2.60, lot_size: 0.02 },
+      { id: '4', date: '2026-12-14', symbol: 'XAUUSD', direction: 'buy', open_time: '2026-12-14T06:58:59Z', close_time: '2026-12-14T07:25:26Z', result: 'loss', pnl_usd: -2.60, lot_size: 0.02 },
+      // Separate later winning sell batch
+      { id: '5', date: '2026-12-14', symbol: 'XAUUSD', direction: 'sell', open_time: '2026-12-14T07:41:51Z', close_time: '2026-12-14T10:40:03Z', result: 'win', pnl_usd: 57.12, lot_size: 0.02 },
+      { id: '6', date: '2026-12-14', symbol: 'XAUUSD', direction: 'sell', open_time: '2026-12-14T07:41:51Z', close_time: '2026-12-14T10:40:03Z', result: 'win', pnl_usd: 57.12, lot_size: 0.02 },
+    ];
+    const positions = clusterPositions(layeredDay);
+    expect(positions).toHaveLength(2);
+    expect(positions[0]).toMatchObject({ tickets: 4, result: 'loss', pnl_usd: -10.44, lot_size: 0.08 });
+    expect(positions[1]).toMatchObject({ tickets: 2, result: 'win', pnl_usd: 114.24, lot_size: 0.04 });
+    expect(calcStreaks(layeredDay).worst_loss_streak).toBe(1);
+    expect(buildPerformanceSummary(layeredDay).position_count).toBe(2);
   });
 });

@@ -95,4 +95,20 @@ describe('buildPreSessionBrief', () => {
       blackout_window: '20:15–20:45',
     });
   });
+
+  it('excludes today trades from historical weekday edge and clusters layered split tickets for tilt caution', () => {
+    // 2026-12-15 is Tuesday. Prior Tuesday (Dec 8) was +$200. Today (Dec 15) has 3 layered split tickets of ONE stopped-out idea.
+    const trades = [
+      t(1, { date: '2026-12-08', result: 'win', pnl_usd: 200, open_time: '2026-12-08T10:00:00Z', close_time: '2026-12-08T10:20:00Z' }),
+      t(2, { date: '2026-12-15', symbol: 'XAUUSD', direction: 'sell', result: 'loss', pnl_usd: -5, open_time: '2026-12-15T14:50:59Z', close_time: '2026-12-15T15:50:42Z' }),
+      t(3, { date: '2026-12-15', symbol: 'XAUUSD', direction: 'sell', result: 'loss', pnl_usd: -5, open_time: '2026-12-15T14:50:59Z', close_time: '2026-12-15T15:50:42Z' }),
+      t(4, { date: '2026-12-15', symbol: 'XAUUSD', direction: 'sell', result: 'loss', pnl_usd: -5, open_time: '2026-12-15T14:51:00Z', close_time: '2026-12-15T15:50:42Z' }),
+    ];
+    const brief = buildPreSessionBrief({ trades, todayIso: '2026-12-15', timeZone: 'Asia/Phnom_Penh' });
+    // Historical Tue edge only counts Dec 8 (+$200), not today's live -$15
+    expect(brief.weekday_edge).toMatchObject({ weekday: 'Tue', trades: 1, pnl: 200 });
+    // 3 split tickets opened within 1s and closed together = 1 losing position (NOT a 3L tilt streak!)
+    expect(brief.current_streak).toEqual({ type: 'loss', count: 1 });
+    expect(brief.tilt_caution).toBe(false);
+  });
 });

@@ -15,15 +15,24 @@
 import { requireUser, serviceClient } from '../_shared/auth.ts';
 import { corsHeadersFor, jsonResponse } from '../_shared/cors.ts';
 import { addDaysIso, focusCutoff, localToday } from '../_shared/coach/dates.js';
+import { createCoachLlm, DEFAULT_COACH_GEMINI_MODELS } from '../_shared/coach/llm.js';
 import { handleCoachRequest } from '../_shared/coach/routes.js';
-import { FAST_MODEL, keyRotator, parseApiKeys, sealionChat } from '../_shared/coach/sealion.js';
+import { FAST_MODEL, keyRotator, parseApiKeys } from '../_shared/coach/sealion.js';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const EMBED_SECRET = Deno.env.get('EMBED_FUNCTION_SECRET') ?? '';
+const GEMINI_API_KEY = (Deno.env.get('GEMINI_API_KEY') ?? '').trim();
+const COACH_GEMINI_MODEL = (Deno.env.get('COACH_GEMINI_MODEL') ?? '').trim();
+const GEMINI_MODELS = COACH_GEMINI_MODEL
+  ? [COACH_GEMINI_MODEL, ...DEFAULT_COACH_GEMINI_MODELS]
+  : [...DEFAULT_COACH_GEMINI_MODELS];
 const nextSealionKey = keyRotator(parseApiKeys(Deno.env.get('SEALION_API_KEYS'), Deno.env.get('SEALION_API_KEY')));
-const MODEL = Deno.env.get('SEALION_MODEL') || FAST_MODEL;
+const SEALION_MODEL = Deno.env.get('SEALION_MODEL') || FAST_MODEL;
+const MODEL = GEMINI_API_KEY ? GEMINI_MODELS[0] : SEALION_MODEL;
 const TRADE_COLUMNS = 'id,date,result,r_value,pnl_usd,lot_size,notes,model,session,symbol,direction,open_time,close_time';
 const DEBRIEF_COLUMNS = 'id,user_id,account_id,kind,period_start,period_end,status,grade,content,stats_snapshot,attempts,regenerations,seen_at,error,created_at,updated_at';
+const TRADE_PAGE_SIZE = 1000;
+const TRADE_MAX_ROWS = 10000;
 
 const db = serviceClient();
 
@@ -33,18 +42,23 @@ function must(res: { data: any; error: { message: string } | null }): any {
 }
 
 /**
- * The trader's trades in [from, to], oldest first (date, then close time with unknown times first), at most
- * the newest 1,000 (the PostgREST row cap). Loading newest first is what keeps the newest when a period holds
- * more than that; the rows are then put back in time order. Callers don't depend on the order anyway (stats
- * and prompts sort by tradeTimeKey), but they get the order they always had.
+ * The trader's trades in [from, to], oldest first, paginated in 1,000-row chunks (up to 10,000 rows)
+ * so active multi-order accounts never silently truncate at PostgREST's 1,000-row cap.
  */
 async function loadTrades(userId: string, accountId: string, from: string, to: string): Promise<any[]> {
-  const newestFirst = must(
-    await db.from('trades').select(TRADE_COLUMNS).eq('user_id', userId).eq('account_id', accountId)
-      .gte('date', from).lte('date', to)
-      .order('date', { ascending: false }).order('close_time', { ascending: false, nullsFirst: false })
-      .limit(1000),
-  ) ?? [];
+  const newestFirst: any[] = [];
+  for (let offset = 0; offset < TRADE_MAX_ROWS; offset += TRADE_PAGE_SIZE) {
+    const page = must(
+      await db.from('trades').select(TRADE_COLUMNS).eq('user_id', userId).eq('account_id', accountId)
+        .gte('date', from).lte('date', to)
+        .order('date', { ascending: false })
+        .order('close_time', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false })
+        .range(offset, offset + TRADE_PAGE_SIZE - 1),
+    ) ?? [];
+    newestFirst.push(...page);
+    if (page.length < TRADE_PAGE_SIZE) break;
+  }
   return [...newestFirst].reverse();
 }
 
@@ -120,7 +134,12 @@ async function searchNotes(
   return data ?? [];
 }
 
-const llm = (opts: any) => sealionChat({ apiKey: nextSealionKey(), model: MODEL, ...opts });
+const llm = createCoachLlm({
+  geminiApiKey: GEMINI_API_KEY,
+  geminiModels: GEMINI_MODELS,
+  nextSealionKey,
+  sealionModel: SEALION_MODEL,
+});
 
 async function listThread(userId: string, accountId: string, debriefId: string | null, limit: number) {
   let q: any = db.from('ai_chat_messages').select('id,role,content,created_at')

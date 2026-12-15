@@ -11,7 +11,7 @@ import {
   OVERTRADING_THRESHOLD,
   REVENGE_WINDOW_MINUTES,
 } from './leaks.js';
-import { buildPerformanceSummary, tradeTimeKey } from './stats.js';
+import { buildPerformanceSummary, clusterPositions, tradeTimeKey } from './stats.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const EDGE_MIN_TRADES = 3;
@@ -158,6 +158,8 @@ function buildMonthlySeries(trades) {
 
 function buildWhatIfScenarios(sortedTrades, economicEvents, edgeMatrix) {
   const actual = summarizeSet(sortedTrades);
+  const positions = clusterPositions(sortedTrades);
+  const isLayered = positions.length < sortedTrades.length;
   const scenarios = [];
 
   const pushScenario = (id, title, subtitle, keptTrades) => {
@@ -178,40 +180,51 @@ function buildWhatIfScenarios(sortedTrades, economicEvents, edgeMatrix) {
     });
   };
 
-  // 1) Cap at 3 trades per day
+  // Expand kept clusters back to their underlying trades so win rates & trade counts stay 100% apples-to-apples.
+  const tradesForClusters = (keptClusters) => {
+    const hasIds = sortedTrades.every((t) => Boolean(t.id));
+    if (!hasIds) return keptClusters;
+    const keepIds = new Set();
+    for (const c of keptClusters) {
+      for (const id of (c.ids || [])) keepIds.add(id);
+    }
+    return sortedTrades.filter((t) => keepIds.has(t.id));
+  };
+
+  // 1) Cap at 3 setups/trades per day (evaluated on clustered positions so layered entries aren't split mid-setup)
   const dayCounts = new Map();
-  const capped = sortedTrades.filter((t) => {
-    const day = String(t.date || '').slice(0, 10);
+  const cappedClusters = positions.filter((p) => {
+    const day = String(p.date || '').slice(0, 10);
     const seen = dayCounts.get(day) || 0;
     dayCounts.set(day, seen + 1);
     return seen < OVERTRADING_THRESHOLD;
   });
   pushScenario(
     'cap_3_per_day',
-    `Cap at ${OVERTRADING_THRESHOLD} trades / day`,
-    'Keep only your first 3 chronological trades each session.',
-    capped,
+    `Cap at ${OVERTRADING_THRESHOLD} ${isLayered ? 'setups' : 'trades'} / day`,
+    `Keep only your first ${OVERTRADING_THRESHOLD} chronological ${isLayered ? 'clustered setups' : 'trades'} each session.`,
+    tradesForClusters(cappedClusters),
   );
 
-  // 2) Skip revenge entries (<=10m after a loss)
-  const revengeSkip = [];
-  for (let i = 0; i < sortedTrades.length; i += 1) {
-    const curr = sortedTrades[i];
-    if (i > 0 && sortedTrades[i - 1].result === 'loss') {
-      const prevClose = parseMs(sortedTrades[i - 1].close_time);
+  // 2) Skip revenge entries (<=10m after a losing position closes)
+  const revengeSkipClusters = [];
+  for (let i = 0; i < positions.length; i += 1) {
+    const curr = positions[i];
+    if (i > 0 && positions[i - 1].result === 'loss') {
+      const prevClose = parseMs(positions[i - 1].close_time);
       const currOpen = parseMs(curr.open_time);
       if (prevClose != null && currOpen != null) {
         const gapMin = (currOpen - prevClose) / 60_000;
         if (gapMin >= 0 && gapMin <= REVENGE_WINDOW_MINUTES) continue;
       }
     }
-    revengeSkip.push(curr);
+    revengeSkipClusters.push(curr);
   }
   pushScenario(
     'skip_revenge',
     `Wait >${REVENGE_WINDOW_MINUTES}m after any loss`,
-    'Filter out rapid re-entries immediately after a losing trade.',
-    revengeSkip,
+    'Filter out rapid re-entries immediately after a losing position closes.',
+    tradesForClusters(revengeSkipClusters),
   );
 
   // 3) Skip ±15m high-impact news entries
@@ -346,6 +359,7 @@ export function buildPlaybookAudit(trades, economicEvents = [], meta = {}) {
     range: { key: meta.key || '90d', label: meta.label || 'Last 90 days', from: meta.from || null, to: meta.to || null },
     overview: {
       trades: summary.trade_count,
+      positions: summary.position_count ?? summary.trade_count,
       wins: summary.wins,
       losses: summary.losses,
       breakeven: summary.breakeven,
@@ -380,11 +394,15 @@ export function buildPlaybookAudit(trades, economicEvents = [], meta = {}) {
  */
 export function buildPreSessionBrief({ trades = [], economicEvents = [], latestDebrief = null, todayIso, timeZone = 'Asia/Phnom_Penh' }) {
   const list = Array.isArray(trades) ? trades : [];
-  const summary = buildPerformanceSummary(list);
-  const d = new Date(`${String(todayIso).slice(0, 10)}T12:00:00Z`);
+  const todayPrefix = String(todayIso).slice(0, 10);
+  // Historical weekday edge uses strictly prior days (< today) so live intraday trades don't mutate it.
+  const priorTrades = list.filter((t) => String(t.date || '').slice(0, 10) < todayPrefix);
+  const histSummary = buildPerformanceSummary(priorTrades);
+  const fullSummary = buildPerformanceSummary(list);
+  const d = new Date(`${todayPrefix}T12:00:00Z`);
   const weekday = Number.isNaN(d.getTime()) ? 'Today' : WEEKDAYS[d.getUTCDay()];
 
-  const weekdayRow = (summary.by_weekday || []).find((w) => w.name === weekday) || null;
+  const weekdayRow = (histSummary.by_weekday || []).find((w) => w.name === weekday) || null;
   let weekdayVerdict = 'neutral';
   if (weekdayRow && weekdayRow.trades >= 3) {
     if (weekdayRow.pnl > 0 && weekdayRow.win_rate >= 50) weekdayVerdict = 'strong';
@@ -393,12 +411,11 @@ export function buildPreSessionBrief({ trades = [], economicEvents = [], latestD
 
   // Relevant currencies from trader's top traded symbols (fallback USD so gold/indices traders always see major USD news)
   const relevantCcys = new Set();
-  for (const s of (summary.by_symbol || []).slice(0, 6)) {
+  for (const s of (fullSummary.by_symbol || []).slice(0, 6)) {
     for (const c of currenciesForSymbol(s.name)) relevantCcys.add(c);
   }
   if (relevantCcys.size === 0) relevantCcys.add('USD');
 
-  const todayPrefix = String(todayIso).slice(0, 10);
   const newsBlackouts = (Array.isArray(economicEvents) ? economicEvents : [])
     .filter((ev) => String(ev?.impact || '').toLowerCase() === 'high' && !ev.all_day)
     .map((ev) => {
@@ -438,7 +455,7 @@ export function buildPreSessionBrief({ trades = [], economicEvents = [], latestD
     .sort((a, b) => a._ms - b._ms)
     .map(({ _ms, ...rest }) => rest);
 
-  const curStreak = summary.streaks?.current_streak || { type: null, count: 0 };
+  const curStreak = fullSummary.streaks?.current_streak || { type: null, count: 0 };
   const tiltCaution = curStreak.type === 'loss' && curStreak.count >= 2;
 
   return {

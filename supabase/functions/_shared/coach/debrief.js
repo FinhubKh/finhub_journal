@@ -7,6 +7,7 @@ import { addDaysIso } from './dates.js';
 import { symbolWords } from './factcheck.js';
 import { computeGrade } from './grade.js';
 import { detectBehavioralLeaks } from './leaks.js';
+import { DAILY_DEBRIEF_SCHEMA, WEEKLY_DEBRIEF_SCHEMA } from './llm.js';
 import { buildDebriefPrompt, slimStats, tokenBudget } from './prompts.js';
 import { buildAdvisorBrief, buildPerformanceSummary } from './stats.js';
 import { parseJsonReply, validateDebrief } from './validate.js';
@@ -88,8 +89,9 @@ export async function generateDebrief(row, deps, now = new Date()) {
       leaks,
     });
     const maxTokens = tokenBudget(row.kind === 'weekly' ? 1400 : 900, deps.language);
+    const responseSchema = row.kind === 'weekly' ? WEEKLY_DEBRIEF_SCHEMA : DAILY_DEBRIEF_SCHEMA;
     const call = async (user) => {
-      const reply = await deps.llm({ system: prompt.system, user, temperature: 0.4, maxTokens });
+      const reply = await deps.llm({ system: prompt.system, user, temperature: 0.15, maxTokens, responseSchema });
       // A cut-off reply is broken JSON, so it goes through validation and the correction call as usual; this only leaves a trace.
       if (reply.finish_reason === 'length') {
         console.warn('coach: reply cut off', { kind: row.kind, debrief: row.id, completion_tokens: reply.usage?.completion_tokens });
@@ -100,10 +102,10 @@ export async function generateDebrief(row, deps, now = new Date()) {
       kind: row.kind,
       refMap: prompt.refMap,
       hasPreviousFocus: Boolean(previousFocus),
-      // Invented-trade check: the rows the model saw, plus every other symbol it was shown (stats, previous
-      // focus, notes; the row list is capped).
+      // Invented-trade & contradiction check: the rows the model saw, plus every other symbol and the grade criteria.
       trades: prompt.trades,
       symbols: [...(stats.by_symbol || []).map((s) => s.name), ...symbolWords(prompt.user)],
+      grade,
     };
 
     let reply = await call(prompt.user);
@@ -135,7 +137,7 @@ export async function generateDebrief(row, deps, now = new Date()) {
         leaks,
       },
       trade_count: trades.length,
-      model: deps.model,
+      model: reply.model || deps.model,
       prompt_tokens: usage.prompt_tokens,
       completion_tokens: usage.completion_tokens,
       error: null,

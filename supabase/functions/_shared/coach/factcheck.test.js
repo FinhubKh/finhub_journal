@@ -90,6 +90,34 @@ describe('factCheck', () => {
     expect(factCheck(['the 00:55 BTCUSD buy'], [])).toHaveLength(1);
     expect(factCheck([null, undefined, ''], ROWS)).toEqual([]);
   });
+
+  it('flags grade-criterion contradictions, casual slang, and exclamation marks', () => {
+    const passedGrade = {
+      grade: 'B',
+      criteria: [
+        { id: 'expectancy', passed: true, points: 2, max_points: 2 },
+        { id: 'streak', passed: false, points: 0, max_points: 1 },
+        { id: 'risk', passed: true, points: 1, max_points: 1 },
+      ],
+    };
+    const riskFlip = factCheck(
+      ['However, the four losses in a row and a largest loss of $4.42 pull the grade down.'],
+      ROWS,
+      { grade: passedGrade },
+    );
+    expect(riskFlip.some((e) => e.includes('risk criterion PASSED'))).toBe(true);
+
+    const doubleFlip = factCheck(
+      ['Your biggest loss ($188.24) was more than double your 30-day average loss.'],
+      ROWS,
+      { grade: passedGrade },
+    );
+    expect(doubleFlip.some((e) => e.includes('risk criterion PASSED'))).toBe(true);
+
+    const slang = factCheck(['A D grade is tough, bro!'], ROWS);
+    expect(slang.some((e) => e.includes('slang'))).toBe(true);
+    expect(slang.some((e) => e.includes('exclamation'))).toBe(true);
+  });
 });
 
 describe('symbolWords', () => {

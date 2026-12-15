@@ -2,7 +2,7 @@
  * Deterministic behavioral leak & high-impact news collision detectors for AI Advisor.
  * Pure functions — zero network/DB calls, fully unit-tested in Vitest.
  */
-import { tradeTimeKey } from './stats.js';
+import { clusterPositions, tradeTimeKey } from './stats.js';
 
 export const REVENGE_WINDOW_MINUTES = 10;
 export const OVERTRADING_THRESHOLD = 3;
@@ -271,8 +271,9 @@ export function detectBehavioralLeaks(trades, economicEvents = []) {
     return ka.localeCompare(kb);
   });
 
-  const { revenge_trades, lot_spikes } = detectRevengeAndLotSpikes(sorted);
-  const overtrading = detectOvertrading(sorted);
+  const positions = clusterPositions(sorted);
+  const { revenge_trades, lot_spikes } = detectRevengeAndLotSpikes(positions);
+  const overtrading = detectOvertrading(positions);
   const hold_time = detectHoldTimeAsymmetry(sorted);
   const news_collisions = detectNewsCollisions(sorted, economicEvents);
 

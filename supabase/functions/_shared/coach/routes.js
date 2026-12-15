@@ -6,9 +6,11 @@ import { secretMatches } from '../markets/secret.js';
 import { answerChat as defaultAnswerChat } from './chat.js';
 import { addDaysIso } from './dates.js';
 import { generateDebrief } from './debrief.js';
+import { symbolWords } from './factcheck.js';
+import { PLAYBOOK_MEMO_SCHEMA } from './llm.js';
 import { buildPlaybookAudit, buildPreSessionBrief, resolveAuditRange } from './playbook.js';
 import { buildPlaybookPrompt, tokenBudget } from './prompts.js';
-import { parseJsonReply } from './validate.js';
+import { parseJsonReply, validatePlaybookMemo } from './validate.js';
 
 export const THREAD_LIMIT = 50;
 const DEFAULT_SETTINGS = { language: 'en', timezone: 'Asia/Phnom_Penh' };
@@ -221,27 +223,25 @@ export async function handleCoachRequest(req, deps) {
 
     if (!trades.length) return { status: 400, body: { error: 'no_trades' } };
     const prompt = buildPlaybookPrompt({ audit, language: settings.language });
-    const reply = await pdeps.llm({
+    const memoMaxTokens = tokenBudget(1000, settings.language);
+    const memoSymbols = [...(audit.by_symbol || []).map((s) => s.name), ...symbolWords(prompt.user)];
+    const callMemo = (userText) => pdeps.llm({
       system: prompt.system,
-      user: prompt.user,
-      temperature: 0.35,
-      maxTokens: tokenBudget(1000, settings.language),
+      user: userText,
+      temperature: 0.15,
+      maxTokens: memoMaxTokens,
+      responseSchema: PLAYBOOK_MEMO_SCHEMA,
     });
+    let reply = await callMemo(prompt.user);
     if (reply.status !== 200) return { status: 503, body: { error: 'coach_offline' } };
-    const parsed = parseJsonReply(reply.content);
-    if (!parsed || typeof parsed !== 'object' || !parsed.executive_summary) {
-      return { status: 503, body: { error: 'coach_offline' } };
+    let check = validatePlaybookMemo(parseJsonReply(reply.content), { symbols: memoSymbols });
+    if (!check.ok) {
+      reply = await callMemo(`${prompt.user}\n\nYour previous reply was rejected:\n- ${check.errors.join('\n- ')}\nReturn the corrected JSON only.`);
+      if (reply.status !== 200) return { status: 503, body: { error: 'coach_offline' } };
+      check = validatePlaybookMemo(parseJsonReply(reply.content), { symbols: memoSymbols });
+      if (!check.ok) return { status: 503, body: { error: 'coach_offline' } };
     }
-    const cleanList = (arr) => (Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 4) : []);
-    const memo = {
-      headline: String(parsed.headline || '').trim(),
-      executive_summary: String(parsed.executive_summary || '').trim(),
-      trade_more: cleanList(parsed.trade_more),
-      stop_doing: cleanList(parsed.stop_doing),
-      top_priority_rule: String(parsed.top_priority_rule || '').trim(),
-      prop_verdict: String(parsed.prop_verdict || '').trim(),
-    };
-    return { status: 200, body: { audit, memo } };
+    return { status: 200, body: { audit, memo: check.value } };
   }
 
   return notFound;

@@ -17,17 +17,23 @@ const TIME_RULE = `- Trade open and close times are already the trader's local t
 - Name the part of the day from that local hour: 05:00-11:59 morning, 12:00-16:59 afternoon, 17:00-21:59 evening, 22:00-04:59 night. Session names (asian, london, new york) are market sessions, not the time of day.`;
 
 const DAILY_RULES = `Task: write the debrief for one trading day.
-- The grade is already decided (data.grade.letter, data.grade.reasons). Explain it in "explanation"; never change it.
+- The grade is already decided (data.grade.letter, data.grade.score, data.grade.passed_criteria, data.grade.failed_criteria). Explain it accurately in "explanation"; never change it.
+- Grade consistency: every item in data.grade.passed_criteria EARNED points (+1 or +2) and is a strength — NEVER claim a passed criterion pulled the grade down, failed, or exceeded its threshold. Only cite items in data.grade.failed_criteria as reasons points were lost.
+- Verify every arithmetic comparison directly against data.stats and data.baseline_30d before writing it (e.g., compare biggest loss against 2x baseline avg_loss accurately).
+- Multi-order / layered scaling: if data.stats.overview.positions is smaller than data.stats.overview.trades, the trader scales into setups with multiple split orders. Frame rules around setups, session filters, or risk limits — never tell a layered trader to take only 1-2 raw orders.
 - went_well: 1 to 3 items. If little went well, name the least-bad thing honestly.
-- main_mistake: exactly one, the costliest execution or risk behaviour of the day. If data.behavioral_leaks flags revenge entries, overtrading after trade #3, post-loss lot spikes, hold-time asymmetry, or high-impact news collisions, prioritize the costliest one with its exact numbers.
+- main_mistake: exactly one, the costliest execution or risk behaviour of the day. If data.behavioral_leaks flags revenge entries, overtrading after setup #3, post-loss lot spikes, hold-time asymmetry, or high-impact news collisions, prioritize the costliest one with its exact numbers.
 - followed_last_focus: judge data.previous_focus against today's trades. Use "n/a" only when previous_focus is null.
-- focus_next: one concrete, measurable rule for the next session (a time window, max trade count, max lot size, news filter, or setup filter), not a vague tip.
+- focus_next: one concrete, measurable rule for the next session (a time window, max setup count, max risk/lot size, news filter, or setup filter), not a vague tip.
 - Describe each trade you mention by its own open time, symbol and direction (buy or sell) from data.trades, copied exactly from that trade's row, never by ref, and never with a time, symbol or direction that is not in that trade's row. Put the refs (T1, T2, ...) of every trade you talk about only in trade_refs, never in the text.
 ${TIME_RULE}
 - headline: at most 140 characters.`;
 
 const WEEKLY_RULES = `Task: write the debrief for one trading week.
-- The grade is already decided (data.grade.letter, data.grade.reasons). Explain it in "explanation"; never change it.
+- The grade is already decided (data.grade.letter, data.grade.score, data.grade.passed_criteria, data.grade.failed_criteria). Explain it accurately in "explanation"; never change it.
+- Grade consistency: every item in data.grade.passed_criteria EARNED points (+1 or +2) and is a strength — NEVER claim a passed criterion pulled the grade down, failed, or exceeded its threshold. Only cite items in data.grade.failed_criteria as reasons points were lost.
+- Verify every arithmetic comparison directly against data.stats and data.baseline_30d before writing it.
+- Multi-order / layered scaling: if data.stats.overview.positions is smaller than data.stats.overview.trades, the trader scales into setups with multiple split orders. Frame rules around setups, session filters, or risk limits — never tell a layered trader to take only 1-2 raw orders.
 - went_well: 1 to 3 items.
 - main_mistake: exactly one, the costliest execution or risk behaviour of the week. Prioritize quantified leaks from data.behavioral_leaks when present.
 - patterns: 2 to 4 recurring behaviours across the week, each with numbers (include behavioral_leaks findings like overtrading fade, revenge trading, lot spikes, hold-time asymmetry, or news collisions when non-null).
@@ -163,9 +169,17 @@ export function buildDebriefPrompt({ kind, language, timeZone, periodStart, peri
     `Return ONLY valid JSON in exactly this shape, no markdown, no code fences:\n${weekly ? WEEKLY_SHAPE : DAILY_SHAPE}`,
     languageLine(language, true),
   ].join('\n\n');
+  const criteria = Array.isArray(grade?.criteria) ? grade.criteria : [];
   const input = {
     period: { kind, from: periodStart, to: periodEnd },
-    grade: { letter: grade.grade, reasons: grade.reasons },
+    grade: {
+      letter: grade.grade,
+      score: grade.score ?? null,
+      max_score: 4,
+      reasons: grade.reasons,
+      passed_criteria: criteria.filter((c) => c.passed).map((c) => c.summary),
+      failed_criteria: criteria.filter((c) => !c.passed).map((c) => c.summary),
+    },
     stats: slimStats(stats),
     baseline_30d: baseline && Number(baseline.trade_count) > 0 ? buildAdvisorBrief(baseline).overview : null,
     behavioral_leaks: leaks || null,

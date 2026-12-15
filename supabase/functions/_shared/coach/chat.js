@@ -60,7 +60,7 @@ async function finishTurn({ text, language, threadDebrief, history }, deps) {
     question: text,
     leaks,
   });
-  const reply = await deps.llm({ system: prompt.system, user: prompt.user, temperature: 0.5, maxTokens: tokenBudget(CHAT_MAX_TOKENS, language) });
+  const reply = await deps.llm({ system: prompt.system, user: prompt.user, temperature: 0.2, maxTokens: tokenBudget(CHAT_MAX_TOKENS, language) });
   if (reply.finish_reason === 'length') {
     // The answer is still saved and shown: a cut-off chat reply is readable, just short.
     console.warn('coach: reply cut off', { route: 'chat', completion_tokens: reply.usage?.completion_tokens });

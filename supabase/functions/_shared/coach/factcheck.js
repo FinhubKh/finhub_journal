@@ -44,7 +44,52 @@ export function symbolWords(text) {
   return [...new Set([...text.matchAll(SYMBOL_WORD)].map(([word]) => word).filter(looksLikeSymbol))];
 }
 
-export function factCheck(texts, rows, { symbols = [], refs = [] } = {}) {
+const SLANG_RE = /\b(bro|bruh|dude)\b/i;
+const RISK_NOUN_RE = /\b(?:biggest|largest|worst|max(?:imum)?)\s+loss\b/i;
+const RISK_FAIL_CLAIM_RE = /\b(?:more\s+than\s+(?:double|twice|2x)|over\s+2x|exceed(?:ed|ing|s)?\s+(?:2x|twice|double|the\s+30-day|your\s+30-day)|pull(?:ed|s|ing)?\s+(?:the\s+)?grade\s+down)\b/i;
+const STREAK_NOUN_RE = /\b(?:losing\s+streak|losses\s+in\s+a\s+row|loss\s+streak)\b/i;
+const STREAK_FAIL_CLAIM_RE = /\b(?:pull(?:ed|s|ing)?\s+(?:the\s+)?grade\s+down|exceed(?:ed|ing|s)?\s+(?:the\s+)?limit)\b/i;
+const EXP_NOUN_RE = /\bexpectancy\b/i;
+const EXP_FAIL_CLAIM_RE = /\b(?:negative|not\s+positive|below\s+(?:the\s+|your\s+)?30-day)\b/i;
+
+function splitSentences(text) {
+  return String(text || '').split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
+}
+
+/** Check that prose never flips a passed grade criterion into a failure or uses banned casual slang. */
+export function checkConsistency(texts, grade = null) {
+  const errors = new Set();
+  const criteria = Array.isArray(grade?.criteria) ? grade.criteria : [];
+  const risk = criteria.find((c) => c.id === 'risk');
+  const streak = criteria.find((c) => c.id === 'streak');
+  const exp = criteria.find((c) => c.id === 'expectancy');
+
+  for (const text of texts) {
+    if (typeof text !== 'string' || !text) continue;
+
+    if (SLANG_RE.test(text)) {
+      errors.add('remove casual slang (bro/bruh/dude) and keep a calm, professional tone');
+    }
+    if (text.includes('!')) {
+      errors.add('remove exclamation marks and keep a calm, objective tone');
+    }
+
+    for (const sentence of splitSentences(text)) {
+      if (risk?.passed && RISK_NOUN_RE.test(sentence) && RISK_FAIL_CLAIM_RE.test(sentence)) {
+        errors.add('contradiction: the risk criterion PASSED (+1, biggest loss was within 2x the 30-day average loss) — do not claim the biggest loss exceeded 2x or pulled the grade down');
+      }
+      if (streak?.passed && STREAK_NOUN_RE.test(sentence) && STREAK_FAIL_CLAIM_RE.test(sentence)) {
+        errors.add('contradiction: the losing-streak discipline criterion PASSED (+1) — do not claim the losing streak pulled the grade down');
+      }
+      if (exp?.points === 2 && EXP_NOUN_RE.test(sentence) && EXP_FAIL_CLAIM_RE.test(sentence)) {
+        errors.add('contradiction: expectancy earned full points (+2, positive and at/above the 30-day baseline) — do not describe expectancy as negative or below the 30-day average');
+      }
+    }
+  }
+  return [...errors];
+}
+
+export function factCheck(texts, rows, { symbols = [], refs = [], grade = null } = {}) {
   const trades = Array.isArray(rows) ? rows : [];
   const known = (symbol) => trades.some((t) => sameSymbol(t.symbol, symbol)) || symbols.some((s) => sameSymbol(s, symbol));
   const refSet = new Set(refs);
@@ -86,5 +131,6 @@ export function factCheck(texts, rows, { symbols = [], refs = [] } = {}) {
       }
     }
   }
+  for (const err of checkConsistency(texts, grade)) errors.add(err);
   return [...errors];
 }

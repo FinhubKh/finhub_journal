@@ -15,44 +15,60 @@ function money(n) {
 
 export function computeGrade({ period, baseline }) {
   const reasons = [];
+  const criteria = [];
   let score = 0;
   const hasBaseline = Boolean(baseline && Number(baseline.trade_count) > 0);
 
   const exp = Number(period?.expectancy) || 0;
   const baseExp = Number(baseline?.expectancy) || 0;
+  let expPts = 0;
+  let expSummary = '';
   if (exp > 0 && (!hasBaseline || exp >= baseExp)) {
-    score += 2;
-    reasons.push(hasBaseline
+    expPts = 2;
+    expSummary = hasBaseline
       ? `expectancy ${money(exp)} per trade, at or above the 30-day ${money(baseExp)} (+2)`
-      : `positive expectancy ${money(exp)} per trade (+2)`);
+      : `positive expectancy ${money(exp)} per trade (+2)`;
   } else if (exp > 0) {
-    score += 1;
-    reasons.push(`expectancy ${money(exp)} per trade is positive but below the 30-day ${money(baseExp)} (+1)`);
+    expPts = 1;
+    expSummary = `expectancy ${money(exp)} per trade is positive but below the 30-day ${money(baseExp)} (+1)`;
   } else {
-    reasons.push(`expectancy ${money(exp)} per trade is not positive (+0)`);
+    expSummary = `expectancy ${money(exp)} per trade is not positive (+0)`;
   }
+  score += expPts;
+  reasons.push(expSummary);
+  criteria.push({ id: 'expectancy', passed: expPts === 2, partial: expPts === 1, points: expPts, max_points: 2, summary: expSummary });
 
   const streak = Number(period?.streaks?.worst_loss_streak) || 0;
+  let streakPts = 0;
+  let streakSummary = '';
   if (streak < LOSS_STREAK_LIMIT) {
-    score += 1;
-    reasons.push(`longest losing streak ${streak}, under ${LOSS_STREAK_LIMIT} (+1)`);
+    streakPts = 1;
+    streakSummary = `longest losing streak ${streak}, under ${LOSS_STREAK_LIMIT} (+1)`;
   } else {
-    reasons.push(`${streak} losses in a row (+0)`);
+    streakSummary = `${streak} losses in a row (+0)`;
   }
+  score += streakPts;
+  reasons.push(streakSummary);
+  criteria.push({ id: 'streak', passed: streakPts === 1, points: streakPts, max_points: 1, summary: streakSummary });
 
   const worstPnl = Number(period?.worst_trade?.pnl_usd) || 0;
   const biggestLoss = worstPnl < 0 ? -worstPnl : 0;
   const avgLoss = Number(baseline?.avg_loss) || 0;
   const limit = OVERSIZED_LOSS_MULTIPLE * avgLoss;
+  let riskPts = 0;
+  let riskSummary = '';
   if (hasBaseline && avgLoss > 0 && biggestLoss > limit) {
-    reasons.push(`biggest loss ${money(biggestLoss)} is over ${OVERSIZED_LOSS_MULTIPLE}x the 30-day average loss ${money(avgLoss)} (+0)`);
+    riskSummary = `biggest loss ${money(biggestLoss)} is over ${OVERSIZED_LOSS_MULTIPLE}x the 30-day average loss ${money(avgLoss)} (+0)`;
   } else {
-    score += 1;
-    reasons.push(hasBaseline && avgLoss > 0
-      ? `biggest loss ${money(biggestLoss)} within ${OVERSIZED_LOSS_MULTIPLE}x the 30-day average loss (+1)`
-      : 'no baseline average loss to compare against (+1)');
+    riskPts = 1;
+    riskSummary = hasBaseline && avgLoss > 0
+      ? `biggest loss ${money(biggestLoss)} within ${OVERSIZED_LOSS_MULTIPLE}x the 30-day average loss ${money(avgLoss)} (+1)`
+      : 'no baseline average loss to compare against (+1)';
   }
+  score += riskPts;
+  reasons.push(riskSummary);
+  criteria.push({ id: 'risk', passed: riskPts === 1, points: riskPts, max_points: 1, summary: riskSummary });
 
   const grade = score >= 4 ? 'A' : score === 3 ? 'B' : score === 2 ? 'C' : 'D';
-  return { grade, score, reasons };
+  return { grade, score, reasons, criteria };
 }

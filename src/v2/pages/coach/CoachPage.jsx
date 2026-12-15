@@ -133,7 +133,7 @@ export default function CoachPage() {
     <PlaybookTab key={accountId} accountId={accountId} onAskPrompt={askPrompt} />
   ) : (
     <>
-      <PreSessionCard key={`pre:${accountId}`} accountId={accountId} />
+      <PreSessionCard key={`pre:${accountId}:${feedVersion}`} accountId={accountId} />
       {kind === 'daily' ? <AnalyzeDayBar key={accountId} accountId={accountId} onAsk={askAbout} onAnalyzed={analyzed} /> : null}
       <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} onLatest={setLatestDebrief} timeZone={zone} />
     </>
