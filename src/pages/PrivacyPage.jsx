@@ -25,7 +25,7 @@ export default function PrivacyPage() {
     <div className="min-h-screen bg-white dark:bg-zinc-950">
       <header className="border-b border-zinc-200 dark:border-zinc-800">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
-          <Link to={appPath('/')} aria-label="FinhubKH Journal home">
+          <Link to={appPath('/')} aria-label="Finhub Desk home">
             <BrandLogo size="sm" as="div" />
           </Link>
         </div>
@@ -36,7 +36,7 @@ export default function PrivacyPage() {
           <h1 className="text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50">Privacy policy</h1>
           <p className="text-sm text-zinc-500">Last updated {UPDATED}</p>
           <p className="text-[15px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-            FinhubKH Journal is a trading journal on the web and on iOS and Android. This page explains what we
+            Finhub Desk is a trading journal on the web and on iOS and Android. This page explains what we
             store, why, who helps us run the service, and how to delete your data. The same account and data are used
             on every platform.
           </p>
@@ -83,7 +83,7 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
-        <Section title="Services that help run FinhubKH Journal">
+        <Section title="Services that help run Finhub Desk">
           <ul className="list-disc space-y-2 pl-5">
             <li>
               <strong>Supabase</strong> stores the database, sign-in and uploaded screenshots.
@@ -120,7 +120,7 @@ export default function PrivacyPage() {
         </Section>
 
         <Section title="Children">
-          <p>FinhubKH Journal is not meant for anyone under 18.</p>
+          <p>Finhub Desk is not meant for anyone under 18.</p>
         </Section>
 
         <Section title="Changes and contact">

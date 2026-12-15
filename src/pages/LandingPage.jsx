@@ -295,7 +295,7 @@ export default function LandingPage() {
             <div className="relative overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xl shadow-violet-500/15 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-violet-900/30">
               <img
                 src="/image/heroSection.png"
-                alt="FinhubKH Journal overview dashboard"
+                alt="Finhub Desk overview dashboard"
                 className="block h-auto w-full min-w-0"
                 width={1600}
                 height={1000}
@@ -321,7 +321,7 @@ export default function LandingPage() {
 
       <section id="platform" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
         <ScrollReveal className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-violet-600 dark:text-violet-400">Meet FinhubKH Journal</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-violet-600 dark:text-violet-400">Meet Finhub Desk</p>
           <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
             The one platform that lets you do it all
           </h2>
@@ -404,7 +404,7 @@ export default function LandingPage() {
                 </h2>
                 <p className="mt-4 max-w-md text-base leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-lg">
                   SIAC leads securities trading education in Cambodia, including digital assets.
-                  FinhubKH Journal auto-checks Master / EA protection rules from your trade history.
+                  Finhub Desk auto-checks Master / EA protection rules from your trade history.
                 </p>
 
                 <ol className="mt-8 space-y-5 border-t border-zinc-200 pt-6 dark:border-zinc-800">

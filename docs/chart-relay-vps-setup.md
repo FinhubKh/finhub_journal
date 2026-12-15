@@ -1,7 +1,7 @@
 # Chart relay: VPS setup (for the person hosting it)
 
 Purpose: a small always-on Node service that keeps ONE connection to the market-data provider
-(AllTick) and fans live ticks out to browsers running the FinhubKH Journal chart. The provider
+(AllTick) and fans live ticks out to browsers running the Finhub Desk chart. The provider
 token lives only on this server, never in the browser.
 
 Status: relay application code lives in `finhubkh-chart-relay/` (see that README).

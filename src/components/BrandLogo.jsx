@@ -18,7 +18,7 @@ export function BrandLogo({
   size = 'md',
   showWordmark = true,
   wordmark = 'FinhubKH',
-  tagline = 'Journal',
+  tagline = 'Desk',
   to,
   className = '',
   imgClassName = '',
@@ -70,7 +70,7 @@ export function BrandLogo({
   if (as === 'div' || !href) return content;
 
   return (
-    <Link to={href} className="inline-flex min-w-0 overflow-hidden no-underline" aria-label="FinhubKH Journal home">
+    <Link to={href} className="inline-flex min-w-0 overflow-hidden no-underline" aria-label="Finhub Desk home">
       {content}
     </Link>
   );

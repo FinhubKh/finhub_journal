@@ -126,11 +126,11 @@ export const INSTALL_STEPS = [
 const ALL_FAQS = [
   { q: 'Is the investor password safe to share?', a: 'The investor password is read-only by design: it can view history but can never place, modify or close trades or withdraw funds. We encrypt it before storing it, and you can disconnect it anytime.' },
   { q: 'How does MetaTrader sync work?', a: 'Add your MT4 or MT5 account and enter its investor (read-only) password. We import your full closed-trade history, then keep it updated automatically every few hours — nothing to install, and your PC can be off.' },
-  { q: 'Is FinhubKH Journal free?', a: 'Yes. Create an account and start journaling at no cost. Your data is private to your account.' },
+  { q: 'Is Finhub Desk free?', a: 'Yes. Create an account and start journaling at no cost. Your data is private to your account.' },
   { q: 'Can I use multiple accounts?', a: 'Yes. Add each MT4 or MT5 account with its own investor password and filter the journal by account.' },
   { q: 'Is my data shared publicly?', a: 'By default, no — trades and stats are private. If you publish a trading account in Settings, anyone with the share link can view that account’s stats and trade history (notes stay private), and it may appear on the public leaderboard. You can unpublish or regenerate the link anytime.' },
   { q: 'What is SIAC?', a: 'SIAC is the Securities Investors Association of Cambodia — an association focused on securities trading education (including forex and digital assets), member representation, and collaboration with regulators such as SERC. Learn more at siac.org.kh.' },
-  { q: 'What is SIAC Eligibility in the journal?', a: 'FinhubKH Journal auto-checks Master or EA capital-protection rules from your trade history — history length, daily and overall loss, drawdown, risk per trade, plus streak control (Master) or a performance report (EA). Status shows Eligible, Open items, or Building history.' },
+  { q: 'What is SIAC Eligibility in the journal?', a: 'Finhub Desk auto-checks Master or EA capital-protection rules from your trade history — history length, daily and overall loss, drawdown, risk per trade, plus streak control (Master) or a performance report (EA). Status shows Eligible, Open items, or Building history.' },
 ];
 
 export const FAQS = SIAC_ENABLED

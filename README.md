@@ -1,4 +1,4 @@
-# FinhubKH Journal
+# Finhub Desk
 
 Trading journal for MT4/MT5 traders. React 19 + Vite frontend, Supabase for auth and data, Vercel serverless functions for the API.
 

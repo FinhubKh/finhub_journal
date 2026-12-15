@@ -187,7 +187,7 @@ export default function LandingPage() {
         <section id="features" className="ld-section">
           <div className="ld-wrap">
             <ScrollReveal className="ld-center">
-              <p className="ld-eyebrow">Meet FinhubKH Journal</p>
+              <p className="ld-eyebrow">Meet Finhub Desk</p>
               <h2 className="ld-h2">Built for serious review sessions</h2>
               <p className="ld-lead">The same tools you get inside the app.</p>
             </ScrollReveal>
@@ -224,7 +224,7 @@ export default function LandingPage() {
                 </div>
                 <h2 className="ld-h2 ld-siac__h2">Capital rules, checked from your journal</h2>
                 <p className="ld-lead">
-                  SIAC leads securities trading education in Cambodia, including digital assets. FinhubKH Journal auto-checks
+                  SIAC leads securities trading education in Cambodia, including digital assets. Finhub Desk auto-checks
                   Master / EA protection rules from your trade history.
                 </p>
                 <ol className="ld-steps">
