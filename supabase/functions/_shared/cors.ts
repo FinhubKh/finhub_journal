@@ -3,6 +3,7 @@
 const ALLOWED_ORIGINS = new Set([
   'https://desk.finhubkh.com',
   'https://journal.finhubkh.com',
+  'https://admin.finhubkh.com',
   'https://finhubjournal.vercel.app',
   'http://localhost:5173',
   'http://localhost:4173',
@@ -39,7 +40,7 @@ export function corsHeadersFor(req: Request): Record<string, string> {
 
 /** @deprecated Prefer corsHeadersFor(req) — kept for call sites that pass a Request. */
 export const corsHeaders = {
-  'Access-Control-Allow-Origin': 'https://journal.finhubkh.com',
+  'Access-Control-Allow-Origin': 'https://desk.finhubkh.com',
   'Access-Control-Allow-Headers':
     'authorization, x-client-info, apikey, content-type, x-embed-secret, x-sync-secret',
 };

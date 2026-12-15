@@ -5,7 +5,7 @@ function resolveAiApiBase() {
     return import.meta.env.VITE_AI_API_URL.replace(/\/$/, '');
   }
   // Same-origin in both Vite dev (plugin) and Vercel prod (rewrites).
-  // Avoids CORS when the site is served from journal.finhubkh.com.
+  // Avoids CORS when the site is served from desk.finhubkh.com.
   return '';
 }
 

@@ -21,6 +21,6 @@ More than one Claude session may work on this repo at the same time. They must n
 
 ## Deploying
 
-The user has authorized merge → push → deploy without asking. Git-triggered Vercel deploys are blocked ("Account is blocked"), so a push alone does not update https://journal.finhubkh.com — deploy with the Vercel CLI from a clean `git archive` of `main` (never upload `.env*`). Steps: `.claude/skills/deploy/SKILL.md` (local, git-ignored).
+The user has authorized merge → push → deploy without asking. Git-triggered Vercel deploys are blocked ("Account is blocked"), so a push alone does not update https://desk.finhubkh.com — deploy with the Vercel CLI from a clean `git archive` of `main` (never upload `.env*`). Steps: `.claude/skills/deploy/SKILL.md` (local, git-ignored).
 
 Supabase (CLI linked to the only, live project): read-only queries are fine; migrations, deleting data or functions, and secret changes need the user's OK first.
