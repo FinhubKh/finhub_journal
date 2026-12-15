@@ -1,7 +1,9 @@
+import { LuMessageSquare } from 'react-icons/lu';
 import { useAppData } from '../../context/AppDataContext';
 import { useTradeModal } from '../../context/TradeModalContext';
 import { useTradeDetail } from '../../hooks/useTradeDetail';
 import { TRADE_SESSION_OPTIONS, tradeDetailView } from '../../lib/tradeDetail';
+import { useSideChat } from '../shell/SideChatContext';
 import Badge from '../ui/Badge';
 import { Button } from '../ui/Button';
 import Field from '../ui/Field';
@@ -20,6 +22,7 @@ const FORM_ID = 'tr-annotation-form';
 export default function TradeDetailModal() {
   const { trade, close } = useTradeModal();
   const { journalStats, resolveTradeAccount } = useAppData();
+  const sideChat = useSideChat();
   const detail = useTradeDetail(trade, { onDeleted: close });
 
   if (!trade) return null;
@@ -36,6 +39,18 @@ export default function TradeDetailModal() {
           {view.isManual ? (
             <Button variant="danger" className="tr-foot-del" onClick={() => void detail.handleDelete()}>
               Delete this trade
+            </Button>
+          ) : null}
+          {sideChat ? (
+            <Button
+              onClick={() => {
+                const current = trade;
+                close();
+                sideChat.askAboutTrade(current);
+              }}
+            >
+              <LuMessageSquare aria-hidden="true" />
+              <span>Ask AI</span>
             </Button>
           ) : null}
           <ShareCardTrigger kind="position" tradeId={trade.id} />

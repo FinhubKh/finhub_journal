@@ -156,4 +156,20 @@ describe('answerChat', () => {
     await answerChat({ message: 'hi', language: 'en' }, deps());
     expect(warnLog).not.toHaveBeenCalled();
   });
+
+  it('includes live today_stats, pre_session_today, and prop_readiness_30d in the chat context', async () => {
+    const todayTrades = [
+      ...TRADES,
+      { id: 't3', date: '2026-12-11', symbol: 'XAUUSD', direction: 'sell', result: 'win', r_value: 2, pnl_usd: 120, open_time: '2026-12-11T08:00:00Z', close_time: '2026-12-11T08:30:00Z' },
+    ];
+    const d = deps({
+      loadTrades: vi.fn(async (from, to) => todayTrades.filter((t) => t.date >= from && t.date <= to)),
+    });
+    await answerChat({ message: 'Check today', language: 'en' }, d);
+    const user = d.llm.mock.calls[0][0].user;
+    const data = JSON.parse(user.slice(user.indexOf('<data>') + 6, user.indexOf('</data>')));
+    expect(data.today_stats.overview).toMatchObject({ trades: 1, net_pnl: 120, wins: 1 });
+    expect(data.pre_session_today.date).toBe('2026-12-11');
+    expect(data.prop_readiness_30d.checks).toHaveLength(4);
+  });
 });

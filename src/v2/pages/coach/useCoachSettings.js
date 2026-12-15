@@ -38,6 +38,12 @@ export function useCoachSettings() {
     return () => { alive = false; };
   }, [reloadKey, apply]);
 
+  useEffect(() => {
+    const sync = () => setReloadKey((k) => k + 1);
+    window.addEventListener(COACH_SETTINGS_EVENT, sync);
+    return () => window.removeEventListener(COACH_SETTINGS_EVENT, sync);
+  }, []);
+
   const reload = useCallback(() => {
     setError('');
     setReloadKey((k) => k + 1);

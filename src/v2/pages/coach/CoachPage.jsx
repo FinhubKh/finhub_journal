@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { LuMessageSquare } from 'react-icons/lu';
 import { useAppData } from '../../../context/AppDataContext';
 import { chatErrorMessage, coachAccountId, dailyArrivalTime, timezoneFallbackNote } from '../../../lib/coachView';
+import { useSideChat } from '../../shell/SideChatContext';
 import useMediaQuery from '../../shell/useMediaQuery';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
@@ -9,7 +10,6 @@ import Seg from '../../ui/Seg';
 import Select from '../../ui/Select';
 import Skeleton from '../../ui/Skeleton';
 import AnalyzeDayBar from './AnalyzeDayBar';
-import CoachChat from './CoachChat';
 import DebriefFeed from './DebriefFeed';
 import PlaybookTab from './PlaybookTab';
 import PreSessionCard from './PreSessionCard';
@@ -20,6 +20,11 @@ const KINDS = [
   { id: 'daily', label: 'Daily' },
   { id: 'weekly', label: 'Weekly' },
   { id: 'playbook', label: 'Playbook' },
+];
+
+const LANGS = [
+  { id: 'en', label: 'EN' },
+  { id: 'km', label: 'ខ្មែរ' },
 ];
 
 function CoachOff({ onEnable, busy, arrivalTime }) {
@@ -35,105 +40,44 @@ function CoachOff({ onEnable, busy, arrivalTime }) {
   );
 }
 
-/** Right-side native <dialog> drawer for narrow viewports (< 1024px). */
-function SideChatDrawer({ open, onClose, children }) {
-  const dialogRef = useRef(null);
-  const sheetRef = useRef(null);
-  const pressedOutside = useRef(false);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else dialog.setAttribute('open', '');
-    } else if (!open && dialog.open) {
-      if (typeof dialog.close === 'function') dialog.close();
-      else dialog.removeAttribute('open');
-    }
-  }, [open]);
-
-  const isOutsideSheet = (e) => {
-    const sheet = sheetRef.current;
-    if (!sheet) return false;
-    const r = sheet.getBoundingClientRect();
-    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-  };
-
-  return (
-    <dialog
-      ref={dialogRef}
-      id="co-sidechat"
-      className="co-drawer"
-      aria-label="Ask your AI Advisor"
-      closedby="any"
-      onClose={() => { if (open) onClose(); }}
-      onPointerDown={(e) => { pressedOutside.current = isOutsideSheet(e); }}
-      onPointerUp={(e) => { if (pressedOutside.current && isOutsideSheet(e)) onClose(); }}
-    >
-      <div ref={sheetRef} className="co-drawer__sheet">
-        {open ? children : null}
-      </div>
-    </dialog>
-  );
-}
-
 export default function CoachPage() {
   const { viewMode, activeAccountId, tradingAccounts, dataLoading } = useAppData();
-  const { settings, error, reload, enable } = useCoachSettings();
+  const { settings, error, reload, save, enable } = useCoachSettings();
+  const sideChat = useSideChat();
   const [kind, setKind] = useState('daily');
-  const [chatOpen, setChatOpen] = useState(false);
-  const [thread, setThread] = useState(null);
-  const [latestDebrief, setLatestDebrief] = useState(null);
-  const [queuedPrompt, setQueuedPrompt] = useState(null);
-  const [focusChat, setFocusChat] = useState(false);
   const [enabling, setEnabling] = useState(false);
   const [enableError, setEnableError] = useState('');
+  const [langBusy, setLangBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [feedVersion, setFeedVersion] = useState(0); // bumped after an analysis so the feed reloads
-  // Account picked on this page in the all-accounts view (the switcher stays on all accounts).
-  const [picked, setPicked] = useState(null);
-  const triggerRef = useRef(null);
+  const [localPicked, setLocalPicked] = useState(null);
   const wide = useMediaQuery('(min-width: 1024px)');
   const zone = settings?.timezone;
-  // When the daily debrief arrives in the trader's zone (07:00 in Phnom Penh, 09:00 in Tokyo, ...), for the copy below.
   const arrivalTime = useMemo(() => dailyArrivalTime(zone), [zone]);
+
+  const picked = sideChat ? sideChat.pickedAccountId : localPicked;
+  const setPicked = useCallback((id) => {
+    setLocalPicked(id);
+    sideChat?.setScopeAccount(id);
+  }, [sideChat]);
+
   const accountId = coachAccountId({ viewMode, activeAccountId, accounts: tradingAccounts, picked });
   const account = tradingAccounts.find((a) => a.id === accountId) || null;
-  // Debriefs are per account: in the all-accounts view, choose which one here.
   const pickAccount = viewMode !== 'account' && tradingAccounts.length > 1;
   const accountOptions = useMemo(() => tradingAccounts.map((a) => ({ value: a.id, label: a.name })), [tradingAccounts]);
 
-  // A thread belongs to one account: ignore it (instead of resetting it) when the account changes.
-  const activeThread = thread && thread.account_id === accountId ? thread : null;
-
-  const openChat = useCallback(() => {
-    setChatOpen(true);
-    setFocusChat(true);
-  }, []);
-  const closeChat = useCallback(() => {
-    setChatOpen(false);
-    setFocusChat(false);
-    if (wide) triggerRef.current?.focus();
-  }, [wide]);
-  const toggleChat = useCallback(() => {
-    if (chatOpen) closeChat();
-    else openChat();
-  }, [chatOpen, openChat, closeChat]);
+  const handleLatest = useCallback((debrief) => {
+    sideChat?.setLatestDebrief(debrief);
+  }, [sideChat]);
 
   const askAbout = useCallback((debrief) => {
-    setThread(debrief);
-    setChatOpen(true);
-    setFocusChat(true);
-  }, []);
+    sideChat?.openChat({ accountId, thread: debrief });
+  }, [sideChat, accountId]);
+
   const askPrompt = useCallback((promptText) => {
-    setThread(null);
-    setQueuedPrompt({ id: Date.now(), text: promptText });
-    setChatOpen(true);
-    setFocusChat(true);
-  }, []);
-  const promptConsumed = useCallback(() => setQueuedPrompt(null), []);
-  const chatFocused = useCallback(() => setFocusChat(false), []);
+    sideChat?.openChat({ accountId, prompt: promptText });
+  }, [sideChat, accountId]);
+
   const analyzed = useCallback(() => setFeedVersion((v) => v + 1), []);
 
   async function turnOn() {
@@ -146,6 +90,18 @@ export default function CoachPage() {
       setEnableError(chatErrorMessage(e));
     } finally {
       setEnabling(false);
+    }
+  }
+
+  async function switchLanguage(nextLang) {
+    if (!settings || settings.language === nextLang || langBusy) return;
+    setLangBusy(true);
+    try {
+      await save({ language: nextLang });
+    } catch {
+      /* ignore */
+    } finally {
+      setLangBusy(false);
     }
   }
 
@@ -167,7 +123,6 @@ export default function CoachPage() {
     );
   }
 
-  // Shown once, right after turning the coach on with a time zone the database did not know.
   const notes = notice ? (
     <p className="co-notice" role="status">
       <span>{notice}</span>
@@ -193,25 +148,11 @@ export default function CoachPage() {
     <>
       <PreSessionCard key={`pre:${accountId}:${feedVersion}`} accountId={accountId} />
       {kind === 'daily' ? <AnalyzeDayBar key={accountId} accountId={accountId} onAsk={askAbout} onAnalyzed={analyzed} /> : null}
-      <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} onLatest={setLatestDebrief} timeZone={zone} />
+      <DebriefFeed key={`${accountId}:${kind}:${feedVersion}`} accountId={accountId} kind={kind} onAsk={askAbout} onLatest={handleLatest} timeZone={zone} />
     </>
   );
-  const activeLatest = latestDebrief && latestDebrief.account_id === accountId ? latestDebrief : null;
-  const chat = (
-    <CoachChat
-      accountId={accountId}
-      thread={activeThread}
-      latestDebrief={activeLatest}
-      queuedPrompt={queuedPrompt}
-      onPromptConsumed={promptConsumed}
-      onThreadChange={setThread}
-      onClose={closeChat}
-      autoFocus={focusChat}
-      onFocused={chatFocused}
-      wide={wide}
-    />
-  );
 
+  const chatOpen = Boolean(sideChat?.open);
   return (
     <div className={`co-page${wide ? ' co-page--wide' : ''}`}>
       <header className="co-head">
@@ -225,42 +166,30 @@ export default function CoachPage() {
         </div>
         <div className="co-head__right">
           <Seg label="Debrief type" options={KINDS} value={kind} onChange={setKind} />
-          <Button
-            ref={triggerRef}
-            variant={chatOpen ? 'ghost' : 'primary'}
-            className="co-chat-trigger"
-            aria-expanded={chatOpen}
-            aria-controls="co-sidechat"
-            onClick={toggleChat}
-          >
-            <LuMessageSquare aria-hidden="true" />
-            <span>{chatOpen ? 'Close chat' : 'Ask AI Advisor'}</span>
-          </Button>
+          <Seg
+            label="AI Advisor language"
+            options={LANGS}
+            value={settings.language === 'km' ? 'km' : 'en'}
+            onChange={switchLanguage}
+          />
+          {sideChat ? (
+            <Button
+              variant={chatOpen ? 'ghost' : 'primary'}
+              className="co-chat-trigger"
+              aria-expanded={chatOpen}
+              aria-controls="co-sidechat"
+              onClick={() => (chatOpen ? sideChat.closeChat() : sideChat.openChat({ accountId }))}
+            >
+              <LuMessageSquare aria-hidden="true" />
+              <span>{chatOpen ? 'Close chat' : 'Ask AI Advisor'}</span>
+            </Button>
+          ) : null}
         </div>
       </header>
       {notes}
-      {wide ? (
-        <div className={`co-grid${chatOpen ? ' co-grid--open' : ''}`}>
-          <section className="co-feed" aria-label="Debriefs">{feed}</section>
-          {chatOpen ? (
-            <aside
-              id="co-sidechat"
-              className="co-chat co-sidechat"
-              aria-label="AI Advisor side chat"
-              onKeyDown={(e) => { if (e.key === 'Escape') closeChat(); }}
-            >
-              {chat}
-            </aside>
-          ) : null}
-        </div>
-      ) : (
-        <>
-          <section className="co-feed co-feed--narrow" aria-label="Debriefs">{feed}</section>
-          <SideChatDrawer open={chatOpen} onClose={closeChat}>
-            {chat}
-          </SideChatDrawer>
-        </>
-      )}
+      <section className={`co-feed${wide ? '' : ' co-feed--narrow'}`} aria-label="Debriefs">
+        {feed}
+      </section>
     </div>
   );
 }

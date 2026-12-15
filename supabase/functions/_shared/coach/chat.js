@@ -1,6 +1,7 @@
 /** One coach chat turn (spec: "Chat"). */
 import { addDaysIso } from './dates.js';
 import { detectBehavioralLeaks } from './leaks.js';
+import { buildPlaybookAudit, buildPreSessionBrief } from './playbook.js';
 import { buildChatPrompt, tokenBudget } from './prompts.js';
 import { parseQuestion } from './question.js';
 import { buildPerformanceSummary } from './stats.js';
@@ -38,6 +39,21 @@ async function finishTurn({ text, language, threadDebrief, history }, deps) {
   ]);
   const stats = buildPerformanceSummary(recent);
   const leaks = detectBehavioralLeaks(recent, highImpactEvents);
+  const todayTrades = recent.filter((t) => String(t.date || '').slice(0, 10) === deps.today);
+  const todayStats = todayTrades.length
+    ? buildPerformanceSummary(todayTrades, { from_date: deps.today, to_date: deps.today })
+    : null;
+  const todayLeaks = todayTrades.length ? detectBehavioralLeaks(todayTrades, highImpactEvents) : null;
+  const propReadiness = recent.length
+    ? buildPlaybookAudit(recent, highImpactEvents, { key: '30d', from: from30d, to: deps.today }).prop_readiness
+    : null;
+  const preSession = buildPreSessionBrief({
+    trades: recent,
+    economicEvents: highImpactEvents,
+    latestDebrief: debriefs[0] || null,
+    todayIso: deps.today,
+    timeZone: deps.timeZone,
+  });
 
   const parsed = parseQuestion(text, { today: deps.today, symbols });
   let trades = [];
@@ -59,6 +75,10 @@ async function finishTurn({ text, language, threadDebrief, history }, deps) {
     history,
     question: text,
     leaks,
+    todayStats,
+    todayLeaks,
+    preSession,
+    propReadiness,
   });
   const reply = await deps.llm({ system: prompt.system, user: prompt.user, temperature: 0.2, maxTokens: tokenBudget(CHAT_MAX_TOKENS, language) });
   if (reply.finish_reason === 'length') {
