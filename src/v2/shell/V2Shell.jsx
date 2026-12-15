@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Dock from './Dock';
+import GlobalSideChat from './GlobalSideChat';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import useMediaQuery from './useMediaQuery';
@@ -30,6 +31,7 @@ export default function V2Shell({ children }) {
         <Topbar />
         <main className="v2-content">{children}</main>
       </div>
+      <GlobalSideChat isDesktop={isDesktop} />
       {mode === 'dock' ? <Dock onUnfold={isDesktop ? () => choose('side') : undefined} /> : null}
     </div>
   );

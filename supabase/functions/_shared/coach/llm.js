@@ -12,7 +12,8 @@ export const DEFAULT_COACH_GEMINI_MODELS = Object.freeze([
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
 ]);
-export const GEMINI_TIMEOUT_MS = 45_000;
+export const GEMINI_TIMEOUT_MS = 25_000;
+export const SEALION_FALLBACK_TIMEOUT_MS = 30_000;
 const RETRYABLE_HTTP = new Set([404, 429, 500, 502, 503, 504]);
 
 export const DAILY_DEBRIEF_SCHEMA = Object.freeze({
@@ -201,7 +202,7 @@ export function createCoachLlm({
         user: opts.user,
         temperature: Math.min(opts.temperature ?? 0.15, 0.2),
         maxTokens: opts.maxTokens ?? 900,
-        timeoutMs: opts.timeoutMs,
+        timeoutMs: opts.timeoutMs ?? SEALION_FALLBACK_TIMEOUT_MS,
         fetchImpl,
       });
       if (res.status === 200) return { ...res, model: slModel };

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { LuMessageSquare } from 'react-icons/lu';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppData } from '../../context/AppDataContext';
 import { useAuth } from '../../context/AuthContext';
@@ -7,8 +8,10 @@ import AccountSwitcher from '../shared/AccountSwitcher';
 import { SIAC_ENABLED } from '../../lib/siacView';
 import RiskPill from '../shared/RiskPill';
 import SyncButton from '../shared/SyncButton';
+import { IconButton } from '../ui/IconButton';
 import ThemeToggle from '../ui/ThemeToggle';
 import AccountMenu from './AccountMenu';
+import { useSideChat } from './SideChatContext';
 import { V2_DASHBOARD, topbarShortTitleForPath, topbarTitleForPath } from './nav';
 
 const CONTROL_ITEMS = SIAC_ENABLED
@@ -20,6 +23,7 @@ export default function Topbar() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { activeAccount } = useAppData();
+  const sideChat = useSideChat();
   const controlsRef = useRef(null);
 
   useRovingToolbar(controlsRef, CONTROL_ITEMS);
@@ -63,6 +67,17 @@ export default function Topbar() {
       </div>
 
       <div className="v2-top__util">
+        {sideChat ? (
+          <IconButton
+            label={sideChat.open ? 'Close AI Advisor chat (⌘J)' : 'Ask AI Advisor (⌘J)'}
+            active={sideChat.open}
+            aria-expanded={sideChat.open}
+            aria-controls="co-sidechat"
+            onClick={sideChat.toggleChat}
+          >
+            <LuMessageSquare />
+          </IconButton>
+        ) : null}
         <ThemeToggle />
         <AccountMenu name={name} email={email} />
       </div>

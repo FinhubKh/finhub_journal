@@ -48,12 +48,12 @@ const DAILY_SHAPE = '{"headline":"...","explanation":"2-4 sentences on why this 
 const WEEKLY_SHAPE = '{"headline":"...","explanation":"2-4 sentences on why this grade","went_well":["..."],"main_mistake":"...","patterns":["..."],"week_vs_baseline":"...","followed_last_focus":"yes|partly|no|n/a","focus_next":"...","trade_refs":["T1"]}';
 
 const CHAT_RULES = `Task: answer the trader's latest message in the conversation.
-- Use only the data, behavioral_leaks_30d, debriefs and conversation. If they do not answer the question, say so plainly; do not guess.
+- Use only the data (stats_30d, today_stats, behavioral_leaks_30d, pre_session_today, prop_readiness_30d, debriefs, trades, journal_notes) and conversation. If they do not answer the question, say so plainly; do not guess.
 - Describe each trade you mention by its date, its own open time, symbol and direction (buy or sell) from data.trades, copied exactly from that trade's row, never by ref, and never with a time, symbol or direction that is not in that trade's row.
 ${TIME_RULE}
 - If asked whether to buy or sell something now, do not answer that; say what their own data shows about that market or setup instead.
 - Plain text with short "- " bullet points when listing metrics or steps (no markdown headers, bold asterisks, or code fences), about 180 words at most unless they ask for detail.
-- Reply in the language of the trader's message (Khmer or English).`;
+- Reply in the language of the trader's message (Khmer or English). If the prompt is a standard English quick-action chip and the trader's preferred language is Khmer, reply in Khmer.`;
 
 /** Debrief replies are JSON that code parses, so Khmer applies to the text values only. */
 function languageLine(language, forJson = false) {
@@ -193,9 +193,12 @@ export function buildDebriefPrompt({ kind, language, timeZone, periodStart, peri
   return { system, user, refMap, trades: rows };
 }
 
-export function buildChatPrompt({ language, timeZone, debriefs, stats, trades, notes, history, question, leaks = null }) {
+export function buildChatPrompt({
+  language, timeZone, debriefs, stats, trades, notes, history, question,
+  leaks = null, todayStats = null, todayLeaks = null, preSession = null, propReadiness = null,
+}) {
   const { rows } = toPromptTrades(trades, CHAT_TRADE_CAP, timeZone);
-  const system = [COACH_PERSONA, CHAT_RULES, `If the message language is unclear: ${languageLine(language)}`].join('\n\n');
+  const system = [COACH_PERSONA, CHAT_RULES, `Preferred language setting: ${languageLine(language)}`].join('\n\n');
   const input = {
     debriefs: (debriefs || []).map((d) => {
       const content = { ...(d.content || {}) };
@@ -203,7 +206,12 @@ export function buildChatPrompt({ language, timeZone, debriefs, stats, trades, n
       return { kind: d.kind, from: d.period_start, to: d.period_end, grade: d.grade, content };
     }),
     stats_30d: stats && Number(stats.trade_count) > 0 ? slimStats(stats) : null,
+    today_stats: todayStats && Number(todayStats.trade_count) > 0
+      ? { ...slimStats(todayStats), behavioral_leaks: todayLeaks || null }
+      : null,
     behavioral_leaks_30d: leaks || null,
+    pre_session_today: preSession || null,
+    prop_readiness_30d: propReadiness || null,
     time_zone: promptZone(timeZone),
     trades: rows.map(({ ref: _ref, ...rest }) => rest),
     journal_notes: promptNotes(notes),

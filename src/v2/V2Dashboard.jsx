@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-do
 import { TradeModalProvider } from '../context/TradeModalContext';
 import V2ErrorBoundary from './ErrorBoundary';
 import V2Page from './V2Page';
+import { SideChatProvider } from './shell/SideChatContext';
 import V2Shell from './shell/V2Shell';
 import { DASHBOARD_ROUTES, V2_DASHBOARD, legacyTabToV2Path } from './shell/nav';
 import TradeDetailModal from './shared/TradeDetailModal';
@@ -53,21 +54,23 @@ function LegacyTabRedirect() {
 export default function V2Dashboard() {
   return (
     <TradeModalProvider>
-      {/* Not keyed by pathname: that would remount the whole shell on every navigation. */}
-      <V2ErrorBoundary>
-        <V2Shell>
-          <Routes>
-            <Route index element={<LegacyTabRedirect />} />
-            {DASHBOARD_ROUTES.map(({ path, page }) => {
-              const { Component, fill } = NATIVE_PAGES[page];
-              return <Route key={path} path={path} element={<V2Page fill={fill}><Component /></V2Page>} />;
-            })}
-            {/* Absolute on purpose: RR7 resolves relative paths inside a splat route against the splat. */}
-            <Route path="*" element={<Navigate to={`${V2_DASHBOARD}/overview`} replace />} />
-          </Routes>
-        </V2Shell>
-      </V2ErrorBoundary>
-      <TradeDetailModal />
+      <SideChatProvider>
+        {/* Not keyed by pathname: that would remount the whole shell on every navigation. */}
+        <V2ErrorBoundary>
+          <V2Shell>
+            <Routes>
+              <Route index element={<LegacyTabRedirect />} />
+              {DASHBOARD_ROUTES.map(({ path, page }) => {
+                const { Component, fill } = NATIVE_PAGES[page];
+                return <Route key={path} path={path} element={<V2Page fill={fill}><Component /></V2Page>} />;
+              })}
+              {/* Absolute on purpose: RR7 resolves relative paths inside a splat route against the splat. */}
+              <Route path="*" element={<Navigate to={`${V2_DASHBOARD}/overview`} replace />} />
+            </Routes>
+          </V2Shell>
+        </V2ErrorBoundary>
+        <TradeDetailModal />
+      </SideChatProvider>
     </TradeModalProvider>
   );
 }
