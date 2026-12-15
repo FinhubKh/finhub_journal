@@ -497,9 +497,12 @@ export default function OrderTicketPanel({
           className={`kc-exec-btn kc-exec-btn--${side}`}
           disabled={!canSubmit}
         >
-          {busy
-            ? 'Sending to MT5…'
-            : `${sideVerb} ${sizing.lots > 0 ? sizing.lots.toFixed(2) : '—'} ${symbolId} · ${kindSuffix}`}
+          {busy ? (
+            <span className="kc-exec-btn__busy">
+              <span className="kc-spin" aria-hidden="true" />
+              Sending to MT5…
+            </span>
+          ) : `${sideVerb} ${sizing.lots > 0 ? sizing.lots.toFixed(2) : '—'} ${symbolId} · ${kindSuffix}`}
         </button>
       </form>
 

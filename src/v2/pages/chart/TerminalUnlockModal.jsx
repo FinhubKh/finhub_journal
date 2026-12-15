@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LuArrowLeft, LuLock, LuPlus, LuShieldAlert, LuShieldCheck, LuTrash2 } from 'react-icons/lu';
 import {
   CUSTOM_SERVER_VALUE,
@@ -56,17 +56,26 @@ export default function TerminalUnlockModal({
   const [masterPassword, setMasterPassword] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [connectStage, setConnectStage] = useState(''); // '' | 'saving' | 'connecting'
+  const [connectMeta, setConnectMeta] = useState({ login: '', server: '' });
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState('');
+  const wasOpenRef = useRef(false);
 
   const brokerOptions = useMemo(() => brokerSelectOptions(), []);
   const serverOptions = useMemo(() => serverSelectOptions(brokerId, 'mt5'), [brokerId]);
 
-  // Reset modal view & scrub password whenever modal opens
+  // Reset modal view & scrub password ONLY when transitioning closed -> open (never mid-submit!)
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
     setError('');
     setMasterPassword('');
+    setConnectStage('');
+    setElapsedSec(0);
     const wantAdd = mode === 'add' || terminalAccounts.length === 0;
     setView(wantAdd ? 'add' : 'unlock');
     if (wantAdd) {
@@ -81,6 +90,19 @@ export default function TerminalUnlockModal({
       || terminalAccounts[0];
     setSelectedId(target?.id || '');
   }, [open, mode, initialAccountId, activeSessionAccountId, terminalAccounts]);
+
+  // Live elapsed timer while MT5 trade slot is connecting
+  useEffect(() => {
+    if (!submitting || connectStage !== 'connecting') {
+      setElapsedSec(0);
+      return undefined;
+    }
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [submitting, connectStage]);
 
   // Default server option whenever broker changes
   useEffect(() => {
@@ -125,6 +147,8 @@ export default function TerminalUnlockModal({
     const pwd = masterPassword;
     setMasterPassword('');
     setSubmitting(true);
+    setConnectMeta({ login: selectedAccount.login, server: selectedAccount.server });
+    setConnectStage('connecting');
     try {
       await onUnlock({
         terminalAccountId: selectedAccount.id,
@@ -138,6 +162,7 @@ export default function TerminalUnlockModal({
       setError(err?.message || 'Could not unlock MT5 trading session.');
     } finally {
       setSubmitting(false);
+      setConnectStage('');
     }
   }
 
@@ -175,6 +200,8 @@ export default function TerminalUnlockModal({
     const pwd = masterPassword;
     setMasterPassword('');
     setSubmitting(true);
+    setConnectMeta({ login: cleanLogin, server: resolvedServer });
+    setConnectStage('saving');
     try {
       const created = await onAddAccount({
         label: cleanLabel,
@@ -185,6 +212,7 @@ export default function TerminalUnlockModal({
       });
 
       if (connectNow && created?.id) {
+        setConnectStage('connecting');
         try {
           await onUnlock({
             terminalAccountId: created.id,
@@ -210,6 +238,7 @@ export default function TerminalUnlockModal({
       setError(err?.message || 'Could not save MT5 Trade Account.');
     } finally {
       setSubmitting(false);
+      setConnectStage('');
     }
   }
 
@@ -241,6 +270,34 @@ export default function TerminalUnlockModal({
     label: `${a.label} · ${a.login} (${String(a.account_type || 'live').toUpperCase()})`,
   }));
 
+  const connectingMessage = connectStage === 'saving'
+    ? 'Saving MT5 Trade Account…'
+    : elapsedSec < 3
+      ? 'Booting isolated MT5 trade slot…'
+      : elapsedSec < 7
+        ? `Authenticating login ${connectMeta.login} with ${connectMeta.server}…`
+        : 'Verifying Master trading permissions & live quotes…';
+
+  const elapsedLabel = `${Math.floor(elapsedSec / 60)}:${String(elapsedSec % 60).padStart(2, '0')}`;
+
+  const connectingBanner = submitting ? (
+    <div className="kc-connecting" role="status" aria-live="polite">
+      <div className="kc-connecting__row">
+        <span className="kc-spin kc-spin--lg" aria-hidden="true" />
+        <div className="kc-connecting__copy">
+          <strong>{connectStage === 'saving' ? 'Saving Trade Account…' : `Connecting to ${connectMeta.server || 'MT5'}…`}</strong>
+          <span>{connectingMessage}</span>
+        </div>
+        {connectStage === 'connecting' ? (
+          <span className="kc-connecting__time">{elapsedLabel}</span>
+        ) : null}
+      </div>
+      <div className="kc-progress" aria-hidden="true">
+        <div className="kc-progress__bar" />
+      </div>
+    </div>
+  ) : null;
+
   const title = view === 'add'
     ? 'Add MT5 Trade Account'
     : isSwitching
@@ -260,7 +317,11 @@ export default function TerminalUnlockModal({
         onClick={(e) => void handleAddSubmit(e, { connectNow: false })}
         disabled={submitting}
       >
-        Save Only
+        {submitting && connectStage === 'saving' ? (
+          <>
+            <span className="kc-spin" aria-hidden="true" /> Saving…
+          </>
+        ) : 'Save Only'}
       </Button>
       <Button
         variant="primary"
@@ -268,7 +329,7 @@ export default function TerminalUnlockModal({
         form="kc-add-account-form"
         disabled={submitting || poolOffline || noSlots}
       >
-        <LuLock aria-hidden="true" />
+        {submitting ? <span className="kc-spin" aria-hidden="true" /> : <LuLock aria-hidden="true" />}
         {submitting ? 'Connecting MT5…' : 'Save & Connect MT5'}
       </Button>
     </>
@@ -281,7 +342,7 @@ export default function TerminalUnlockModal({
         form="kc-unlock-form"
         disabled={submitting || !selectedAccount || poolOffline || noSlots}
       >
-        <LuLock aria-hidden="true" />
+        {submitting ? <span className="kc-spin" aria-hidden="true" /> : <LuLock aria-hidden="true" />}
         {submitting ? 'Connecting MT5…' : isSwitching ? 'Switch & Connect MT5' : 'Unlock & Connect MT5'}
       </Button>
     </>
@@ -386,6 +447,8 @@ export default function TerminalUnlockModal({
             </span>
           </label>
 
+          {connectingBanner}
+
           {error ? (
             <div className="kc-unlock__err" role="alert">
               <LuShieldAlert aria-hidden="true" />
@@ -476,6 +539,8 @@ export default function TerminalUnlockModal({
               I understand orders execute directly on my MT5 broker account (real slippage, spread, and risk of loss apply).
             </span>
           </label>
+
+          {connectingBanner}
 
           {error ? (
             <div className="kc-unlock__err" role="alert">

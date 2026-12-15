@@ -219,7 +219,110 @@
 }
 .kc-ws-dot--live { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 24%, transparent); }
 .kc-ws-dot--connecting,
-.kc-ws-dot--reconnecting { background: var(--warn); }
+.kc-ws-dot--reconnecting {
+  background: var(--warn);
+  animation: kc-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes kc-spin-rot {
+  to { transform: rotate(360deg); }
+}
+@keyframes kc-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+@keyframes kc-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+.kc-spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: kc-spin-rot 0.72s linear infinite;
+  flex-shrink: 0;
+}
+.kc-spin--lg {
+  width: 20px;
+  height: 20px;
+  border-width: 2.5px;
+  color: var(--accent);
+}
+.kc-exec-btn__busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.kc-connecting {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--well));
+}
+.kc-connecting__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kc-connecting__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kc-connecting__copy strong {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.kc-connecting__copy span {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.kc-connecting__time {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.kc-progress {
+  position: relative;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  overflow: hidden;
+}
+.kc-progress__bar {
+  width: 34%;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: kc-progress-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kc-spin,
+  .kc-ws-dot--connecting,
+  .kc-ws-dot--reconnecting,
+  .kc-progress__bar {
+    animation: none;
+  }
+  .kc-progress__bar {
+    width: 100%;
+    opacity: 0.65;
+  }
+}
 
 .kc-mode-pill {
   display: inline-flex;
