@@ -1,0 +1,530 @@
+import { useEffect, useId, useMemo, useState } from 'react';
+import { LuChevronDown, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { calcRiskPosition, findNewsGuard } from '../../../lib/terminalRisk';
+import ConfirmModal from '../../ui/ConfirmModal';
+import { IconButton } from '../../ui/IconButton';
+import Input from '../../ui/Input';
+import Seg from '../../ui/Seg';
+import Switch from '../../ui/Switch';
+
+const ORDER_KINDS = [
+  { id: 'market', label: 'Market' },
+  { id: 'limit', label: 'Limit' },
+  { id: 'stop', label: 'Stop' },
+];
+
+const RISK_MODES = [
+  { id: 'pct', label: '% Risk' },
+  { id: 'usd', label: '$ Risk' },
+  { id: 'lots', label: 'Lots' },
+];
+
+const PCT_PRESETS = [0.5, 1, 2];
+const USD_PRESETS = [25, 50, 100];
+const LOT_PRESETS = [0.01, 0.05, 0.1, 0.5];
+const SETUP_CHIPS = ['Breakout', 'Pullback', 'Liquidity Sweep', 'Range', 'News Fade'];
+
+function fmtPrice(val, digits = 2) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  return n.toFixed(Math.max(0, Math.min(6, digits)));
+}
+
+function fmtMoney(val, currency = 'USD', signed = false) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '—';
+  const sign = signed && n > 0 ? '+' : n < 0 ? '-' : '';
+  const sym = currency === 'USD' ? '$' : `${currency} `;
+  return `${sign}${sym}${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function makeClientOrderId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return `fd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Right-side Live MT5 Order Ticket with deterministic risk-first position sizing,
+ * Finhub Desk Risk Shield (news blackout + tilt caution), optional setup tagging,
+ * and a default-ON confirmation safeguard.
+ */
+export default function OrderTicketPanel({
+  symbolId,
+  account,
+  quote,
+  spec,
+  brief,
+  busy,
+  confirmEnabled,
+  onConfirmEnabledChange,
+  onPlaceOrder,
+  onClosePanel,
+}) {
+  const [side, setSide] = useState('buy');
+  const [orderKind, setOrderKind] = useState('market'); // market | limit | stop
+  const [riskMode, setRiskMode] = useState('pct'); // pct | usd | lots
+  const [riskPct, setRiskPct] = useState('1');
+  const [riskUsd, setRiskUsd] = useState('50');
+  const [fixedLots, setFixedLots] = useState('0.01');
+  const [entryInput, setEntryInput] = useState('');
+  const [slInput, setSlInput] = useState('');
+  const [tpInput, setTpInput] = useState('');
+  const [setupTag, setSetupTag] = useState('');
+  const [preTradeNote, setPreTradeNote] = useState('');
+  const [pendingSubmit, setPendingSubmit] = useState(null); // { payload, summary }
+  const confirmLabelId = useId();
+
+  // Reset price inputs whenever the trader switches chart symbol
+  useEffect(() => {
+    setEntryInput('');
+    setSlInput('');
+    setTpInput('');
+    setPendingSubmit(null);
+  }, [symbolId]);
+
+  const digits = Number(spec?.digits ?? quote?.digits ?? 2);
+  const priceStep = Number(spec?.point) > 0 ? Number(spec.point) : 10 ** -digits;
+  const bid = Number(quote?.bid) || 0;
+  const ask = Number(quote?.ask) || 0;
+  const liveEntry = side === 'buy' ? ask : bid;
+
+  // Pre-fill pending trigger price when switching from Market to Limit/Stop
+  useEffect(() => {
+    if (orderKind !== 'market' && !entryInput && liveEntry > 0) {
+      setEntryInput(liveEntry.toFixed(digits));
+    }
+  }, [orderKind, entryInput, liveEntry, digits]);
+
+  const effectiveEntry = orderKind === 'market' ? liveEntry : (Number(entryInput) || 0);
+  const slNum = Number(slInput) || 0;
+  const tpNum = Number(tpInput) || 0;
+
+  const sizing = useMemo(() => calcRiskPosition({
+    equity: account?.equity ?? 0,
+    riskMode,
+    riskValue: riskMode === 'pct' ? Number(riskPct) : Number(riskUsd),
+    fixedLots: Number(fixedLots),
+    side,
+    entryPrice: effectiveEntry,
+    slPrice: slNum,
+    tpPrice: tpNum,
+    spec,
+  }), [account?.equity, riskMode, riskPct, riskUsd, fixedLots, side, effectiveEntry, slNum, tpNum, spec]);
+
+  const newsGuard = useMemo(() => findNewsGuard(brief, symbolId), [brief, symbolId]);
+  const tiltLossStreak = brief?.streak?.kind === 'loss' && Number(brief?.streak?.count) >= 2
+    ? Number(brief.streak.count)
+    : 0;
+
+  const tradeMode = String(account?.trade_mode || 'unknown').toLowerCase();
+  const isLiveAccount = tradeMode === 'live';
+  const currency = account?.currency || 'USD';
+  const brokerSym = spec?.broker_symbol || quote?.broker_symbol || symbolId;
+  const quoteError = quote?.error || '';
+
+  const pendingPriceError = useMemo(() => {
+    if (orderKind === 'market') return '';
+    if (!effectiveEntry || effectiveEntry <= 0) return 'Enter a valid trigger price for pending order';
+    if (orderKind === 'limit' && side === 'buy' && ask > 0 && effectiveEntry >= ask) {
+      return `Buy Limit must be below current Ask (${fmtPrice(ask, digits)})`;
+    }
+    if (orderKind === 'limit' && side === 'sell' && bid > 0 && effectiveEntry <= bid) {
+      return `Sell Limit must be above current Bid (${fmtPrice(bid, digits)})`;
+    }
+    if (orderKind === 'stop' && side === 'buy' && ask > 0 && effectiveEntry <= ask) {
+      return `Buy Stop must be above current Ask (${fmtPrice(ask, digits)})`;
+    }
+    if (orderKind === 'stop' && side === 'sell' && bid > 0 && effectiveEntry >= bid) {
+      return `Sell Stop must be below current Bid (${fmtPrice(bid, digits)})`;
+    }
+    return '';
+  }, [orderKind, side, effectiveEntry, bid, ask, digits]);
+
+  const blockingError = quoteError
+    || pendingPriceError
+    || (sizing.lots <= 0 ? (sizing.warning || 'Volume must be greater than 0') : '')
+    || (slNum > 0 && !sizing.slValid ? sizing.warning : '')
+    || (tpNum > 0 && !sizing.tpValid ? sizing.warning : '');
+
+  const canSubmit = !busy && !blockingError && sizing.lots > 0 && (orderKind === 'market' ? liveEntry > 0 : effectiveEntry > 0);
+
+  function buildOrderPayload() {
+    const wireOrderType = orderKind === 'market' ? 'market' : `${side}_${orderKind}`;
+    return {
+      client_order_id: makeClientOrderId(),
+      symbol: symbolId,
+      side,
+      order_type: wireOrderType,
+      volume: sizing.lots,
+      ...(orderKind !== 'market' ? { price: effectiveEntry } : {}),
+      ...(slNum > 0 ? { sl: slNum } : {}),
+      ...(tpNum > 0 ? { tp: tpNum } : {}),
+      ...(setupTag.trim() ? { setup_tag: setupTag.trim() } : {}),
+      ...(preTradeNote.trim() ? { pre_trade_note: preTradeNote.trim() } : {}),
+    };
+  }
+
+  async function executeOrder(payload) {
+    await onPlaceOrder(payload);
+    setPendingSubmit(null);
+  }
+
+  function handleTicketSubmit(e) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    const payload = buildOrderPayload();
+    if (confirmEnabled) {
+      setPendingSubmit({
+        payload,
+        summary: {
+          side,
+          orderKind,
+          brokerSym,
+          lots: sizing.lots,
+          entry: effectiveEntry,
+          sl: slNum,
+          tp: tpNum,
+          riskUsd: sizing.riskUsd,
+          riskPct: sizing.riskPct,
+          rr: sizing.rr,
+        },
+      });
+      return;
+    }
+    void executeOrder(payload).catch(() => {});
+  }
+
+  const sideVerb = side === 'buy' ? 'Buy' : 'Sell';
+  const kindSuffix = orderKind === 'market' ? 'Market' : orderKind === 'limit' ? `Limit @ ${fmtPrice(effectiveEntry, digits)}` : `Stop @ ${fmtPrice(effectiveEntry, digits)}`;
+
+  return (
+    <aside className="kc-ticket" aria-label="MT5 Order Ticket">
+      <header className="kc-ticket__head">
+        <div className="kc-ticket__symwrap">
+          <span className="kc-ticket__sym">{symbolId}</span>
+          {brokerSym && brokerSym.toUpperCase() !== symbolId.toUpperCase() ? (
+            <span className="kc-ticket__alias" title="Resolved broker symbol">{brokerSym}</span>
+          ) : null}
+          <span className={`kc-mode-pill ${isLiveAccount ? 'kc-mode-pill--live' : 'kc-mode-pill--demo'}`}>
+            {tradeMode === 'unknown' ? 'MT5' : tradeMode.toUpperCase()}
+          </span>
+        </div>
+        <div className="kc-ticket__headright">
+          {quote?.spread_points != null ? (
+            <span className="kc-ticket__spread" title="Live broker spread">{quote.spread_points} pts</span>
+          ) : null}
+          <IconButton label="Hide order ticket" onClick={onClosePanel}>
+            <LuX aria-hidden="true" />
+          </IconButton>
+        </div>
+      </header>
+
+      {/* Finhub Desk Risk Shield */}
+      {newsGuard ? (
+        <div className={`kc-shield ${newsGuard.level === 'active' ? 'kc-shield--bad' : 'kc-shield--warn'}`} role="status">
+          <LuShieldAlert aria-hidden="true" />
+          <div>
+            <strong>
+              {newsGuard.level === 'active'
+                ? `NEWS BLACKOUT · ${newsGuard.currency}`
+                : `HIGH-IMPACT NEWS IN ${newsGuard.diffMin}m · ${newsGuard.currency}`}
+            </strong>
+            <span>{newsGuard.title}{newsGuard.window ? ` (${newsGuard.window})` : ''}</span>
+          </div>
+        </div>
+      ) : null}
+
+      {tiltLossStreak ? (
+        <div className="kc-shield kc-shield--warn" role="status">
+          <LuTriangleAlert aria-hidden="true" />
+          <div>
+            <strong>Tilt Shield · {tiltLossStreak}L Streak</strong>
+            <span>Keep risk fixed and avoid doubling size after consecutive losses.</span>
+          </div>
+        </div>
+      ) : null}
+
+      <form className="kc-ticket__body" onSubmit={handleTicketSubmit}>
+        {/* Live Bid / Ask Side Selector */}
+        <div className="kc-quotes" role="group" aria-label="Order side and live broker quotes">
+          <button
+            type="button"
+            className={`kc-quote kc-quote--sell${side === 'sell' ? ' is-active' : ''}`}
+            onClick={() => setSide('sell')}
+          >
+            <span className="kc-quote__label">SELL · BID</span>
+            <strong className="kc-quote__price">{fmtPrice(bid, digits)}</strong>
+          </button>
+          <button
+            type="button"
+            className={`kc-quote kc-quote--buy${side === 'buy' ? ' is-active' : ''}`}
+            onClick={() => setSide('buy')}
+          >
+            <span className="kc-quote__label">BUY · ASK</span>
+            <strong className="kc-quote__price">{fmtPrice(ask, digits)}</strong>
+          </button>
+        </div>
+
+        {/* Market / Limit / Stop */}
+        <Seg label="Order type" options={ORDER_KINDS} value={orderKind} onChange={setOrderKind} />
+
+        {orderKind !== 'market' ? (
+          <div className="kc-ticket__row">
+            <label className="kc-ticket__lbl" htmlFor="kc-entry-price">
+              Trigger Price
+              {liveEntry > 0 ? (
+                <button
+                  type="button"
+                  className="kc-ticket__link"
+                  onClick={() => setEntryInput(liveEntry.toFixed(digits))}
+                >
+                  Use {fmtPrice(liveEntry, digits)}
+                </button>
+              ) : null}
+            </label>
+            <Input
+              id="kc-entry-price"
+              type="number"
+              step={priceStep}
+              value={entryInput}
+              onChange={(e) => setEntryInput(e.target.value)}
+              placeholder={liveEntry > 0 ? liveEntry.toFixed(digits) : 'Entry price'}
+            />
+          </div>
+        ) : null}
+
+        {/* Position Sizer Mode */}
+        <div className="kc-ticket__section">
+          <div className="kc-ticket__sec-head">
+            <span className="kc-ticket__lbl">Position Sizing</span>
+            {spec ? (
+              <span className="kc-ticket__hint">Step {spec.volume_step} · Min {spec.volume_min}</span>
+            ) : null}
+          </div>
+          <Seg label="Risk mode" options={RISK_MODES} value={riskMode} onChange={setRiskMode} />
+
+          {riskMode === 'pct' ? (
+            <div className="kc-sizer-input">
+              <div className="kc-presets">
+                {PCT_PRESETS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`kc-chip${Number(riskPct) === p ? ' is-active' : ''}`}
+                    onClick={() => setRiskPct(String(p))}
+                  >
+                    {p}%
+                  </button>
+                ))}
+              </div>
+              <Input
+                type="number"
+                min="0.05"
+                max="100"
+                step="0.1"
+                value={riskPct}
+                onChange={(e) => setRiskPct(e.target.value)}
+                aria-label="Risk percent of equity"
+              />
+            </div>
+          ) : riskMode === 'usd' ? (
+            <div className="kc-sizer-input">
+              <div className="kc-presets">
+                {USD_PRESETS.map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    className={`kc-chip${Number(riskUsd) === u ? ' is-active' : ''}`}
+                    onClick={() => setRiskUsd(String(u))}
+                  >
+                    ${u}
+                  </button>
+                ))}
+              </div>
+              <Input
+                type="number"
+                min="1"
+                step="5"
+                value={riskUsd}
+                onChange={(e) => setRiskUsd(e.target.value)}
+                aria-label="Risk amount in currency"
+              />
+            </div>
+          ) : (
+            <div className="kc-sizer-input">
+              <div className="kc-presets">
+                {LOT_PRESETS.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    className={`kc-chip${Number(fixedLots) === l ? ' is-active' : ''}`}
+                    onClick={() => setFixedLots(String(l))}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              <Input
+                type="number"
+                min={spec?.volume_min ?? 0.01}
+                max={spec?.volume_max ?? 100}
+                step={spec?.volume_step ?? 0.01}
+                value={fixedLots}
+                onChange={(e) => setFixedLots(e.target.value)}
+                aria-label="Fixed lot size"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Stop Loss & Take Profit */}
+        <div className="kc-sltp">
+          <div className="kc-ticket__row">
+            <label className="kc-ticket__lbl" htmlFor="kc-sl-price">
+              Stop Loss{riskMode !== 'lots' ? ' *' : ''}
+              {slInput ? (
+                <button type="button" className="kc-ticket__link" onClick={() => setSlInput('')}>Clear</button>
+              ) : null}
+            </label>
+            <Input
+              id="kc-sl-price"
+              type="number"
+              step={priceStep}
+              value={slInput}
+              onChange={(e) => setSlInput(e.target.value)}
+              placeholder="Optional"
+            />
+          </div>
+          <div className="kc-ticket__row">
+            <label className="kc-ticket__lbl" htmlFor="kc-tp-price">
+              Take Profit
+              {tpInput ? (
+                <button type="button" className="kc-ticket__link" onClick={() => setTpInput('')}>Clear</button>
+              ) : null}
+            </label>
+            <Input
+              id="kc-tp-price"
+              type="number"
+              step={priceStep}
+              value={tpInput}
+              onChange={(e) => setTpInput(e.target.value)}
+              placeholder="Optional"
+            />
+          </div>
+        </div>
+
+        {/* Deterministic Risk Readout */}
+        <div className="kc-calc" aria-live="polite">
+          <div className="kc-calc__item">
+            <span>Volume</span>
+            <strong>{sizing.lots > 0 ? `${sizing.lots.toFixed(2)} lots` : '—'}</strong>
+          </div>
+          <div className="kc-calc__item">
+            <span>Est. Risk</span>
+            <strong className={sizing.riskUsd ? 'is-bad' : ''}>
+              {sizing.riskUsd != null ? `${fmtMoney(-sizing.riskUsd, currency, true)}${sizing.riskPct != null ? ` (${sizing.riskPct}%)` : ''}` : '—'}
+            </strong>
+          </div>
+          <div className="kc-calc__item">
+            <span>Est. Reward</span>
+            <strong className={sizing.rewardUsd ? 'is-good' : ''}>
+              {sizing.rewardUsd != null ? fmtMoney(sizing.rewardUsd, currency, true) : '—'}
+            </strong>
+          </div>
+          <div className="kc-calc__item">
+            <span>R:R / Pts</span>
+            <strong>
+              {sizing.rr != null ? `1:${sizing.rr}` : '—'}
+              {sizing.slPoints ? ` · ${sizing.slPoints}p` : ''}
+            </strong>
+          </div>
+        </div>
+
+        {blockingError || sizing.warning ? (
+          <div className="kc-ticket__warn" role="alert">
+            {blockingError || sizing.warning}
+          </div>
+        ) : null}
+
+        {/* Progressive disclosure: Setup Tag & Pre-Trade Note */}
+        <details className="kc-ticket__details">
+          <summary className="kc-ticket__summary">
+            <span>Setup Tag &amp; Pre-Trade Note</span>
+            <LuChevronDown aria-hidden="true" />
+          </summary>
+          <div className="kc-ticket__details-body">
+            <div className="kc-presets">
+              {SETUP_CHIPS.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`kc-chip${setupTag === tag ? ' is-active' : ''}`}
+                  onClick={() => setSetupTag((cur) => (cur === tag ? '' : tag))}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+            <Input
+              placeholder="Custom setup tag (optional)"
+              value={setupTag}
+              onChange={(e) => setSetupTag(e.target.value)}
+              maxLength={80}
+            />
+            <textarea
+              className="v2-input kc-ticket__note"
+              rows={2}
+              placeholder="Pre-trade thesis / invalidation note (saved to audit log)…"
+              value={preTradeNote}
+              onChange={(e) => setPreTradeNote(e.target.value)}
+              maxLength={500}
+            />
+          </div>
+        </details>
+
+        {/* Safety switch + Execute CTA */}
+        <div className="kc-ticket__confirm">
+          <span id={confirmLabelId}>Confirm before sending</span>
+          <Switch
+            checked={confirmEnabled}
+            onChange={onConfirmEnabledChange}
+            labelledBy={confirmLabelId}
+          />
+        </div>
+
+        <button
+          type="submit"
+          className={`kc-exec-btn kc-exec-btn--${side}`}
+          disabled={!canSubmit}
+        >
+          {busy
+            ? 'Sending to MT5…'
+            : `${sideVerb} ${sizing.lots > 0 ? sizing.lots.toFixed(2) : '—'} ${symbolId} · ${kindSuffix}`}
+        </button>
+      </form>
+
+      <ConfirmModal
+        open={Boolean(pendingSubmit)}
+        title={`Confirm ${pendingSubmit?.summary?.side === 'sell' ? 'Sell' : 'Buy'} Order (${isLiveAccount ? 'LIVE' : 'DEMO'})`}
+        tone={isLiveAccount ? 'danger' : 'primary'}
+        confirmLabel={`Send ${pendingSubmit?.summary?.side === 'sell' ? 'Sell' : 'Buy'} Order`}
+        busyLabel="Executing…"
+        onClose={() => setPendingSubmit(null)}
+        onConfirm={() => executeOrder(pendingSubmit.payload)}
+        message={pendingSubmit ? (
+          <div className="kc-confirm-grid">
+            <div><span>Account</span><strong>{account?.server} #{account?.login} ({tradeMode.toUpperCase()})</strong></div>
+            <div><span>Instrument</span><strong>{pendingSubmit.summary.brokerSym}</strong></div>
+            <div><span>Order</span><strong>{pendingSubmit.summary.side.toUpperCase()} {pendingSubmit.summary.lots.toFixed(2)} lots ({pendingSubmit.summary.orderKind.toUpperCase()})</strong></div>
+            <div><span>Entry</span><strong>{fmtPrice(pendingSubmit.summary.entry, digits)}</strong></div>
+            <div><span>Stop Loss</span><strong>{pendingSubmit.summary.sl > 0 ? fmtPrice(pendingSubmit.summary.sl, digits) : 'None'}</strong></div>
+            <div><span>Take Profit</span><strong>{pendingSubmit.summary.tp > 0 ? fmtPrice(pendingSubmit.summary.tp, digits) : 'None'}</strong></div>
+            {pendingSubmit.summary.riskUsd != null ? (
+              <div><span>Est. Risk</span><strong>{fmtMoney(-pendingSubmit.summary.riskUsd, currency, true)} ({pendingSubmit.summary.riskPct}%)</strong></div>
+            ) : null}
+          </div>
+        ) : ''}
+      />
+    </aside>
+  );
+}

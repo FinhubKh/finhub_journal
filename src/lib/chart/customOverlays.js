@@ -216,6 +216,54 @@ export const CUSTOM_OVERLAYS = [
       ];
     },
   },
+  {
+    name: 'terminalPriceLine',
+    totalStep: 2,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, bounding, overlay }) => {
+      if (!coordinates.length) return [];
+      const y = coordinates[0].y;
+      const meta = overlay.extendData || {};
+      const color = meta.color || UP;
+      const label = meta.label || '';
+      const dashed = Boolean(meta.dashed);
+      return [
+        {
+          type: 'line',
+          attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] },
+          styles: {
+            color,
+            size: dashed ? 1 : 1.5,
+            style: dashed ? 'dashed' : 'solid',
+            dashedValue: [4, 4],
+          },
+          ignoreEvent: true,
+        },
+        ...(label
+          ? [
+              {
+                type: 'text',
+                attrs: { x: bounding.width - 8, y, text: label, align: 'right', baseline: 'middle' },
+                styles: {
+                  color: '#ffffff',
+                  size: 11,
+                  backgroundColor: color,
+                  borderRadius: 4,
+                  paddingLeft: 6,
+                  paddingRight: 6,
+                  paddingTop: 2,
+                  paddingBottom: 2,
+                  style: 'fill',
+                },
+                ignoreEvent: true,
+              },
+            ]
+          : []),
+      ];
+    },
+  },
 ];
 
 let registered = false;

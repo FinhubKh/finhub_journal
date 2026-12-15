@@ -19,6 +19,8 @@ import { fetchChartLayout, saveChartLayout } from '../api/chartLayouts';
 const SAVE_DELAY_MS = 800;
 const TEXT_TOOLS = new Set(['text', 'simpleAnnotation', 'simpleTag']);
 const INDICATOR_PANES = { MA: 'candle_pane', EMA: 'candle_pane', BOLL: 'candle_pane' };
+const TERMINAL_OVERLAY_GROUP = 'terminal_positions';
+const isUserOverlay = (o) => o && o.groupId !== TERMINAL_OVERLAY_GROUP;
 
 function timeframeOf(period) {
   return TIMEFRAMES.find((t) => t.period.type === period.type && t.period.span === period.span) || timeframe();
@@ -116,7 +118,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     if (!chart || !s.applied || !s.symbol) return;
     const { locked: lk, hidden: hd, indicators: inds } = live.current;
     // Global lock / hide are session toggles, never stored on the drawings.
-    const overlays = chart.getOverlays().map((o) => ({ ...o, lock: lk ? false : o.lock, visible: hd ? true : o.visible }));
+    // Live MT5 position/order overlays live in TERMINAL_OVERLAY_GROUP and are never persisted.
+    const overlays = chart.getOverlays()
+      .filter(isUserOverlay)
+      .map((o) => ({ ...o, lock: lk ? false : o.lock, visible: hd ? true : o.visible }));
     const indicatorList = chart.getIndicators().filter((i) => inds.includes(i.name));
     const layout = buildLayout({ overlays, indicators: indicatorList });
     const now = Date.now();
@@ -351,7 +356,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           return sel;
         });
       } else if (e.key === 'Escape') {
-        for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+        for (const o of chart.getOverlays()) if (isUserOverlay(o) && o.currentStep !== -1) chart.removeOverlay({ id: o.id });
         setActiveTool(null);
       }
     };
@@ -370,8 +375,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     (name) => {
       const chart = chartRef.current;
       if (!chart || !session.current.applied) return;
-      for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
-      const here = chart.getOverlays().length;
+      for (const o of chart.getOverlays()) if (isUserOverlay(o) && o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+      const here = chart.getOverlays().filter(isUserOverlay).length;
       const elsewhere = countStoredDrawings(storage(), live.current.userId, session.current.symbol);
       if (!canAddDrawing(here, elsewhere)) {
         setLimitHit(true);
@@ -379,7 +384,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
       }
       setLimitHit(false);
       if (live.current.hidden) {
-        chart.overrideOverlay({ visible: true });
+        for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.overrideOverlay({ id: o.id, visible: true });
         setHiddenState(false);
       }
       setActiveTool(name);
@@ -397,12 +402,15 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
 
   const cancelDrawing = useCallback(() => {
     const chart = chartRef.current;
-    if (chart) for (const o of chart.getOverlays()) if (o.currentStep !== -1) chart.removeOverlay({ id: o.id });
+    if (chart) for (const o of chart.getOverlays()) if (isUserOverlay(o) && o.currentStep !== -1) chart.removeOverlay({ id: o.id });
     setActiveTool(null);
   }, []);
 
   const removeAll = useCallback(() => {
-    chartRef.current?.removeOverlay();
+    const chart = chartRef.current;
+    if (chart) {
+      for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.removeOverlay({ id: o.id });
+    }
     setSelected(null);
     scheduleSave();
   }, [scheduleSave]);
@@ -413,21 +421,51 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
 
   const setMagnet = useCallback((on) => {
     setMagnetState(on);
-    chartRef.current?.overrideOverlay({ mode: on ? 'weak_magnet' : 'normal' });
+    const chart = chartRef.current;
+    if (!chart) return;
+    for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.overrideOverlay({ id: o.id, mode: on ? 'weak_magnet' : 'normal' });
   }, []);
 
   const setLocked = useCallback((on) => {
     setLockedState(on);
     const chart = chartRef.current;
     if (!chart) return;
-    for (const o of chart.getOverlays()) chart.overrideOverlay({ id: o.id, lock: on });
+    for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.overrideOverlay({ id: o.id, lock: on });
   }, []);
 
   const setHidden = useCallback((on) => {
     setHiddenState(on);
     const chart = chartRef.current;
     if (!chart) return;
-    for (const o of chart.getOverlays()) chart.overrideOverlay({ id: o.id, visible: !on });
+    for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.overrideOverlay({ id: o.id, visible: !on });
+  }, []);
+
+  /** Render live MT5 position/order Entry, SL, and TP horizontal lines without touching saved drawings. */
+  const syncPositionLines = useCallback((lines = []) => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    busy.current = true;
+    try {
+      chart.removeOverlay({ groupId: TERMINAL_OVERLAY_GROUP });
+      for (const line of lines) {
+        const price = Number(line?.price);
+        if (!Number.isFinite(price) || price <= 0) continue;
+        chart.createOverlay({
+          name: 'terminalPriceLine',
+          id: `term_${line.id}`,
+          groupId: TERMINAL_OVERLAY_GROUP,
+          lock: true,
+          points: [{ value: price }],
+          extendData: {
+            label: line.label || '',
+            color: line.color || '#22a06b',
+            dashed: Boolean(line.dashed),
+          },
+        });
+      }
+    } finally {
+      busy.current = false;
+    }
   }, []);
 
   const styleSelected = useCallback(
@@ -485,6 +523,6 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   return {
     ready, loadError, status, feedStatus, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setChartType, toggleIndicator, toggleVolume, flush,
+    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines,
   };
 }

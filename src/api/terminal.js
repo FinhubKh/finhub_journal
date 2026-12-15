@@ -1,0 +1,126 @@
+/**
+ * Finhub Desk Live MT5 Trading Terminal client (bridge.finhubkh.com/terminal/*).
+ * Master trading passwords are sent ONLY to POST /terminal/session/unlock over TLS and NEVER stored.
+ * Ephemeral session tokens stay strictly in JavaScript memory (never localStorage/sessionStorage).
+ */
+import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken } from './auth';
+
+const DEFAULT_TERMINAL_BASE = 'https://bridge.finhubkh.com/terminal';
+
+export function resolveTerminalHttpBase() {
+  const custom = (import.meta.env?.VITE_TERMINAL_API_URL || '').trim();
+  if (custom) return custom.replace(/\/$/, '');
+  return DEFAULT_TERMINAL_BASE;
+}
+
+export function resolveTerminalWsUrl(sessionToken, symbol) {
+  const httpBase = resolveTerminalHttpBase();
+  const wsBase = httpBase.replace(/^http/i, 'ws');
+  const params = new URLSearchParams({ token: sessionToken });
+  if (symbol) params.set('symbol', symbol);
+  return `${wsBase}/ws?${params.toString()}`;
+}
+
+async function terminalRequest(path, { method = 'GET', body, sessionToken } = {}) {
+  await ensureFreshSession().catch(() => null);
+  const jwt = getToken();
+  const headers = {
+    Authorization: `Bearer ${jwt}`,
+  };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (sessionToken) headers['X-Terminal-Session'] = sessionToken;
+
+  const res = await fetch(`${resolveTerminalHttpBase()}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data?.error || `Terminal request failed (${res.status})`);
+    err.status = res.status;
+    err.code = data?.code || null;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export function getTerminalHealth() {
+  return fetch(`${resolveTerminalHttpBase()}/health`)
+    .then((r) => r.json())
+    .catch(() => ({ ok: false }));
+}
+
+export function unlockTerminalSession({ accountId, masterPassword, login, server, acceptedDisclaimer }) {
+  return terminalRequest('/session/unlock', {
+    method: 'POST',
+    body: {
+      account_id: accountId,
+      master_password: masterPassword,
+      login: login || undefined,
+      server: server || undefined,
+      accepted_disclaimer: Boolean(acceptedDisclaimer),
+    },
+  });
+}
+
+export function lockTerminalSession(sessionToken) {
+  if (!sessionToken) return Promise.resolve({ ok: true });
+  return terminalRequest('/session/lock', { method: 'POST', sessionToken }).catch(() => ({ ok: true }));
+}
+
+export function getTerminalSymbolSpec(sessionToken, symbol) {
+  return terminalRequest(`/symbol-spec?symbol=${encodeURIComponent(symbol)}`, { sessionToken });
+}
+
+export function placeTerminalOrder(sessionToken, order) {
+  return terminalRequest('/orders', {
+    method: 'POST',
+    sessionToken,
+    body: order,
+  });
+}
+
+export function modifyTerminalPosition(sessionToken, ticket, { sl, tp }) {
+  return terminalRequest(`/positions/${encodeURIComponent(ticket)}`, {
+    method: 'PATCH',
+    sessionToken,
+    body: { sl: sl ?? null, tp: tp ?? null },
+  });
+}
+
+export function closeTerminalPosition(sessionToken, ticket, { volume, clientOrderId } = {}) {
+  return terminalRequest(`/positions/${encodeURIComponent(ticket)}/close`, {
+    method: 'POST',
+    sessionToken,
+    body: {
+      ...(volume != null ? { volume } : {}),
+      ...(clientOrderId ? { client_order_id: clientOrderId } : {}),
+    },
+  });
+}
+
+export function cancelTerminalOrder(sessionToken, ticket) {
+  return terminalRequest(`/orders/${encodeURIComponent(ticket)}`, {
+    method: 'DELETE',
+    sessionToken,
+  });
+}
+
+export async function listTradeExecutions(accountId, limit = 30) {
+  if (!accountId) return [];
+  const p = new URLSearchParams({
+    select: 'id,action,symbol,broker_symbol,side,order_type,volume,requested_price,filled_price,sl,tp,mt5_ticket,mt5_retcode,status,error,setup_tag,created_at',
+    account_id: `eq.${accountId}`,
+    order: 'created_at.desc',
+    limit: String(limit),
+  });
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/trade_executions?${p.toString()}`, {
+    headers: authHeaders(getToken()),
+  });
+  if (!res.ok) return [];
+  const rows = await res.json().catch(() => []);
+  return Array.isArray(rows) ? rows : [];
+}

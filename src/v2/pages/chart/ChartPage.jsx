@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LuArrowUpRight, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
-  LuMinus, LuMousePointer2, LuPencil, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
+  LuActivity, LuArrowUpRight, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
+  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
+import { useOptionalAppData } from '../../../context/AppDataContext';
 import { useTheme } from '../../../context/ThemeContext';
 import useKlineChart from '../../../hooks/useKlineChart';
 import { DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe, symbolGroups } from '../../../lib/chart/markets';
+import { symbolMatchesChart } from '../../../lib/terminalRisk';
 import useChartTokens from '../../lib/useChartTokens';
 import { IconButton } from '../../ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
 import Seg from '../../ui/Seg';
+import OrderTicketPanel from './OrderTicketPanel';
+import PositionsDock from './PositionsDock';
+import TerminalUnlockModal from './TerminalUnlockModal';
+import useTradingTerminal from './useTradingTerminal';
 import './chart.css';
 
 const TOOL_GROUPS = [
@@ -52,12 +58,69 @@ export default function ChartPage() {
   const [tfId, setTfId] = useState(initial.tf);
   const [full, setFull] = useState(false);
   const [openGroup, setOpenGroup] = useState(null);
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(true);
+  const [confirmEnabled, setConfirmEnabled] = useState(true);
   const bodyRef = useRef(null);
   const containerRef = useRef(null);
+  const appData = useOptionalAppData();
   const { isDark } = useTheme();
   const tokens = useChartTokens();
   const c = useKlineChart({ containerRef, symbolId, tfId, userId: getUserId(), tokens, isDark });
+  const term = useTradingTerminal({ symbolId });
   const sym = chartSymbol(symbolId);
+
+  // Sync live MT5 open positions & pending orders onto KLineChart as non-persistent lines
+  const positionLines = useMemo(() => {
+    if (!term.connected) return [];
+    const lines = [];
+    for (const pos of term.positions) {
+      if (!symbolMatchesChart(pos.symbol, symbolId)) continue;
+      const pnl = Number(pos.profit || 0);
+      const pnlStr = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
+      lines.push({
+        id: `pos_${pos.ticket}_entry`,
+        price: pos.price_open,
+        color: pos.side === 'buy' ? '#1f8a4c' : '#c2412d',
+        dashed: false,
+        label: `${pos.side.toUpperCase()} ${Number(pos.volume).toFixed(2)} · ${pnlStr}`,
+      });
+      if (pos.sl > 0) {
+        lines.push({
+          id: `pos_${pos.ticket}_sl`,
+          price: pos.sl,
+          color: '#e5484d',
+          dashed: true,
+          label: `SL ${pos.sl}`,
+        });
+      }
+      if (pos.tp > 0) {
+        lines.push({
+          id: `pos_${pos.ticket}_tp`,
+          price: pos.tp,
+          color: '#22a06b',
+          dashed: true,
+          label: `TP ${pos.tp}`,
+        });
+      }
+    }
+    for (const ord of term.orders) {
+      if (!symbolMatchesChart(ord.symbol, symbolId)) continue;
+      lines.push({
+        id: `ord_${ord.ticket}_entry`,
+        price: ord.price_open,
+        color: '#d97706',
+        dashed: true,
+        label: `${String(ord.order_type || '').replace('_', ' ').toUpperCase()} ${Number(ord.volume).toFixed(2)}`,
+      });
+    }
+    return lines;
+  }, [term.connected, term.positions, term.orders, symbolId]);
+
+  useEffect(() => {
+    if (!c.ready) return;
+    c.syncPositionLines(positionLines);
+  }, [c.ready, c.syncPositionLines, positionLines, symbolId]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -136,6 +199,33 @@ export default function ChartPage() {
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
+        {term.connected ? (
+          <button
+            type="button"
+            className={`kc__termbtn kc__termbtn--live${ticketOpen ? ' is-open' : ''}`}
+            onClick={() => setTicketOpen((v) => !v)}
+            title={ticketOpen ? 'Hide Order Ticket panel' : 'Show Order Ticket panel'}
+          >
+            <span className={`kc-ws-dot kc-ws-dot--${term.wsStatus}`} aria-hidden="true" />
+            <span>MT5</span>
+            <strong className={Number(term.account?.profit || 0) >= 0 ? 'is-good' : 'is-bad'}>
+              {Number(term.account?.profit || 0) >= 0 ? '+' : '-'}${Math.abs(Number(term.account?.profit || 0)).toFixed(2)}
+            </strong>
+            {ticketOpen ? <LuPanelRightClose aria-hidden="true" /> : <LuPanelRightOpen aria-hidden="true" />}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="kc__termbtn"
+            onClick={() => {
+              void term.refreshHealth();
+              setUnlockOpen(true);
+            }}
+          >
+            <LuActivity aria-hidden="true" />
+            <span>Trade MT5</span>
+          </button>
+        )}
         <IconButton label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => setFull((v) => !v)}>
           {full ? <LuMinimize2 /> : <LuMaximize2 />}
         </IconButton>
@@ -197,7 +287,50 @@ export default function ChartPage() {
             </div>
           ) : null}
         </div>
+        {term.connected && ticketOpen ? (
+          <OrderTicketPanel
+            symbolId={symbolId}
+            account={term.account}
+            quote={term.quote}
+            spec={term.spec}
+            brief={term.brief}
+            busy={term.busyAction === 'order'}
+            confirmEnabled={confirmEnabled}
+            onConfirmEnabledChange={setConfirmEnabled}
+            onPlaceOrder={term.placeOrder}
+            onClosePanel={() => setTicketOpen(false)}
+          />
+        ) : null}
       </div>
+      {term.connected ? (
+        <PositionsDock
+          session={term.session}
+          wsStatus={term.wsStatus}
+          account={term.account}
+          positions={term.positions}
+          orders={term.orders}
+          executions={term.executions}
+          busyAction={term.busyAction}
+          confirmEnabled={confirmEnabled}
+          onSelectSymbol={setSymbolId}
+          onModifyPosition={term.modifyPosition}
+          onMoveToBreakeven={term.moveToBreakeven}
+          onClosePosition={term.closePosition}
+          onCancelOrder={term.cancelOrder}
+          onLock={term.lock}
+        />
+      ) : null}
+      <TerminalUnlockModal
+        open={unlockOpen}
+        onClose={() => setUnlockOpen(false)}
+        accounts={appData?.tradingAccounts || []}
+        defaultAccountId={appData?.activeAccountId || ''}
+        poolHealth={term.poolHealth}
+        onUnlock={async (args) => {
+          await term.unlock(args);
+          setTicketOpen(true);
+        }}
+      />
     </div>
   );
 }
