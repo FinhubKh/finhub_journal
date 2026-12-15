@@ -4,8 +4,11 @@ import { getPreSessionBrief } from '../../../api/coach';
 import {
   cancelTerminalOrder,
   closeTerminalPosition,
+  createTerminalAccount,
+  deleteTerminalAccount,
   getTerminalHealth,
   getTerminalSymbolSpec,
+  listTerminalAccounts,
   listTradeExecutions,
   lockTerminalSession,
   modifyTerminalPosition,
@@ -15,13 +18,16 @@ import {
 } from '../../../api/terminal';
 
 /**
- * In-memory live MT5 trading session controller.
+ * In-memory live MT5 trading session + standalone MT5 Trade Account controller.
+ * - Standalone terminal accounts live in public.terminal_accounts (separate from Journal accounts).
  * - Master passwords are sent once to POST /terminal/session/unlock and NEVER stored anywhere.
  * - Session tokens live exclusively in React state / ref memory (never localStorage/sessionStorage).
  * - Leaving the chart or closing the tab releases the isolated MT5 trade slot immediately.
  */
-export default function useTradingTerminal({ symbolId }) {
-  const [session, setSession] = useState(null); // { token, accountId, accountName, login, server, tradeMode }
+export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }) {
+  const [terminalAccounts, setTerminalAccounts] = useState([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [session, setSession] = useState(null); // { token, terminalAccountId, accountName, login, server, tradeMode }
   const [poolHealth, setPoolHealth] = useState(null);
   const [wsStatus, setWsStatus] = useState('idle'); // idle | connecting | live | reconnecting
   const [account, setAccount] = useState(null);
@@ -36,8 +42,10 @@ export default function useTradingTerminal({ symbolId }) {
   const wsRef = useRef(null);
   const sessionRef = useRef(null);
   const symbolRef = useRef(symbolId);
+  const poolHealthRef = useRef(poolHealth);
   sessionRef.current = session;
   symbolRef.current = symbolId;
+  poolHealthRef.current = poolHealth;
 
   const refreshHealth = useCallback(async () => {
     const h = await getTerminalHealth();
@@ -45,12 +53,26 @@ export default function useTradingTerminal({ symbolId }) {
     return h;
   }, []);
 
+  const refreshTerminalAccounts = useCallback(async () => {
+    setAccountsLoading(true);
+    try {
+      const rows = await listTerminalAccounts();
+      setTerminalAccounts(rows);
+      return rows;
+    } catch {
+      return [];
+    } finally {
+      setAccountsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshHealth();
-  }, [refreshHealth]);
+    void refreshTerminalAccounts();
+  }, [refreshHealth, refreshTerminalAccounts]);
 
-  const refreshExecutions = useCallback(async (accId) => {
-    const targetId = accId || sessionRef.current?.accountId;
+  const refreshExecutions = useCallback(async (termAccId) => {
+    const targetId = termAccId || sessionRef.current?.terminalAccountId;
     if (!targetId) return;
     try {
       const rows = await listTradeExecutions(targetId, 40);
@@ -69,7 +91,6 @@ export default function useTradingTerminal({ symbolId }) {
     setQuote(null);
     setSpec(null);
     setExecutions([]);
-    setBrief(null);
     setBusyAction('');
   }, []);
 
@@ -84,12 +105,20 @@ export default function useTradingTerminal({ symbolId }) {
     }
   }, []);
 
-  // Load Finhub Desk Pre-Session Risk Shield & recent execution audit on unlock
+  // Load execution audit for the connected standalone terminal account
   useEffect(() => {
-    if (!session?.accountId) return undefined;
+    if (!session?.terminalAccountId) return;
+    void refreshExecutions(session.terminalAccountId);
+  }, [session?.terminalAccountId, refreshExecutions]);
+
+  // Optional Risk Shield news blackouts (uses default advisor account only for macro calendar feed)
+  useEffect(() => {
+    if (!session?.token || !newsBriefAccountId) {
+      setBrief(null);
+      return undefined;
+    }
     let cancelled = false;
-    void refreshExecutions(session.accountId);
-    getPreSessionBrief(session.accountId)
+    getPreSessionBrief(newsBriefAccountId)
       .then((b) => {
         if (!cancelled) setBrief(b);
       })
@@ -99,7 +128,7 @@ export default function useTradingTerminal({ symbolId }) {
     return () => {
       cancelled = true;
     };
-  }, [session?.accountId, refreshExecutions]);
+  }, [session?.token, newsBriefAccountId]);
 
   // Live WebSocket snapshot stream (account, positions, orders, quote, symbol spec)
   useEffect(() => {
@@ -236,33 +265,74 @@ export default function useTradingTerminal({ symbolId }) {
     };
   }, []);
 
-  const unlock = useCallback(async ({ accountId, masterPassword, login, server, acceptedDisclaimer }) => {
+  const addAccount = useCallback(async ({ label, broker, server, login, accountType }) => {
+    const created = await createTerminalAccount({ label, broker, server, login, accountType });
+    setTerminalAccounts((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+    toast.success(`Added MT5 Trade Account "${created.label}"`);
+    return created;
+  }, []);
+
+  const removeAccount = useCallback(async (id) => {
+    if (!id) return;
+    if (sessionRef.current?.terminalAccountId === id) {
+      const tok = sessionRef.current.token;
+      clearLocalState();
+      if (tok) await lockTerminalSession(tok);
+    }
+    await deleteTerminalAccount(id);
+    setTerminalAccounts((prev) => prev.filter((a) => a.id !== id));
+    toast.info('Removed MT5 Trade Account.');
+    void refreshHealth();
+  }, [clearLocalState, refreshHealth]);
+
+  const unlock = useCallback(async ({ terminalAccountId, masterPassword, login, server, acceptedDisclaimer }) => {
     setBusyAction('unlock');
+    const prevSession = sessionRef.current;
+    const isSwitchingAccount = Boolean(prevSession?.token && prevSession.terminalAccountId !== terminalAccountId);
+    const slotsFree = poolHealthRef.current?.available_slots;
+
     try {
+      // If pool is full and the trader is switching from their own active slot, free it first.
+      if (isSwitchingAccount && slotsFree === 0) {
+        await lockTerminalSession(prevSession.token);
+        clearLocalState();
+      }
+
       const res = await unlockTerminalSession({
-        accountId,
+        terminalAccountId,
         masterPassword,
         login,
         server,
         acceptedDisclaimer,
       });
+
+      // Cleanly release previous account slot if switching while another slot was available.
+      if (isSwitchingAccount && slotsFree !== 0 && prevSession?.token) {
+        void lockTerminalSession(prevSession.token);
+      }
+
       const acc = res.account || null;
       setSession({
         token: res.session_token,
-        accountId,
+        terminalAccountId,
         accountName: res.account_name || acc?.name || `MT5 ${acc?.login || login}`,
         login: acc?.login || login,
         server: acc?.server || server,
         tradeMode: acc?.trade_mode || 'unknown',
       });
       if (acc) setAccount(acc);
-      toast.success(`MT5 Terminal unlocked · ${acc?.server || server} (${String(acc?.trade_mode || 'mt5').toUpperCase()})`);
+      setPositions([]);
+      setOrders([]);
+      toast.success(
+        `${isSwitchingAccount ? 'Switched to' : 'MT5 Terminal unlocked ·'} ${res.account_name || acc?.server || server} (${String(acc?.trade_mode || 'mt5').toUpperCase()})`,
+      );
       void refreshHealth();
+      void refreshTerminalAccounts();
       return res;
     } finally {
       setBusyAction('');
     }
-  }, [refreshHealth]);
+  }, [clearLocalState, refreshHealth, refreshTerminalAccounts]);
 
   const lock = useCallback(async () => {
     const tok = sessionRef.current?.token;
@@ -365,6 +435,8 @@ export default function useTradingTerminal({ symbolId }) {
   return {
     connected: Boolean(session?.token),
     session,
+    terminalAccounts,
+    accountsLoading,
     poolHealth,
     wsStatus,
     account,
@@ -376,7 +448,10 @@ export default function useTradingTerminal({ symbolId }) {
     brief,
     busyAction,
     refreshHealth,
+    refreshTerminalAccounts,
     refreshExecutions,
+    addAccount,
+    removeAccount,
     unlock,
     lock,
     placeOrder,

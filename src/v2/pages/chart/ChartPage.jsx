@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LuActivity, LuArrowUpRight, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
-  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
+  LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
+  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
@@ -58,7 +58,7 @@ export default function ChartPage() {
   const [tfId, setTfId] = useState(initial.tf);
   const [full, setFull] = useState(false);
   const [openGroup, setOpenGroup] = useState(null);
-  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockModal, setUnlockModal] = useState({ open: false, mode: 'unlock', accountId: '' });
   const [ticketOpen, setTicketOpen] = useState(true);
   const [confirmEnabled, setConfirmEnabled] = useState(true);
   const bodyRef = useRef(null);
@@ -67,8 +67,14 @@ export default function ChartPage() {
   const { isDark } = useTheme();
   const tokens = useChartTokens();
   const c = useKlineChart({ containerRef, symbolId, tfId, userId: getUserId(), tokens, isDark });
-  const term = useTradingTerminal({ symbolId });
+  const newsBriefAccountId = appData?.activeAccountId || appData?.tradingAccounts?.[0]?.id || '';
+  const term = useTradingTerminal({ symbolId, newsBriefAccountId });
   const sym = chartSymbol(symbolId);
+
+  function openAccountModal(mode = 'unlock', accountId = '') {
+    void term.refreshHealth();
+    setUnlockModal({ open: true, mode, accountId });
+  }
 
   // Sync live MT5 open positions & pending orders onto KLineChart as non-persistent lines
   const positionLines = useMemo(() => {
@@ -199,33 +205,92 @@ export default function ChartPage() {
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
+        <Menu
+          label="MT5 Trade Account"
+          align="end"
+          className="kc__acctmenu"
+          trigger={
+            term.connected ? (
+              <span className="kc__termpill kc__termpill--live">
+                <span className={`kc-ws-dot kc-ws-dot--${term.wsStatus}`} aria-hidden="true" />
+                <span className="kc__termpill-name">{term.session?.accountName || `MT5 ${term.account?.login || ''}`}</span>
+                <strong className={Number(term.account?.profit || 0) >= 0 ? 'is-good' : 'is-bad'}>
+                  {Number(term.account?.profit || 0) >= 0 ? '+' : '-'}${Math.abs(Number(term.account?.profit || 0)).toFixed(2)}
+                </strong>
+                <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
+              </span>
+            ) : (
+              <span className="kc__termpill">
+                <LuActivity aria-hidden="true" />
+                <span>
+                  {term.terminalAccounts.length
+                    ? `Trade MT5 (${term.terminalAccounts.length})`
+                    : 'Trade MT5'}
+                </span>
+                <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
+              </span>
+            )
+          }
+        >
+          <div className="kc__group">MT5 Trade Accounts</div>
+          {term.terminalAccounts.length ? (
+            term.terminalAccounts.map((acc) => {
+              const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
+              return (
+                <MenuItem
+                  key={acc.id}
+                  onClick={() => {
+                    if (isCurrent) {
+                      setTicketOpen(true);
+                    } else {
+                      openAccountModal('unlock', acc.id);
+                    }
+                  }}
+                >
+                  <div className="kc-acct-item">
+                    <div className="kc-acct-item__top">
+                      <strong>{acc.label}</strong>
+                      <span className={`kc-mode-pill ${acc.account_type === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
+                        {String(acc.account_type || 'live').toUpperCase()}
+                      </span>
+                      {isCurrent ? <LuCheck className="kc-acct-item__check" aria-label="Connected" /> : null}
+                    </div>
+                    <span className="kc-acct-item__sub">
+                      {acc.login} · {acc.server}
+                    </span>
+                  </div>
+                </MenuItem>
+              );
+            })
+          ) : (
+            <div className="kc-acct-empty">No MT5 trade accounts saved yet</div>
+          )}
+          <MenuSeparator />
+          <MenuItem onClick={() => openAccountModal('add')}>
+            <span className="kc-acct-add">
+              <LuPlus aria-hidden="true" /> Add MT5 Trade Account
+            </span>
+          </MenuItem>
+          {term.connected ? (
+            <>
+              <MenuSeparator />
+              <MenuItem onClick={() => void term.lock()}>
+                <span className="kc-acct-lock">
+                  <LuLock aria-hidden="true" /> Lock &amp; Disconnect
+                </span>
+              </MenuItem>
+            </>
+          ) : null}
+        </Menu>
         {term.connected ? (
-          <button
-            type="button"
-            className={`kc__termbtn kc__termbtn--live${ticketOpen ? ' is-open' : ''}`}
+          <IconButton
+            label={ticketOpen ? 'Hide Order Ticket' : 'Show Order Ticket'}
+            active={ticketOpen}
             onClick={() => setTicketOpen((v) => !v)}
-            title={ticketOpen ? 'Hide Order Ticket panel' : 'Show Order Ticket panel'}
           >
-            <span className={`kc-ws-dot kc-ws-dot--${term.wsStatus}`} aria-hidden="true" />
-            <span>MT5</span>
-            <strong className={Number(term.account?.profit || 0) >= 0 ? 'is-good' : 'is-bad'}>
-              {Number(term.account?.profit || 0) >= 0 ? '+' : '-'}${Math.abs(Number(term.account?.profit || 0)).toFixed(2)}
-            </strong>
             {ticketOpen ? <LuPanelRightClose aria-hidden="true" /> : <LuPanelRightOpen aria-hidden="true" />}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="kc__termbtn"
-            onClick={() => {
-              void term.refreshHealth();
-              setUnlockOpen(true);
-            }}
-          >
-            <LuActivity aria-hidden="true" />
-            <span>Trade MT5</span>
-          </button>
-        )}
+          </IconButton>
+        ) : null}
         <IconButton label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => setFull((v) => !v)}>
           {full ? <LuMinimize2 /> : <LuMaximize2 />}
         </IconButton>
@@ -317,15 +382,20 @@ export default function ChartPage() {
           onMoveToBreakeven={term.moveToBreakeven}
           onClosePosition={term.closePosition}
           onCancelOrder={term.cancelOrder}
+          onSwitchAccount={() => openAccountModal('unlock')}
           onLock={term.lock}
         />
       ) : null}
       <TerminalUnlockModal
-        open={unlockOpen}
-        onClose={() => setUnlockOpen(false)}
-        accounts={appData?.tradingAccounts || []}
-        defaultAccountId={appData?.activeAccountId || ''}
+        open={unlockModal.open}
+        mode={unlockModal.mode}
+        initialAccountId={unlockModal.accountId}
+        activeSessionAccountId={term.session?.terminalAccountId || ''}
+        terminalAccounts={term.terminalAccounts}
         poolHealth={term.poolHealth}
+        onClose={() => setUnlockModal((cur) => ({ ...cur, open: false }))}
+        onAddAccount={term.addAccount}
+        onRemoveAccount={term.removeAccount}
         onUnlock={async (args) => {
           await term.unlock(args);
           setTicketOpen(true);

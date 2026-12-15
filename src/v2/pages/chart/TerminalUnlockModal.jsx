@@ -1,100 +1,116 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LuLock, LuShieldAlert, LuShieldCheck } from 'react-icons/lu';
-import { listInvestorCredentialsStatus } from '../../../api/investorSync';
+import { LuArrowLeft, LuLock, LuPlus, LuShieldAlert, LuShieldCheck, LuTrash2 } from 'react-icons/lu';
+import {
+  CUSTOM_SERVER_VALUE,
+  OTHER_BROKER_ID,
+  brokerDisplayName,
+  brokerSelectOptions,
+  resolveMt5Server,
+  serverSelectOptions,
+} from '../../../data/mt5Brokers';
 import { Button } from '../../ui/Button';
 import Field from '../../ui/Field';
+import { IconButton } from '../../ui/IconButton';
 import Input from '../../ui/Input';
 import Modal from '../../ui/Modal';
 import PasswordField from '../../ui/PasswordField';
+import Seg from '../../ui/Seg';
 import Select from '../../ui/Select';
 
+const ACCOUNT_TYPES = [
+  { id: 'live', label: 'Live' },
+  { id: 'demo', label: 'Demo' },
+  { id: 'prop', label: 'Prop' },
+];
+
 /**
- * Unlock MT5 Live Trading Session modal.
- * - Pre-fills saved MT5 login & broker server from investor_credentials when available.
- * - Master password is sent once over HTTPS and wiped immediately from state after submit.
+ * Standalone MT5 Trade Account modal (100% separate from Journal accounts).
+ * Supports two seamless flows:
+ * 1. Unlock / Switch any saved MT5 Trade Account (Master password stays RAM-only).
+ * 2. Add a new MT5 Trade Account right inside the terminal (Save only or Save & Connect in one step).
  */
 export default function TerminalUnlockModal({
   open,
   onClose,
-  accounts = [],
-  defaultAccountId = '',
+  mode = 'unlock', // 'unlock' | 'add'
+  initialAccountId = '',
+  activeSessionAccountId = '',
+  terminalAccounts = [],
   poolHealth = null,
+  onAddAccount,
+  onRemoveAccount,
   onUnlock,
 }) {
-  const mt5Accounts = useMemo(
-    () => accounts.filter((a) => String(a?.platform || 'mt5').toLowerCase() !== 'mt4'),
-    [accounts],
-  );
+  const [view, setView] = useState('unlock'); // 'unlock' | 'add'
+  const [selectedId, setSelectedId] = useState('');
 
-  const [accountId, setAccountId] = useState('');
-  const [login, setLogin] = useState('');
-  const [server, setServer] = useState('');
+  // Add-account fields
+  const [label, setLabel] = useState('');
+  const [accountType, setAccountType] = useState('live');
+  const [brokerId, setBrokerId] = useState('exness');
+  const [serverChoice, setServerChoice] = useState('');
+  const [customServer, setCustomServer] = useState('');
+  const [newLogin, setNewLogin] = useState('');
+
+  // Session-only RAM unlock fields (never saved)
   const [masterPassword, setMasterPassword] = useState('');
   const [accepted, setAccepted] = useState(false);
-  const [credsMap, setCredsMap] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [error, setError] = useState('');
 
-  // Load saved login/server metadata (never passwords) when modal opens
-  useEffect(() => {
-    if (!open) return undefined;
-    setError('');
-    setMasterPassword('');
-    let cancelled = false;
-    listInvestorCredentialsStatus()
-      .then((rows) => {
-        if (cancelled || !Array.isArray(rows)) return;
-        const map = {};
-        for (const r of rows) {
-          if (r?.trading_account_id) map[r.trading_account_id] = r;
-        }
-        setCredsMap(map);
-      })
-      .catch(() => {
-        /* user may not have investor credentials yet; manual login/server still works */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
+  const brokerOptions = useMemo(() => brokerSelectOptions(), []);
+  const serverOptions = useMemo(() => serverSelectOptions(brokerId, 'mt5'), [brokerId]);
 
-  // Pick initial MT5 account when opening
+  // Reset modal view & scrub password whenever modal opens
   useEffect(() => {
     if (!open) return;
-    if (accountId && mt5Accounts.some((a) => a.id === accountId)) return;
-    const preferred = mt5Accounts.find((a) => a.id === defaultAccountId)
-      || mt5Accounts.find((a) => a.is_default)
-      || mt5Accounts[0];
-    if (preferred) setAccountId(preferred.id);
-  }, [open, mt5Accounts, defaultAccountId, accountId]);
+    setError('');
+    setMasterPassword('');
+    const wantAdd = mode === 'add' || terminalAccounts.length === 0;
+    setView(wantAdd ? 'add' : 'unlock');
+    if (wantAdd) {
+      setLabel('');
+      setAccountType('live');
+      setBrokerId('exness');
+      setCustomServer('');
+      setNewLogin('');
+    }
+    const target = terminalAccounts.find((a) => a.id === initialAccountId)
+      || terminalAccounts.find((a) => a.id !== activeSessionAccountId)
+      || terminalAccounts[0];
+    setSelectedId(target?.id || '');
+  }, [open, mode, initialAccountId, activeSessionAccountId, terminalAccounts]);
 
-  // Sync login & server fields whenever selected account or loaded metadata updates
+  // Default server option whenever broker changes
   useEffect(() => {
-    if (!open || !accountId) return;
-    const cred = credsMap[accountId];
-    const acc = mt5Accounts.find((a) => a.id === accountId);
-    setLogin(cred?.login ? String(cred.login) : (acc?.mt_login ? String(acc.mt_login) : ''));
-    setServer(cred?.broker_server || acc?.metaapi_server || '');
-  }, [open, accountId, credsMap, mt5Accounts]);
+    if (!serverOptions.length) {
+      setServerChoice(CUSTOM_SERVER_VALUE);
+      return;
+    }
+    if (!serverOptions.some((o) => o.value === serverChoice)) {
+      setServerChoice(serverOptions[0].value);
+    }
+  }, [serverOptions, serverChoice]);
+
+  const selectedAccount = useMemo(
+    () => terminalAccounts.find((a) => a.id === selectedId) || null,
+    [terminalAccounts, selectedId],
+  );
 
   const slotsFree = poolHealth?.ok ? Number(poolHealth.available_slots ?? 0) : null;
   const slotsMax = poolHealth?.ok ? Number(poolHealth.max_slots ?? 4) : 4;
   const poolOffline = poolHealth && poolHealth.ok === false;
-  const noSlots = slotsFree === 0;
+  const isSwitching = Boolean(activeSessionAccountId && selectedAccount && activeSessionAccountId !== selectedAccount.id);
+  // Switching reuses the user's own active slot when the pool is full
+  const noSlots = slotsFree === 0 && !activeSessionAccountId;
+  const showCustomServer = brokerId === OTHER_BROKER_ID || serverChoice === CUSTOM_SERVER_VALUE;
 
-  async function handleSubmit(e) {
+  async function handleUnlockSubmit(e) {
     e?.preventDefault?.();
     setError('');
-    if (!accountId) {
-      setError('Create or select an MT5 trading account first in Accounts.');
-      return;
-    }
-    if (!String(login).trim() || !/^\d+$/.test(String(login).trim())) {
-      setError('Enter your numeric MT5 account login ID.');
-      return;
-    }
-    if (!String(server).trim()) {
-      setError('Enter your exact MT5 broker server name (e.g. Exness-MT5Real7).');
+    if (!selectedAccount) {
+      setError('Select or add an MT5 Trade Account first.');
       return;
     }
     if (!masterPassword) {
@@ -107,13 +123,13 @@ export default function TerminalUnlockModal({
     }
 
     const pwd = masterPassword;
-    setMasterPassword(''); // Scrub from React input state immediately on submit
+    setMasterPassword('');
     setSubmitting(true);
     try {
       await onUnlock({
-        accountId,
-        login: String(login).trim(),
-        server: String(server).trim(),
+        terminalAccountId: selectedAccount.id,
+        login: selectedAccount.login,
+        server: selectedAccount.server,
         masterPassword: pwd,
         acceptedDisclaimer: true,
       });
@@ -125,117 +141,350 @@ export default function TerminalUnlockModal({
     }
   }
 
-  const options = mt5Accounts.map((a) => ({
+  async function handleAddSubmit(e, { connectNow = false } = {}) {
+    e?.preventDefault?.();
+    setError('');
+    const cleanLabel = label.trim();
+    const cleanLogin = newLogin.trim();
+    const resolvedServer = resolveMt5Server(brokerId, serverChoice, customServer);
+    const brokerName = brokerId === OTHER_BROKER_ID ? '' : brokerDisplayName(brokerId);
+
+    if (!cleanLabel) {
+      setError('Give this MT5 Trade Account a short name (e.g. Exness Gold Live).');
+      return;
+    }
+    if (!/^\d+$/.test(cleanLogin)) {
+      setError('Enter your numeric MT5 account login ID.');
+      return;
+    }
+    if (!resolvedServer) {
+      setError('Select or enter your exact MT5 broker server name.');
+      return;
+    }
+    if (connectNow) {
+      if (!masterPassword) {
+        setError('Enter your MT5 Master trading password to connect now, or click "Save Only".');
+        return;
+      }
+      if (!accepted) {
+        setError('Please acknowledge the live trading risk disclaimer to connect.');
+        return;
+      }
+    }
+
+    const pwd = masterPassword;
+    setMasterPassword('');
+    setSubmitting(true);
+    try {
+      const created = await onAddAccount({
+        label: cleanLabel,
+        broker: brokerName,
+        server: resolvedServer,
+        login: cleanLogin,
+        accountType,
+      });
+
+      if (connectNow && created?.id) {
+        try {
+          await onUnlock({
+            terminalAccountId: created.id,
+            login: created.login,
+            server: created.server,
+            masterPassword: pwd,
+            acceptedDisclaimer: true,
+          });
+          onClose();
+          return;
+        } catch (unlockErr) {
+          // Account was saved cleanly; drop to unlock view pre-selected so user can retry password
+          setSelectedId(created.id);
+          setView('unlock');
+          setError(`Account saved, but MT5 login failed: ${unlockErr?.message || 'check master password'}`);
+          return;
+        }
+      }
+
+      setSelectedId(created.id);
+      setView('unlock');
+    } catch (err) {
+      setError(err?.message || 'Could not save MT5 Trade Account.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRemoveSelected() {
+    if (!selectedAccount || removing || submitting) return;
+    if (!window.confirm(`Remove "${selectedAccount.label}" (${selectedAccount.login}) from your MT5 Trade Accounts?`)) {
+      return;
+    }
+    setRemoving(true);
+    setError('');
+    try {
+      await onRemoveAccount(selectedAccount.id);
+      const remaining = terminalAccounts.filter((a) => a.id !== selectedAccount.id);
+      if (!remaining.length) {
+        setSelectedId('');
+        setView('add');
+      } else {
+        setSelectedId(remaining[0].id);
+      }
+    } catch (err) {
+      setError(err?.message || 'Could not remove account.');
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  const accountOptions = terminalAccounts.map((a) => ({
     value: a.id,
-    label: `${a.name}${a.broker ? ` · ${a.broker}` : ''}`,
+    label: `${a.label} · ${a.login} (${String(a.account_type || 'live').toUpperCase()})`,
   }));
 
-  const footer = (
+  const title = view === 'add'
+    ? 'Add MT5 Trade Account'
+    : isSwitching
+      ? 'Switch MT5 Trade Account'
+      : 'Unlock MT5 Trading Terminal';
+
+  const footer = view === 'add' ? (
+    <>
+      {terminalAccounts.length > 0 ? (
+        <Button onClick={() => { setError(''); setView('unlock'); }} disabled={submitting}>
+          <LuArrowLeft aria-hidden="true" /> Back
+        </Button>
+      ) : (
+        <Button onClick={onClose} disabled={submitting}>Cancel</Button>
+      )}
+      <Button
+        onClick={(e) => void handleAddSubmit(e, { connectNow: false })}
+        disabled={submitting}
+      >
+        Save Only
+      </Button>
+      <Button
+        variant="primary"
+        type="submit"
+        form="kc-add-account-form"
+        disabled={submitting || poolOffline || noSlots}
+      >
+        <LuLock aria-hidden="true" />
+        {submitting ? 'Connecting MT5…' : 'Save & Connect MT5'}
+      </Button>
+    </>
+  ) : (
     <>
       <Button onClick={onClose} disabled={submitting}>Cancel</Button>
       <Button
         variant="primary"
         type="submit"
         form="kc-unlock-form"
-        disabled={submitting || !mt5Accounts.length || poolOffline || noSlots}
+        disabled={submitting || !selectedAccount || poolOffline || noSlots}
       >
         <LuLock aria-hidden="true" />
-        {submitting ? 'Connecting MT5…' : 'Unlock & Connect MT5'}
+        {submitting ? 'Connecting MT5…' : isSwitching ? 'Switch & Connect MT5' : 'Unlock & Connect MT5'}
       </Button>
     </>
   );
 
   return (
-    <Modal open={open} onClose={submitting ? () => {} : onClose} title="Unlock Live MT5 Trading Terminal" footer={footer}>
-      <form id="kc-unlock-form" className="kc-unlock" onSubmit={handleSubmit}>
-        <div className={`kc-unlock__banner ${poolOffline || noSlots ? 'kc-unlock__banner--warn' : ''}`}>
-          <LuShieldCheck aria-hidden="true" />
-          <div>
-            <strong>Session-only Master Password (RAM only)</strong>
-            <p>
-              Verified once inside an isolated MT5 worker and scrubbed from memory immediately. Never saved to the database, logs, or browser storage. Auto-locks when leaving Chart or after 30 min idle.
-            </p>
+    <Modal open={open} onClose={submitting ? () => {} : onClose} title={title} footer={footer}>
+      {view === 'add' ? (
+        <form
+          id="kc-add-account-form"
+          className="kc-unlock"
+          onSubmit={(e) => void handleAddSubmit(e, { connectNow: true })}
+        >
+          <div className="kc-unlock__banner">
+            <LuShieldCheck aria-hidden="true" />
+            <div>
+              <strong>Separate from Journal Accounts</strong>
+              <p>
+                Trade Accounts are saved exclusively for live execution on the Chart Terminal. Only Login &amp; Server are saved — Master Passwords are never stored.
+              </p>
+            </div>
           </div>
-          {slotsFree != null ? (
-            <span className={`kc-slot-pill ${noSlots ? 'kc-slot-pill--full' : ''}`}>
-              {slotsFree}/{slotsMax} slots free
-            </span>
-          ) : null}
-        </div>
 
-        {poolOffline ? (
-          <div className="kc-unlock__err" role="alert">
-            <LuShieldAlert aria-hidden="true" />
-            <span>The MT5 execution pool is temporarily unreachable. Try again in a few moments.</span>
+          <div className="kc-unlock__grid">
+            <Field label="Account Name">
+              <Input
+                placeholder="e.g. Exness Gold Live"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                disabled={submitting}
+                maxLength={60}
+              />
+            </Field>
+            <div className="v2-field">
+              <span className="v2-field__label">Account Type</span>
+              <Seg label="Account type" options={ACCOUNT_TYPES} value={accountType} onChange={setAccountType} />
+            </div>
           </div>
-        ) : null}
 
-        {!mt5Accounts.length ? (
-          <div className="kc-unlock__err" role="alert">
-            <LuShieldAlert aria-hidden="true" />
-            <span>No MetaTrader 5 accounts found. Add an MT5 account under Accounts first.</span>
-          </div>
-        ) : (
-          <>
-            <Field label="Trading Account (MT5)">
+          <div className="kc-unlock__grid">
+            <Field label="MT5 Broker">
               <Select
-                options={options}
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
+                options={brokerOptions}
+                value={brokerId}
+                onChange={(e) => setBrokerId(e.target.value)}
                 disabled={submitting}
               />
             </Field>
-
-            <div className="kc-unlock__grid">
-              <Field label="MT5 Login ID">
-                <Input
-                  inputMode="numeric"
-                  placeholder="e.g. 261904112"
-                  value={login}
-                  onChange={(e) => setLogin(e.target.value)}
-                  disabled={submitting}
-                />
-              </Field>
-              <Field label="Broker Server">
-                <Input
-                  placeholder="e.g. Exness-MT5Trial14"
-                  value={server}
-                  onChange={(e) => setServer(e.target.value)}
-                  disabled={submitting}
-                />
-              </Field>
-            </div>
-
-            <PasswordField
-              label="MT5 Master Trading Password"
-              value={masterPassword}
-              onChange={(e) => setMasterPassword(e.target.value)}
-              autoComplete="off"
-              placeholder="Enter master password (not investor password)"
-              disabled={submitting}
-            />
-
-            <label className="kc-unlock__check">
-              <input
-                type="checkbox"
-                checked={accepted}
-                onChange={(e) => setAccepted(e.target.checked)}
+            <Field label="MT5 Login ID">
+              <Input
+                inputMode="numeric"
+                placeholder="e.g. 261904112"
+                value={newLogin}
+                onChange={(e) => setNewLogin(e.target.value)}
                 disabled={submitting}
               />
-              <span>
-                I understand orders execute directly on my MT5 broker account (real slippage, spread, and risk of loss apply).
-              </span>
-            </label>
-          </>
-        )}
-
-        {error ? (
-          <div className="kc-unlock__err" role="alert">
-            <LuShieldAlert aria-hidden="true" />
-            <span>{error}</span>
+            </Field>
           </div>
-        ) : null}
-      </form>
+
+          {brokerId !== OTHER_BROKER_ID ? (
+            <Field label="MT5 Broker Server">
+              <Select
+                options={serverOptions}
+                value={serverChoice}
+                onChange={(e) => setServerChoice(e.target.value)}
+                disabled={submitting}
+              />
+            </Field>
+          ) : null}
+
+          {showCustomServer ? (
+            <Field label="Exact MT5 Server Name">
+              <Input
+                placeholder="e.g. STMarket-Live or ATFXGM-Live3"
+                value={customServer}
+                onChange={(e) => setCustomServer(e.target.value)}
+                disabled={submitting}
+              />
+            </Field>
+          ) : null}
+
+          <div className="kc-unlock__divider">Optional: Unlock immediately (RAM-only)</div>
+
+          <PasswordField
+            label="MT5 Master Trading Password"
+            value={masterPassword}
+            onChange={(e) => setMasterPassword(e.target.value)}
+            autoComplete="off"
+            placeholder="Leave empty to Save Only, or enter to connect now"
+            disabled={submitting}
+          />
+
+          <label className="kc-unlock__check">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(e) => setAccepted(e.target.checked)}
+              disabled={submitting}
+            />
+            <span>
+              I understand orders execute directly on my MT5 broker account (real slippage, spread, and risk of loss apply).
+            </span>
+          </label>
+
+          {error ? (
+            <div className="kc-unlock__err" role="alert">
+              <LuShieldAlert aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          ) : null}
+        </form>
+      ) : (
+        <form id="kc-unlock-form" className="kc-unlock" onSubmit={handleUnlockSubmit}>
+          <div className={`kc-unlock__banner ${poolOffline || noSlots ? 'kc-unlock__banner--warn' : ''}`}>
+            <LuShieldCheck aria-hidden="true" />
+            <div>
+              <strong>Session-only Master Password (RAM only)</strong>
+              <p>
+                Verified once in an isolated MT5 worker and scrubbed from memory immediately. Auto-locks when leaving Chart or after 30 min idle.
+              </p>
+            </div>
+            {slotsFree != null ? (
+              <span className={`kc-slot-pill ${noSlots ? 'kc-slot-pill--full' : ''}`}>
+                {slotsFree}/{slotsMax} slots free
+              </span>
+            ) : null}
+          </div>
+
+          {poolOffline ? (
+            <div className="kc-unlock__err" role="alert">
+              <LuShieldAlert aria-hidden="true" />
+              <span>The MT5 execution pool is temporarily unreachable. Try again shortly.</span>
+            </div>
+          ) : null}
+
+          <div className="kc-unlock__pickrow">
+            <Field label="MT5 Trade Account" className="kc-unlock__pickfield">
+              <Select
+                options={accountOptions}
+                value={selectedId}
+                onChange={(e) => setSelectedId(e.target.value)}
+                disabled={submitting}
+              />
+            </Field>
+            <Button
+              className="kc-unlock__addbtn"
+              onClick={() => { setError(''); setView('add'); }}
+              disabled={submitting}
+              title="Add another MT5 Trade Account"
+            >
+              <LuPlus aria-hidden="true" /> Add
+            </Button>
+            {selectedAccount ? (
+              <IconButton
+                label="Remove saved MT5 Trade Account"
+                onClick={() => void handleRemoveSelected()}
+                disabled={submitting || removing}
+              >
+                <LuTrash2 aria-hidden="true" />
+              </IconButton>
+            ) : null}
+          </div>
+
+          {selectedAccount ? (
+            <div className="kc-unlock__meta">
+              <span>{selectedAccount.broker || 'MT5'}</span>
+              <span>Login <strong>{selectedAccount.login}</strong></span>
+              <span>Server <strong>{selectedAccount.server}</strong></span>
+              <span className={`kc-mode-pill ${selectedAccount.account_type === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
+                {String(selectedAccount.account_type || 'live').toUpperCase()}
+              </span>
+            </div>
+          ) : null}
+
+          <PasswordField
+            label="MT5 Master Trading Password"
+            value={masterPassword}
+            onChange={(e) => setMasterPassword(e.target.value)}
+            autoComplete="off"
+            placeholder="Enter master password (not investor password)"
+            disabled={submitting}
+          />
+
+          <label className="kc-unlock__check">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(e) => setAccepted(e.target.checked)}
+              disabled={submitting}
+            />
+            <span>
+              I understand orders execute directly on my MT5 broker account (real slippage, spread, and risk of loss apply).
+            </span>
+          </label>
+
+          {error ? (
+            <div className="kc-unlock__err" role="alert">
+              <LuShieldAlert aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          ) : null}
+        </form>
+      )}
     </Modal>
   );
 }

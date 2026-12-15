@@ -78,36 +78,137 @@
 }
 
 /* ── Live MT5 Trading Terminal ─────────────────────────────────────────────────────────── */
-.kc__termbtn {
+.kc__acctmenu .v2-menu__trigger {
+  height: 34px;
+  padding: 0 11px;
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--glass-2));
+  border-radius: var(--r-pill);
+}
+.kc__acctmenu .v2-menu__pop {
+  min-width: 268px;
+  max-width: min(320px, calc(100vw - 24px));
+}
+.kc__termpill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--accent) 14%, var(--glass-2));
-  color: var(--text);
-  font: inherit;
   font-size: var(--fs-sm);
   font-weight: 600;
-  cursor: pointer;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+  color: var(--text);
 }
-.kc__termbtn:hover {
-  background: color-mix(in srgb, var(--accent) 22%, var(--glass-2));
-  border-color: var(--accent);
-}
-.kc__termbtn--live {
-  background: var(--glass-2);
-  border-color: var(--line-2);
+.kc__termpill svg { width: 15px; height: 15px; color: var(--accent); flex-shrink: 0; }
+.kc__termpill .kc__termpill-chev { width: 13px; height: 13px; color: var(--muted); }
+.kc__termpill--live {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
-.kc__termbtn--live.is-open {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+.kc__termpill-name {
+  font-family: var(--font);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.kc__termbtn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.kc-acct-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.kc-acct-item__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.kc-acct-item__top strong {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kc-acct-item__check {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  color: var(--good);
+  flex-shrink: 0;
+}
+.kc-acct-item__sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kc-acct-empty {
+  padding: 8px 12px;
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+.kc-acct-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.kc-acct-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bad);
+  font-weight: 600;
+}
+.kc-acct-add svg,
+.kc-acct-lock svg { width: 14px; height: 14px; }
+
+.kc-unlock__pickrow {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.kc-unlock__pickfield { flex: 1; min-width: 0; }
+.kc-unlock__addbtn { height: 36px; flex-shrink: 0; }
+.kc-unlock__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--well);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.kc-unlock__meta strong {
+  font-family: var(--mono);
+  color: var(--text);
+}
+.kc-unlock__meta .kc-mode-pill { margin-left: auto; }
+.kc-unlock__divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--faint);
+  margin-top: 2px;
+}
+.kc-unlock__divider::before,
+.kc-unlock__divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 
 .kc-ws-dot {
   width: 7px;

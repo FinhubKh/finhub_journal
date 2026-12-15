@@ -52,6 +52,7 @@ export default function PositionsDock({
   onMoveToBreakeven,
   onClosePosition,
   onCancelOrder,
+  onSwitchAccount,
   onLock,
 }) {
   const [tab, setTab] = useState('positions'); // positions | orders | executions
@@ -145,6 +146,11 @@ export default function PositionsDock({
             <span className="kc-dock__metric kc-dock__metric--hide-sm">
               <em>Margin</em> <strong>{Number(account.margin_level).toFixed(0)}%</strong>
             </span>
+          ) : null}
+          {onSwitchAccount ? (
+            <Button variant="ghost" className="kc-dock__lock" onClick={onSwitchAccount} title="Switch MT5 Trade Account">
+              Switch
+            </Button>
           ) : null}
           <Button variant="ghost" className="kc-dock__lock" onClick={onLock} title="Lock terminal & wipe RAM session">
             <LuLock aria-hidden="true" /> Lock

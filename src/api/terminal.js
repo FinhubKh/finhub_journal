@@ -1,11 +1,14 @@
 /**
- * Finhub Desk Live MT5 Trading Terminal client (bridge.finhubkh.com/terminal/*).
+ * Finhub Desk Live MT5 Trading Terminal client (bridge.finhubkh.com/terminal/*)
+ * + standalone Terminal Account CRUD (public.terminal_accounts — separate from Journal accounts).
+ *
  * Master trading passwords are sent ONLY to POST /terminal/session/unlock over TLS and NEVER stored.
  * Ephemeral session tokens stay strictly in JavaScript memory (never localStorage/sessionStorage).
  */
-import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken } from './auth';
+import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken, getUserId } from './auth';
 
 const DEFAULT_TERMINAL_BASE = 'https://bridge.finhubkh.com/terminal';
+const TERMINAL_ACCOUNT_COLS = 'id,user_id,label,broker,server,login,account_type,is_default,last_connected_at,created_at';
 
 export function resolveTerminalHttpBase() {
   const custom = (import.meta.env?.VITE_TERMINAL_API_URL || '').trim();
@@ -53,11 +56,76 @@ export function getTerminalHealth() {
     .catch(() => ({ ok: false }));
 }
 
-export function unlockTerminalSession({ accountId, masterPassword, login, server, acceptedDisclaimer }) {
+// ── Standalone MT5 Terminal Accounts (separate from Journal trading_accounts) ──
+
+export async function listTerminalAccounts() {
+  const uid = getUserId();
+  if (!uid) return [];
+  const p = new URLSearchParams({
+    select: TERMINAL_ACCOUNT_COLS,
+    user_id: `eq.${uid}`,
+    order: 'is_default.desc,last_connected_at.desc.nullslast,created_at.asc',
+  });
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/terminal_accounts?${p.toString()}`, {
+    headers: authHeaders(getToken()),
+  });
+  if (!res.ok) return [];
+  const rows = await res.json().catch(() => []);
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function createTerminalAccount({ label, broker = '', server, login, accountType = 'live' }) {
+  const uid = getUserId();
+  if (!uid) throw new Error('Sign in required');
+  const cleanLabel = String(label || '').trim();
+  const cleanServer = String(server || '').trim();
+  const cleanLogin = String(login || '').trim();
+  if (!cleanLabel) throw new Error('Account label is required.');
+  if (!/^\d+$/.test(cleanLogin)) throw new Error('Enter a numeric MT5 login ID.');
+  if (!cleanServer) throw new Error('Broker server name is required.');
+
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/terminal_accounts`, {
+    method: 'POST',
+    headers: { ...authHeaders(getToken()), Prefer: 'return=representation' },
+    body: JSON.stringify({
+      user_id: uid,
+      label: cleanLabel,
+      broker: String(broker || '').trim(),
+      server: cleanServer,
+      login: cleanLogin,
+      account_type: ['live', 'demo', 'prop'].includes(accountType) ? accountType : 'live',
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 409 || data?.code === '23505') {
+      throw new Error(`MT5 login ${cleanLogin} on ${cleanServer} is already in your Trade Accounts list.`);
+    }
+    throw new Error(data?.message || data?.error || `Could not save terminal account (${res.status})`);
+  }
+  return Array.isArray(data) ? data[0] : data;
+}
+
+export async function deleteTerminalAccount(id) {
+  const uid = getUserId();
+  if (!uid || !id) return;
+  const res = await authFetch(
+    `${SUPABASE_URL}/rest/v1/terminal_accounts?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(uid)}`,
+    { method: 'DELETE', headers: authHeaders(getToken()) },
+  );
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.message || data?.error || `Could not remove terminal account (${res.status})`);
+  }
+}
+
+// ── Live Session & Order Execution ──
+
+export function unlockTerminalSession({ terminalAccountId, masterPassword, login, server, acceptedDisclaimer }) {
   return terminalRequest('/session/unlock', {
     method: 'POST',
     body: {
-      account_id: accountId,
+      terminal_account_id: terminalAccountId,
       master_password: masterPassword,
       login: login || undefined,
       server: server || undefined,
@@ -109,11 +177,11 @@ export function cancelTerminalOrder(sessionToken, ticket) {
   });
 }
 
-export async function listTradeExecutions(accountId, limit = 30) {
-  if (!accountId) return [];
+export async function listTradeExecutions(terminalAccountId, limit = 30) {
+  if (!terminalAccountId) return [];
   const p = new URLSearchParams({
     select: 'id,action,symbol,broker_symbol,side,order_type,volume,requested_price,filled_price,sl,tp,mt5_ticket,mt5_retcode,status,error,setup_tag,created_at',
-    account_id: `eq.${accountId}`,
+    terminal_account_id: `eq.${terminalAccountId}`,
     order: 'created_at.desc',
     limit: String(limit),
   });
