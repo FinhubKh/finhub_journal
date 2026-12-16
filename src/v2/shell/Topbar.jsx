@@ -30,6 +30,7 @@ export default function Topbar() {
 
   const title = topbarTitleForPath(pathname);
   const shortTitle = topbarShortTitleForPath(pathname);
+  const isTradeTerminal = pathname === `${V2_DASHBOARD}/chart` || pathname.startsWith(`${V2_DASHBOARD}/chart/`);
   const name = user?.user_metadata?.display_name || '';
   const email = user?.email || '';
 
@@ -52,19 +53,21 @@ export default function Topbar() {
         <span className="v2-top__title-short">{shortTitle}</span>
       </h1>
 
-      <div
-        ref={controlsRef}
-        className="v2-top__controls"
-        role="toolbar"
-        focusgroup="toolbar wrap"
-        aria-label="Account controls"
-      >
-        <div className="v2-top__acct">
-          <AccountSwitcher variant="toolbar" />
+      {!isTradeTerminal ? (
+        <div
+          ref={controlsRef}
+          className="v2-top__controls"
+          role="toolbar"
+          focusgroup="toolbar wrap"
+          aria-label="Account controls"
+        >
+          <div className="v2-top__acct">
+            <AccountSwitcher variant="toolbar" />
+          </div>
+          {SIAC_ENABLED ? <RiskPill onClick={handleOpenSiac} /> : null}
+          <SyncButton variant="toolbar" />
         </div>
-        {SIAC_ENABLED ? <RiskPill onClick={handleOpenSiac} /> : null}
-        <SyncButton variant="toolbar" />
-      </div>
+      ) : null}
 
       <div className="v2-top__util">
         {sideChat ? (
