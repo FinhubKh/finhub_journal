@@ -127,6 +127,11 @@ describe('on-chart SL/TP helpers', () => {
     const sell = defaultBracketPrices({ side: 'sell', entryPrice: 2650, spec: goldSpec, visibleSpan: 100 });
     expect(sell.sl).toBeGreaterThan(2650);
     expect(sell.tp).toBeLessThan(2650);
+
+    // Entry near the top of the viewport must clamp TP inside the visible chart instead of spawning off-screen
+    const clamped = defaultBracketPrices({ side: 'buy', entryPrice: 2685, spec: goldSpec, topPrice: 2700, bottomPrice: 2600 });
+    expect(clamped.tp).toBeLessThanOrEqual(2690);
+    expect(clamped.tp).toBeGreaterThan(2685);
   });
 
   it('validates live MT5 SL/TP against current price while permitting trailing stops in profit', () => {

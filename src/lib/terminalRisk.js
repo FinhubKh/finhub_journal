@@ -232,25 +232,45 @@ export function inferPositionValuePerUnit(pos, spec = null) {
   return 0;
 }
 
-/** Compute visible default SL (1R) and TP (2R) bracket prices around an entry for 1-click chart setup. */
+/** Compute visible default SL and TP bracket prices around an entry for 1-click chart setup. */
 export function defaultBracketPrices({
   side = 'buy',
   entryPrice = 0,
   spec = null,
   fallbackDigits = 2,
   visibleSpan = 0,
+  topPrice = 0,
+  bottomPrice = 0,
 }) {
   const entry = Number(entryPrice);
   if (!Number.isFinite(entry) || entry <= 0) return null;
   const { digits, step } = snapPriceToSpec(entry, spec, fallbackDigits);
-  const span = Number(visibleSpan);
+  const hi = Number(topPrice);
+  const lo = Number(bottomPrice);
+  const span = Number.isFinite(hi) && Number.isFinite(lo) && hi > lo ? (hi - lo) : Number(visibleSpan);
   const minDist = Math.max(step * 25, entry * 0.001);
   const baseDist = Number.isFinite(span) && span > 0
     ? Math.max(minDist, Math.min(span * 0.14, entry * 0.05))
     : Math.max(minDist, entry * 0.0025);
   const dir = side === 'sell' ? -1 : 1;
-  const slRaw = entry - dir * baseDist;
-  const tpRaw = entry + dir * baseDist * 2;
+  let slRaw = entry - dir * baseDist;
+  let tpRaw = entry + dir * baseDist * 2;
+
+  // Keep both SL and TP comfortably inside the visible chart viewport so neither spawns off-screen
+  if (Number.isFinite(hi) && Number.isFinite(lo) && hi > lo) {
+    const padTop = (hi - lo) * 0.10;
+    const padBot = (hi - lo) * 0.10;
+    const maxVis = hi - padTop;
+    const minVis = lo + padBot;
+    if (side === 'buy') {
+      if (tpRaw > maxVis && maxVis > entry + step * 5) tpRaw = maxVis;
+      if (slRaw < minVis && minVis < entry - step * 5) slRaw = minVis;
+    } else {
+      if (tpRaw < minVis && minVis < entry - step * 5) tpRaw = minVis;
+      if (slRaw > maxVis && maxVis > entry + step * 5) slRaw = maxVis;
+    }
+  }
+
   const sl = snapPriceToSpec(Math.max(step, slRaw), spec, digits);
   const tp = snapPriceToSpec(Math.max(step, tpRaw), spec, digits);
   return {

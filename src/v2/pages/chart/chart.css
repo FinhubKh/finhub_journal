@@ -830,6 +830,9 @@
   z-index: 4;
   cursor: crosshair;
 }
+.kc-pick-layer--drag {
+  pointer-events: none;
+}
 .kc-pick-guide {
   position: absolute;
   left: 0;

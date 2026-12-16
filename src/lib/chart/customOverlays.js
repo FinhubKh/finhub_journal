@@ -136,18 +136,26 @@ export const FIB_EXTENSION_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
 
 function positionFigures(side, { coordinates, overlay }) {
   if (coordinates.length < 2) return [];
-  const [p0, p1] = coordinates;
-  const [v0, v1] = [overlay.points[0]?.value, overlay.points[1]?.value];
+  const [p0, p1, p2] = coordinates;
+  const v0 = overlay.points[0]?.value;
+  const v1 = overlay.points[1]?.value;
+  const hasCustomTp = coordinates.length >= 3 && Number.isFinite(overlay.points[2]?.value);
   const color = side === 'long' ? UP : DOWN;
-  const x = Math.min(p0.x, p1.x);
-  const w = Math.max(110, Math.abs(p1.x - p0.x));
-  const tpY = p0.y - 2 * (p1.y - p0.y);
-  const tpPrice = takeProfitPrice(v0, v1);
+  const xs = hasCustomTp ? [p0.x, p1.x, p2.x] : [p0.x, p1.x];
+  const x = Math.min(...xs);
+  const w = Math.max(110, Math.max(...xs) - x);
+  const tpY = hasCustomTp ? p2.y : p0.y - 2 * (p1.y - p0.y);
+  const tpPrice = hasCustomTp ? overlay.points[2].value : takeProfitPrice(v0, v1);
   const stopFirst = RECT(x, Math.min(p0.y, p1.y), w, Math.abs(p1.y - p0.y), FILL(DOWN, '33'));
   const profit = RECT(x, Math.min(p0.y, tpY), w, Math.abs(tpY - p0.y), FILL(UP, '33'));
-  const ok = side === 'long' ? v1 < v0 : v1 > v0;
+  const stopOk = side === 'long' ? v1 < v0 : v1 > v0;
+  const tpOk = side === 'long' ? tpPrice > v0 : tpPrice < v0;
   const rr = riskReward(v0, v1, tpPrice);
-  const label = ok ? `${side === 'long' ? 'Long' : 'Short'}  R:R ${rr.toFixed(1)}` : 'Stop is on the wrong side';
+  const label = !stopOk
+    ? 'Stop is on the wrong side'
+    : !tpOk
+      ? 'Target is on the wrong side'
+      : `${side === 'long' ? 'Long' : 'Short'}  R:R ${rr.toFixed(1)}`;
   return [
     stopFirst,
     profit,
@@ -333,11 +341,12 @@ export const CUSTOM_OVERLAYS = [
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
     needDefaultYAxisFigure: false,
-    createPointFigures: ({ coordinates, bounding, overlay }) => {
+    createPointFigures: ({ coordinates, bounding, overlay, yAxis }) => {
       if (!coordinates.length) return [];
-      const y = coordinates[0].y;
-      const price = Number(overlay.points[0]?.value);
       const meta = overlay.extendData || {};
+      const isEntryWithActions = meta.kind === 'pos_entry' && Number(meta.entryPrice) > 0;
+      const price = isEntryWithActions ? Number(meta.entryPrice) : Number(overlay.points[0]?.value);
+      const y = isEntryWithActions && yAxis ? yAxis.convertToPixel(price) : coordinates[0].y;
       const draggable = Boolean(meta.draggable);
       const clearable = Boolean(meta.clearable);
       const dashed = Boolean(meta.dashed);
@@ -347,13 +356,13 @@ export const CUSTOM_OVERLAYS = [
 
       const clearW = clearable ? measureText('×', 12, 700) + 12 : 0;
 
-      // Generous transparent vertical drag zone across the line (stops before the × clear button)
+      // Generous 20px transparent vertical drag zone across the line (stops before the × clear button)
       if (draggable) {
         const dragWidth = Math.max(0, clearable ? bounding.width - clearW - 14 : bounding.width);
         figs.push({
           key: 'drag_bar',
           type: 'rect',
-          attrs: { x: 0, y: y - 7, width: dragWidth, height: 14 },
+          attrs: { x: 0, y: y - 10, width: dragWidth, height: 20 },
           styles: { style: 'fill', color: 'rgba(0,0,0,0)', borderSize: 0 },
         });
       }
@@ -421,7 +430,7 @@ export const CUSTOM_OVERLAYS = [
         cursorRight -= labelW + 5;
       }
 
-      // Open position Entry line quick-attach pills when SL or TP isn't set yet
+      // Open position Entry line drag-or-click quick-attach pills when SL or TP isn't set yet
       if (meta.kind === 'pos_entry') {
         if (!meta.hasSl) {
           const slTxt = '+ SL';
@@ -442,7 +451,6 @@ export const CUSTOM_OVERLAYS = [
               paddingBottom: 3,
               style: 'fill',
             },
-            ignoreEvent: clickOnly,
           });
           cursorRight -= slW + 4;
         }
@@ -464,7 +472,6 @@ export const CUSTOM_OVERLAYS = [
               paddingBottom: 3,
               style: 'fill',
             },
-            ignoreEvent: clickOnly,
           });
         }
       }
@@ -473,9 +480,11 @@ export const CUSTOM_OVERLAYS = [
     },
     createYAxisFigures: ({ coordinates, bounding, overlay, yAxis }) => {
       if (!coordinates.length) return [];
-      const price = Number(overlay.points[0]?.value);
-      if (!Number.isFinite(price) || price <= 0) return [];
       const meta = overlay.extendData || {};
+      const isEntryWithActions = meta.kind === 'pos_entry' && Number(meta.entryPrice) > 0;
+      const price = isEntryWithActions ? Number(meta.entryPrice) : Number(overlay.points[0]?.value);
+      if (!Number.isFinite(price) || price <= 0) return [];
+      const y = isEntryWithActions && yAxis ? yAxis.convertToPixel(price) : coordinates[0].y;
       const digits = Number.isFinite(Number(meta.digits)) ? Number(meta.digits) : 2;
       const { color } = buildTerminalLabel(price, meta);
       const isFromZero = yAxis?.isFromZero?.() ?? true;
@@ -484,7 +493,7 @@ export const CUSTOM_OVERLAYS = [
           type: 'text',
           attrs: {
             x: isFromZero ? 0 : bounding.width,
-            y: coordinates[0].y,
+            y,
             text: fmtTermPrice(price, digits),
             align: isFromZero ? 'left' : 'right',
             baseline: 'middle',

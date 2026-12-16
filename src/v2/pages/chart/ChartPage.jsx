@@ -90,6 +90,7 @@ export default function ChartPage() {
   const [pendingModify, setPendingModify] = useState(null); // { pos, field, nextPrice, prevPrice, lineId, estPnl, nextSl, nextTp }
   const bodyRef = useRef(null);
   const containerRef = useRef(null);
+  const entryDragRef = useRef(null);
 
   useEffect(() => {
     setTopSlot(document.getElementById('v2-top-terminal-slot'));
@@ -204,13 +205,15 @@ export default function ChartPage() {
 
   const handleDropChartBracket = useCallback(() => {
     if (effectiveDraftEntry <= 0) return;
-    const span = c.getVisiblePriceSpan();
+    const { topPrice, bottomPrice, span } = c.getVisiblePriceRange();
     const res = defaultBracketPrices({
       side: ticketDraft.side,
       entryPrice: effectiveDraftEntry,
       spec: term.spec,
       fallbackDigits: digits,
       visibleSpan: span,
+      topPrice,
+      bottomPrice,
     });
     if (!res) return;
     setPickTarget(null);
@@ -385,7 +388,7 @@ export default function ChartPage() {
           dashed: true,
           draggable: true,
           clearable: true,
-          zLevel: 13,
+          zLevel: 14,
           meta: {
             kind: 'draft_tp',
             side: ticketDraft.side,
@@ -420,6 +423,82 @@ export default function ChartPage() {
     effectiveDraftEntry,
     draftSizing.lots,
     draftValuePerUnit,
+  ]);
+
+  const evaluatePickHit = useCallback((target, hit) => {
+    if (!target || !hit) return null;
+    const snapped = snapPriceToSpec(hit.price, term.spec, digits);
+    if (!snapped.value) return null;
+
+    let estPnl = null;
+    let invalidMsg = '';
+
+    if (target.kind === 'draft_sl' || target.kind === 'draft_tp') {
+      const isSl = target.kind === 'draft_sl';
+      if (effectiveDraftEntry > 0) {
+        const badSide = isSl
+          ? (ticketDraft.side === 'buy' ? snapped.value >= effectiveDraftEntry : snapped.value <= effectiveDraftEntry)
+          : (ticketDraft.side === 'buy' ? snapped.value <= effectiveDraftEntry : snapped.value >= effectiveDraftEntry);
+        if (badSide) {
+          invalidMsg = isSl
+            ? (ticketDraft.side === 'buy' ? 'SL must be below entry' : 'SL must be above entry')
+            : (ticketDraft.side === 'buy' ? 'TP must be above entry' : 'TP must be below entry');
+        }
+        const previewSizing = calcRiskPosition({
+          equity: term.account?.equity ?? 0,
+          riskMode: ticketDraft.riskMode,
+          riskValue: ticketDraft.riskMode === 'pct' ? Number(ticketDraft.riskPct) : Number(ticketDraft.riskUsd),
+          fixedLots: Number(ticketDraft.fixedLots),
+          side: ticketDraft.side,
+          entryPrice: effectiveDraftEntry,
+          slPrice: isSl ? snapped.value : draftSlNum,
+          tpPrice: !isSl ? snapped.value : draftTpNum,
+          spec: term.spec,
+        });
+        estPnl = isSl
+          ? (previewSizing.riskUsd != null ? -previewSizing.riskUsd : null)
+          : (previewSizing.rewardUsd != null ? previewSizing.rewardUsd : null);
+      }
+    } else if (target.kind === 'pos_add_sl' || target.kind === 'pos_add_tp') {
+      const isSl = target.kind === 'pos_add_sl';
+      const check = validateLiveStopLevel({
+        side: target.side,
+        kind: isSl ? 'sl' : 'tp',
+        targetPrice: snapped.value,
+        currentPrice: target.price_current,
+        digits,
+      });
+      if (!check.ok) invalidMsg = check.error;
+      estPnl = estimateLevelPnl({
+        side: target.side,
+        entryPrice: target.price_open,
+        targetPrice: snapped.value,
+        lots: target.volume,
+        spec: term.spec,
+        valuePerUnit: target.valuePerUnit,
+      });
+    }
+
+    return {
+      y: hit.y,
+      paneWidth: hit.paneMain?.width || 0,
+      price: snapped.value,
+      text: snapped.text,
+      estPnl,
+      invalidMsg,
+    };
+  }, [
+    term.spec,
+    term.account?.equity,
+    digits,
+    effectiveDraftEntry,
+    ticketDraft.side,
+    ticketDraft.riskMode,
+    ticketDraft.riskPct,
+    ticketDraft.riskUsd,
+    ticketDraft.fixedLots,
+    draftSlNum,
+    draftTpNum,
   ]);
 
   const terminalLineCallbacks = useMemo(() => ({
@@ -470,6 +549,68 @@ export default function ChartPage() {
         requestPositionStopUpdate({ pos, field: isSl ? 'sl' : 'tp', nextPrice: snapped.value, lineId: meta.lineId });
       }
     },
+    onEntryHandleStart: (actionKey, meta, { x, y }) => {
+      if (!meta || meta.kind !== 'pos_entry') return;
+      const pos = term.positions.find((p) => p.ticket === meta.ticket);
+      if (!pos) return;
+      const isSl = actionKey === 'add_sl';
+      c.cancelDrawing();
+      const target = {
+        kind: isSl ? 'pos_add_sl' : 'pos_add_tp',
+        ticket: pos.ticket,
+        symbol: pos.symbol,
+        side: pos.side,
+        volume: pos.volume,
+        price_open: pos.price_open,
+        price_current: pos.price_current,
+        sl: pos.sl,
+        tp: pos.tp,
+        valuePerUnit: inferPositionValuePerUnit(pos, term.spec),
+        label: isSl ? 'Stop Loss' : 'Take Profit',
+        color: isSl ? '#e5484d' : '#22a06b',
+        dragging: true,
+      };
+      entryDragRef.current = { target, startY: y, moved: false };
+      setPickTarget(target);
+      const hit = c.localToCandlePrice(x, y, { clampY: true });
+      setPickHover(evaluatePickHit(target, hit));
+    },
+    onEntryHandleMove: (_actionKey, _meta, { x, y }) => {
+      const drag = entryDragRef.current;
+      if (!drag) return;
+      if (Math.abs(y - drag.startY) >= 6) drag.moved = true;
+      const hit = c.localToCandlePrice(x, y, { clampY: true });
+      setPickHover(evaluatePickHit(drag.target, hit));
+    },
+    onEntryHandleEnd: (_actionKey, _meta, { x, y }) => {
+      const drag = entryDragRef.current;
+      entryDragRef.current = null;
+      if (!drag) return;
+      const moved = drag.moved || Math.abs(y - drag.startY) >= 6;
+      if (!moved) {
+        // User clicked without dragging: stay in crosshair click-to-place mode
+        setPickTarget({ ...drag.target, dragging: false });
+        return;
+      }
+      const hit = c.localToCandlePrice(x, y, { clampY: true });
+      const info = evaluatePickHit(drag.target, hit);
+      setPickTarget(null);
+      setPickHover(null);
+      if (!info) return;
+      if (info.invalidMsg) {
+        toast.warning(info.invalidMsg);
+        return;
+      }
+      const pos = term.positions.find((p) => p.ticket === drag.target.ticket);
+      if (!pos) return;
+      const isSl = drag.target.kind === 'pos_add_sl';
+      requestPositionStopUpdate({
+        pos,
+        field: isSl ? 'sl' : 'tp',
+        nextPrice: info.price,
+        lineId: `pos_${pos.ticket}_${isSl ? 'sl' : 'tp'}`,
+      });
+    },
     onAction: (actionKey, meta) => {
       if (!meta) return;
       if (actionKey === 'clear') {
@@ -491,31 +632,9 @@ export default function ChartPage() {
             lineId: meta.lineId,
           });
         }
-        return;
-      }
-      if ((actionKey === 'add_sl' || actionKey === 'add_tp') && meta.kind === 'pos_entry') {
-        const pos = term.positions.find((p) => p.ticket === meta.ticket);
-        if (!pos) return;
-        const isSl = actionKey === 'add_sl';
-        c.cancelDrawing();
-        setPickHover(null);
-        setPickTarget({
-          kind: isSl ? 'pos_add_sl' : 'pos_add_tp',
-          ticket: pos.ticket,
-          symbol: pos.symbol,
-          side: pos.side,
-          volume: pos.volume,
-          price_open: pos.price_open,
-          price_current: pos.price_current,
-          sl: pos.sl,
-          tp: pos.tp,
-          valuePerUnit: inferPositionValuePerUnit(pos, term.spec),
-          label: isSl ? 'Stop Loss' : 'Take Profit',
-          color: isSl ? '#e5484d' : '#22a06b',
-        });
       }
     },
-  }), [term.spec, term.positions, digits, patchDraft, c, requestPositionStopUpdate]);
+  }), [term.spec, term.positions, digits, patchDraft, c, requestPositionStopUpdate, evaluatePickHit]);
 
   useEffect(() => {
     if (!c.ready) return;
@@ -525,67 +644,7 @@ export default function ChartPage() {
   function evaluatePickPoint(clientX, clientY) {
     if (!pickTarget) return null;
     const hit = c.pixelToCandlePrice(clientX, clientY);
-    if (!hit) return null;
-    const snapped = snapPriceToSpec(hit.price, term.spec, digits);
-    if (!snapped.value) return null;
-
-    let estPnl = null;
-    let invalidMsg = '';
-
-    if (pickTarget.kind === 'draft_sl' || pickTarget.kind === 'draft_tp') {
-      const isSl = pickTarget.kind === 'draft_sl';
-      if (effectiveDraftEntry > 0) {
-        const badSide = isSl
-          ? (ticketDraft.side === 'buy' ? snapped.value >= effectiveDraftEntry : snapped.value <= effectiveDraftEntry)
-          : (ticketDraft.side === 'buy' ? snapped.value <= effectiveDraftEntry : snapped.value >= effectiveDraftEntry);
-        if (badSide) {
-          invalidMsg = isSl
-            ? (ticketDraft.side === 'buy' ? 'SL must be below entry' : 'SL must be above entry')
-            : (ticketDraft.side === 'buy' ? 'TP must be above entry' : 'TP must be below entry');
-        }
-        const previewSizing = calcRiskPosition({
-          equity: term.account?.equity ?? 0,
-          riskMode: ticketDraft.riskMode,
-          riskValue: ticketDraft.riskMode === 'pct' ? Number(ticketDraft.riskPct) : Number(ticketDraft.riskUsd),
-          fixedLots: Number(ticketDraft.fixedLots),
-          side: ticketDraft.side,
-          entryPrice: effectiveDraftEntry,
-          slPrice: isSl ? snapped.value : draftSlNum,
-          tpPrice: !isSl ? snapped.value : draftTpNum,
-          spec: term.spec,
-        });
-        estPnl = isSl
-          ? (previewSizing.riskUsd != null ? -previewSizing.riskUsd : null)
-          : (previewSizing.rewardUsd != null ? previewSizing.rewardUsd : null);
-      }
-    } else if (pickTarget.kind === 'pos_add_sl' || pickTarget.kind === 'pos_add_tp') {
-      const isSl = pickTarget.kind === 'pos_add_sl';
-      const check = validateLiveStopLevel({
-        side: pickTarget.side,
-        kind: isSl ? 'sl' : 'tp',
-        targetPrice: snapped.value,
-        currentPrice: pickTarget.price_current,
-        digits,
-      });
-      if (!check.ok) invalidMsg = check.error;
-      estPnl = estimateLevelPnl({
-        side: pickTarget.side,
-        entryPrice: pickTarget.price_open,
-        targetPrice: snapped.value,
-        lots: pickTarget.volume,
-        spec: term.spec,
-        valuePerUnit: pickTarget.valuePerUnit,
-      });
-    }
-
-    return {
-      y: hit.y,
-      paneWidth: hit.paneMain?.width || 0,
-      price: snapped.value,
-      text: snapped.text,
-      estPnl,
-      invalidMsg,
-    };
+    return evaluatePickHit(pickTarget, hit);
   }
 
   function handlePickPointerMove(e) {
@@ -946,10 +1005,10 @@ export default function ChartPage() {
           {pickTarget ? (
             <>
               <div
-                className="kc-pick-layer"
-                onPointerMove={handlePickPointerMove}
-                onPointerLeave={() => setPickHover(null)}
-                onClick={handlePickClick}
+                className={`kc-pick-layer${pickTarget.dragging ? ' kc-pick-layer--drag' : ''}`}
+                onPointerMove={pickTarget.dragging ? undefined : handlePickPointerMove}
+                onPointerLeave={pickTarget.dragging ? undefined : () => setPickHover(null)}
+                onClick={pickTarget.dragging ? undefined : handlePickClick}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setPickTarget(null);
@@ -979,7 +1038,8 @@ export default function ChartPage() {
               <div className="kc-pick-hud" role="status" aria-live="polite">
                 <LuCrosshair className="kc-pick-hud__icon" style={{ color: pickTarget.color }} aria-hidden="true" />
                 <span className="kc-pick-hud__text">
-                  Click chart to set <strong>{pickTarget.label}</strong>
+                  {pickTarget.dragging ? 'Release to set ' : 'Click chart to set '}
+                  <strong>{pickTarget.label}</strong>
                   {pickTarget.ticket ? ` on ${String(pickTarget.side || '').toUpperCase()} ${Number(pickTarget.volume).toFixed(2)} ${pickTarget.symbol}` : ''}
                   {pickHover ? ` · ${pickHover.text}` : ''}
                 </span>

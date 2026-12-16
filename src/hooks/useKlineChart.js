@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispose, init } from 'klinecharts';
 import { registerCustomOverlays } from '../lib/chart/customOverlays';
+import { takeProfitPrice } from '../lib/chart/overlayMath';
 import { candleFromTick, fetchCandles, parseBinanceWsKline } from '../lib/chart/candles';
 import {
   buildLayout,
@@ -149,6 +150,23 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         if (TEXT_TOOLS.has(overlay.name)) {
           const text = window.prompt('Text', overlay.extendData || '');
           chartRef.current?.overrideOverlay({ id: overlay.id, extendData: text ?? overlay.extendData ?? '' });
+        } else if ((overlay.name === 'longPosition' || overlay.name === 'shortPosition') && overlay.points?.length === 2) {
+          const [p0, p1] = overlay.points;
+          if (Number.isFinite(p0?.value) && Number.isFinite(p1?.value)) {
+            const tpVal = takeProfitPrice(p0.value, p1.value);
+            chartRef.current?.overrideOverlay({
+              id: overlay.id,
+              points: [
+                p0,
+                p1,
+                {
+                  ...(p1.timestamp != null ? { timestamp: p1.timestamp } : {}),
+                  ...(p1.dataIndex != null ? { dataIndex: p1.dataIndex } : {}),
+                  value: tpVal,
+                },
+              ],
+            });
+          }
         }
         scheduleSave();
       },
@@ -455,13 +473,20 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         setActiveTool(null);
       }
     };
+    const onReleaseDrag = () => {
+      activeDragIdRef.current = null;
+    };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerup', onReleaseDrag);
+    window.addEventListener('blur', onReleaseDrag);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerup', onReleaseDrag);
+      window.removeEventListener('blur', onReleaseDrag);
     };
   }, [flush]);
 
@@ -552,9 +577,12 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         const overlayId = `term_${line.id}`;
         nextIds.add(overlayId);
         const draggable = Boolean(line.draggable);
+        const hasEntryActions = line.meta?.kind === 'pos_entry' && (!line.meta?.hasSl || !line.meta?.hasTp);
+        const lockLine = !(draggable || hasEntryActions);
         const zLevel = line.zLevel ?? (draggable ? 12 : 8);
         const extendData = {
           ...(line.meta || {}),
+          ...(line.meta?.kind === 'pos_entry' ? { entryPrice: price } : {}),
           lineId: line.id,
           label: line.label || '',
           color: line.color || '#22a06b',
@@ -570,7 +598,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           } else {
             chart.overrideOverlay({
               id: overlayId,
-              lock: !draggable,
+              lock: lockLine,
               zLevel,
               points: [{ value: price }],
               extendData,
@@ -581,24 +609,49 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
             name: 'terminalPriceLine',
             id: overlayId,
             groupId: TERMINAL_OVERLAY_GROUP,
-            lock: !draggable,
+            lock: lockLine,
             zLevel,
             points: [{ value: price }],
             extendData,
-            onPressedMoveStart: ({ overlay }) => {
+            onPressedMoveStart: ({ overlay, figure, x, y }) => {
+              const key = figure?.key;
+              if (key === 'add_sl' || key === 'add_tp') {
+                activeDragIdRef.current = overlay.id;
+                const entryP = Number(overlay.extendData?.entryPrice);
+                if (Number.isFinite(entryP) && entryP > 0) overlay.points[0].value = entryP;
+                terminalCallbacksRef.current.onEntryHandleStart?.(key, overlay.extendData, { x, y });
+                return;
+              }
               activeDragIdRef.current = overlay.id;
               terminalCallbacksRef.current.onDragStart?.(overlay.extendData, overlay.points[0]?.value);
             },
-            onPressedMoving: ({ overlay }) => {
+            onPressedMoving: ({ overlay, figure, x, y }) => {
+              const key = figure?.key;
+              if (key === 'add_sl' || key === 'add_tp') {
+                const entryP = Number(overlay.extendData?.entryPrice);
+                if (Number.isFinite(entryP) && entryP > 0) overlay.points[0].value = entryP;
+                terminalCallbacksRef.current.onEntryHandleMove?.(key, overlay.extendData, { x, y });
+                return;
+              }
               terminalCallbacksRef.current.onDragMove?.(overlay.extendData, overlay.points[0]?.value, overlay.id);
             },
-            onPressedMoveEnd: ({ overlay }) => {
+            onPressedMoveEnd: ({ overlay, figure, x, y }) => {
               if (activeDragIdRef.current === overlay.id) activeDragIdRef.current = null;
+              const key = figure?.key;
+              if (key === 'add_sl' || key === 'add_tp') {
+                const entryP = Number(overlay.extendData?.entryPrice);
+                if (Number.isFinite(entryP) && entryP > 0) {
+                  overlay.points[0].value = entryP;
+                  chart.overrideOverlay({ id: overlay.id, points: [{ value: entryP }] });
+                }
+                terminalCallbacksRef.current.onEntryHandleEnd?.(key, overlay.extendData, { x, y });
+                return;
+              }
               terminalCallbacksRef.current.onDragEnd?.(overlay.extendData, overlay.points[0]?.value, overlay.id);
             },
             onClick: ({ overlay, figure }) => {
               const key = figure?.key;
-              if (key === 'clear' || key === 'add_sl' || key === 'add_tp') {
+              if (key === 'clear') {
                 terminalCallbacksRef.current.onAction?.(key, overlay.extendData, overlay.points[0]?.value);
               }
             },
@@ -626,48 +679,59 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     chart.overrideOverlay({ id: overlayId, points: [{ value: p }] });
   }, []);
 
-  /** Convert viewport client (x, y) to candle_pane price, returning null if outside the candle area. */
-  const pixelToCandlePrice = useCallback((clientX, clientY) => {
+  /** Convert chart-local (x, y) inside candle_pane to price, or null if outside candle area. */
+  const localToCandlePrice = useCallback((localX, localY, { clampY = false } = {}) => {
     const chart = chartRef.current;
-    const el = containerRef.current;
-    if (!chart || !el) return null;
-    const rect = el.getBoundingClientRect();
-    const localX = clientX - rect.left;
-    const localY = clientY - rect.top;
+    if (!chart || !Number.isFinite(localX) || !Number.isFinite(localY)) return null;
     const paneRoot = chart.getSize?.('candle_pane', 'root');
     const paneMain = chart.getSize?.('candle_pane', 'main');
+    let y = localY;
     if (paneRoot && paneMain) {
       const minX = paneRoot.left + paneMain.left;
       const maxX = minX + paneMain.width;
       const minY = paneRoot.top + paneMain.top;
       const maxY = minY + paneMain.height;
-      if (localX < minX || localX > maxX || localY < minY || localY > maxY) return null;
+      if (clampY) {
+        y = Math.max(minY + 2, Math.min(maxY - 2, localY));
+      } else if (localX < minX || localX > maxX || localY < minY || localY > maxY) {
+        return null;
+      }
     }
-    const pt = chart.convertFromPixel?.({ x: localX, y: localY }, { paneId: 'candle_pane', absolute: true });
+    const pt = chart.convertFromPixel?.({ x: localX, y }, { paneId: 'candle_pane', absolute: true });
     const value = Number(pt?.value);
     if (!Number.isFinite(value) || value <= 0) return null;
     return {
       price: value,
       x: localX,
-      y: localY,
+      y,
       paneMain: paneMain || null,
       paneRoot: paneRoot || null,
     };
-  }, [containerRef]);
+  }, []);
 
-  /** Visible vertical price span of the candle pane (for smart 1-click SL/TP placement). */
-  const getVisiblePriceSpan = useCallback(() => {
+  /** Convert viewport client (x, y) to candle_pane price, returning null if outside the candle area. */
+  const pixelToCandlePrice = useCallback((clientX, clientY) => {
+    const el = containerRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return localToCandlePrice(clientX - rect.left, clientY - rect.top);
+  }, [containerRef, localToCandlePrice]);
+
+  /** Visible top/bottom price range of the candle pane (for smart 1-click SL/TP placement). */
+  const getVisiblePriceRange = useCallback(() => {
     const chart = chartRef.current;
-    if (!chart) return 0;
+    if (!chart) return { topPrice: 0, bottomPrice: 0, span: 0 };
     const paneRoot = chart.getSize?.('candle_pane', 'root');
     const paneMain = chart.getSize?.('candle_pane', 'main');
-    if (!paneRoot || !paneMain || paneMain.height <= 20) return 0;
+    if (!paneRoot || !paneMain || paneMain.height <= 20) return { topPrice: 0, bottomPrice: 0, span: 0 };
     const topY = paneRoot.top + paneMain.top + 8;
     const botY = paneRoot.top + paneMain.top + paneMain.height - 8;
     const hi = Number(chart.convertFromPixel?.({ y: topY }, { paneId: 'candle_pane', absolute: true })?.value);
     const lo = Number(chart.convertFromPixel?.({ y: botY }, { paneId: 'candle_pane', absolute: true })?.value);
-    if (!Number.isFinite(hi) || !Number.isFinite(lo)) return 0;
-    return Math.abs(hi - lo);
+    if (!Number.isFinite(hi) || !Number.isFinite(lo)) return { topPrice: 0, bottomPrice: 0, span: 0 };
+    const topPrice = Math.max(hi, lo);
+    const bottomPrice = Math.min(hi, lo);
+    return { topPrice, bottomPrice, span: topPrice - bottomPrice };
   }, []);
 
   const styleSelected = useCallback(
@@ -725,6 +789,6 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   return {
     ready, loadError, status, feedStatus, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, resetTerminalLinePrice, pixelToCandlePrice, getVisiblePriceSpan, pushLiveTick,
+    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
   };
 }
