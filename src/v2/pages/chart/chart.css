@@ -85,6 +85,11 @@
 }
 
 /* ── Live MT5 Trading Terminal ─────────────────────────────────────────────────────────── */
+.v2-top__term-slot {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+}
 .kc__acctmenu .v2-menu__trigger {
   height: 34px;
   padding: 0 11px;

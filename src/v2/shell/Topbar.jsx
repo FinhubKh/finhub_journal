@@ -70,6 +70,7 @@ export default function Topbar() {
       ) : null}
 
       <div className="v2-top__util">
+        {isTradeTerminal ? <div id="v2-top-terminal-slot" className="v2-top__term-slot" /> : null}
         {sideChat ? (
           <IconButton
             label={sideChat.open ? 'Close AI Advisor chat (⌘J)' : 'Ask AI Advisor (⌘J)'}

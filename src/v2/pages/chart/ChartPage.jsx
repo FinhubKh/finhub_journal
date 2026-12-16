@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
   LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
@@ -61,8 +62,13 @@ export default function ChartPage() {
   const [unlockModal, setUnlockModal] = useState({ open: false, mode: 'unlock', accountId: '' });
   const [ticketOpen, setTicketOpen] = useState(true);
   const [confirmEnabled, setConfirmEnabled] = useState(true);
+  const [topSlot, setTopSlot] = useState(null);
   const bodyRef = useRef(null);
   const containerRef = useRef(null);
+
+  useEffect(() => {
+    setTopSlot(document.getElementById('v2-top-terminal-slot'));
+  }, []);
   const appData = useOptionalAppData();
   const { isDark } = useTheme();
   const tokens = useChartTokens();
@@ -172,8 +178,89 @@ export default function ChartPage() {
     };
   }, [full]);
 
+  const accountDropdown = (
+    <Menu
+      label="MT5 Trade Account"
+      align="end"
+      className="kc__acctmenu"
+      trigger={
+        term.connected ? (
+          <span className="kc__termpill kc__termpill--live">
+            <span className={`kc-ws-dot kc-ws-dot--${term.wsStatus}`} aria-hidden="true" />
+            <span className="kc__termpill-name">{term.session?.accountName || `MT5 ${term.account?.login || ''}`}</span>
+            <strong className={Number(term.account?.profit || 0) >= 0 ? 'is-good' : 'is-bad'}>
+              {Number(term.account?.profit || 0) >= 0 ? '+' : '-'}${Math.abs(Number(term.account?.profit || 0)).toFixed(2)}
+            </strong>
+            <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
+          </span>
+        ) : (
+          <span className="kc__termpill">
+            <LuActivity aria-hidden="true" />
+            <span>
+              {term.terminalAccounts.length
+                ? `Trade MT5 (${term.terminalAccounts.length})`
+                : 'Trade MT5'}
+            </span>
+            <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
+          </span>
+        )
+      }
+    >
+      <div className="kc__group">MT5 Trade Accounts</div>
+      {term.terminalAccounts.length ? (
+        term.terminalAccounts.map((acc) => {
+          const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
+          return (
+            <MenuItem
+              key={acc.id}
+              onClick={() => {
+                if (isCurrent) {
+                  setTicketOpen(true);
+                } else {
+                  openAccountModal('unlock', acc.id);
+                }
+              }}
+            >
+              <div className="kc-acct-item">
+                <div className="kc-acct-item__top">
+                  <strong>{acc.label}</strong>
+                  <span className={`kc-mode-pill ${acc.account_type === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
+                    {String(acc.account_type || 'live').toUpperCase()}
+                  </span>
+                  {isCurrent ? <LuCheck className="kc-acct-item__check" aria-label="Connected" /> : null}
+                </div>
+                <span className="kc-acct-item__sub">
+                  {acc.login} · {acc.server}
+                </span>
+              </div>
+            </MenuItem>
+          );
+        })
+      ) : (
+        <div className="kc-acct-empty">No MT5 trade accounts saved yet</div>
+      )}
+      <MenuSeparator />
+      <MenuItem onClick={() => openAccountModal('add')}>
+        <span className="kc-acct-add">
+          <LuPlus aria-hidden="true" /> Add MT5 Trade Account
+        </span>
+      </MenuItem>
+      {term.connected ? (
+        <>
+          <MenuSeparator />
+          <MenuItem onClick={() => void term.lock()}>
+            <span className="kc-acct-lock">
+              <LuLock aria-hidden="true" /> Lock &amp; Disconnect
+            </span>
+          </MenuItem>
+        </>
+      ) : null}
+    </Menu>
+  );
+
   return (
     <div className={`kc${full ? ' kc--full' : ''}`}>
+      {!full && topSlot ? createPortal(accountDropdown, topSlot) : null}
       <div className="kc__top">
         <Menu
           label="Symbol"
@@ -233,83 +320,7 @@ export default function ChartPage() {
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
-        <Menu
-          label="MT5 Trade Account"
-          align="end"
-          className="kc__acctmenu"
-          trigger={
-            term.connected ? (
-              <span className="kc__termpill kc__termpill--live">
-                <span className={`kc-ws-dot kc-ws-dot--${term.wsStatus}`} aria-hidden="true" />
-                <span className="kc__termpill-name">{term.session?.accountName || `MT5 ${term.account?.login || ''}`}</span>
-                <strong className={Number(term.account?.profit || 0) >= 0 ? 'is-good' : 'is-bad'}>
-                  {Number(term.account?.profit || 0) >= 0 ? '+' : '-'}${Math.abs(Number(term.account?.profit || 0)).toFixed(2)}
-                </strong>
-                <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
-              </span>
-            ) : (
-              <span className="kc__termpill">
-                <LuActivity aria-hidden="true" />
-                <span>
-                  {term.terminalAccounts.length
-                    ? `Trade MT5 (${term.terminalAccounts.length})`
-                    : 'Trade MT5'}
-                </span>
-                <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
-              </span>
-            )
-          }
-        >
-          <div className="kc__group">MT5 Trade Accounts</div>
-          {term.terminalAccounts.length ? (
-            term.terminalAccounts.map((acc) => {
-              const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
-              return (
-                <MenuItem
-                  key={acc.id}
-                  onClick={() => {
-                    if (isCurrent) {
-                      setTicketOpen(true);
-                    } else {
-                      openAccountModal('unlock', acc.id);
-                    }
-                  }}
-                >
-                  <div className="kc-acct-item">
-                    <div className="kc-acct-item__top">
-                      <strong>{acc.label}</strong>
-                      <span className={`kc-mode-pill ${acc.account_type === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
-                        {String(acc.account_type || 'live').toUpperCase()}
-                      </span>
-                      {isCurrent ? <LuCheck className="kc-acct-item__check" aria-label="Connected" /> : null}
-                    </div>
-                    <span className="kc-acct-item__sub">
-                      {acc.login} · {acc.server}
-                    </span>
-                  </div>
-                </MenuItem>
-              );
-            })
-          ) : (
-            <div className="kc-acct-empty">No MT5 trade accounts saved yet</div>
-          )}
-          <MenuSeparator />
-          <MenuItem onClick={() => openAccountModal('add')}>
-            <span className="kc-acct-add">
-              <LuPlus aria-hidden="true" /> Add MT5 Trade Account
-            </span>
-          </MenuItem>
-          {term.connected ? (
-            <>
-              <MenuSeparator />
-              <MenuItem onClick={() => void term.lock()}>
-                <span className="kc-acct-lock">
-                  <LuLock aria-hidden="true" /> Lock &amp; Disconnect
-                </span>
-              </MenuItem>
-            </>
-          ) : null}
-        </Menu>
+        {full || !topSlot ? accountDropdown : null}
         {term.connected ? (
           <IconButton
             label={ticketOpen ? 'Hide Order Ticket' : 'Show Order Ticket'}
