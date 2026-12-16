@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMPARISON_ROWS, DEFAULT_PLANS, cardLine, comparisonCell, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
+  COMPARISON_ROWS, DEFAULT_PLANS, cardLine, comparisonCell, hasHighlight, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from './pricing.js';
 
 const [basic, pro, ultra] = DEFAULT_PLANS;
@@ -39,6 +39,17 @@ describe('plansFromRows', () => {
     ]);
     expect(out.map((p) => p.key)).toEqual(['basic', 'pro']);
     expect(out[1]).toMatchObject({ cents: 1499, yearlyCents: 14990, yearlyListCents: 20000 });
+  });
+});
+
+describe('hasHighlight', () => {
+  it('reads feature flags and unlimited limits', () => {
+    const ai = { feature: 'ai_advisor_extras' };
+    const layouts = { unlimited: 'chart_layouts' };
+    expect(hasHighlight(basic, ai)).toBe(false);
+    expect(hasHighlight(pro, ai)).toBe(true);
+    expect(hasHighlight(pro, layouts)).toBe(false);
+    expect(hasHighlight(ultra, layouts)).toBe(true);
   });
 });
 

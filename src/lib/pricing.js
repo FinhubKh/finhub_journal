@@ -15,9 +15,9 @@ export const DEFAULT_INTERVAL = 'year';
 export const UPGRADE_CONTACT_URL = '';
 
 export const PLAN_TAGLINES = Object.freeze({
-  basic: 'Everything you need to start journaling.',
-  pro: 'More accounts and the full AI Advisor.',
-  ultra: 'No limits, for serious and funded traders.',
+  basic: 'For traders just getting started',
+  pro: 'For active traders who want an edge',
+  ultra: 'For professional and funded traders',
 });
 
 export const DEFAULT_PLANS = Object.freeze([
@@ -125,10 +125,16 @@ export const STAT_ROWS = Object.freeze([
 
 /** Short ticked lines under the numbers (features a plan has). */
 export const HIGHLIGHT_FEATURES = Object.freeze([
-  { key: 'terminal', label: 'Trade Terminal' },
-  { key: 'ai_advisor_extras', label: 'Full AI Advisor' },
-  { key: 'priority_support', label: 'Priority support' },
+  { label: 'Full AI Advisor', feature: 'ai_advisor_extras' },
+  { label: 'Unlimited chart layouts', unlimited: 'chart_layouts' },
+  { label: 'Unlimited indicators per chart', unlimited: 'chart_indicators' },
 ]);
+
+/** Does this plan have the highlighted line? A feature flag, or a limit that is unlimited (null). */
+export function hasHighlight(plan, item) {
+  if (item.feature) return plan.features?.[item.feature] === true;
+  return plan.limits?.[item.unlimited] === null;
+}
 
 /** Big-number text for a limit: the number, or "Unlimited". */
 export function statValue(plan, key) {

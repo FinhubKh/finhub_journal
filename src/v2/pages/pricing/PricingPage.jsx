@@ -7,7 +7,7 @@ import { useEntitlements } from '../../../context/EntitlementsContext';
 import { V2_BASE } from '../../../lib/basePath';
 import {
   COMPARISON_ROWS, DEFAULT_INTERVAL, DEFAULT_PLANS, HIGHLIGHT_FEATURES, INTERVALS, PLAN_TAGLINES, STAT_ROWS,
-  UPGRADE_CONTACT_URL, comparisonCell, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
+  UPGRADE_CONTACT_URL, comparisonCell, hasHighlight, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from '../../../lib/pricing';
 import Seg from '../../ui/Seg';
 import './pricing.css';
@@ -127,9 +127,9 @@ export default function PricingPage() {
 
               <ul className="prc-list">
                 {HIGHLIGHT_FEATURES.map((f) => {
-                  const on = plan.features?.[f.key] === true;
+                  const on = hasHighlight(plan, f);
                   return (
-                    <li key={f.key} className={on ? '' : 'is-off'}>
+                    <li key={f.label} className={on ? '' : 'is-off'}>
                       {on ? <LuCheck className="prc-yes" aria-hidden="true" /> : <LuX className="prc-no" aria-hidden="true" />}
                       <span>{f.label}</span>
                       {on ? null : <span className="sr-only"> (not included)</span>}
