@@ -61,6 +61,8 @@ export default function AdminPage() {
       <UsersTable
         rows={search.users}
         appLimits={data.appLimits}
+        planByUser={data.planByUser}
+        onSetPlan={data.setUserPlan}
         search={search.search}
         onSearch={search.setSearch}
         busyId={data.busyId}

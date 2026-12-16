@@ -6,9 +6,11 @@ import {
   adminFetchAppLimits,
   adminFetchTeams,
   adminFetchTradingAccounts,
+  adminListUserPlans,
   adminListUsers,
   adminPlatformStats,
   adminSetUserLimits,
+  adminSetUserPlan,
 } from '../api/admin';
 import { useDialog } from '../context/DialogContext';
 import {
@@ -43,6 +45,7 @@ export function useAdminData() {
   const [accounts, setAccounts] = useState([]);
   const [teams, setTeams] = useState([]);
   const [appLimits, setAppLimits] = useState(null);
+  const [planByUser, setPlanByUser] = useState({});
   const [busyId, setBusyId] = useState(null);
 
   // Two quick deletes start two reloads; only the latest one's result is applied.
@@ -52,12 +55,13 @@ export function useAdminData() {
     setLoading(true);
     setError(null);
     try {
-      const [statsData, usersData, accountsData, teamsData, limitsData] = await Promise.all([
+      const [statsData, usersData, accountsData, teamsData, limitsData, plansData] = await Promise.all([
         adminPlatformStats(),
         adminListUsers(),
         adminFetchTradingAccounts(),
         adminFetchTeams().catch(() => []),
         adminFetchAppLimits().catch(() => null),
+        adminListUserPlans().catch(() => []),
       ]);
       if (seq !== reloadSeq.current) return;
       setStats(statsData);
@@ -65,6 +69,7 @@ export function useAdminData() {
       setAccounts(accountsData || []);
       setTeams(teamsData || []);
       setAppLimits(limitsData);
+      setPlanByUser(Object.fromEntries((plansData || []).map((r) => [r.user_id, r.plan_key])));
     } catch (e) {
       if (seq === reloadSeq.current) setError(e?.message || ADMIN_COPY.loadError);
     } finally {
@@ -99,9 +104,23 @@ export function useAdminData() {
     await reload();
   }
 
+  async function setUserPlan(user, planKey) {
+    setBusyId(user.id);
+    try {
+      await adminSetUserPlan(user.id, planKey);
+      setPlanByUser((prev) => ({ ...prev, [user.id]: planKey }));
+    } catch (e) {
+      await alert({ title: 'Error', message: e?.message || 'Could not change the plan.' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return {
     loading,
     error,
+    planByUser,
+    setUserPlan,
     stats,
     users,
     accounts,

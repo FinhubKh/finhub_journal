@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { LuSearch } from 'react-icons/lu';
+import { PLAN_OPTIONS } from '../../../lib/entitlements';
 import { ADMIN_COPY, adminAccountRow, adminTeamRow, adminUserRow } from '../../../lib/adminView';
 import { v2AdminPath } from '../../shell/nav';
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import Input from '../../ui/Input';
+import Select from '../../ui/Select';
 import Table from '../../ui/Table';
 
 /** The four Overview tiles; each opens its section. */
@@ -89,17 +91,18 @@ function RowActions({ label, onView, onDelete, busy }) {
   );
 }
 
-export function UsersTable({ rows, appLimits, search, onSearch, busyId, onOpen, onDelete }) {
+export function UsersTable({ rows, appLimits, planByUser = {}, onSetPlan, search, onSearch, busyId, onOpen, onDelete }) {
   return (
     <TableCard title={`Users (${rows.length})`} searchLabel="Search users" search={search} onSearch={onSearch}>
       {rows.length === 0 ? (
         <p className="v2-empty">{ADMIN_COPY.noUsers}</p>
       ) : (
-        <Table label="Users" minWidth={900}>
+        <Table label="Users" minWidth={1000}>
           <thead>
             <tr>
               <th>User</th>
               <th>Role</th>
+              <th>Plan</th>
               <th>Accounts</th>
               <th>Backtests</th>
               <th className="is-num">Actions</th>
@@ -115,6 +118,15 @@ export function UsersTable({ rows, appLimits, search, onSearch, busyId, onOpen, 
                     <div className="adm-sub">{v.email}</div>
                   </td>
                   <td><Badge tone={v.isAdmin ? 'accent' : 'neutral'}>{v.role}</Badge></td>
+                  <td onClick={stop} onKeyDown={stop}>
+                    <Select
+                      aria-label={`Plan for ${v.email}`}
+                      options={PLAN_OPTIONS}
+                      value={planByUser[v.id] || 'basic'}
+                      disabled={busyId === v.id || !onSetPlan}
+                      onChange={(e) => void onSetPlan(user, e.target.value)}
+                    />
+                  </td>
                   <td><Usage usage={v.accounts} /></td>
                   <td><Usage usage={v.backtests} /></td>
                   <td className="is-num" onClick={stop} onKeyDown={stop}>

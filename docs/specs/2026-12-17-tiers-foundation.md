@@ -1,0 +1,47 @@
+# Tiers foundation (Finhub Desk)
+
+Decided with the team lead on 2026-12-17. Nothing is sold yet: this only decides who has which plan.
+
+## Plans
+
+| Key | Name | Price (list -> charged) | Accounts |
+|---|---|---|---|
+| `basic` | Basic (free) | $0 | 2 |
+| `pro` | Pro | $20 -> $14.99 | 5 |
+| `ultra` | Ultra | $250 -> $199.99 | unlimited |
+
+Billing interval for Pro and Ultra is **not decided** (`billing_interval` stays null until it is).
+
+Same on every plan: Trade Terminal (kept open for retention), unlimited trade history, calendar, heatmap,
+news and macro. No history limit.
+
+Limits live in `plans.limits` (JSON `null` = unlimited). **Enforced now:** `accounts` and `backtests`, through the
+existing limits system (`effective_user_limits`, 2026-10-23): per-user override, else the plan, else the old
+default. Everything else in the table is stored but **not enforced yet**.
+
+| Limit | Basic | Pro | Ultra |
+|---|---|---|---|
+| `ai_credits_per_day` | 3 | 20 | 60 |
+| `chart_layouts` | 1 | 10 | unlimited |
+| `chart_indicators` | 3 | 10 | unlimited |
+| `backtests` | 12 (today's default) | 25 | unlimited |
+| `trade_images` | 20 | unlimited | unlimited |
+
+Features: `ai_advisor_extras` (game plan, audit, what-if) is off on Basic; `priority_support` is Ultra only.
+
+## Rules
+
+- Every user without a `subscriptions` row is on Basic. Existing users need no backfill.
+- A plan counts only while `status` is `active` or `past_due` and `current_period_end` is empty or in the future.
+  Otherwise the user is on Basic.
+- Admins (`profiles.role = 'admin'`) get every feature and no limits.
+- The server is the source of truth: `my_entitlements()` (RPC) and the existing limit triggers.
+  The web app only mirrors it for display.
+- Users with more than 2 accounts keep them; the limit only blocks adding more.
+- The admin Limits panel (platform defaults) is now only a fallback for users with no plan; per-user overrides still win.
+- Admins change a user's plan with `admin_set_user_plan` (Admin > Users). Provider is `manual`.
+
+## Not built yet
+
+- Paying: a provider adapter (checkout + webhook) and `applyEvent`. Only the `manual` provider exists.
+- Enforcing the other limits, including per-plan AI credits (`coach_credit_limit()` is still a constant 3).

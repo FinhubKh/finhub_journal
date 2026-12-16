@@ -92,3 +92,13 @@ export async function adminGetAccountDetail(accountId) {
 }
 
 export { adminFetchAppLimits, adminUpdateAppLimits, adminSetUserLimits } from './limits';
+
+/** { user_id, plan_key, current_period_end } for every user (no row = basic). */
+export async function adminListUserPlans() {
+  return rpc('admin_list_user_plans');
+}
+
+/** Set a user's plan by hand. periodEnd: ISO string, or null for no end date. */
+export async function adminSetUserPlan(userId, planKey, periodEnd = null) {
+  return rpc('admin_set_user_plan', { target_user_id: userId, new_plan_key: planKey, period_end: periodEnd });
+}
