@@ -73,6 +73,7 @@ export default function ChartPage() {
   const [unlockModal, setUnlockModal] = useState({ open: false, mode: 'unlock', accountId: '' });
   const [ticketOpen, setTicketOpen] = useState(true);
   const [confirmEnabled, setConfirmEnabled] = useState(true);
+  const [showBidAsk, setShowBidAsk] = useState(true);
   const [topSlot, setTopSlot] = useState(null);
   const [ticketDraft, setTicketDraft] = useState({
     side: 'buy',
@@ -641,6 +642,32 @@ export default function ChartPage() {
     c.syncPositionLines(positionLines, terminalLineCallbacks);
   }, [c.ready, c.syncPositionLines, positionLines, terminalLineCallbacks, symbolId]);
 
+  // Sync live market Bid & Ask lines (prefers connected MT5 broker quote, falls back to chart relay / Binance bookTicker)
+  const activeBidAsk = useMemo(() => {
+    if (!showBidAsk) return null;
+    if (term.connected) {
+      const b = Number(term.quote?.bid);
+      const a = Number(term.quote?.ask);
+      const qSym = term.quote?.symbol || term.quote?.broker_symbol;
+      if (b > 0 && a > 0 && (!qSym || symbolMatchesChart(qSym, symbolId))) {
+        return { bid: b, ask: a };
+      }
+    }
+    if (c.relayQuote && c.relayQuote.symbol === symbolId && c.relayQuote.bid > 0 && c.relayQuote.ask > 0) {
+      return { bid: c.relayQuote.bid, ask: c.relayQuote.ask };
+    }
+    return null;
+  }, [showBidAsk, term.connected, term.quote, c.relayQuote, symbolId]);
+
+  useEffect(() => {
+    if (!c.ready) return;
+    if (activeBidAsk) {
+      c.syncMarketBidAsk({ bid: activeBidAsk.bid, ask: activeBidAsk.ask, digits });
+    } else {
+      c.syncMarketBidAsk(null);
+    }
+  }, [c.ready, c.syncMarketBidAsk, activeBidAsk, digits, symbolId]);
+
   function evaluatePickPoint(clientX, clientY) {
     if (!pickTarget) return null;
     const hit = c.pixelToCandlePrice(clientX, clientY);
@@ -921,6 +948,7 @@ export default function ChartPage() {
             <MenuCheckboxItem key={n} checked={c.indicators.includes(n)} onChange={() => c.toggleIndicator(n)}>{n}</MenuCheckboxItem>
           ))}
           <MenuSeparator />
+          <MenuCheckboxItem checked={showBidAsk} onChange={setShowBidAsk}>Bid / Ask lines</MenuCheckboxItem>
           <MenuItem onClick={c.toggleVolume}>Toggle volume</MenuItem>
         </Menu>
         <span className="kc__spacer" />

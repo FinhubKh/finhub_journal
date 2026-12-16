@@ -21,7 +21,9 @@ const SAVE_DELAY_MS = 800;
 const TEXT_TOOLS = new Set(['text', 'simpleAnnotation', 'simpleTag']);
 const INDICATOR_PANES = { MA: 'candle_pane', EMA: 'candle_pane', BOLL: 'candle_pane' };
 const TERMINAL_OVERLAY_GROUP = 'terminal_positions';
-const isUserOverlay = (o) => o && o.groupId !== TERMINAL_OVERLAY_GROUP;
+const MARKET_QUOTE_GROUP = 'terminal_market_quote';
+const MARKET_BID_ASK_ID = 'term_market_bid_ask';
+const isUserOverlay = (o) => o && o.groupId !== TERMINAL_OVERLAY_GROUP && o.groupId !== MARKET_QUOTE_GROUP;
 
 function timeframeOf(period) {
   return TIMEFRAMES.find((t) => t.period.type === period.type && t.period.span === period.span) || timeframe();
@@ -36,7 +38,7 @@ function storage() {
 }
 
 /** Chart styles from the app theme tokens. */
-export function chartStyles(t, isDark) {
+export function chartStyles(t, isDark, { showLastPriceLine = true } = {}) {
   const grid = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(18,22,36,0.07)';
   const text = t.muted;
   const axis = { axisLine: { color: t.line }, tickLine: { color: t.line }, tickText: { color: text, family: t.font } };
@@ -49,6 +51,7 @@ export function chartStyles(t, isDark) {
         upWickColor: t.good, downWickColor: t.bad, noChangeWickColor: text,
       },
       area: { lineColor: t.accent, backgroundColor: [{ offset: 0, color: `${t.accent}00` }, { offset: 1, color: `${t.accent}55` }] },
+      priceMark: { last: { show: showLastPriceLine } },
       tooltip: { text: { color: text, family: t.font } },
     },
     // Hide VOL/MA/RSI legend text in the pane — it stacks on itself and covers the bars.
@@ -93,6 +96,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [limitHit, setLimitHit] = useState(false);
   /** idle | connecting | live | offline — relay WebSocket for FX/metals/indices. */
   const [feedStatus, setFeedStatus] = useState('idle');
+  /** Live market bid/ask from chart relay or Binance bookTicker (fallback when MT5 isn't unlocked). */
+  const [relayQuote, setRelayQuote] = useState(null);
 
   // Live values for callbacks created once.
   const live = useRef({});
@@ -105,6 +110,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const lastBarRef = useRef(null);
   const activeDragIdRef = useRef(null);
   const terminalCallbacksRef = useRef({});
+  const showLastPriceLineRef = useRef(true);
 
   const writeRemote = useCallback(async (symbol, layout, savedAt, keepalive) => {
     try {
@@ -277,6 +283,9 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           }, 1500);
           const unsubTick = relay.subscribe(sym.id, (tick) => {
             if (live.current.symbolId !== tick.symbol) return;
+            if (tick.bid > 0 && tick.ask > 0) {
+              setRelayQuote({ symbol: tick.symbol, bid: tick.bid, ask: tick.ask });
+            }
             const list = chart.getDataList?.() || [];
             const prev = lastBarRef.current || list[list.length - 1] || null;
             if (prev && tick.ts < prev.timestamp) return;
@@ -296,7 +305,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           let closed = false;
           let ws = null;
           let retryTimer = null;
-          const streamUrl = `wss://stream.binance.com:9443/ws/${sym.id.toLowerCase()}@kline_${tf.binance}`;
+          const lower = sym.id.toLowerCase();
+          const streamUrl = `wss://stream.binance.com:9443/stream?streams=${lower}@kline_${tf.binance}/${lower}@bookTicker`;
           const connectBinance = () => {
             if (closed) return;
             setFeedStatus('connecting');
@@ -311,10 +321,19 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
             };
             ws.onmessage = (ev) => {
               if (closed || live.current.symbolId !== sym.id) return;
-              let msg = null;
+              let raw = null;
               try {
-                msg = JSON.parse(String(ev.data));
+                raw = JSON.parse(String(ev.data));
               } catch {
+                return;
+              }
+              const msg = raw?.data || raw;
+              if (msg && msg.b != null && msg.a != null && !msg.k) {
+                const bid = Number(msg.b);
+                const ask = Number(msg.a);
+                if (Number.isFinite(bid) && bid > 0 && Number.isFinite(ask) && ask > 0) {
+                  setRelayQuote({ symbol: sym.id, bid, ask });
+                }
                 return;
               }
               const bar = parseBinanceWsKline(msg);
@@ -393,6 +412,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     session.current = { symbol: symbolId, epoch, dataReady: false, layout: null, applied: false };
     lastBarRef.current = null;
     activeDragIdRef.current = null;
+    setRelayQuote(null);
     setStatus('idle');
     const sym = chartSymbol(symbolId);
     chart.setPeriod(timeframe(tfId).period);
@@ -446,7 +466,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
 
   // Theme.
   useEffect(() => {
-    chartRef.current?.setStyles(chartStyles(tokens, isDark));
+    chartRef.current?.setStyles(chartStyles(tokens, isDark, { showLastPriceLine: showLastPriceLineRef.current }));
   }, [tokens, isDark, ready]);
 
   // Flush when the tab hides or closes; Delete removes the selected drawing; Esc cancels drawing.
@@ -669,6 +689,47 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     }
   }, []);
 
+  /** Render live market Ask & Bid lines (and hide KLineChart's duplicate single last-price line while active). */
+  const syncMarketBidAsk = useCallback(({ bid, ask, digits = 2 } = {}) => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const b = Number(bid);
+    const a = Number(ask);
+    const valid = Number.isFinite(b) && b > 0 && Number.isFinite(a) && a > 0;
+    const wantDefaultLast = !valid;
+
+    if (showLastPriceLineRef.current !== wantDefaultLast) {
+      showLastPriceLineRef.current = wantDefaultLast;
+      chart.setStyles({ candle: { priceMark: { last: { show: wantDefaultLast } } } });
+    }
+
+    busy.current = true;
+    try {
+      if (!valid) {
+        chart.removeOverlay({ id: MARKET_BID_ASK_ID });
+        return;
+      }
+      const existing = chart.getOverlays({ id: MARKET_BID_ASK_ID });
+      const points = [{ value: a }, { value: b }];
+      const extendData = { digits };
+      if (existing.length) {
+        chart.overrideOverlay({ id: MARKET_BID_ASK_ID, points, extendData });
+      } else {
+        chart.createOverlay({
+          name: 'marketBidAsk',
+          id: MARKET_BID_ASK_ID,
+          groupId: MARKET_QUOTE_GROUP,
+          lock: true,
+          zLevel: 4,
+          points,
+          extendData,
+        });
+      }
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+
   /** Immediately snap a terminal price line back to a specific price (e.g. after cancel/reject). */
   const resetTerminalLinePrice = useCallback((lineId, price) => {
     const chart = chartRef.current;
@@ -787,8 +848,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   return {
-    ready, loadError, status, feedStatus, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
+    ready, loadError, status, feedStatus, relayQuote, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
+    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
   };
 }

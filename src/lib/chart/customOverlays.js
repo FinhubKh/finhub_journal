@@ -515,6 +515,159 @@ export const CUSTOM_OVERLAYS = [
       ];
     },
   },
+  {
+    name: 'marketBidAsk',
+    totalStep: 2,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ coordinates, bounding, overlay }) => {
+      if (coordinates.length < 2) return [];
+      const askY = coordinates[0].y;
+      const bidY = coordinates[1].y;
+      const ask = Number(overlay.points[0]?.value);
+      const bid = Number(overlay.points[1]?.value);
+      if (!Number.isFinite(ask) || !Number.isFinite(bid) || ask <= 0 || bid <= 0) return [];
+      const meta = overlay.extendData || {};
+      const askColor = meta.askColor || UP;
+      const bidColor = meta.bidColor || DOWN;
+      const figs = [];
+
+      const gap = Math.abs(bidY - askY);
+      if (gap >= 2) {
+        figs.push({
+          type: 'rect',
+          attrs: { x: 0, y: Math.min(askY, bidY), width: bounding.width, height: gap },
+          styles: { style: 'fill', color: 'rgba(148, 163, 184, 0.06)', borderSize: 0 },
+          ignoreEvent: true,
+        });
+      }
+
+      figs.push(
+        {
+          type: 'line',
+          attrs: { coordinates: [{ x: 0, y: askY }, { x: bounding.width, y: askY }] },
+          styles: { color: askColor, size: 1, style: 'dashed', dashedValue: [3, 3] },
+          ignoreEvent: true,
+        },
+        {
+          type: 'line',
+          attrs: { coordinates: [{ x: 0, y: bidY }, { x: bounding.width, y: bidY }] },
+          styles: { color: bidColor, size: 1, style: 'dashed', dashedValue: [3, 3] },
+          ignoreEvent: true,
+        },
+      );
+
+      // Keep ASK / BID micro-tags cleanly separated even when zoomed out on higher timeframes
+      let askTagY = askY;
+      let bidTagY = bidY;
+      const minGap = 18;
+      if (gap < minGap) {
+        const mid = (askY + bidY) / 2;
+        askTagY = mid - minGap / 2;
+        bidTagY = mid + minGap / 2;
+      }
+
+      figs.push(
+        {
+          type: 'text',
+          attrs: { x: bounding.width - 4, y: askTagY, text: 'ASK', align: 'right', baseline: 'middle' },
+          styles: {
+            color: '#ffffff',
+            size: 9.5,
+            weight: 700,
+            backgroundColor: askColor,
+            borderRadius: 3,
+            paddingLeft: 4,
+            paddingRight: 4,
+            paddingTop: 2,
+            paddingBottom: 2,
+            style: 'fill',
+          },
+          ignoreEvent: true,
+        },
+        {
+          type: 'text',
+          attrs: { x: bounding.width - 4, y: bidTagY, text: 'BID', align: 'right', baseline: 'middle' },
+          styles: {
+            color: '#ffffff',
+            size: 9.5,
+            weight: 700,
+            backgroundColor: bidColor,
+            borderRadius: 3,
+            paddingLeft: 4,
+            paddingRight: 4,
+            paddingTop: 2,
+            paddingBottom: 2,
+            style: 'fill',
+          },
+          ignoreEvent: true,
+        },
+      );
+
+      return figs;
+    },
+    createYAxisFigures: ({ coordinates, bounding, overlay, yAxis }) => {
+      if (coordinates.length < 2) return [];
+      const ask = Number(overlay.points[0]?.value);
+      const bid = Number(overlay.points[1]?.value);
+      if (!Number.isFinite(ask) || !Number.isFinite(bid) || ask <= 0 || bid <= 0) return [];
+      const meta = overlay.extendData || {};
+      const digits = Number.isFinite(Number(meta.digits)) ? Number(meta.digits) : 2;
+      const askColor = meta.askColor || UP;
+      const bidColor = meta.bidColor || DOWN;
+      const isFromZero = yAxis?.isFromZero?.() ?? true;
+      const x = isFromZero ? 0 : bounding.width;
+      const align = isFromZero ? 'left' : 'right';
+
+      let askY = coordinates[0].y;
+      let bidY = coordinates[1].y;
+      const minGap = 18;
+      if (Math.abs(bidY - askY) < minGap) {
+        const mid = (askY + bidY) / 2;
+        askY = mid - minGap / 2;
+        bidY = mid + minGap / 2;
+      }
+
+      const pillWidth = Math.max(56, bounding.width - 2);
+      return [
+        {
+          type: 'text',
+          attrs: { x, y: askY, text: fmtTermPrice(ask, digits), align, baseline: 'middle', width: pillWidth },
+          styles: {
+            color: '#ffffff',
+            size: 11,
+            weight: 600,
+            backgroundColor: askColor,
+            borderRadius: 3,
+            paddingLeft: 6,
+            paddingRight: 6,
+            paddingTop: 2,
+            paddingBottom: 2,
+            style: 'fill',
+          },
+          ignoreEvent: true,
+        },
+        {
+          type: 'text',
+          attrs: { x, y: bidY, text: fmtTermPrice(bid, digits), align, baseline: 'middle', width: pillWidth },
+          styles: {
+            color: '#ffffff',
+            size: 11,
+            weight: 600,
+            backgroundColor: bidColor,
+            borderRadius: 3,
+            paddingLeft: 6,
+            paddingRight: 6,
+            paddingTop: 2,
+            paddingBottom: 2,
+            style: 'fill',
+          },
+          ignoreEvent: true,
+        },
+      ];
+    },
+  },
 ];
 
 let registered = false;

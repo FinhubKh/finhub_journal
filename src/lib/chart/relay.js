@@ -81,9 +81,17 @@ export function createChartRelayClient({ url = chartRelayWsUrl(), onTick, onStat
       if (msg?.type !== 'tick') return;
       const symbol = String(msg.symbol || '').toUpperCase();
       const price = Number(msg.price);
+      const bid = Number(msg.bid);
+      const ask = Number(msg.ask);
       const ts = Number(msg.ts) || Date.now();
       if (!symbol || !Number.isFinite(price)) return;
-      const tick = { symbol, price, ts };
+      const tick = {
+        symbol,
+        price,
+        ts,
+        ...(Number.isFinite(bid) && bid > 0 ? { bid } : {}),
+        ...(Number.isFinite(ask) && ask > 0 ? { ask } : {}),
+      };
       try {
         onTick?.(tick);
       } catch {
