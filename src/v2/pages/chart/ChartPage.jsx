@@ -664,7 +664,7 @@ export default function ChartPage() {
     if (activeBidAsk) {
       c.syncMarketBidAsk({ bid: activeBidAsk.bid, ask: activeBidAsk.ask, digits });
     } else {
-      c.syncMarketBidAsk(null);
+      c.syncMarketBidAsk();
     }
   }, [c.ready, c.syncMarketBidAsk, activeBidAsk, digits, symbolId]);
 

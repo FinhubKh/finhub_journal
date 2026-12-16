@@ -690,9 +690,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   /** Render live market Ask & Bid lines (and hide KLineChart's duplicate single last-price line while active). */
-  const syncMarketBidAsk = useCallback(({ bid, ask, digits = 2 } = {}) => {
+  const syncMarketBidAsk = useCallback((quote) => {
     const chart = chartRef.current;
     if (!chart) return;
+    const { bid, ask, digits = 2 } = quote || {};
     const b = Number(bid);
     const a = Number(ask);
     const valid = Number.isFinite(b) && b > 0 && Number.isFinite(a) && a > 0;
