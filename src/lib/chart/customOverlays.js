@@ -558,53 +558,6 @@ export const CUSTOM_OVERLAYS = [
         },
       );
 
-      // Keep ASK / BID micro-tags cleanly separated even when zoomed out on higher timeframes
-      let askTagY = askY;
-      let bidTagY = bidY;
-      const minGap = 18;
-      if (gap < minGap) {
-        const mid = (askY + bidY) / 2;
-        askTagY = mid - minGap / 2;
-        bidTagY = mid + minGap / 2;
-      }
-
-      figs.push(
-        {
-          type: 'text',
-          attrs: { x: bounding.width - 4, y: askTagY, text: 'ASK', align: 'right', baseline: 'middle' },
-          styles: {
-            color: '#ffffff',
-            size: 9.5,
-            weight: 700,
-            backgroundColor: askColor,
-            borderRadius: 3,
-            paddingLeft: 4,
-            paddingRight: 4,
-            paddingTop: 2,
-            paddingBottom: 2,
-            style: 'fill',
-          },
-          ignoreEvent: true,
-        },
-        {
-          type: 'text',
-          attrs: { x: bounding.width - 4, y: bidTagY, text: 'BID', align: 'right', baseline: 'middle' },
-          styles: {
-            color: '#ffffff',
-            size: 9.5,
-            weight: 700,
-            backgroundColor: bidColor,
-            borderRadius: 3,
-            paddingLeft: 4,
-            paddingRight: 4,
-            paddingTop: 2,
-            paddingBottom: 2,
-            style: 'fill',
-          },
-          ignoreEvent: true,
-        },
-      );
-
       return figs;
     },
     createYAxisFigures: ({ coordinates, bounding, overlay, yAxis }) => {
