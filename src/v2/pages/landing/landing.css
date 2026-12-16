@@ -5,6 +5,14 @@
 .ld-top { position: sticky; top: 12px; z-index: 30; margin: 12px auto 0; }
 .ld-top__inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px 8px 14px; border-radius: var(--r-card); transition: background-color 0.25s var(--ease), box-shadow 0.25s var(--ease); }
 .ld-top[data-scrolled] .ld-top__inner { background: var(--float); }
+/* Scrolled content showed in the gap around the floating bar: a page-coloured strip behind it hides that. */
+.ld-top::before {
+  content: ''; position: fixed; z-index: -1; pointer-events: none;
+  top: 0; left: 0; right: 0; height: 88px;
+  background: linear-gradient(var(--bg) 0, var(--bg) calc(100% - 18px), transparent 100%);
+  opacity: 0; transition: opacity 0.25s var(--ease);
+}
+.ld-top[data-scrolled]::before { opacity: 1; }
 .ld-nav { display: flex; gap: 20px; }
 .ld-nav a { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
 .ld-nav a:hover { color: var(--accent); }
