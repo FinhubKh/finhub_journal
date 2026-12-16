@@ -10,7 +10,7 @@ import { useOptionalAppData } from '../../../context/AppDataContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import useKlineChart from '../../../hooks/useKlineChart';
-import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe } from '../../../lib/chart/markets';
+import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isTimeframe } from '../../../lib/chart/markets';
 import {
   calcRiskPosition,
   defaultBracketPrices,
@@ -55,7 +55,6 @@ const CHART_TYPES = [
 ];
 const INDICATORS = ['MA', 'EMA', 'BOLL', 'RSI', 'MACD'];
 const COLORS = ['#0f9f6e', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
-const STATUS_TEXT = { idle: '', saving: 'Saving…', saved: 'Saved', local: 'Saved on this device', error: 'Save failed (kept on this device)' };
 
 function readParams() {
   const q = new URLSearchParams(window.location.search);
@@ -990,25 +989,8 @@ export default function ChartPage() {
           <MenuItem onClick={c.toggleVolume}>Toggle volume</MenuItem>
         </Menu>
         <span className="kc__spacer" />
-        {(() => {
-          const live = isLiveSymbol(symbolId);
-          if (!live) {
-            return <span className="kc__badge" title="Live feed for this market is not connected yet">Sample data</span>;
-          }
-          if (chartSymbol(symbolId).provider === 'relay') {
-            if (c.feedStatus === 'live') {
-              return <span className="kc__badge kc__badge--live" title="Streaming via chart relay">Live</span>;
-            }
-            if (c.feedStatus === 'connecting' || c.feedStatus === 'idle') {
-              return <span className="kc__badge" title="Connecting to chart relay">Connecting…</span>;
-            }
-            return <span className="kc__badge" title="Chart relay unreachable — showing fallback candles">Relay offline</span>;
-          }
-          return <span className="kc__badge kc__badge--live" title="Live market data">Live</span>;
-        })()}
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
-        <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
         {full || !topSlot ? topTerminalContent : null}
         {term.connected ? (
           <IconButton
