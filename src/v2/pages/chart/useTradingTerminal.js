@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
+import { getUserId } from '../../../api/auth';
 import { getPreSessionBrief } from '../../../api/coach';
 import {
   cancelTerminalOrder,
@@ -17,17 +18,69 @@ import {
   unlockTerminalSession,
 } from '../../../api/terminal';
 
+const SESSION_STORAGE_KEY = 'finhub:mt5_terminal_session_v1';
+
+/** Read per-tab ephemeral session handle (NEVER contains any password). */
+function readStoredSession() {
+  try {
+    const uid = getUserId();
+    if (!uid || typeof window === 'undefined' || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || parsed.userId !== uid) return null;
+    return {
+      token: String(parsed.token),
+      terminalAccountId: String(parsed.terminalAccountId || ''),
+      accountName: String(parsed.accountName || ''),
+      login: parsed.login || '',
+      server: String(parsed.server || ''),
+      tradeMode: String(parsed.tradeMode || 'unknown'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSession(sess) {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    if (!sess?.token) {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      return;
+    }
+    const uid = getUserId();
+    if (!uid) return;
+    window.sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        userId: uid,
+        token: sess.token,
+        terminalAccountId: sess.terminalAccountId || '',
+        accountName: sess.accountName || '',
+        login: sess.login || '',
+        server: sess.server || '',
+        tradeMode: sess.tradeMode || 'unknown',
+      }),
+    );
+  } catch {
+    /* private mode / quota */
+  }
+}
+
 /**
- * In-memory live MT5 trading session + standalone MT5 Trade Account controller.
+ * Live MT5 trading session + standalone MT5 Trade Account controller.
  * - Standalone terminal accounts live in public.terminal_accounts (separate from Journal accounts).
  * - Master passwords are sent once to POST /terminal/session/unlock and NEVER stored anywhere.
- * - Session tokens live exclusively in React state / ref memory (never localStorage/sessionStorage).
- * - Leaving the chart or closing the tab releases the isolated MT5 trade slot immediately.
+ * - Only the short-lived random session_token handle is kept in per-tab sessionStorage so page
+ *   refreshes and in-app navigation reconnect instantly without re-entering the password.
+ * - Explicit Lock or 30-min bridge idle timeout terminates the isolated MT5 trade slot.
  */
 export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }) {
   const [terminalAccounts, setTerminalAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(true);
-  const [session, setSession] = useState(null); // { token, terminalAccountId, accountName, login, server, tradeMode }
+  const [session, setSessionState] = useState(() => readStoredSession()); // { token, terminalAccountId, accountName, login, server, tradeMode }
+  const restoredOnMountRef = useRef(Boolean(session?.token));
   const [poolHealth, setPoolHealth] = useState(null);
   const [wsStatus, setWsStatus] = useState('idle'); // idle | connecting | live | reconnecting
   const [account, setAccount] = useState(null);
@@ -38,6 +91,11 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
   const [executions, setExecutions] = useState([]);
   const [brief, setBrief] = useState(null);
   const [busyAction, setBusyAction] = useState('');
+
+  const setSession = useCallback((next) => {
+    setSessionState(next);
+    writeStoredSession(next);
+  }, []);
 
   const wsRef = useRef(null);
   const sessionRef = useRef(null);
@@ -92,7 +150,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     setSpec(null);
     setExecutions([]);
     setBusyAction('');
-  }, []);
+  }, [setSession]);
 
   const requestWsRefresh = useCallback(() => {
     const ws = wsRef.current;
@@ -163,6 +221,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
           return;
         }
         if (msg?.type === 'snapshot') {
+          restoredOnMountRef.current = false;
           if (msg.account) setAccount(msg.account);
           setPositions(Array.isArray(msg.positions) ? msg.positions : []);
           setOrders(Array.isArray(msg.orders) ? msg.orders : []);
@@ -170,7 +229,11 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
           if (msg.spec) setSpec(msg.spec);
           setWsStatus('live');
         } else if (msg?.type === 'session_expired') {
-          toast.info(msg.message || 'MT5 trading session expired. Unlock again to continue trading.');
+          const wasStaleRestore = restoredOnMountRef.current;
+          restoredOnMountRef.current = false;
+          if (!wasStaleRestore) {
+            toast.info(msg.message || 'MT5 trading session expired. Unlock again to continue trading.');
+          }
           ws.close();
           clearLocalState();
           void refreshHealth();
@@ -251,20 +314,6 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     };
   }, [session?.token, symbolId]);
 
-  // Release isolated bridge trade slot cleanly when leaving ChartPage or closing the tab
-  useEffect(() => {
-    const onPageHide = () => {
-      const tok = sessionRef.current?.token;
-      if (tok) void lockTerminalSession(tok);
-    };
-    window.addEventListener('pagehide', onPageHide);
-    return () => {
-      window.removeEventListener('pagehide', onPageHide);
-      const tok = sessionRef.current?.token;
-      if (tok) void lockTerminalSession(tok);
-    };
-  }, []);
-
   const addAccount = useCallback(async ({ label, broker, server, login, accountType }) => {
     const created = await createTerminalAccount({ label, broker, server, login, accountType });
     setTerminalAccounts((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
@@ -311,7 +360,8 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
         void lockTerminalSession(prevSession.token);
       }
 
-      const acc = res.account || null;
+      const acc = res.account || res.account_info || null;
+      restoredOnMountRef.current = false;
       setSession({
         token: res.session_token,
         terminalAccountId,
@@ -332,7 +382,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [clearLocalState, refreshHealth, refreshTerminalAccounts]);
+  }, [clearLocalState, refreshHealth, refreshTerminalAccounts, setSession]);
 
   const lock = useCallback(async () => {
     const tok = sessionRef.current?.token;

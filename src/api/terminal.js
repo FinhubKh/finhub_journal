@@ -3,7 +3,7 @@
  * + standalone Terminal Account CRUD (public.terminal_accounts — separate from Journal accounts).
  *
  * Master trading passwords are sent ONLY to POST /terminal/session/unlock over TLS and NEVER stored.
- * Ephemeral session tokens stay strictly in JavaScript memory (never localStorage/sessionStorage).
+ * Only the short-lived random session_token handle is kept in per-tab sessionStorage to survive refresh/navigation.
  */
 import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken, getUserId } from './auth';
 

@@ -463,7 +463,7 @@ export default function TerminalUnlockModal({
             <div>
               <strong>Session-only Master Password (RAM only)</strong>
               <p>
-                Verified once in an isolated MT5 worker and scrubbed from memory immediately. Auto-locks when leaving Trade Terminal or after 30 min idle.
+                Verified once in an isolated MT5 worker and scrubbed from memory immediately. Stays unlocked across refreshes in this tab; auto-locks after 30 min idle or when you click Lock.
               </p>
             </div>
             {slotsFree != null ? (
