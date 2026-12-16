@@ -109,6 +109,33 @@ export function planPricing(plan, interval) {
   };
 }
 
+/** "Save $29.98 a year": what yearly saves over twelve monthly payments. Null for free plans or no saving. */
+export function yearlySavingsLabel(plan) {
+  const saved = plan.cents * 12 - plan.yearlyCents;
+  return plan.cents > 0 && plan.yearlyCents > 0 && saved > 0 ? `Save ${money(saved, plan.currency)} a year` : null;
+}
+
+/** The headline numbers shown big on each plan card, in order. */
+export const STAT_ROWS = Object.freeze([
+  { key: 'accounts', label: 'Trading accounts' },
+  { key: 'ai_credits_per_day', label: 'AI analyses / day' },
+  { key: 'backtests', label: 'Saved backtests' },
+  { key: 'chart_layouts', label: 'Chart layouts' },
+]);
+
+/** Short ticked lines under the numbers (features a plan has). */
+export const HIGHLIGHT_FEATURES = Object.freeze([
+  { key: 'terminal', label: 'Trade Terminal' },
+  { key: 'ai_advisor_extras', label: 'Full AI Advisor' },
+  { key: 'priority_support', label: 'Priority support' },
+]);
+
+/** Big-number text for a limit: the number, or "Unlimited". */
+export function statValue(plan, key) {
+  const v = plan.limits?.[key];
+  return v === null || v === undefined ? 'Unlimited' : String(v);
+}
+
 /** "Save 17%" badge for the Yearly switch: how much cheaper a year is than 12 monthly payments (largest across plans). */
 export function yearlySavingsPct(plans) {
   let best = 0;

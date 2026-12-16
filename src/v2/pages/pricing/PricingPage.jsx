@@ -1,16 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LuCheck, LuMinus } from 'react-icons/lu';
+import { LuCheck, LuChevronDown, LuX } from 'react-icons/lu';
 import { fetchPlans } from '../../../api/plans';
 import { useAuth } from '../../../context/AuthContext';
 import { useEntitlements } from '../../../context/EntitlementsContext';
 import { V2_BASE } from '../../../lib/basePath';
 import {
-  COMPARISON_ROWS, DEFAULT_INTERVAL, DEFAULT_PLANS, INTERVALS, PLAN_TAGLINES, UPGRADE_CONTACT_URL,
-  cardLine, comparisonCell, planPricing, plansFromRows, yearlySavingsPct,
+  COMPARISON_ROWS, DEFAULT_INTERVAL, DEFAULT_PLANS, HIGHLIGHT_FEATURES, INTERVALS, PLAN_TAGLINES, STAT_ROWS,
+  UPGRADE_CONTACT_URL, comparisonCell, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from '../../../lib/pricing';
-import Badge from '../../ui/Badge';
-import GlassCard from '../../ui/GlassCard';
 import Seg from '../../ui/Seg';
 import './pricing.css';
 
@@ -41,8 +39,8 @@ function PlanButton({ plan, current, signedIn }) {
   }
   if (!signedIn) {
     return (
-      <Link className={`v2-btn v2-btn--lg prc-cta ${plan.key === FEATURED ? 'v2-btn--primary' : 'v2-btn--ghost'}`} to={`${V2_BASE}/login?mode=signup`}>
-        Get started
+      <Link className="v2-btn v2-btn--primary v2-btn--lg prc-cta" to={`${V2_BASE}/login?mode=signup`}>
+        {plan.cents === 0 ? 'Start free' : 'Get started'}
       </Link>
     );
   }
@@ -61,16 +59,18 @@ function PlanButton({ plan, current, signedIn }) {
 
 function Cell({ value }) {
   if (value === true) return <LuCheck className="prc-yes" aria-label="Included" />;
-  if (value === false) return <LuMinus className="prc-no" aria-label="Not included" />;
+  if (value === false) return <LuX className="prc-no" aria-label="Not included" />;
   return <span className="num">{value}</span>;
 }
 
-/** Public pricing page: plan cards, a comparison table and a short FAQ. Plan data comes from the `plans` table. */
+/** Public pricing page: one panel with a column per plan, big headline numbers, an expandable comparison and a short FAQ. */
 export default function PricingPage() {
   const { isAuthenticated } = useAuth();
   const { entitlements } = useEntitlements();
   const [plans, setPlans] = useState(DEFAULT_PLANS);
   const [interval, setInterval] = useState(DEFAULT_INTERVAL);
+  const [showAll, setShowAll] = useState(false);
+  const tableId = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -83,54 +83,73 @@ export default function PricingPage() {
   const savings = yearlySavingsPct(plans);
   const options = INTERVALS.map((o) => (o.id === 'year' && savings > 0 ? { ...o, label: `Yearly · save ${savings}%` } : o));
   const currentKey = isAuthenticated && entitlements.managed ? entitlements.planKey : null;
+  const yearly = interval === 'year';
 
   return (
     <div className="prc">
       <header className="prc-head">
-        <h1 className="prc-head__title">Choose your plan</h1>
-        <p className="prc-head__sub">Start free. Upgrade when you need more accounts and the full AI Advisor.</p>
+        <p className="prc-head__eyebrow">Pricing</p>
+        <h1 className="prc-head__title">Free, until you’re ready</h1>
+        <p className="prc-head__sub">Journal every trade on Basic. Upgrade for more accounts, more AI analyses and the full AI Advisor.</p>
         <Seg label="Billing period" options={options} value={interval} onChange={setInterval} />
       </header>
 
-      <div className="prc-grid">
+      <section className="v2-glass prc-panel" aria-label="Plans">
         {plans.map((plan) => {
           const price = planPricing(plan, interval);
           const featured = plan.key === FEATURED;
+          const saving = yearly ? yearlySavingsLabel(plan) : null;
           return (
-            <GlassCard key={plan.key} as="article" className={`prc-card${featured ? ' prc-card--featured' : ''}`} aria-label={`${plan.name} plan`}>
-              <div className="prc-card__top">
-                <h2 className="prc-card__name">{plan.name}</h2>
-                {featured ? <Badge tone="accent">Most popular</Badge> : null}
-              </div>
-              <p className="prc-card__tag">{PLAN_TAGLINES[plan.key] || ''}</p>
+            <article key={plan.key} className={`prc-plan${featured ? ' prc-plan--featured' : ''}`} aria-label={`${plan.name} plan`}>
+              {featured ? <span className="prc-pill">Most popular</span> : null}
+              <h2 className="prc-plan__name">{plan.name}</h2>
+              <p className="prc-plan__tag">{PLAN_TAGLINES[plan.key] || ''}</p>
+
               <div className="prc-price">
                 <span className="prc-price__now num">{price.priceLabel}</span>
                 {price.unit ? <span className="prc-price__unit">{price.unit}</span> : null}
               </div>
               <p className="prc-price__sub">
-                {price.listLabel ? <s className="prc-price__list">{price.listLabel}</s> : null}
-                {price.discountPct ? <Badge tone="good">{`${price.discountPct}% off`}</Badge> : null}
-                {price.perMonthLabel ? <span>{price.perMonthLabel}</span> : null}
+                {price.free ? 'Free forever' : price.perMonthLabel ? `${price.perMonthLabel}, billed yearly` : 'billed monthly'}
               </p>
+              <p className="prc-price__save">{saving || ' '}</p>
+
               <PlanButton plan={plan} current={currentKey === plan.key} signedIn={isAuthenticated} />
+
+              <dl className="prc-stats">
+                {STAT_ROWS.map((row) => (
+                  <div key={row.key} className="prc-stat">
+                    <dt>{row.label}</dt>
+                    <dd className="num">{statValue(plan, row.key)}</dd>
+                  </div>
+                ))}
+              </dl>
+
               <ul className="prc-list">
-                {COMPARISON_ROWS.map((row) => {
-                  const line = cardLine(row, plan);
-                  if (!line || row.key === 'history' || row.key === 'calendar') return null;
+                {HIGHLIGHT_FEATURES.map((f) => {
+                  const on = plan.features?.[f.key] === true;
                   return (
-                    <li key={row.key}>
-                      <LuCheck className="prc-yes" aria-hidden="true" />
-                      <span>{line}</span>
+                    <li key={f.key} className={on ? '' : 'is-off'}>
+                      {on ? <LuCheck className="prc-yes" aria-hidden="true" /> : <LuX className="prc-no" aria-hidden="true" />}
+                      <span>{f.label}</span>
+                      {on ? null : <span className="sr-only"> (not included)</span>}
                     </li>
                   );
                 })}
               </ul>
-            </GlassCard>
+            </article>
           );
         })}
+      </section>
+
+      <div className="prc-more">
+        <button type="button" className="v2-btn v2-btn--ghost" aria-expanded={showAll} aria-controls={tableId} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Hide all features' : 'Compare all features'}
+          <LuChevronDown className={`prc-more__icon${showAll ? ' is-open' : ''}`} aria-hidden="true" />
+        </button>
       </div>
 
-      <GlassCard className="prc-compare" title="Compare plans">
+      <section id={tableId} className="v2-glass prc-compare" hidden={!showAll} aria-label="Compare plans">
         <div className="prc-scroll">
           <table className="prc-table">
             <thead>
@@ -149,9 +168,10 @@ export default function PricingPage() {
             </tbody>
           </table>
         </div>
-      </GlassCard>
+      </section>
 
-      <GlassCard className="prc-faq" title="Questions">
+      <section className="prc-faq" aria-label="Questions">
+        <h2 className="prc-faq__title">Questions</h2>
         <dl>
           {FAQ.map((item) => (
             <div key={item.q} className="prc-faq__item">
@@ -160,7 +180,7 @@ export default function PricingPage() {
             </div>
           ))}
         </dl>
-      </GlassCard>
+      </section>
     </div>
   );
 }

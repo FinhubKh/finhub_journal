@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMPARISON_ROWS, DEFAULT_PLANS, cardLine, comparisonCell, planPricing, plansFromRows, yearlySavingsPct,
+  COMPARISON_ROWS, DEFAULT_PLANS, cardLine, comparisonCell, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from './pricing.js';
 
 const [basic, pro, ultra] = DEFAULT_PLANS;
@@ -39,6 +39,20 @@ describe('plansFromRows', () => {
     ]);
     expect(out.map((p) => p.key)).toEqual(['basic', 'pro']);
     expect(out[1]).toMatchObject({ cents: 1499, yearlyCents: 14990, yearlyListCents: 20000 });
+  });
+});
+
+describe('yearlySavingsLabel / statValue', () => {
+  it('shows the dollar saving of paying yearly', () => {
+    expect(yearlySavingsLabel(pro)).toBe('Save $29.98 a year');
+    expect(yearlySavingsLabel(ultra)).toBe('Save $399.98 a year');
+    expect(yearlySavingsLabel(basic)).toBeNull();
+  });
+
+  it('reads headline numbers, null as Unlimited', () => {
+    expect(statValue(basic, 'accounts')).toBe('2');
+    expect(statValue(ultra, 'accounts')).toBe('Unlimited');
+    expect(statValue(basic, 'backtests')).toBe('10');
   });
 });
 
