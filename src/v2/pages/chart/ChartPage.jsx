@@ -7,7 +7,7 @@ import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
 import { useTheme } from '../../../context/ThemeContext';
 import useKlineChart from '../../../hooks/useKlineChart';
-import { DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe, symbolGroups } from '../../../lib/chart/markets';
+import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe } from '../../../lib/chart/markets';
 import { symbolMatchesChart } from '../../../lib/terminalRisk';
 import useChartTokens from '../../lib/useChartTokens';
 import { IconButton } from '../../ui/IconButton';
@@ -178,6 +178,7 @@ export default function ChartPage() {
         <Menu
           label="Symbol"
           align="start"
+          className="kc__symmenu"
           trigger={(
             <span className="kc__sym kc__drop">
               {sym.label}
@@ -185,15 +186,14 @@ export default function ChartPage() {
             </span>
           )}
         >
-          {symbolGroups().map(([group, list]) => (
-            <div key={group}>
-              <div className="kc__group">{group}</div>
-              {list.map((s) => (
-                <MenuItem key={s.id} onClick={() => setSymbolId(s.id)}>
-                  {s.label} <span className="kc__name">{s.name}</span>
-                </MenuItem>
-              ))}
-            </div>
+          {CHART_SYMBOLS.map((s) => (
+            <MenuItem key={s.id} onClick={() => setSymbolId(s.id)}>
+              <span className="kc__symitem">
+                <strong>{s.label}</strong>
+                <span className="kc__name">{s.name}</span>
+                {s.id === symbolId ? <LuCheck className="kc-acct-item__check" aria-hidden="true" /> : null}
+              </span>
+            </MenuItem>
           ))}
         </Menu>
         <Seg label="Timeframe" options={TIMEFRAMES.map((t) => ({ id: t.id, label: t.label }))} value={tfId} onChange={setTfId} />

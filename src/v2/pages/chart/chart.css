@@ -7,7 +7,10 @@
 .kc__drop-chev { width: 14px; height: 14px; color: var(--muted); flex-shrink: 0; transition: transform 150ms var(--ease); }
 .v2-menu__trigger[aria-expanded="true"] .kc__drop-chev,
 .v2-menu__trigger[aria-expanded="true"] .kc__termpill-chev { transform: rotate(180deg); }
-.kc__name { margin-left: 8px; color: var(--faint); font-size: var(--fs-xs); }
+.kc__name { color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; }
+.kc__symmenu .v2-menu__pop { min-width: 256px; }
+.kc__symitem { display: flex; align-items: center; gap: 10px; width: 100%; white-space: nowrap; }
+.kc__symitem strong { font-weight: 700; min-width: 68px; }
 .kc__group { padding: 6px 12px 2px; color: var(--faint); font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.06em; }
 .kc__badge { padding: 3px 9px; border-radius: var(--r-pill); background: var(--well-2); color: var(--warn); font-size: var(--fs-xs); font-weight: 600; }
 .kc__badge--live { color: var(--good); }
