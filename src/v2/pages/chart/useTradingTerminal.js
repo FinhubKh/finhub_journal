@@ -482,6 +482,79 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     }
   }, [requestWsRefresh, refreshExecutions]);
 
+  const closeAllPositions = useCallback(async (list) => {
+    const tok = sessionRef.current?.token;
+    if (!tok) throw new Error('Trading terminal is locked');
+    const targets = Array.isArray(list) ? list : [];
+    if (!targets.length) return { closed: 0, failed: 0 };
+    setBusyAction('close-all');
+    let closed = 0;
+    let failed = 0;
+    let lastError = '';
+    try {
+      for (const pos of targets) {
+        if (!pos?.ticket) continue;
+        try {
+          const clientOrderId = typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `close-all-${pos.ticket}-${Date.now()}`;
+          await closeTerminalPosition(tok, pos.ticket, { clientOrderId });
+          closed += 1;
+        } catch (err) {
+          failed += 1;
+          lastError = err?.message || `Could not close #${pos.ticket}`;
+        }
+      }
+      if (closed > 0 && failed === 0) {
+        toast.success(`Closed all ${closed} position${closed === 1 ? '' : 's'}`);
+      } else if (closed > 0 && failed > 0) {
+        toast.warning(`Closed ${closed} position${closed === 1 ? '' : 's'}; ${failed} failed${lastError ? ` (${lastError})` : ''}`);
+      } else if (failed > 0) {
+        toast.error(lastError || 'Could not close open positions');
+      }
+      requestWsRefresh();
+      void refreshExecutions();
+      return { closed, failed };
+    } finally {
+      setBusyAction('');
+    }
+  }, [requestWsRefresh, refreshExecutions]);
+
+  const cancelAllOrders = useCallback(async (list) => {
+    const tok = sessionRef.current?.token;
+    if (!tok) throw new Error('Trading terminal is locked');
+    const targets = Array.isArray(list) ? list : [];
+    if (!targets.length) return { canceled: 0, failed: 0 };
+    setBusyAction('cancel-all');
+    let canceled = 0;
+    let failed = 0;
+    let lastError = '';
+    try {
+      for (const ord of targets) {
+        if (!ord?.ticket) continue;
+        try {
+          await cancelTerminalOrder(tok, ord.ticket);
+          canceled += 1;
+        } catch (err) {
+          failed += 1;
+          lastError = err?.message || `Could not cancel #${ord.ticket}`;
+        }
+      }
+      if (canceled > 0 && failed === 0) {
+        toast.success(`Canceled all ${canceled} pending order${canceled === 1 ? '' : 's'}`);
+      } else if (canceled > 0 && failed > 0) {
+        toast.warning(`Canceled ${canceled} order${canceled === 1 ? '' : 's'}; ${failed} failed${lastError ? ` (${lastError})` : ''}`);
+      } else if (failed > 0) {
+        toast.error(lastError || 'Could not cancel pending orders');
+      }
+      requestWsRefresh();
+      void refreshExecutions();
+      return { canceled, failed };
+    } finally {
+      setBusyAction('');
+    }
+  }, [requestWsRefresh, refreshExecutions]);
+
   return {
     connected: Boolean(session?.token),
     session,
@@ -508,6 +581,8 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     modifyPosition,
     moveToBreakeven,
     closePosition,
+    closeAllPositions,
     cancelOrder,
+    cancelAllOrders,
   };
 }

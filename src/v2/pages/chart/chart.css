@@ -1192,6 +1192,43 @@
   color: var(--muted);
 }
 
+.kc-dock__bulk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kc-close-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-block-size: 28px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bad) 12%, var(--well));
+  color: var(--bad);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
+}
+.kc-close-all-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+.kc-close-all-btn:hover:not(:disabled) {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #ffffff;
+}
+.kc-close-all-btn:focus-visible {
+  outline: 2px solid var(--bad);
+  outline-offset: 2px;
+}
+.kc-close-all-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .kc-dock__stats {
   display: flex;
   flex-wrap: wrap;

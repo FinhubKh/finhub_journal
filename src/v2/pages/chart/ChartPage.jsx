@@ -1179,7 +1179,9 @@ export default function ChartPage() {
           onModifyPosition={term.modifyPosition}
           onMoveToBreakeven={term.moveToBreakeven}
           onClosePosition={term.closePosition}
+          onCloseAllPositions={term.closeAllPositions}
           onCancelOrder={term.cancelOrder}
+          onCancelAllOrders={term.cancelAllOrders}
         />
       ) : null}
       <TerminalUnlockModal

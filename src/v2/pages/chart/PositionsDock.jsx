@@ -48,13 +48,19 @@ export default function PositionsDock({
   onModifyPosition,
   onMoveToBreakeven,
   onClosePosition,
+  onCloseAllPositions,
   onCancelOrder,
+  onCancelAllOrders,
 }) {
   const [tab, setTab] = useState('positions'); // positions | orders | executions
   const [editing, setEditing] = useState(null); // { ticket, sl, tp }
   const [confirmClose, setConfirmClose] = useState(null); // { ticket, symbol, volume, partial }
+  const [confirmBulk, setConfirmBulk] = useState(null); // 'positions' | 'orders'
 
   const currency = account?.currency || 'USD';
+  const totalLots = positions.reduce((sum, p) => sum + (Number(p.volume) || 0), 0);
+  const totalPnl = positions.reduce((sum, p) => sum + (Number(p.profit) || 0), 0);
+  const bulkBusy = busyAction === 'close-all' || busyAction === 'cancel-all';
 
   function startEdit(pos) {
     setEditing({
@@ -80,6 +86,24 @@ export default function PositionsDock({
       return;
     }
     void onClosePosition(pos.ticket, vol ? { volume: vol } : {}).catch(() => {});
+  }
+
+  function requestCloseAll() {
+    if (!positions.length || bulkBusy) return;
+    if (confirmEnabled) {
+      setConfirmBulk('positions');
+      return;
+    }
+    void onCloseAllPositions?.(positions).catch(() => {});
+  }
+
+  function requestCancelAll() {
+    if (!orders.length || bulkBusy) return;
+    if (confirmEnabled) {
+      setConfirmBulk('orders');
+      return;
+    }
+    void onCancelAllOrders?.(orders).catch(() => {});
   }
 
   return (
@@ -114,6 +138,52 @@ export default function PositionsDock({
             Executions <span className="kc-dock__count">{executions.length}</span>
           </button>
         </div>
+
+        {tab === 'positions' && positions.length > 0 && onCloseAllPositions ? (
+          <div className="kc-dock__bulk">
+            <button
+              type="button"
+              className="kc-close-all-btn"
+              disabled={bulkBusy}
+              onClick={requestCloseAll}
+            >
+              {busyAction === 'close-all' ? (
+                <>
+                  <span className="kc-spin" aria-hidden="true" />
+                  <span>Closing all…</span>
+                </>
+              ) : (
+                <>
+                  <LuX aria-hidden="true" />
+                  <span>Close All{positions.length > 1 ? ` (${positions.length})` : ''}</span>
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
+
+        {tab === 'orders' && orders.length > 0 && onCancelAllOrders ? (
+          <div className="kc-dock__bulk">
+            <button
+              type="button"
+              className="kc-close-all-btn"
+              disabled={bulkBusy}
+              onClick={requestCancelAll}
+            >
+              {busyAction === 'cancel-all' ? (
+                <>
+                  <span className="kc-spin" aria-hidden="true" />
+                  <span>Canceling…</span>
+                </>
+              ) : (
+                <>
+                  <LuX aria-hidden="true" />
+                  <span>Cancel All{orders.length > 1 ? ` (${orders.length})` : ''}</span>
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="kc-dock__scroll">
@@ -136,11 +206,29 @@ export default function PositionsDock({
               <tbody>
                 {positions.map((pos) => {
                   const isEditing = editing?.ticket === pos.ticket;
-                  const rowBusy = busyAction === `mod-${pos.ticket}` || busyAction === `close-${pos.ticket}`;
+                  const rowBusy = bulkBusy || busyAction === `mod-${pos.ticket}` || busyAction === `close-${pos.ticket}`;
                   const chartMatch = chartIdForBrokerSymbol(pos.symbol);
                   const canBe = pos.profit > 0 && Math.abs((pos.sl || 0) - pos.price_open) > 1e-6;
                   const canHalf = Number(pos.volume) >= 0.02;
-                  return (
+                  function requestCloseAll() {
+    if (!positions.length || bulkBusy) return;
+    if (confirmEnabled) {
+      setConfirmBulk('positions');
+      return;
+    }
+    void onCloseAllPositions?.(positions).catch(() => {});
+  }
+
+  function requestCancelAll() {
+    if (!orders.length || bulkBusy) return;
+    if (confirmEnabled) {
+      setConfirmBulk('orders');
+      return;
+    }
+    void onCancelAllOrders?.(orders).catch(() => {});
+  }
+
+  return (
                     <tr key={pos.ticket}>
                       <td>
                         {chartMatch ? (
@@ -259,8 +347,26 @@ export default function PositionsDock({
               </thead>
               <tbody>
                 {orders.map((ord) => {
-                  const rowBusy = busyAction === `cancel-${ord.ticket}`;
-                  return (
+                  const rowBusy = bulkBusy || busyAction === `cancel-${ord.ticket}`;
+                  function requestCloseAll() {
+    if (!positions.length || bulkBusy) return;
+    if (confirmEnabled) {
+      setConfirmBulk('positions');
+      return;
+    }
+    void onCloseAllPositions?.(positions).catch(() => {});
+  }
+
+  function requestCancelAll() {
+    if (!orders.length || bulkBusy) return;
+    if (confirmEnabled) {
+      setConfirmBulk('orders');
+      return;
+    }
+    void onCancelAllOrders?.(orders).catch(() => {});
+  }
+
+  return (
                     <tr key={ord.ticket}>
                       <td><strong>{ord.symbol}</strong></td>
                       <td>
@@ -351,6 +457,37 @@ export default function PositionsDock({
         message={confirmClose
           ? `${confirmClose.partial ? `Partially close ${confirmClose.volume} of ${confirmClose.fullVolume} lots` : `Close full ${confirmClose.fullVolume} lots`} on ${confirmClose.symbol} (#${confirmClose.ticket}) at market price?`
           : ''}
+      />
+      <ConfirmModal
+        open={Boolean(confirmBulk)}
+        title={confirmBulk === 'orders' ? `Cancel All Pending Orders (${orders.length})` : `Close All Open Positions (${positions.length})`}
+        tone="danger"
+        confirmLabel={confirmBulk === 'orders' ? `Cancel All (${orders.length})` : `Close All (${positions.length})`}
+        busyLabel={confirmBulk === 'orders' ? 'Canceling…' : 'Closing all…'}
+        onClose={() => setConfirmBulk(null)}
+        onConfirm={async () => {
+          const kind = confirmBulk;
+          if (kind === 'orders') {
+            await onCancelAllOrders?.(orders);
+          } else {
+            await onCloseAllPositions?.(positions);
+          }
+          setConfirmBulk(null);
+        }}
+        message={confirmBulk === 'orders' ? (
+          `Cancel all ${orders.length} pending limit/stop order${orders.length === 1 ? '' : 's'} on this MT5 account?`
+        ) : confirmBulk === 'positions' ? (
+          <div className="kc-confirm-grid">
+            <div><span>Open Positions</span><strong>{positions.length}</strong></div>
+            <div><span>Total Volume</span><strong>{totalLots.toFixed(2)} lots</strong></div>
+            <div>
+              <span>Est. Floating P&amp;L</span>
+              <strong className={totalPnl >= 0 ? 'is-good' : 'is-bad'}>
+                {fmtMoney(totalPnl, currency, true)}
+              </strong>
+            </div>
+          </div>
+        ) : ''}
       />
     </section>
   );
