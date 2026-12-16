@@ -7,6 +7,7 @@ import {
 import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
 import { useTheme } from '../../../context/ThemeContext';
+import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import useKlineChart from '../../../hooks/useKlineChart';
 import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe } from '../../../lib/chart/markets';
 import { symbolMatchesChart } from '../../../lib/terminalRisk';
@@ -178,6 +179,29 @@ export default function ChartPage() {
     };
   }, [full]);
 
+  const activeTermAccount = useMemo(
+    () => term.terminalAccounts.find((a) => a.id === term.session?.terminalAccountId) || null,
+    [term.terminalAccounts, term.session?.terminalAccountId],
+  );
+  const activeBrokerLogo = useMemo(
+    () => resolveBrokerLogo(
+      activeTermAccount?.broker || term.account?.company || '',
+      term.session?.server || term.account?.server || activeTermAccount?.server || '',
+    ),
+    [activeTermAccount, term.account, term.session],
+  );
+  const firstSavedLogo = useMemo(
+    () => (term.terminalAccounts[0]
+      ? resolveBrokerLogo(term.terminalAccounts[0].broker, term.terminalAccounts[0].server)
+      : ''),
+    [term.terminalAccounts],
+  );
+
+  const floatingProfit = Number(term.account?.profit || 0);
+  const liveEquity = Number(term.account?.equity);
+  const acctCurrency = term.account?.currency || 'USD';
+  const currencyPrefix = acctCurrency === 'USD' ? '$' : `${acctCurrency} `;
+
   const accountDropdown = (
     <Menu
       label="MT5 Trade Account"
@@ -186,75 +210,117 @@ export default function ChartPage() {
       trigger={
         term.connected ? (
           <span className="kc__termpill kc__termpill--live">
-            <span className={`kc-ws-dot kc-ws-dot--${term.wsStatus}`} aria-hidden="true" />
+            <span className="kc-broker-ava kc-broker-ava--sm">
+              <img src={activeBrokerLogo} alt="" />
+            </span>
             <span className="kc__termpill-name">{term.session?.accountName || `MT5 ${term.account?.login || ''}`}</span>
-            <strong className={Number(term.account?.profit || 0) >= 0 ? 'is-good' : 'is-bad'}>
-              {Number(term.account?.profit || 0) >= 0 ? '+' : '-'}${Math.abs(Number(term.account?.profit || 0)).toFixed(2)}
+            <span className="kc__termpill-sep" aria-hidden="true" />
+            <strong className={`kc__termpill-pnl ${floatingProfit > 0 ? 'is-good' : floatingProfit < 0 ? 'is-bad' : ''}`}>
+              {floatingProfit >= 0 ? '+' : '-'}{currencyPrefix}{Math.abs(floatingProfit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>
             <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
           </span>
         ) : (
           <span className="kc__termpill">
-            <LuActivity aria-hidden="true" />
-            <span>
-              {term.terminalAccounts.length
-                ? `Trade MT5 (${term.terminalAccounts.length})`
-                : 'Trade MT5'}
-            </span>
+            {firstSavedLogo ? (
+              <span className="kc-broker-ava kc-broker-ava--sm">
+                <img src={firstSavedLogo} alt="" />
+              </span>
+            ) : (
+              <LuActivity aria-hidden="true" />
+            )}
+            <span>Trade MT5</span>
+            {term.terminalAccounts.length ? (
+              <span className="kc__termpill-count">{term.terminalAccounts.length}</span>
+            ) : null}
             <LuChevronDown className="kc__termpill-chev" aria-hidden="true" />
           </span>
         )
       }
     >
-      <div className="kc__group">MT5 Trade Accounts</div>
-      {term.terminalAccounts.length ? (
-        term.terminalAccounts.map((acc) => {
-          const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
-          return (
-            <MenuItem
-              key={acc.id}
-              onClick={() => {
-                if (isCurrent) {
-                  setTicketOpen(true);
-                } else {
-                  openAccountModal('unlock', acc.id);
-                }
-              }}
-            >
-              <div className="kc-acct-item">
-                <div className="kc-acct-item__top">
-                  <strong>{acc.label}</strong>
-                  <span className={`kc-mode-pill ${acc.account_type === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
-                    {String(acc.account_type || 'live').toUpperCase()}
-                  </span>
-                  {isCurrent ? <LuCheck className="kc-acct-item__check" aria-label="Connected" /> : null}
-                </div>
-                <span className="kc-acct-item__sub">
-                  {acc.login} · {acc.server}
+      <div className="kc-acct-head">
+        <span>MT5 Trade Accounts</span>
+        {term.connected ? (
+          <span className="kc-acct-head__badge">Connected</span>
+        ) : term.poolHealth?.ok ? (
+          <span className="kc-acct-head__meta">{term.poolHealth.available_slots}/{term.poolHealth.max_slots} slots</span>
+        ) : null}
+      </div>
+      <div className="kc-acct-list">
+        {term.terminalAccounts.length ? (
+          term.terminalAccounts.map((acc) => {
+            const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
+            const logo = resolveBrokerLogo(acc.broker, acc.server);
+            const badgeMode = isCurrent && term.account?.trade_mode && term.account.trade_mode !== 'unknown'
+              ? String(term.account.trade_mode).toLowerCase()
+              : String(acc.account_type || 'live').toLowerCase();
+            return (
+              <button
+                key={acc.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isCurrent}
+                className={`v2-menu__item kc-acct-card${isCurrent ? ' is-current' : ''}`}
+                onClick={() => {
+                  if (isCurrent) {
+                    setTicketOpen(true);
+                  } else {
+                    openAccountModal('unlock', acc.id);
+                  }
+                }}
+              >
+                <span className="kc-broker-ava">
+                  <img src={logo} alt="" />
                 </span>
-              </div>
-            </MenuItem>
-          );
-        })
-      ) : (
-        <div className="kc-acct-empty">No MT5 trade accounts saved yet</div>
-      )}
+                <span className="kc-acct-item">
+                  <span className="kc-acct-item__top">
+                    <strong>{acc.label}</strong>
+                    <span className={`kc-mode-pill ${badgeMode === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
+                      {badgeMode.toUpperCase()}
+                    </span>
+                  </span>
+                  <span className="kc-acct-item__sub">
+                    {acc.login} · {acc.server}
+                  </span>
+                </span>
+                <span className="kc-acct-right">
+                  {isCurrent ? (
+                    <>
+                      {Number.isFinite(liveEquity) ? (
+                        <span className="kc-acct-right__eq">
+                          {currencyPrefix}{liveEquity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      ) : null}
+                      <span className="kc-acct-check" aria-label="Connected">
+                        <LuCheck aria-hidden="true" />
+                      </span>
+                    </>
+                  ) : (
+                    <span className="kc-acct-right__cta">Connect</span>
+                  )}
+                </span>
+              </button>
+            );
+          })
+        ) : (
+          <div className="kc-acct-empty">No MT5 trade accounts saved yet</div>
+        )}
+      </div>
       <MenuSeparator />
-      <MenuItem onClick={() => openAccountModal('add')}>
-        <span className="kc-acct-add">
-          <LuPlus aria-hidden="true" /> Add MT5 Trade Account
-        </span>
-      </MenuItem>
-      {term.connected ? (
-        <>
-          <MenuSeparator />
-          <MenuItem onClick={() => void term.lock()}>
+      <div className="kc-acct-actions">
+        <button type="button" role="menuitem" className="v2-menu__item kc-acct-act" onClick={() => openAccountModal('add')}>
+          <span className="kc-acct-add">
+            <LuPlus aria-hidden="true" /> Add MT5 Account
+          </span>
+        </button>
+        {term.connected ? (
+          <button type="button" role="menuitem" className="v2-menu__item kc-acct-act" onClick={() => void term.lock()}>
             <span className="kc-acct-lock">
               <LuLock aria-hidden="true" /> Lock &amp; Disconnect
             </span>
-          </MenuItem>
-        </>
-      ) : null}
+          </button>
+        ) : null}
+      </div>
     </Menu>
   );
 

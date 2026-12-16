@@ -729,3 +729,30 @@ export function resolveMt5Server(brokerId, serverChoice, customServer) {
 export function brokerDisplayName(brokerId) {
   return getMt5Broker(brokerId)?.name || '';
 }
+
+/** Resolve a broker's logo URL (/brokers/<id>.png) from saved broker name or MT5 server name. */
+export function resolveBrokerLogo(brokerName = '', serverName = '') {
+  const cleanBroker = String(brokerName || '').trim().toLowerCase();
+  const cleanServer = String(serverName || '').trim().toLowerCase();
+
+  if (cleanBroker) {
+    const byName = MT5_BROKERS.find(
+      (b) => b.id !== OTHER_BROKER_ID
+        && (b.id === cleanBroker || b.name.toLowerCase() === cleanBroker || cleanBroker.includes(b.id) || b.name.toLowerCase().includes(cleanBroker)),
+    );
+    if (byName?.logo) return byName.logo;
+  }
+
+  if (cleanServer) {
+    const byServer = MT5_BROKERS.find((b) => {
+      if (b.id === OTHER_BROKER_ID) return false;
+      const all = [...(b.servers || []), ...(b.serversMt4 || [])];
+      if (all.some((s) => s.name.toLowerCase() === cleanServer)) return true;
+      const token = b.id.replace(/[^a-z0-9]/g, '');
+      return token.length >= 2 && cleanServer.replace(/[^a-z0-9]/g, '').startsWith(token);
+    });
+    if (byServer?.logo) return byServer.logo;
+  }
+
+  return brokerLogo(OTHER_BROKER_ID);
+}
