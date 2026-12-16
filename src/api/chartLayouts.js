@@ -1,4 +1,5 @@
 import { SUPABASE_URL, authHeaders, getToken, getUserId, authFetch } from './auth';
+import { rpcErrorMessage } from '../lib/rpcError';
 
 const TABLE = `${SUPABASE_URL}/rest/v1/chart_layouts`;
 
@@ -34,6 +35,14 @@ export async function saveChartLayout(symbol, layout, savedAt = Date.now(), { ke
     body: JSON.stringify({ user_id: userId, symbol, layout, updated_at: new Date(savedAt).toISOString() }),
   });
   if (isMissingTable(res)) return false;
-  if (!res.ok) throw new Error(`Could not save chart layout (${res.status})`);
+  if (!res.ok) {
+    // A plan limit (saved-drawing symbols, indicators per chart) is a 400 whose body names it.
+    const body = await res.text().catch(() => '');
+    const limit = /plan_limit:(chart_layouts|chart_indicators)/.exec(body);
+    if (limit) {
+      throw Object.assign(new Error(rpcErrorMessage(body) || 'Plan limit reached'), { planLimit: limit[1] });
+    }
+    throw new Error(`Could not save chart layout (${res.status})`);
+  }
   return true;
 }

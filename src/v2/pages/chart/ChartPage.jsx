@@ -8,6 +8,7 @@ import {
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
+import { useEntitlements } from '../../../context/EntitlementsContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import useKlineChart from '../../../hooks/useKlineChart';
@@ -101,7 +102,12 @@ export default function ChartPage() {
   const appData = useOptionalAppData();
   const { isDark } = useTheme();
   const tokens = useChartTokens();
-  const c = useKlineChart({ containerRef, symbolId, tfId, userId: getUserId(), tokens, isDark });
+  const { limit: planLimit } = useEntitlements();
+  const planLimits = useMemo(
+    () => ({ layouts: planLimit('chart_layouts'), indicators: planLimit('chart_indicators') }),
+    [planLimit],
+  );
+  const c = useKlineChart({ containerRef, symbolId, tfId, userId: getUserId(), tokens, isDark, planLimits });
   const newsBriefAccountId = appData?.activeAccountId || appData?.tradingAccounts?.[0]?.id || '';
   const term = useTradingTerminal({ symbolId, newsBriefAccountId });
   const sym = chartSymbol(symbolId);
@@ -1025,6 +1031,7 @@ export default function ChartPage() {
         </Menu>
         <span className="kc__spacer" />
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
+        {c.planNotice ? <span className="kc__err">{c.planNotice}</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         {full || !topSlot ? topTerminalContent : null}
         {term.connected ? (

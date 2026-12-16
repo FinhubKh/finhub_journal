@@ -9,6 +9,7 @@ import {
   canAddDrawing,
   countStoredDrawings,
   MAX_DRAWINGS_PER_USER,
+  countStoredLayouts,
   normalizeLayout,
   pickLayout,
   readLocalLayout,
@@ -82,7 +83,7 @@ export function chartStyles(t, isDark, { showLastPriceLine = true } = {}) {
  * them): debounced after each change, flushed on symbol change / hide / unmount, kept in
  * localStorage always and synced to Supabase when the table exists.
  */
-export default function useKlineChart({ containerRef, symbolId, tfId, userId, tokens, isDark }) {
+export default function useKlineChart({ containerRef, symbolId, tfId, userId, tokens, isDark, planLimits = null }) {
   const chartRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -96,6 +97,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [locked, setLockedState] = useState(false);
   const [hidden, setHiddenState] = useState(false);
   const [limitHit, setLimitHit] = useState(false);
+  /** A plan limit (symbols with saved drawings, indicators per chart) stopped the last action. */
+  const [planNotice, setPlanNotice] = useState('');
   /** idle | connecting | live | offline — relay WebSocket for FX/metals/indices. */
   const [feedStatus, setFeedStatus] = useState('idle');
   /** Live market bid/ask from chart relay or Binance bookTicker (fallback when MT5 isn't unlocked). */
@@ -103,7 +106,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
 
   // Live values for callbacks created once.
   const live = useRef({});
-  live.current = { symbolId, tfId, userId, magnet, locked, hidden, indicators };
+  live.current = { symbolId, tfId, userId, magnet, locked, hidden, indicators, planLimits };
   const session = useRef({ symbol: null, epoch: 0, dataReady: false, layout: null, applied: false });
   const saveTimer = useRef(null);
   const busy = useRef(false); // true while overlays are being created/removed by code, not the user
@@ -118,8 +121,15 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     try {
       const ok = await saveChartLayout(symbol, layout, savedAt, { keepalive });
       if (session.current.symbol === symbol) setStatus(ok ? 'saved' : 'local');
-    } catch {
-      if (session.current.symbol === symbol) setStatus('error');
+    } catch (err) {
+      if (session.current.symbol !== symbol) return;
+      if (err?.planLimit) {
+        // Kept in this browser only; the server refused it for the plan.
+        setPlanNotice(err.message);
+        setStatus('local');
+      } else {
+        setStatus('error');
+      }
     }
   }, []);
 
@@ -534,6 +544,14 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         return;
       }
       setLimitHit(false);
+      // The plan saves drawings on a limited number of symbols; this chart would be one more.
+      const layoutLimit = live.current.planLimits?.layouts ?? null;
+      if (layoutLimit !== null && here === 0
+          && countStoredLayouts(storage(), live.current.userId, session.current.symbol) >= layoutLimit) {
+        setPlanNotice(`Your plan saves drawings on ${layoutLimit} symbol${layoutLimit === 1 ? '' : 's'}. Upgrade to save more.`);
+        return;
+      }
+      setPlanNotice('');
       if (live.current.hidden) {
         for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.overrideOverlay({ id: o.id, visible: true });
         setHiddenState(false);
@@ -855,6 +873,12 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         chart.removeIndicator({ name });
         setIndicators((l) => l.filter((n) => n !== name));
       } else {
+        const indicatorLimit = live.current.planLimits?.indicators ?? null;
+        if (indicatorLimit !== null && chart.getIndicators().filter((i) => live.current.indicators.includes(i.name)).length >= indicatorLimit) {
+          setPlanNotice(`Your plan allows ${indicatorLimit} indicator${indicatorLimit === 1 ? '' : 's'} per chart. Upgrade to add more.`);
+          return;
+        }
+        setPlanNotice('');
         const onMain = INDICATOR_PANES[name];
         chart.createIndicator({ name, ...(onMain ? { paneId: onMain } : {}) }, !!onMain);
         setIndicators((l) => [...l, name]);
@@ -878,7 +902,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   return {
-    ready, loadError, status, feedStatus, relayQuote, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden,
+    ready, loadError, status, feedStatus, relayQuote, limitHit, planNotice, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
     styleSelected, setSelectedNote, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
   };

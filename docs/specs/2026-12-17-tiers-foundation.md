@@ -15,16 +15,22 @@ Billing interval for Pro and Ultra is **not decided** (`billing_interval` stays 
 Same on every plan: Trade Terminal (kept open for retention), unlimited trade history, calendar, heatmap,
 news and macro. No history limit.
 
-Limits live in `plans.limits` (JSON `null` = unlimited). **Enforced now:** `accounts` and `backtests`, through the
-existing limits system (`effective_user_limits`, 2026-10-23): per-user override, else the plan, else the old
-default. Everything else in the table is stored but **not enforced yet**.
+Limits live in `plans.limits` (JSON `null` = unlimited). **Enforced:**
+- `accounts` and `backtests`, through the existing limits system (`effective_user_limits`, 2026-10-23):
+  per-user override, else the plan, else the old default.
+- `ai_credits_per_day` (2026-12-18): the daily Analyze credits.
+- `chart_layouts` = symbols with saved drawings, `chart_indicators` = indicators saved on one chart, and
+  `trade_images` = screenshots in total (2026-12-20, triggers on `chart_layouts` and `trade_images`).
+
+Nothing is removed when a limit is lower than what a user already has: they keep it and cannot add more.
+Features such as `ai_advisor_extras` are stored but **not gated yet**.
 
 | Limit | Basic | Pro | Ultra |
 |---|---|---|---|
 | `ai_credits_per_day` | 3 | 20 | 60 |
 | `chart_layouts` | 1 | 10 | unlimited |
 | `chart_indicators` | 3 | 10 | unlimited |
-| `backtests` | 12 (today's default) | 25 | unlimited |
+| `backtests` | 10 | 25 | unlimited |
 | `trade_images` | 20 | unlimited | unlimited |
 
 Features: `ai_advisor_extras` (game plan, audit, what-if) is off on Basic; `priority_support` is Ultra only.

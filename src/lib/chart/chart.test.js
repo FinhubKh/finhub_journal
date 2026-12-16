@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAddDrawing, countStoredDrawings, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
+import { canAddDrawing, countStoredDrawings, countStoredLayouts, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
 import { sampleCandles, parseBinanceKlines, parseBinanceWsKline, binanceKlinesUrl, candleFromTick } from './candles.js';
 import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
 import { computeNoteAnchor, createDrawingNoteFigure, getDrawingNoteText } from './drawingNotes.js';
@@ -178,6 +178,27 @@ describe('drawing limit', () => {
     writeLocalLayout(storage, 'u', 'EURUSD', l);
     writeLocalLayout(storage, 'other', 'EURUSD', l);
     expect(countStoredDrawings(storage, 'u', 'XAUUSD')).toBe(2);
+  });
+});
+
+describe('countStoredLayouts', () => {
+  it('counts other symbols that have at least one drawing, for this user only', () => {
+    const store = new Map();
+    const storage = {
+      get length() { return store.size; },
+      key: (i) => [...store.keys()][i],
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+    };
+    const done = () => ({ id: 'o', name: 'segment', currentStep: -1, points: [{ timestamp: 1, value: 1 }, { timestamp: 2, value: 2 }] });
+    const withDrawing = buildLayout({ overlays: [done()], indicators: [] });
+    const empty = buildLayout({ overlays: [], indicators: [] });
+    writeLocalLayout(storage, 'u', 'XAUUSD', withDrawing);
+    writeLocalLayout(storage, 'u', 'EURUSD', withDrawing);
+    writeLocalLayout(storage, 'u', 'GBPUSD', empty);
+    writeLocalLayout(storage, 'other', 'EURUSD', withDrawing);
+    expect(countStoredLayouts(storage, 'u', 'XAUUSD')).toBe(1);
+    expect(countStoredLayouts(storage, 'u', 'BTCUSD')).toBe(2);
   });
 });
 

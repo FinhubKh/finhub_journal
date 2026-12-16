@@ -119,6 +119,22 @@ export function countStoredDrawings(storage, userId, exceptSymbol) {
   return total;
 }
 
+/** Other symbols in this browser that have at least one saved drawing (what the plan's chart_layouts limit counts). */
+export function countStoredLayouts(storage, userId, exceptSymbol) {
+  const prefix = `${STORAGE_PREFIX}${userId || 'anon'}:`;
+  let total = 0;
+  try {
+    for (let i = 0; i < (storage?.length ?? 0); i += 1) {
+      const key = storage.key(i);
+      if (!key || !key.startsWith(prefix) || key === layoutStorageKey(userId, exceptSymbol)) continue;
+      if (normalizeLayout(JSON.parse(storage.getItem(key)).layout).drawings.length > 0) total += 1;
+    }
+  } catch {
+    /* unreadable storage: count what we have */
+  }
+  return total;
+}
+
 /** Can the user add one more drawing, given how many are on this chart and stored elsewhere? */
 export function canAddDrawing(currentCount, otherSymbolsCount) {
   return currentCount + otherSymbolsCount < MAX_DRAWINGS_PER_USER;

@@ -2,6 +2,7 @@
  * Manual trade screenshots via Supabase Storage + trade_images table.
  */
 import { SUPABASE_URL, SUPABASE_ANON_KEY, authHeaders, getToken, getUserId, authFetch } from './auth';
+import { rpcErrorMessage } from '../lib/rpcError';
 
 const BUCKET = 'trade-screenshots';
 const MAX_IMAGES = 3;
@@ -161,7 +162,9 @@ export async function uploadTradeImage(tradeId, file, label = 'Entry') {
         Authorization: `Bearer ${getToken()}`,
       },
     }).catch(() => {});
-    throw new Error(await insertRes.text());
+    const text = await insertRes.text();
+    // A plan limit comes back as JSON with a readable `message` ("Your plan allows 20 trade screenshots...").
+    throw new Error(rpcErrorMessage(text) || text);
   }
 
   const [row] = await insertRes.json();
