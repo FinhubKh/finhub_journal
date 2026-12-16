@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canAddDrawing, countStoredDrawings, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
 import { sampleCandles, parseBinanceKlines, parseBinanceWsKline, binanceKlinesUrl, candleFromTick } from './candles.js';
 import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
+import { computeNoteAnchor, createDrawingNoteFigure, getDrawingNoteText } from './drawingNotes.js';
 import { symbolGroups, timeframe, chartSymbol, isLiveSymbol } from './markets.js';
 
 const done = (extra = {}) => ({ name: 'segment', currentStep: -1, points: [{ timestamp: 1, value: 2 }], ...extra });
@@ -17,6 +18,12 @@ describe('serializeOverlays', () => {
   it('keeps lock, hidden and styles', () => {
     const [o] = serializeOverlays([done({ lock: true, visible: false, styles: { line: { color: 'red' } } })]);
     expect(o).toMatchObject({ lock: true, visible: false, styles: { line: { color: 'red' } } });
+  });
+  it('persists non-empty drawing notes and omits cleared empty strings', () => {
+    const [withNote] = serializeOverlays([done({ name: 'rect', extendData: 'POI' })]);
+    expect(withNote.extendData).toBe('POI');
+    const [cleared] = serializeOverlays([done({ name: 'rect', extendData: '' })]);
+    expect(cleared.extendData).toBeUndefined();
   });
 });
 
@@ -104,6 +111,51 @@ describe('custom overlay math', () => {
     const h = arrowHead({ x: 0, y: 0 }, { x: 10, y: 0 });
     expect(h[1]).toEqual({ x: 10, y: 0 });
     expect(h[0].x).toBeLessThan(10);
+  });
+});
+
+describe('drawing notes', () => {
+  it('extracts trimmed note text from string or object extendData', () => {
+    expect(getDrawingNoteText('  POI  ')).toBe('POI');
+    expect(getDrawingNoteText({ note: 'H4 OB' })).toBe('H4 OB');
+    expect(getDrawingNoteText('   ')).toBe('');
+    expect(getDrawingNoteText(null)).toBe('');
+  });
+  it('anchors notes cleanly for zones, horizontal lines, price lines, and channels', () => {
+    const bounding = { width: 800, height: 500 };
+    expect(computeNoteAnchor('rect', [{ x: 100, y: 120 }, { x: 300, y: 200 }], bounding))
+      .toEqual({ x: 200, y: 160, align: 'center', baseline: 'middle' });
+    // Partially scrolled-off wide POI box centers within visible span
+    expect(computeNoteAnchor('rect', [{ x: -200, y: 120 }, { x: 208, y: 200 }], bounding).x).toBe(108);
+    // Horizontal line clamps to edge when anchor point scrolls off-screen
+    expect(computeNoteAnchor('horizontalStraightLine', [{ x: -50, y: 180 }], bounding))
+      .toEqual({ x: 14, y: 174, align: 'left', baseline: 'bottom' });
+    // Price line keeps note clear of built-in price label at coordinates[0].x
+    expect(computeNoteAnchor('priceLine', [{ x: 100, y: 200 }], bounding).x).toBeGreaterThan(180);
+    // Parallel channel centers note between the two channel lines
+    expect(computeNoteAnchor('parallelStraightLine', [{ x: 100, y: 200 }, { x: 300, y: 200 }, { x: 200, y: 260 }], bounding))
+      .toEqual({ x: 200, y: 230, align: 'center', baseline: 'middle' });
+  });
+  it('builds a theme-aware drawing_note figure matching the overlay border color', () => {
+    const darkChart = { getStyles: () => ({ overlay: { line: { color: '#0f9f6e' }, text: { family: 'Inter' } }, crosshair: { horizontal: { text: { backgroundColor: '#161922' } } } }) };
+    const fig = createDrawingNoteFigure('rect', {
+      coordinates: [{ x: 100, y: 100 }, { x: 260, y: 180 }],
+      bounding: { width: 800, height: 500 },
+      overlay: { extendData: 'POI', styles: { rect: { borderColor: '#f59e0b' } } },
+      chart: darkChart,
+    });
+    expect(fig).toMatchObject({
+      key: 'drawing_note',
+      type: 'text',
+      attrs: { x: 180, y: 140, text: 'POI', align: 'center', baseline: 'middle' },
+      styles: { borderColor: '#f59e0b', color: '#f3f4f6' },
+    });
+    expect(createDrawingNoteFigure('rect', {
+      coordinates: [{ x: 100, y: 100 }, { x: 260, y: 180 }],
+      bounding: { width: 800, height: 500 },
+      overlay: { extendData: '' },
+      chart: darkChart,
+    })).toBeNull();
   });
 });
 

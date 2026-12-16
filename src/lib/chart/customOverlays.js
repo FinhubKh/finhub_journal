@@ -1,5 +1,6 @@
-import { registerOverlay, utils } from 'klinecharts';
+import { getOverlayClass, registerOverlay, utils } from 'klinecharts';
 import { arrowHead, changeText, fmtPrice, riskReward, spanText, takeProfitPrice } from './overlayMath.js';
+import { createDrawingNoteFigure, getDrawingNoteText } from './drawingNotes.js';
 import { estimateLevelPnl } from '../terminalRisk.js';
 
 /** Extra drawing tools on top of KLineChart's built-ins. Call registerCustomOverlays() once. */
@@ -132,6 +133,12 @@ const RECT = (x, y, width, height, color) => ({
   styles: { style: 'fill', color, borderSize: 0 },
 });
 
+function appendNoteFigure(name, params, figs) {
+  const noteFig = createDrawingNoteFigure(name, params);
+  if (noteFig) figs.push(noteFig);
+  return figs;
+}
+
 export const FIB_EXTENSION_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
 
 function positionFigures(side, { coordinates, overlay }) {
@@ -151,11 +158,13 @@ function positionFigures(side, { coordinates, overlay }) {
   const stopOk = side === 'long' ? v1 < v0 : v1 > v0;
   const tpOk = side === 'long' ? tpPrice > v0 : tpPrice < v0;
   const rr = riskReward(v0, v1, tpPrice);
-  const label = !stopOk
+  const baseLabel = !stopOk
     ? 'Stop is on the wrong side'
     : !tpOk
       ? 'Target is on the wrong side'
       : `${side === 'long' ? 'Long' : 'Short'}  R:R ${rr.toFixed(1)}`;
+  const note = getDrawingNoteText(overlay.extendData);
+  const label = note ? `${note} · ${baseLabel}` : baseLabel;
   return [
     stopFirst,
     profit,
@@ -173,24 +182,26 @@ export const CUSTOM_OVERLAYS = [
     name: 'rect',
     totalStep: 3,
     needDefaultPointFigure: true,
-    createPointFigures: ({ coordinates }) => {
+    createPointFigures: (params) => {
+      const { coordinates } = params;
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
-      return [{
+      return appendNoteFigure('rect', params, [{
         type: 'rect',
         attrs: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) },
         styles: { style: 'stroke_fill' },
-      }];
+      }]);
     },
   },
   {
     name: 'circle',
     totalStep: 3,
     needDefaultPointFigure: true,
-    createPointFigures: ({ coordinates }) => {
+    createPointFigures: (params) => {
+      const { coordinates } = params;
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
-      return [{ type: 'circle', attrs: { x: a.x, y: a.y, r: Math.hypot(b.x - a.x, b.y - a.y) }, styles: { style: 'stroke_fill' } }];
+      return appendNoteFigure('circle', params, [{ type: 'circle', attrs: { x: a.x, y: a.y, r: Math.hypot(b.x - a.x, b.y - a.y) }, styles: { style: 'stroke_fill' } }]);
     },
   },
   {
@@ -204,26 +215,34 @@ export const CUSTOM_OVERLAYS = [
     name: 'arrow',
     totalStep: 3,
     needDefaultPointFigure: true,
-    createPointFigures: ({ coordinates }) =>
-      coordinates.length < 2
-        ? []
-        : [{ type: 'line', attrs: { coordinates: [coordinates[0], coordinates[1]] } }, { type: 'line', attrs: { coordinates: arrowHead(coordinates[0], coordinates[1]) } }],
+    createPointFigures: (params) => {
+      const { coordinates } = params;
+      if (coordinates.length < 2) return [];
+      return appendNoteFigure('arrow', params, [
+        { type: 'line', attrs: { coordinates: [coordinates[0], coordinates[1]] } },
+        { type: 'line', attrs: { coordinates: arrowHead(coordinates[0], coordinates[1]) } },
+      ]);
+    },
   },
   {
     name: 'triangle',
     totalStep: 4,
     needDefaultPointFigure: true,
-    createPointFigures: ({ coordinates }) => [
-      coordinates.length >= 3
-        ? { type: 'polygon', attrs: { coordinates }, styles: { style: 'stroke_fill', color: FILL(ACCENT, '26') } }
-        : { type: 'line', attrs: { coordinates } },
-    ],
+    createPointFigures: (params) => {
+      const { coordinates } = params;
+      return appendNoteFigure('triangle', params, [
+        coordinates.length >= 3
+          ? { type: 'polygon', attrs: { coordinates }, styles: { style: 'stroke_fill', color: FILL(ACCENT, '26') } }
+          : { type: 'line', attrs: { coordinates } },
+      ]);
+    },
   },
   {
     name: 'ellipse',
     totalStep: 3,
     needDefaultPointFigure: true,
-    createPointFigures: ({ coordinates }) => {
+    createPointFigures: (params) => {
+      const { coordinates } = params;
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
       const cx = (a.x + b.x) / 2;
@@ -236,7 +255,7 @@ export const CUSTOM_OVERLAYS = [
         const t = (i / steps) * Math.PI * 2;
         ring.push({ x: cx + rx * Math.cos(t), y: cy + ry * Math.sin(t) });
       }
-      return [{ type: 'polygon', attrs: { coordinates: ring }, styles: { style: 'stroke_fill', color: FILL(ACCENT, '1f') } }];
+      return appendNoteFigure('ellipse', params, [{ type: 'polygon', attrs: { coordinates: ring }, styles: { style: 'stroke_fill', color: FILL(ACCENT, '1f') } }]);
     },
   },
   {
@@ -245,7 +264,8 @@ export const CUSTOM_OVERLAYS = [
     needDefaultPointFigure: true,
     needDefaultXAxisFigure: true,
     needDefaultYAxisFigure: true,
-    createPointFigures: ({ coordinates, overlay, bounding }) => {
+    createPointFigures: (params) => {
+      const { coordinates, overlay, bounding } = params;
       if (coordinates.length < 3) return [{ type: 'line', attrs: { coordinates } }];
       const [v0, v1, v2] = overlay.points.map((p) => p.value);
       const [c0, c1, c2] = coordinates;
@@ -258,7 +278,7 @@ export const CUSTOM_OVERLAYS = [
         figs.push(LINE([{ x: x1, y }, { x: x2, y }]));
         figs.push(TEXT(x1, y - 8, `${lvl} (${fmtPrice(value)})`, {}, { color: ACCENT, backgroundColor: 'transparent' }));
       }
-      return figs;
+      return appendNoteFigure('fibExtension', params, figs);
     },
   },
   {
@@ -278,7 +298,8 @@ export const CUSTOM_OVERLAYS = [
     totalStep: 3,
     needDefaultPointFigure: true,
     needDefaultYAxisFigure: true,
-    createPointFigures: ({ coordinates, overlay }) => {
+    createPointFigures: (params) => {
+      const { coordinates, overlay } = params;
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
       const [v0, v1] = overlay.points.map((p) => p.value);
@@ -286,12 +307,12 @@ export const CUSTOM_OVERLAYS = [
       const x = Math.min(a.x, b.x);
       const w = Math.max(60, Math.abs(b.x - a.x));
       const mid = x + w / 2;
-      return [
+      return appendNoteFigure('priceRange', params, [
         RECT(x, Math.min(a.y, b.y), w, Math.abs(b.y - a.y), FILL(up ? UP : DOWN, '26')),
         LINE([{ x: mid, y: a.y }, { x: mid, y: b.y }], up ? UP : DOWN),
         LINE(arrowHead({ x: mid, y: a.y }, { x: mid, y: b.y }, 8), up ? UP : DOWN),
         TEXT(mid, (a.y + b.y) / 2, changeText(v0, v1), { align: 'center' }, { backgroundColor: up ? UP : DOWN }),
-      ];
+      ]);
     },
   },
   {
@@ -299,27 +320,29 @@ export const CUSTOM_OVERLAYS = [
     totalStep: 3,
     needDefaultPointFigure: true,
     needDefaultXAxisFigure: true,
-    createPointFigures: ({ coordinates, overlay, bounding }) => {
+    createPointFigures: (params) => {
+      const { coordinates, overlay, bounding } = params;
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
       const [t0, t1] = overlay.points.map((p) => p.timestamp);
       const x = Math.min(a.x, b.x);
       const w = Math.abs(b.x - a.x);
       const mid = bounding.height / 2;
-      return [
+      return appendNoteFigure('dateRange', params, [
         RECT(x, 0, w, bounding.height, FILL(ACCENT, '1f')),
         LINE([{ x: a.x, y: 0 }, { x: a.x, y: bounding.height }], ACCENT),
         LINE([{ x: b.x, y: 0 }, { x: b.x, y: bounding.height }], ACCENT),
         LINE([{ x: a.x, y: mid }, { x: b.x, y: mid }], ACCENT),
         TEXT(x + w / 2, mid, spanText(t0, t1), { align: 'center' }),
-      ];
+      ]);
     },
   },
   {
     name: 'measure',
     totalStep: 3,
     needDefaultPointFigure: true,
-    createPointFigures: ({ coordinates, overlay }) => {
+    createPointFigures: (params) => {
+      const { coordinates, overlay } = params;
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
       const [p0, p1] = overlay.points;
@@ -327,12 +350,12 @@ export const CUSTOM_OVERLAYS = [
       const color = up ? UP : DOWN;
       const x = Math.min(a.x, b.x);
       const w = Math.abs(b.x - a.x);
-      return [
+      return appendNoteFigure('measure', params, [
         RECT(x, Math.min(a.y, b.y), w, Math.abs(b.y - a.y), FILL(color, '26')),
         LINE([a, b], color),
         LINE(arrowHead(a, b, 9), color),
         TEXT((a.x + b.x) / 2, Math.max(a.y, b.y) + 16, `${changeText(p0.value, p1.value)}  ${spanText(p0.timestamp, p1.timestamp)}`, { align: 'center' }, { backgroundColor: color }),
-      ];
+      ]);
     },
   },
   {
@@ -623,9 +646,66 @@ export const CUSTOM_OVERLAYS = [
   },
 ];
 
+const BUILTIN_NOTE_OVERLAYS = [
+  'segment',
+  'rayLine',
+  'straightLine',
+  'horizontalStraightLine',
+  'horizontalRayLine',
+  'horizontalSegment',
+  'verticalStraightLine',
+  'verticalRayLine',
+  'verticalSegment',
+  'priceLine',
+  'parallelStraightLine',
+  'priceChannelLine',
+  'fibonacciLine',
+  'brush',
+];
+
+function wrapBuiltinOverlayWithNote(name) {
+  const Cls = getOverlayClass(name);
+  if (!Cls) return;
+  const base = new Cls();
+  if (typeof base.createPointFigures !== 'function' || base.createPointFigures.__withNote) return;
+  const origCreatePointFigures = base.createPointFigures;
+  const wrappedCreatePointFigures = function createPointFiguresWithNote(params) {
+    const raw = origCreatePointFigures.call(this, params);
+    const figs = Array.isArray(raw) ? raw.slice() : raw ? [raw] : [];
+    return appendNoteFigure(name, params, figs);
+  };
+  wrappedCreatePointFigures.__withNote = true;
+
+  const template = {
+    name: base.name || name,
+    totalStep: base.totalStep,
+    drawingMode: base.drawingMode,
+    lock: base.lock,
+    visible: base.visible,
+    zLevel: base.zLevel,
+    fixedZLevel: base.fixedZLevel,
+    needDefaultPointFigure: base.needDefaultPointFigure,
+    needDefaultXAxisFigure: base.needDefaultXAxisFigure,
+    needDefaultYAxisFigure: base.needDefaultYAxisFigure,
+    mode: base.mode,
+    modeSensitivity: base.modeSensitivity,
+    createPointFigures: wrappedCreatePointFigures,
+  };
+  if (base.styles) template.styles = base.styles;
+  if (base.createXAxisFigures) template.createXAxisFigures = base.createXAxisFigures;
+  if (base.createYAxisFigures) template.createYAxisFigures = base.createYAxisFigures;
+  if (base.performEventPressedMove) template.performEventPressedMove = base.performEventPressedMove;
+  if (base.performEventMoveForDrawing) template.performEventMoveForDrawing = base.performEventMoveForDrawing;
+  if (base.onDrawStart) template.onDrawStart = base.onDrawStart;
+  if (base.onDrawing) template.onDrawing = base.onDrawing;
+  if (base.onDrawEnd) template.onDrawEnd = base.onDrawEnd;
+  registerOverlay(template);
+}
+
 let registered = false;
 export function registerCustomOverlays() {
   if (registered) return;
   registered = true;
   for (const o of CUSTOM_OVERLAYS) registerOverlay(o);
+  for (const name of BUILTIN_NOTE_OVERLAYS) wrapBuiltinOverlayWithNote(name);
 }

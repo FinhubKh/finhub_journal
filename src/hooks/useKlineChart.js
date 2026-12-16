@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispose, init } from 'klinecharts';
 import { registerCustomOverlays } from '../lib/chart/customOverlays';
+import { getDrawingNoteText } from '../lib/chart/drawingNotes';
 import { takeProfitPrice } from '../lib/chart/overlayMath';
 import { candleFromTick, fetchCandles, parseBinanceWsKline } from '../lib/chart/candles';
 import {
@@ -89,7 +90,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [indicators, setIndicators] = useState([]);
   const [chartType, setChartTypeState] = useState('candle_solid');
   const [activeTool, setActiveTool] = useState(null);
-  const [selected, setSelected] = useState(null); // { id, name }
+  const [selected, setSelected] = useState(null); // { id, name, note, editTick }
   const [magnet, setMagnetState] = useState(false);
   const [locked, setLockedState] = useState(false);
   const [hidden, setHiddenState] = useState(false);
@@ -154,8 +155,12 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
       onDrawEnd: ({ overlay }) => {
         setActiveTool(null);
         if (TEXT_TOOLS.has(overlay.name)) {
-          const text = window.prompt('Text', overlay.extendData || '');
-          chartRef.current?.overrideOverlay({ id: overlay.id, extendData: text ?? overlay.extendData ?? '' });
+          setSelected({
+            id: overlay.id,
+            name: overlay.name,
+            note: typeof overlay.extendData === 'string' ? overlay.extendData : 'Text',
+            editTick: Date.now(),
+          });
         } else if ((overlay.name === 'longPosition' || overlay.name === 'shortPosition') && overlay.points?.length === 2) {
           const [p0, p1] = overlay.points;
           if (Number.isFinite(p0?.value) && Number.isFinite(p1?.value)) {
@@ -181,14 +186,20 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         setSelected((s) => (s?.id === overlay.id ? null : s));
         scheduleSave();
       },
-      onSelected: ({ overlay }) => setSelected({ id: overlay.id, name: overlay.name }),
+      onSelected: ({ overlay }) => setSelected((s) => ({
+        id: overlay.id,
+        name: overlay.name,
+        note: typeof overlay.extendData === 'string' ? overlay.extendData : getDrawingNoteText(overlay.extendData),
+        editTick: s?.id === overlay.id ? (s.editTick || 0) : 0,
+      })),
       onDeselected: ({ overlay }) => setSelected((s) => (s?.id === overlay.id ? null : s)),
       onDoubleClick: ({ overlay }) => {
-        if (!TEXT_TOOLS.has(overlay.name)) return;
-        const text = window.prompt('Text', overlay.extendData || '');
-        if (text == null) return;
-        chartRef.current?.overrideOverlay({ id: overlay.id, extendData: text });
-        scheduleSave();
+        setSelected({
+          id: overlay.id,
+          name: overlay.name,
+          note: typeof overlay.extendData === 'string' ? overlay.extendData : getDrawingNoteText(overlay.extendData),
+          editTick: Date.now(),
+        });
       },
     }),
     [scheduleSave],
@@ -817,6 +828,19 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     [selected, scheduleSave],
   );
 
+  const setSelectedNote = useCallback(
+    (noteText) => {
+      const chart = chartRef.current;
+      if (!chart || !selected) return;
+      const raw = String(noteText ?? '');
+      const nextExtend = TEXT_TOOLS.has(selected.name) ? (raw || 'Text') : raw;
+      chart.overrideOverlay({ id: selected.id, extendData: nextExtend });
+      setSelected((s) => (s && s.id === selected.id ? { ...s, note: raw } : s));
+      scheduleSave();
+    },
+    [selected, scheduleSave],
+  );
+
   const setChartType = useCallback((type) => {
     setChartTypeState(type);
     const area = type === 'line' || type === 'area';
@@ -851,6 +875,6 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   return {
     ready, loadError, status, feedStatus, relayQuote, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
+    styleSelected, setSelectedNote, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
   };
 }

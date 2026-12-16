@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { toast } from 'react-toastify';
 import {
   LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
-  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
+  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuStickyNote, LuTrash2, LuTriangle, LuType, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
@@ -55,6 +55,7 @@ const CHART_TYPES = [
 ];
 const INDICATORS = ['MA', 'EMA', 'BOLL', 'RSI', 'MACD'];
 const COLORS = ['#0f9f6e', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
+const DRAWING_NOTE_PRESETS = ['POI', 'OB', 'FVG', 'BSL', 'SSL', 'BOS', 'CHoCH', 'EQH', 'EQL', 'Liquidity'];
 
 function readParams() {
   const q = new URLSearchParams(window.location.search);
@@ -85,9 +86,11 @@ export default function ChartPage() {
   const [pickTarget, setPickTarget] = useState(null); // { kind, label, color, ticket?, ... }
   const [pickHover, setPickHover] = useState(null); // { y, price, text, estPnl, invalidMsg }
   const [pendingModify, setPendingModify] = useState(null); // { pos, field, nextPrice, prevPrice, lineId, estPnl, nextSl, nextTp }
+  const [noteOpen, setNoteOpen] = useState(false);
   const bodyRef = useRef(null);
   const containerRef = useRef(null);
   const entryDragRef = useRef(null);
+  const noteInputRef = useRef(null);
 
   useEffect(() => {
     setTopSlot(document.getElementById('v2-top-terminal-slot'));
@@ -119,6 +122,30 @@ export default function ChartPage() {
       setPendingModify(null);
     }
   }, [term.connected]);
+
+  // Open inline drawing note editor on double-click / new text drawing; close on deselect
+  useEffect(() => {
+    if (!c.selected) {
+      setNoteOpen(false);
+      return;
+    }
+    if (c.selected.editTick > 0) {
+      setNoteOpen(true);
+    } else {
+      setNoteOpen(false);
+    }
+  }, [c.selected?.id, c.selected?.editTick]);
+
+  useEffect(() => {
+    if (!noteOpen) return undefined;
+    const raf = window.requestAnimationFrame(() => {
+      const el = noteInputRef.current;
+      if (!el) return;
+      el.focus();
+      el.select();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [noteOpen, c.selected?.id, c.selected?.editTick]);
 
   // Keep drawing tools and SL/TP chart pick mode mutually exclusive
   useEffect(() => {
@@ -1105,14 +1132,104 @@ export default function ChartPage() {
             </>
           ) : null}
           {c.selected ? (
-            <div className="kc__style" role="group" aria-label="Selected drawing">
-              {COLORS.map((col) => (
-                <button key={col} type="button" className="kc__swatch" style={{ background: col }} aria-label={`Colour ${col}`} onClick={() => c.styleSelected({ color: col })} />
-              ))}
-              {[1, 2, 3].map((n) => (
-                <button key={n} type="button" className="kc__w" aria-label={`Line width ${n}`} onClick={() => c.styleSelected({ size: n })}>{n}px</button>
-              ))}
-              <IconButton label="Delete drawing" onClick={c.removeSelected}><LuX /></IconButton>
+            <div className="kc__stylewrap">
+              <div className="kc__style" role="group" aria-label="Selected drawing">
+                <button
+                  type="button"
+                  className={`kc__notebtn${noteOpen || c.selected.note?.trim() ? ' is-active' : ''}`}
+                  aria-expanded={noteOpen}
+                  aria-label={c.selected.note?.trim() ? `Edit drawing note: ${c.selected.note.trim()}` : 'Add note to drawing'}
+                  title="Add or edit note (or double-click drawing)"
+                  onClick={() => setNoteOpen((v) => !v)}
+                >
+                  <LuStickyNote aria-hidden="true" />
+                  <span>{c.selected.note?.trim() ? c.selected.note.trim() : 'Note'}</span>
+                </button>
+                <span className="kc__style-sep" aria-hidden="true" />
+                {COLORS.map((col) => (
+                  <button key={col} type="button" className="kc__swatch" style={{ background: col }} aria-label={`Colour ${col}`} onClick={() => c.styleSelected({ color: col })} />
+                ))}
+                <span className="kc__style-sep" aria-hidden="true" />
+                {[1, 2, 3].map((n) => (
+                  <button key={n} type="button" className="kc__w" aria-label={`Line width ${n}`} onClick={() => c.styleSelected({ size: n })}>{n}px</button>
+                ))}
+                <IconButton label="Delete drawing" onClick={c.removeSelected}><LuX /></IconButton>
+              </div>
+              {noteOpen ? (
+                <div
+                  className="kc__notepop"
+                  role="group"
+                  aria-label="Drawing note editor"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setNoteOpen(false);
+                    }
+                  }}
+                >
+                  <div className="kc__noterow">
+                    <input
+                      ref={noteInputRef}
+                      type="text"
+                      className="kc__noteinput"
+                      value={c.selected.note || ''}
+                      maxLength={80}
+                      placeholder="Write note (e.g. POI, OB, FVG, BSL)..."
+                      aria-label="Drawing note"
+                      onChange={(e) => c.setSelectedNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setNoteOpen(false);
+                        }
+                      }}
+                    />
+                    {c.selected.note ? (
+                      <button
+                        type="button"
+                        className="kc__noteclear"
+                        aria-label="Clear drawing note"
+                        title="Clear note"
+                        onClick={() => {
+                          c.setSelectedNote('');
+                          noteInputRef.current?.focus();
+                        }}
+                      >
+                        <LuX aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="kc__notedone"
+                      aria-label="Done editing note"
+                      title="Done (Enter)"
+                      onClick={() => setNoteOpen(false)}
+                    >
+                      <LuCheck aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="kc__notepresets" role="group" aria-label="Quick note presets">
+                    {DRAWING_NOTE_PRESETS.map((preset) => {
+                      const active = (c.selected.note || '').trim().toUpperCase() === preset.toUpperCase();
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={`kc__notechip${active ? ' is-active' : ''}`}
+                          onClick={() => {
+                            c.setSelectedNote(active ? '' : preset);
+                            noteInputRef.current?.focus();
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -18,7 +18,7 @@ export function serializeOverlay(overlay) {
   if (overlay.styles && Object.keys(overlay.styles).length) out.styles = overlay.styles;
   if (overlay.lock) out.lock = true;
   if (overlay.visible === false) out.visible = false;
-  if (overlay.extendData != null) out.extendData = overlay.extendData;
+  if (overlay.extendData != null && overlay.extendData !== '') out.extendData = overlay.extendData;
   return out;
 }
 
