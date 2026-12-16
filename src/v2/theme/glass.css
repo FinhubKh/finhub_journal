@@ -772,6 +772,20 @@ html.v2-active.v2-solid .Toastify__toast {
   margin: 12px auto 0;
   padding: 8px 10px 8px 14px;
   border-radius: var(--r-card);
+  /* Solid, so scrolled content never shows through the bar. */
+  background: var(--float);
+}
+/* Page-coloured strip behind the floating bar hides content scrolling past in the gap around it. */
+.v2-public__top::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 88px;
+  background: linear-gradient(var(--bg) 0, var(--bg) calc(100% - 18px), transparent 100%);
 }
 
 .v2-public__actions { display: flex; align-items: center; gap: 8px; }
