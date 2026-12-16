@@ -78,9 +78,6 @@ export default function ChartPage() {
   const [ticketDraft, setTicketDraft] = useState({
     side: 'buy',
     orderKind: 'market',
-    riskMode: 'pct',
-    riskPct: '1',
-    riskUsd: '50',
     fixedLots: '0.01',
     entryInput: '',
     slInput: '',
@@ -159,8 +156,7 @@ export default function ChartPage() {
 
   const draftSizing = useMemo(() => calcRiskPosition({
     equity: term.account?.equity ?? 0,
-    riskMode: ticketDraft.riskMode,
-    riskValue: ticketDraft.riskMode === 'pct' ? Number(ticketDraft.riskPct) : Number(ticketDraft.riskUsd),
+    riskMode: 'lots',
     fixedLots: Number(ticketDraft.fixedLots),
     side: ticketDraft.side,
     entryPrice: effectiveDraftEntry,
@@ -169,9 +165,6 @@ export default function ChartPage() {
     spec: term.spec,
   }), [
     term.account?.equity,
-    ticketDraft.riskMode,
-    ticketDraft.riskPct,
-    ticketDraft.riskUsd,
     ticketDraft.fixedLots,
     ticketDraft.side,
     effectiveDraftEntry,
@@ -447,8 +440,7 @@ export default function ChartPage() {
         }
         const previewSizing = calcRiskPosition({
           equity: term.account?.equity ?? 0,
-          riskMode: ticketDraft.riskMode,
-          riskValue: ticketDraft.riskMode === 'pct' ? Number(ticketDraft.riskPct) : Number(ticketDraft.riskUsd),
+          riskMode: 'lots',
           fixedLots: Number(ticketDraft.fixedLots),
           side: ticketDraft.side,
           entryPrice: effectiveDraftEntry,
@@ -494,9 +486,6 @@ export default function ChartPage() {
     digits,
     effectiveDraftEntry,
     ticketDraft.side,
-    ticketDraft.riskMode,
-    ticketDraft.riskPct,
-    ticketDraft.riskUsd,
     ticketDraft.fixedLots,
     draftSlNum,
     draftTpNum,

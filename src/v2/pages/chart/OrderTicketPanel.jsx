@@ -13,15 +13,7 @@ const ORDER_KINDS = [
   { id: 'stop', label: 'Stop' },
 ];
 
-const RISK_MODES = [
-  { id: 'pct', label: '% Risk' },
-  { id: 'usd', label: '$ Risk' },
-  { id: 'lots', label: 'Lots' },
-];
-
-const PCT_PRESETS = [0.5, 1, 2];
-const USD_PRESETS = [25, 50, 100];
-const LOT_PRESETS = [0.01, 0.05, 0.1, 0.5];
+const LOT_PRESETS = [0.01, 0.05, 0.1, 0.5, 1];
 const SETUP_CHIPS = ['Breakout', 'Pullback', 'Liquidity Sweep', 'Range', 'News Fade'];
 
 function fmtPrice(val, digits = 2) {
@@ -67,7 +59,7 @@ export default function OrderTicketPanel({
   onPlaceOrder,
   onClosePanel,
 }) {
-  const { side, orderKind, riskMode, riskPct, riskUsd, fixedLots, entryInput, slInput, tpInput } = draft;
+  const { side, orderKind, fixedLots, entryInput, slInput, tpInput } = draft;
   const [setupTag, setSetupTag] = useState('');
   const [preTradeNote, setPreTradeNote] = useState('');
   const [pendingSubmit, setPendingSubmit] = useState(null); // { payload, summary }
@@ -290,88 +282,37 @@ export default function OrderTicketPanel({
           </div>
         ) : null}
 
-        {/* Position Sizer Mode */}
+        {/* Lot Size */}
         <div className="kc-ticket__section">
           <div className="kc-ticket__sec-head">
-            <span className="kc-ticket__lbl">Position Sizing</span>
+            <label className="kc-ticket__lbl" htmlFor="kc-lot-size">Lot Size</label>
             {spec ? (
               <span className="kc-ticket__hint">Step {spec.volume_step} · Min {spec.volume_min}</span>
             ) : null}
           </div>
-          <Seg label="Risk mode" options={RISK_MODES} value={riskMode} onChange={(v) => onDraftChange({ riskMode: v })} />
-
-          {riskMode === 'pct' ? (
-            <div className="kc-sizer-input">
-              <div className="kc-presets">
-                {PCT_PRESETS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`kc-chip${Number(riskPct) === p ? ' is-active' : ''}`}
-                    onClick={() => onDraftChange({ riskPct: String(p) })}
-                  >
-                    {p}%
-                  </button>
-                ))}
-              </div>
-              <Input
-                type="number"
-                min="0.05"
-                max="100"
-                step="0.1"
-                value={riskPct}
-                onChange={(e) => onDraftChange({ riskPct: e.target.value })}
-                aria-label="Risk percent of equity"
-              />
+          <div className="kc-sizer-input">
+            <div className="kc-presets">
+              {LOT_PRESETS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={`kc-chip${Number(fixedLots) === l ? ' is-active' : ''}`}
+                  onClick={() => onDraftChange({ fixedLots: String(l) })}
+                >
+                  {l}
+                </button>
+              ))}
             </div>
-          ) : riskMode === 'usd' ? (
-            <div className="kc-sizer-input">
-              <div className="kc-presets">
-                {USD_PRESETS.map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    className={`kc-chip${Number(riskUsd) === u ? ' is-active' : ''}`}
-                    onClick={() => onDraftChange({ riskUsd: String(u) })}
-                  >
-                    ${u}
-                  </button>
-                ))}
-              </div>
-              <Input
-                type="number"
-                min="1"
-                step="5"
-                value={riskUsd}
-                onChange={(e) => onDraftChange({ riskUsd: e.target.value })}
-                aria-label="Risk amount in currency"
-              />
-            </div>
-          ) : (
-            <div className="kc-sizer-input">
-              <div className="kc-presets">
-                {LOT_PRESETS.map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    className={`kc-chip${Number(fixedLots) === l ? ' is-active' : ''}`}
-                    onClick={() => onDraftChange({ fixedLots: String(l) })}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-              <Input
-                type="number"
-                min={spec?.volume_min ?? 0.01}
-                max={spec?.volume_max ?? 100}
-                step={spec?.volume_step ?? 0.01}
-                value={fixedLots}
-                onChange={(e) => onDraftChange({ fixedLots: e.target.value })}
-                aria-label="Fixed lot size"
-              />
-            </div>
-          )}
+            <Input
+              id="kc-lot-size"
+              type="number"
+              min={spec?.volume_min ?? 0.01}
+              max={spec?.volume_max ?? 100}
+              step={spec?.volume_step ?? 0.01}
+              value={fixedLots}
+              onChange={(e) => onDraftChange({ fixedLots: e.target.value })}
+            />
+          </div>
         </div>
 
         {/* Stop Loss & Take Profit (2-way synced with draggable chart lines) */}
@@ -398,7 +339,7 @@ export default function OrderTicketPanel({
           <div className="kc-sltp">
             <div className="kc-ticket__row">
               <label className="kc-ticket__lbl" htmlFor="kc-sl-price">
-                Stop Loss{riskMode !== 'lots' ? ' *' : ''}
+                Stop Loss
                 {slInput ? (
                   <button type="button" className="kc-ticket__link" onClick={() => onDraftChange({ slInput: '' })}>Clear</button>
                 ) : null}
