@@ -670,6 +670,12 @@
   color: var(--warn);
 }
 
+.kc-ticket__form {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .kc-ticket__body {
   flex: 1;
   min-height: 0;
@@ -678,6 +684,34 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.kc-ticket__foot {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--glass-2);
+}
+
+/* Full-width equal 3-column Market | Limit | Stop segmented bar */
+.kc-ticket .v2-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.kc-ticket .v2-seg__opt {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  padding-inline: 6px;
+}
+.kc-ticket .v2-seg__opt:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 
 .kc-quotes {
@@ -697,7 +731,12 @@
   color: var(--text);
   font: inherit;
   cursor: pointer;
+  outline: none;
   transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+.kc-quote:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .kc-quote__label {
   font-size: 10px;
@@ -776,6 +815,17 @@
   flex-wrap: wrap;
   gap: 4px;
 }
+.kc-presets--lots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.kc-presets--lots .kc-chip {
+  text-align: center;
+  padding: 4px 2px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
 .kc-chip {
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
@@ -834,19 +884,20 @@
 .kc-input-pick {
   display: flex;
   align-items: stretch;
-  gap: 4px;
+  gap: 5px;
 }
 .kc-input-pick .v2-input {
   flex: 1;
   min-width: 0;
+  height: 34px;
   padding-inline: 8px;
 }
 .kc-pick-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-inline-size: 30px;
-  min-block-size: 30px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
