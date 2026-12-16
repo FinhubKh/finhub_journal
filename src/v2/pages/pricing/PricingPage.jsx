@@ -6,8 +6,8 @@ import { useAuth } from '../../../context/AuthContext';
 import { useEntitlements } from '../../../context/EntitlementsContext';
 import { V2_BASE } from '../../../lib/basePath';
 import {
-  COMPARISON_ROWS, DEFAULT_INTERVAL, DEFAULT_PLANS, HIGHLIGHT_FEATURES, INTERVALS, PLAN_TAGLINES, STAT_ROWS,
-  UPGRADE_CONTACT_URL, comparisonCell, hasHighlight, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
+  COMPARISON_ROWS, DEFAULT_INTERVAL, DEFAULT_PLANS, INTERVALS, PLAN_TAGLINES, STAT_ROWS,
+  UPGRADE_CONTACT_URL, comparisonCell, highlightLines, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from '../../../lib/pricing';
 import Seg from '../../ui/Seg';
 import './pricing.css';
@@ -126,16 +126,12 @@ export default function PricingPage() {
               </dl>
 
               <ul className="prc-list">
-                {HIGHLIGHT_FEATURES.map((f) => {
-                  const on = hasHighlight(plan, f);
-                  return (
-                    <li key={f.label} className={on ? '' : 'is-off'}>
-                      {on ? <LuCheck className="prc-yes" aria-hidden="true" /> : <LuX className="prc-no" aria-hidden="true" />}
-                      <span>{f.label}</span>
-                      {on ? null : <span className="sr-only"> (not included)</span>}
-                    </li>
-                  );
-                })}
+                {highlightLines(plan).map((line) => (
+                  <li key={line}>
+                    <LuCheck className="prc-yes" aria-hidden="true" />
+                    <span>{line}</span>
+                  </li>
+                ))}
               </ul>
             </article>
           );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMPARISON_ROWS, DEFAULT_PLANS, cardLine, comparisonCell, hasHighlight, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
+  COMPARISON_ROWS, DEFAULT_PLANS, cardLine, comparisonCell, highlightLines, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from './pricing.js';
 
 const [basic, pro, ultra] = DEFAULT_PLANS;
@@ -42,14 +42,11 @@ describe('plansFromRows', () => {
   });
 });
 
-describe('hasHighlight', () => {
-  it('reads feature flags and unlimited limits', () => {
-    const ai = { feature: 'ai_advisor_extras' };
-    const layouts = { unlimited: 'chart_layouts' };
-    expect(hasHighlight(basic, ai)).toBe(false);
-    expect(hasHighlight(pro, ai)).toBe(true);
-    expect(hasHighlight(pro, layouts)).toBe(false);
-    expect(hasHighlight(ultra, layouts)).toBe(true);
+describe('highlightLines', () => {
+  it('always lists what the plan has, with the AI Advisor wording by plan', () => {
+    expect(highlightLines(basic)).toEqual(['AI Advisor: daily analyses', 'Trade Terminal', 'Full trade history']);
+    expect(highlightLines(pro)[0]).toBe('Full AI Advisor');
+    expect(highlightLines(ultra)[0]).toBe('Full AI Advisor');
   });
 });
 

@@ -123,17 +123,13 @@ export const STAT_ROWS = Object.freeze([
   { key: 'chart_layouts', label: 'Chart layouts' },
 ]);
 
-/** Short ticked lines under the numbers (features a plan has). */
-export const HIGHLIGHT_FEATURES = Object.freeze([
-  { label: 'Full AI Advisor', feature: 'ai_advisor_extras' },
-  { label: 'Unlimited chart layouts', unlimited: 'chart_layouts' },
-  { label: 'Unlimited indicators per chart', unlimited: 'chart_indicators' },
-]);
-
-/** Does this plan have the highlighted line? A feature flag, or a limit that is unlimited (null). */
-export function hasHighlight(plan, item) {
-  if (item.feature) return plan.features?.[item.feature] === true;
-  return plan.limits?.[item.unlimited] === null;
+/** Short ticked lines under the numbers. Positive wording only: every plan shows what it has, never what it lacks. */
+export function highlightLines(plan) {
+  return [
+    plan.features?.ai_advisor_extras === true ? 'Full AI Advisor' : 'AI Advisor: daily analyses',
+    'Trade Terminal',
+    'Full trade history',
+  ];
 }
 
 /** Big-number text for a limit: the number, or "Unlimited". */
