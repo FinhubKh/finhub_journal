@@ -815,3 +815,20 @@ html.v2-active.v2-solid .Toastify__toast {
 html.v2-doc-scroll,
 html.v2-doc-scroll body { height: auto; overflow: visible; }
 html.v2-doc-scroll body { overflow-x: hidden; }
+
+/* Plan label in the top bar */
+.v2-planchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.v2-planchip:hover { color: var(--text); }
+.v2-planchip__cta { color: var(--accent); }
+@media (max-width: 560px) { .v2-planchip__name { display: none; } }

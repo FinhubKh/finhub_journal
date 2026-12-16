@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { V2_BASE } from '../../../lib/basePath';
 import { toast } from 'react-toastify';
 import {
   LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
@@ -1031,7 +1032,7 @@ export default function ChartPage() {
         </Menu>
         <span className="kc__spacer" />
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
-        {c.planNotice ? <span className="kc__err">{c.planNotice}</span> : null}
+        {c.planNotice ? <span className="kc__err">{c.planNotice} <Link to={`${V2_BASE}/pricing`}>See plans</Link></span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         {full || !topSlot ? topTerminalContent : null}
         {term.connected ? (

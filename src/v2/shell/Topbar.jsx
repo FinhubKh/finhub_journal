@@ -11,6 +11,7 @@ import SyncButton from '../shared/SyncButton';
 import { IconButton } from '../ui/IconButton';
 import ThemeToggle from '../ui/ThemeToggle';
 import AccountMenu from './AccountMenu';
+import PlanChip from './PlanChip';
 import { useSideChat } from './SideChatContext';
 import { V2_DASHBOARD, topbarShortTitleForPath, topbarTitleForPath } from './nav';
 
@@ -82,6 +83,7 @@ export default function Topbar() {
             <LuMessageSquare />
           </IconButton>
         ) : null}
+        <PlanChip />
         <ThemeToggle />
         <AccountMenu name={name} email={email} />
       </div>
