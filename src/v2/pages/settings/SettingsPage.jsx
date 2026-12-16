@@ -15,6 +15,7 @@ import Input from '../../ui/Input';
 import Seg from '../../ui/Seg';
 import Switch from '../../ui/Switch';
 import CoachSettingsCard from './CoachSettingsCard';
+import PlanCard from './PlanCard';
 import './settings.css';
 
 const THEMES = [
@@ -99,6 +100,8 @@ export default function SettingsPage() {
             <Switch checked={solid} onChange={setSolid} labelledBy={solidLabelId} describedBy={solidHintId} />
           </div>
         </GlassCard>
+
+        <PlanCard />
 
         <CoachSettingsCard />
 

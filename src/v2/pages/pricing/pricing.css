@@ -1,0 +1,45 @@
+/* Public pricing page. Class prefix prc- (never ad-*: ad blockers hide those). */
+.prc { display: flex; flex-direction: column; gap: 20px; }
+
+.prc-head { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 4px 4px; text-align: center; }
+.prc-head__title { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; }
+.prc-head__sub { max-width: 52ch; color: var(--muted); }
+
+.prc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+
+.prc-card { display: flex; flex-direction: column; gap: 10px; padding: 22px; }
+.prc-card--featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.prc-card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prc-card__name { font-size: var(--fs-xl); font-weight: 700; }
+.prc-card__tag { min-height: 2.6em; color: var(--muted); font-size: var(--fs-md); }
+
+.prc-price { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }
+.prc-price__now { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.prc-price__unit { color: var(--faint); font-size: var(--fs-md); }
+.prc-price__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 24px; color: var(--faint); font-size: var(--fs-sm); }
+.prc-price__list { color: var(--faint); }
+
+.prc-cta { justify-content: center; width: 100%; margin: 6px 0 4px; }
+.prc-cta[aria-disabled="true"] { cursor: default; opacity: 0.7; pointer-events: none; }
+
+.prc-list { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-md); }
+.prc-list li { display: flex; align-items: flex-start; gap: 9px; }
+.prc-yes { flex: none; margin-top: 2px; color: var(--accent); }
+.prc-no { color: var(--faint); }
+
+.prc-scroll { overflow-x: auto; }
+.prc-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: var(--fs-md); }
+.prc-table th, .prc-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: center; }
+.prc-table thead th { color: var(--muted); font-weight: 600; }
+.prc-table tbody th { color: var(--text); font-weight: 500; text-align: left; }
+.prc-table tbody tr:last-child th, .prc-table tbody tr:last-child td { border-bottom: 0; }
+
+.prc-faq dl { display: grid; gap: 14px; }
+.prc-faq__item dt { font-weight: 600; }
+.prc-faq__item dd { margin-top: 4px; color: var(--muted); }
+
+@media (max-width: 860px) {
+  .prc-grid { grid-template-columns: 1fr; }
+  .prc-card__tag { min-height: 0; }
+  .prc-head__title { font-size: var(--fs-3xl, 28px); }
+}

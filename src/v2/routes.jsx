@@ -19,6 +19,7 @@ import { V2_ADMIN } from './shell/nav';
 const V2Dashboard = lazy(() => import('./V2Dashboard'));
 const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
 const AuthPage = lazy(() => import('./pages/auth/AuthPage'));
+const PricingPage = lazy(() => import('./pages/pricing/PricingPage'));
 const LeaderboardPage = lazy(() => import('./pages/leaderboard/LeaderboardPage'));
 const SharedAccountPage = lazy(() => import('./pages/share/SharedAccountPage'));
 const SharedBacktestPage = lazy(() => import('./pages/share/SharedBacktestPage'));
@@ -75,6 +76,7 @@ function JournalHostRoutes() {
     <Routes>
       <Route index element={<Bare><LandingPage /></Bare>} />
       <Route path="login" element={<GuestRoute fallback={<Spinner />}><Bare><AuthPage /></Bare></GuestRoute>} />
+      <Route path="pricing" element={<PublicShell><PricingPage /></PublicShell>} />
       <Route path="leaderboard" element={<PublicShell><LeaderboardPage /></PublicShell>} />
       <Route path="share/:token" element={<PublicShell><SharedAccountPage /></PublicShell>} />
       <Route path="share/backtest/:token" element={<PublicShell><SharedBacktestPage /></PublicShell>} />

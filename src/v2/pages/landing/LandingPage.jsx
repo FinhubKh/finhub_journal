@@ -105,6 +105,7 @@ export default function LandingPage() {
           <BrandLogo size="md" />
           <nav className="ld-nav" aria-label="Sections">
             {NAV_LINKS.map((l) => <a key={l.href} href={l.href}>{l.label}</a>)}
+            <Link to={to('/pricing')}>Pricing</Link>
           </nav>
           <div className="ld-ctas">
             <ThemeToggle />
@@ -123,6 +124,7 @@ export default function LandingPage() {
         </div>
         <nav id={menuId} className="v2-glass ld-menu" aria-label="Menu" hidden={!menuOpen}>
           {NAV_LINKS.map((l) => <a key={l.href} href={l.href} onClick={closeMenu}>{l.label}</a>)}
+          <Link to={to('/pricing')} onClick={closeMenu}>Pricing</Link>
           {ctas.header.filter((c) => c.secondary).map((c) => (c.href ? (
             <a key={c.label} className="ld-menu__cta" href={c.href}>{c.label}</a>
           ) : (

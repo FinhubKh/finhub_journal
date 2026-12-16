@@ -19,6 +19,7 @@ export default function PublicShell({ children }) {
   const { pathname } = useLocation();
   useDocumentScroll();
   const onLeaderboard = pathname.replace(/\/+$/, '') === `${V2_BASE}/leaderboard`;
+  const onPricing = pathname.replace(/\/+$/, '') === `${V2_BASE}/pricing`;
   const { isAuthenticated } = useAuth();
 
   return (
@@ -34,6 +35,9 @@ export default function PublicShell({ children }) {
                 <LuTrophy aria-hidden="true" />
               </Link>
             </>
+          ) : null}
+          {!onPricing ? (
+            <Link className="v2-btn v2-btn--ghost v2-public__secondary" to={`${V2_BASE}/pricing`}>Pricing</Link>
           ) : null}
           <ThemeToggle />
           {isAuthenticated ? (
