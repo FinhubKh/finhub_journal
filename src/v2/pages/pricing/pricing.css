@@ -52,6 +52,7 @@
 .prc-scroll { overflow-x: auto; }
 .prc-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: var(--fs-md); }
 .prc-table th, .prc-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: center; }
+.prc-table td svg { display: block; margin: 0 auto; }
 .prc-table thead th { color: var(--muted); font-weight: 600; }
 .prc-table tbody th { color: var(--text); font-weight: 500; text-align: left; }
 .prc-table tbody tr:last-child th, .prc-table tbody tr:last-child td { border-bottom: 0; }
