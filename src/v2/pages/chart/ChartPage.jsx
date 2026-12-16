@@ -1013,7 +1013,7 @@ export default function ChartPage() {
           ))}
           <MenuSeparator />
           <MenuCheckboxItem checked={showBidAsk} onChange={setShowBidAsk}>Bid / Ask lines</MenuCheckboxItem>
-          <MenuItem onClick={c.toggleVolume}>Toggle volume</MenuItem>
+          <MenuCheckboxItem checked={c.showVolume} onChange={c.toggleVolume}>Volume</MenuCheckboxItem>
         </Menu>
         <span className="kc__spacer" />
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}

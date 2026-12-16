@@ -88,6 +88,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [loadError, setLoadError] = useState('');
   const [status, setStatus] = useState('idle'); // idle | saving | saved | local | error
   const [indicators, setIndicators] = useState([]);
+  const [showVolume, setShowVolume] = useState(false);
   const [chartType, setChartTypeState] = useState('candle_solid');
   const [activeTool, setActiveTool] = useState(null);
   const [selected, setSelected] = useState(null); // { id, name, note, editTick }
@@ -390,7 +391,6 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
         lastBarRef.current = null;
       },
     });
-    chart.createIndicator('VOL', false);
     setReady(true);
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(el);
@@ -868,12 +868,17 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const toggleVolume = useCallback(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    if (chart.getIndicators({ name: 'VOL' }).length) chart.removeIndicator({ name: 'VOL' });
-    else chart.createIndicator('VOL', false);
+    if (chart.getIndicators({ name: 'VOL' }).length) {
+      chart.removeIndicator({ name: 'VOL' });
+      setShowVolume(false);
+    } else {
+      chart.createIndicator('VOL', false);
+      setShowVolume(true);
+    }
   }, []);
 
   return {
-    ready, loadError, status, feedStatus, relayQuote, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
+    ready, loadError, status, feedStatus, relayQuote, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
     styleSelected, setSelectedNote, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
   };
