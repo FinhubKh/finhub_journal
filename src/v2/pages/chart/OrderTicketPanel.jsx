@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { LuChevronDown, LuCrosshair, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { LuCrosshair, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
 import { findNewsGuard } from '../../../lib/terminalRisk';
 import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
@@ -14,7 +14,6 @@ const ORDER_KINDS = [
 ];
 
 const LOT_PRESETS = [0.01, 0.05, 0.1, 0.5, 1];
-const SETUP_CHIPS = ['Breakout', 'Pullback', 'Liquidity Sweep', 'Range', 'News Fade'];
 
 function fmtPrice(val, digits = 2) {
   const n = Number(val);
@@ -83,8 +82,6 @@ export default function OrderTicketPanel({
   onClosePanel,
 }) {
   const { side, orderKind, fixedLots, entryInput, slInput, tpInput } = draft;
-  const [setupTag, setSetupTag] = useState('');
-  const [preTradeNote, setPreTradeNote] = useState('');
   const [pendingSubmit, setPendingSubmit] = useState(null); // { payload, summary }
   const confirmLabelId = useId();
 
@@ -185,8 +182,6 @@ export default function OrderTicketPanel({
       ...(orderKind !== 'market' ? { price: effectiveEntry } : {}),
       ...(slNum > 0 ? { sl: slNum } : {}),
       ...(tpNum > 0 ? { tp: tpNum } : {}),
-      ...(setupTag.trim() ? { setup_tag: setupTag.trim() } : {}),
-      ...(preTradeNote.trim() ? { pre_trade_note: preTradeNote.trim() } : {}),
     };
   }
 
@@ -479,42 +474,6 @@ export default function OrderTicketPanel({
               {blockingError || sizing.warning}
             </div>
           ) : null}
-
-          {/* Progressive disclosure: Setup Tag & Pre-Trade Note */}
-          <details className="kc-ticket__details">
-            <summary className="kc-ticket__summary">
-              <span>Setup Tag &amp; Pre-Trade Note</span>
-              <LuChevronDown aria-hidden="true" />
-            </summary>
-            <div className="kc-ticket__details-body">
-              <div className="kc-presets">
-                {SETUP_CHIPS.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={`kc-chip${setupTag === tag ? ' is-active' : ''}`}
-                    onClick={() => setSetupTag((cur) => (cur === tag ? '' : tag))}
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-              <Input
-                placeholder="Custom setup tag (optional)"
-                value={setupTag}
-                onChange={(e) => setSetupTag(e.target.value)}
-                maxLength={80}
-              />
-              <textarea
-                className="v2-input kc-ticket__note"
-                rows={2}
-                placeholder="Pre-trade thesis / invalidation note (saved to audit log)…"
-                value={preTradeNote}
-                onChange={(e) => setPreTradeNote(e.target.value)}
-                maxLength={500}
-              />
-            </div>
-          </details>
         </div>
 
         {/* Pinned footer: Safety switch + Execute CTA */}
