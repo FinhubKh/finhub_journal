@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canAddDrawing, countStoredDrawings, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
-import { sampleCandles, parseBinanceKlines, binanceKlinesUrl, candleFromTick } from './candles.js';
+import { sampleCandles, parseBinanceKlines, parseBinanceWsKline, binanceKlinesUrl, candleFromTick } from './candles.js';
 import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
 import { symbolGroups, timeframe, chartSymbol, isLiveSymbol } from './markets.js';
 
@@ -60,10 +60,13 @@ describe('candles and markets', () => {
     expect(a.slice(-5)).toEqual(b);
     expect(a.every((c) => c.high >= Math.max(c.open, c.close) && c.low <= Math.min(c.open, c.close))).toBe(true);
   });
-  it('parses binance rows', () => {
+  it('parses binance rows and live websocket kline messages', () => {
     const c = parseBinanceKlines([[1, '2', '3', '1', '2.5', '10'], ['bad']]);
     expect(c).toEqual([{ timestamp: 1, open: 2, high: 3, low: 1, close: 2.5, volume: 10 }]);
     expect(binanceKlinesUrl('h', 'BTCUSDT', '1D', { limit: 5, endTime: 9 })).toContain('interval=1d');
+    expect(parseBinanceWsKline({ k: { t: 1700000000000, o: '95000', h: '95100', l: '94950', c: '95080', v: '12.5' } }))
+      .toEqual({ timestamp: 1700000000000, open: 95000, high: 95100, low: 94950, close: 95080, volume: 12.5 });
+    expect(parseBinanceWsKline({ k: null })).toBeNull();
   });
   it('groups symbols and falls back', () => {
     expect(symbolGroups().map(([g]) => g)).toContain('Forex');

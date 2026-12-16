@@ -128,6 +128,17 @@ export default function ChartPage() {
     c.syncPositionLines(positionLines);
   }, [c.ready, c.syncPositionLines, positionLines, symbolId]);
 
+  // When unlocked on MT5 Trade Terminal, feed live broker Bid into the chart as a fallback
+  // if the chart relay is offline or for symbols without a live relay stream.
+  useEffect(() => {
+    if (!c.ready || !term.connected || c.feedStatus === 'live') return;
+    const bid = Number(term.quote?.bid);
+    const qSym = term.quote?.symbol || term.quote?.broker_symbol;
+    if (bid > 0 && qSym && symbolMatchesChart(qSym, symbolId)) {
+      c.pushLiveTick(symbolId, bid, Date.now());
+    }
+  }, [c.ready, c.feedStatus, c.pushLiveTick, term.connected, term.quote, symbolId]);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set('symbol', symbolId);

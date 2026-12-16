@@ -76,6 +76,21 @@ export function parseBinanceKlines(rows) {
     .filter((c) => [c.timestamp, c.open, c.high, c.low, c.close].every(Number.isFinite));
 }
 
+/** Binance WebSocket kline message -> candle, or null if malformed. */
+export function parseBinanceWsKline(msg) {
+  const k = msg?.k;
+  if (!k) return null;
+  const bar = {
+    timestamp: Number(k.t),
+    open: Number(k.o),
+    high: Number(k.h),
+    low: Number(k.l),
+    close: Number(k.c),
+    volume: Number(k.v || 0),
+  };
+  return [bar.timestamp, bar.open, bar.high, bar.low, bar.close].every(Number.isFinite) ? bar : null;
+}
+
 const BINANCE_HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
 
 /** URL of one Binance klines request: `limit` bars ending at or before `endTime` (ms, optional). */
@@ -101,13 +116,14 @@ async function fetchBinance(symbolId, tfId, { limit, endTime }) {
 
 export const CANDLES_PER_REQUEST = 500;
 
-async function fetchRelayCandles(symbolId, tfId, { count }) {
+async function fetchRelayCandles(symbolId, tfId, { count, beforeTs = null }) {
   const base = chartRelayHttpBase();
   const q = new URLSearchParams({
     symbol: symbolId,
     tf: tfId,
     count: String(count),
   });
+  if (beforeTs != null) q.set('beforeTs', String(beforeTs));
   const res = await fetch(`${base}/v1/candles?${q.toString()}`);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -140,12 +156,10 @@ export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CA
     return rows;
   }
   if (sym.provider === 'relay') {
-    // Relay returns the latest window; scrolling older history falls back to sample join for now.
-    if (beforeTs != null) {
-      return sampleCandles(sym.id, tf.id, { endTs, count });
-    }
     try {
-      return await fetchRelayCandles(sym.id, tf.id, { count });
+      const rows = await fetchRelayCandles(sym.id, tf.id, { count, beforeTs });
+      if (rows.length || beforeTs != null) return rows;
+      return sampleCandles(sym.id, tf.id, { endTs, count });
     } catch {
       // Offline relay → still show a chart.
       return sampleCandles(sym.id, tf.id, { endTs, count });

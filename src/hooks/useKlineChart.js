@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispose, init } from 'klinecharts';
 import { registerCustomOverlays } from '../lib/chart/customOverlays';
-import { candleFromTick, fetchCandles } from '../lib/chart/candles';
+import { candleFromTick, fetchCandles, parseBinanceWsKline } from '../lib/chart/candles';
 import {
   buildLayout,
   canAddDrawing,
@@ -99,6 +99,9 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const session = useRef({ symbol: null, epoch: 0, dataReady: false, layout: null, applied: false });
   const saveTimer = useRef(null);
   const busy = useRef(false); // true while overlays are being created/removed by code, not the user
+  const liveFeedCleanupRef = useRef(null);
+  const liveBarSinkRef = useRef(null); // { symbolId, tfMs, callback } — KLineChart v10 subscribeBar sink
+  const lastBarRef = useRef(null);
 
   const writeRemote = useCallback(async (symbol, layout, savedAt, keepalive) => {
     try {
@@ -218,6 +221,9 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           const rows = await fetchCandles(symbol.ticker, tf.id, { beforeTs: type === 'forward' ? timestamp : null });
           if (symbol.ticker !== live.current.symbolId) return;
           setLoadError('');
+          if (type === 'init' && rows.length) {
+            lastBarRef.current = rows[rows.length - 1];
+          }
           // Sample data has no real history limit; cap scrolling back to keep it light.
           const provider = chartSymbol(symbol.ticker).provider;
           callback(rows, {
@@ -234,12 +240,114 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           tryApply();
         }
       },
+      subscribeBar: ({ symbol, period, callback }) => {
+        liveFeedCleanupRef.current?.();
+        liveFeedCleanupRef.current = null;
+        const sym = chartSymbol(symbol.ticker);
+        const tf = timeframeOf(period);
+        liveBarSinkRef.current = { symbolId: sym.id, tfMs: tf.ms, callback };
+
+        if (sym.provider === 'relay') {
+          const relay = getSharedChartRelay();
+          setFeedStatus(relay.getStatus() === 'live' ? 'live' : 'connecting');
+          relay.connect?.();
+          const statusTimer = window.setInterval(() => {
+            const s = relay.getStatus();
+            setFeedStatus(s === 'live' ? 'live' : s === 'connecting' ? 'connecting' : 'offline');
+          }, 1500);
+          const unsubTick = relay.subscribe(sym.id, (tick) => {
+            if (live.current.symbolId !== tick.symbol) return;
+            const list = chart.getDataList?.() || [];
+            const prev = lastBarRef.current || list[list.length - 1] || null;
+            if (prev && tick.ts < prev.timestamp) return;
+            const nextBar = candleFromTick(prev, tick.price, tick.ts, tf.ms);
+            lastBarRef.current = nextBar;
+            callback(nextBar);
+            setFeedStatus('live');
+          });
+          liveFeedCleanupRef.current = () => {
+            unsubTick();
+            window.clearInterval(statusTimer);
+          };
+          return;
+        }
+
+        if (sym.provider === 'binance') {
+          let closed = false;
+          let ws = null;
+          let retryTimer = null;
+          const streamUrl = `wss://stream.binance.com:9443/ws/${sym.id.toLowerCase()}@kline_${tf.binance}`;
+          const connectBinance = () => {
+            if (closed) return;
+            setFeedStatus('connecting');
+            try {
+              ws = new WebSocket(streamUrl);
+            } catch {
+              setFeedStatus('offline');
+              return;
+            }
+            ws.onopen = () => {
+              if (!closed) setFeedStatus('live');
+            };
+            ws.onmessage = (ev) => {
+              if (closed || live.current.symbolId !== sym.id) return;
+              let msg = null;
+              try {
+                msg = JSON.parse(String(ev.data));
+              } catch {
+                return;
+              }
+              const bar = parseBinanceWsKline(msg);
+              if (!bar) return;
+              lastBarRef.current = bar;
+              callback(bar);
+              setFeedStatus('live');
+            };
+            ws.onclose = () => {
+              ws = null;
+              if (!closed) {
+                setFeedStatus('offline');
+                retryTimer = window.setTimeout(connectBinance, 2500);
+              }
+            };
+            ws.onerror = () => {
+              try {
+                ws?.close();
+              } catch {
+                /* ignore */
+              }
+            };
+          };
+          connectBinance();
+          liveFeedCleanupRef.current = () => {
+            closed = true;
+            window.clearTimeout(retryTimer);
+            try {
+              ws?.close();
+            } catch {
+              /* ignore */
+            }
+          };
+          return;
+        }
+
+        setFeedStatus('idle');
+      },
+      unsubscribeBar: () => {
+        liveFeedCleanupRef.current?.();
+        liveFeedCleanupRef.current = null;
+        liveBarSinkRef.current = null;
+        lastBarRef.current = null;
+      },
     });
     chart.createIndicator('VOL', false);
     setReady(true);
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(el);
     return () => {
+      liveFeedCleanupRef.current?.();
+      liveFeedCleanupRef.current = null;
+      liveBarSinkRef.current = null;
       ro.disconnect();
       flush(true);
       dispose(el);
@@ -263,6 +371,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     setActiveTool(null);
     const epoch = session.current.epoch + 1;
     session.current = { symbol: symbolId, epoch, dataReady: false, layout: null, applied: false };
+    lastBarRef.current = null;
     setStatus('idle');
     const sym = chartSymbol(symbolId);
     chart.setPeriod(timeframe(tfId).period);
@@ -293,43 +402,26 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     if (!ready || !chart) return;
     const p = timeframe(tfId).period;
     const cur = chart.getPeriod();
-    if (!cur || cur.type !== p.type || cur.span !== p.span) chart.setPeriod(p);
+    if (!cur || cur.type !== p.type || cur.span !== p.span) {
+      lastBarRef.current = null;
+      chart.setPeriod(p);
+    }
   }, [ready, tfId]);
 
-  // Live ticks from chart relay (AllTick fan-out).
-  useEffect(() => {
-    if (!ready) return undefined;
-    const sym = chartSymbol(symbolId);
-    if (sym.provider !== 'relay') {
-      setFeedStatus('idle');
-      return undefined;
-    }
-    const relay = getSharedChartRelay();
-    setFeedStatus(relay.getStatus() === 'live' ? 'live' : 'connecting');
-    relay.connect?.();
-    const unsubStatus = (() => {
-      // Poll status lightly — shared client may reconnect in the background.
-      const id = setInterval(() => {
-        const s = relay.getStatus();
-        setFeedStatus(s === 'live' ? 'live' : s === 'connecting' ? 'connecting' : 'offline');
-      }, 1500);
-      return () => clearInterval(id);
-    })();
-    const unsubTick = relay.subscribe(symbolId, (tick) => {
-      const chart = chartRef.current;
-      if (!chart || live.current.symbolId !== tick.symbol) return;
-      const tf = timeframe(live.current.tfId);
-      const list = chart.getDataList?.() || [];
-      const prev = list[list.length - 1] || null;
-      if (prev && tick.ts < prev.timestamp) return;
-      chart.updateData(candleFromTick(prev, tick.price, tick.ts, tf.ms));
-      setFeedStatus('live');
-    });
-    return () => {
-      unsubTick();
-      unsubStatus();
-    };
-  }, [ready, symbolId]);
+  /** Optional live broker tick push (e.g. from unlocked MT5 Trade Terminal when relay is offline). */
+  const pushLiveTick = useCallback((tickSymbol, price, ts = Date.now()) => {
+    const sink = liveBarSinkRef.current;
+    const chart = chartRef.current;
+    const numPrice = Number(price);
+    if (!sink || !chart || !Number.isFinite(numPrice) || numPrice <= 0) return;
+    if (sink.symbolId !== tickSymbol) return;
+    const list = chart.getDataList?.() || [];
+    const prev = lastBarRef.current || list[list.length - 1] || null;
+    if (prev && ts < prev.timestamp) return;
+    const nextBar = candleFromTick(prev, numPrice, ts, sink.tfMs);
+    lastBarRef.current = nextBar;
+    sink.callback(nextBar);
+  }, []);
 
   // Theme.
   useEffect(() => {
@@ -523,6 +615,6 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   return {
     ready, loadError, status, feedStatus, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines,
+    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, pushLiveTick,
   };
 }
