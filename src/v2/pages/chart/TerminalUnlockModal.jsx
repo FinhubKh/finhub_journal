@@ -361,7 +361,7 @@ export default function TerminalUnlockModal({
             <div>
               <strong>Separate from Journal Accounts</strong>
               <p>
-                Trade Accounts are saved exclusively for live execution on the Chart Terminal. Only Login &amp; Server are saved — Master Passwords are never stored.
+                Trade Accounts are saved exclusively for live execution on the Trade Terminal. Only Login &amp; Server are saved — Master Passwords are never stored.
               </p>
             </div>
           </div>
@@ -463,7 +463,7 @@ export default function TerminalUnlockModal({
             <div>
               <strong>Session-only Master Password (RAM only)</strong>
               <p>
-                Verified once in an isolated MT5 worker and scrubbed from memory immediately. Auto-locks when leaving Chart or after 30 min idle.
+                Verified once in an isolated MT5 worker and scrubbed from memory immediately. Auto-locks when leaving Trade Terminal or after 30 min idle.
               </p>
             </div>
             {slotsFree != null ? (

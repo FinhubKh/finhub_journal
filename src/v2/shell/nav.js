@@ -17,7 +17,7 @@ export const PRIMARY_NAV = [
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
-  { id: 'chart', label: 'Chart', path: `${V2_DASHBOARD}/chart` },
+  { id: 'chart', label: 'Trade Terminal', path: `${V2_DASHBOARD}/chart` },
   { id: 'compound', label: 'Compound', path: `${V2_DASHBOARD}/compound` },
   { id: 'leaderboard', label: 'Leaderboard', path: `${V2_DASHBOARD}/leaderboard` },
 ];
@@ -76,6 +76,7 @@ const SHORT_TOPBAR_TITLES = {
   'Trade history': 'Log',
   'Journal Book': 'Journal',
   'Strategy Lab': 'Lab',
+  'Trade Terminal': 'Terminal',
   'Equity comparison': 'Compare',
   'Auto backtest': 'Auto',
   Leaderboard: 'Board',
