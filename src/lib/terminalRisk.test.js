@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { calcRiskPosition, findNewsGuard, normalizeSymbolCore, snapVolumeDown, symbolMatchesChart } from './terminalRisk';
+import {
+  calcRiskPosition,
+  defaultBracketPrices,
+  estimateLevelPnl,
+  findNewsGuard,
+  inferPositionValuePerUnit,
+  normalizeSymbolCore,
+  snapPriceToSpec,
+  snapVolumeDown,
+  symbolMatchesChart,
+  validateLiveStopLevel,
+} from './terminalRisk';
 
 describe('symbolMatchesChart', () => {
   it('matches broker suffixes and metal/index aliases cleanly', () => {
@@ -86,5 +97,45 @@ describe('findNewsGuard', () => {
     };
     expect(findNewsGuard(brief, 'XAUUSD', now)).toMatchObject({ level: 'active', currency: 'USD', title: 'CPI m/m' });
     expect(findNewsGuard(brief, 'EURGBP', now)).toBeNull();
+  });
+});
+
+describe('on-chart SL/TP helpers', () => {
+  const goldSpec = { digits: 2, point: 0.01, tick_size: 0.01, tick_value: 1.0 };
+
+  it('snaps raw chart prices to broker tick precision', () => {
+    expect(snapPriceToSpec(2645.127, goldSpec)).toMatchObject({ value: 2645.13, text: '2645.13', digits: 2 });
+    expect(snapPriceToSpec(1.084264, { digits: 5, point: 0.00001 })).toMatchObject({ value: 1.08426, text: '1.08426', digits: 5 });
+  });
+
+  it('estimates signed P&L at a price level and infers value per unit from live position', () => {
+    expect(estimateLevelPnl({ side: 'buy', entryPrice: 2650, targetPrice: 2645, lots: 0.1, spec: goldSpec })).toBe(-50);
+    expect(estimateLevelPnl({ side: 'buy', entryPrice: 2650, targetPrice: 2662, lots: 0.1, spec: goldSpec })).toBe(120);
+    expect(estimateLevelPnl({ side: 'sell', entryPrice: 2650, targetPrice: 2640, lots: 0.1, spec: goldSpec })).toBe(100);
+
+    const vpu = inferPositionValuePerUnit({ side: 'buy', volume: 0.05, price_open: 2650, price_current: 2652, profit: 10 }, null);
+    expect(vpu).toBeCloseTo(5, 4);
+    expect(estimateLevelPnl({ side: 'buy', entryPrice: 2650, targetPrice: 2660, valuePerUnit: vpu })).toBe(50);
+  });
+
+  it('builds visible 1:2 R:R default brackets for buy and sell', () => {
+    const buy = defaultBracketPrices({ side: 'buy', entryPrice: 2650, spec: goldSpec, visibleSpan: 100 });
+    expect(buy.sl).toBeLessThan(2650);
+    expect(buy.tp).toBeGreaterThan(2650);
+    expect(Math.round((buy.tp - 2650) / (2650 - buy.sl))).toBe(2);
+
+    const sell = defaultBracketPrices({ side: 'sell', entryPrice: 2650, spec: goldSpec, visibleSpan: 100 });
+    expect(sell.sl).toBeGreaterThan(2650);
+    expect(sell.tp).toBeLessThan(2650);
+  });
+
+  it('validates live MT5 SL/TP against current price while permitting trailing stops in profit', () => {
+    // Buy entered at 2640, now at 2660: dragging SL to 2650 (in profit!) must be allowed
+    expect(validateLiveStopLevel({ side: 'buy', kind: 'sl', targetPrice: 2650, currentPrice: 2660, digits: 2 }).ok).toBe(true);
+    expect(validateLiveStopLevel({ side: 'buy', kind: 'sl', targetPrice: 2665, currentPrice: 2660, digits: 2 }).ok).toBe(false);
+    expect(validateLiveStopLevel({ side: 'buy', kind: 'tp', targetPrice: 2670, currentPrice: 2660, digits: 2 }).ok).toBe(true);
+    expect(validateLiveStopLevel({ side: 'sell', kind: 'sl', targetPrice: 2655, currentPrice: 2640, digits: 2 }).ok).toBe(true);
+    expect(validateLiveStopLevel({ side: 'sell', kind: 'tp', targetPrice: 2620, currentPrice: 2640, digits: 2 }).ok).toBe(true);
+    expect(validateLiveStopLevel({ side: 'sell', kind: 'tp', targetPrice: 2645, currentPrice: 2640, digits: 2 }).ok).toBe(false);
   });
 });

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'react-toastify';
 import {
-  LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
+  LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
   LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuTrash2, LuTriangle, LuType, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
@@ -10,8 +11,17 @@ import { useTheme } from '../../../context/ThemeContext';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import useKlineChart from '../../../hooks/useKlineChart';
 import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isLiveSymbol, isTimeframe } from '../../../lib/chart/markets';
-import { symbolMatchesChart } from '../../../lib/terminalRisk';
+import {
+  calcRiskPosition,
+  defaultBracketPrices,
+  estimateLevelPnl,
+  inferPositionValuePerUnit,
+  snapPriceToSpec,
+  symbolMatchesChart,
+  validateLiveStopLevel,
+} from '../../../lib/terminalRisk';
 import useChartTokens from '../../lib/useChartTokens';
+import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
 import Seg from '../../ui/Seg';
@@ -64,6 +74,20 @@ export default function ChartPage() {
   const [ticketOpen, setTicketOpen] = useState(true);
   const [confirmEnabled, setConfirmEnabled] = useState(true);
   const [topSlot, setTopSlot] = useState(null);
+  const [ticketDraft, setTicketDraft] = useState({
+    side: 'buy',
+    orderKind: 'market',
+    riskMode: 'pct',
+    riskPct: '1',
+    riskUsd: '50',
+    fixedLots: '0.01',
+    entryInput: '',
+    slInput: '',
+    tpInput: '',
+  });
+  const [pickTarget, setPickTarget] = useState(null); // { kind, label, color, ticket?, ... }
+  const [pickHover, setPickHover] = useState(null); // { y, price, text, estPnl, invalidMsg }
+  const [pendingModify, setPendingModify] = useState(null); // { pos, field, nextPrice, prevPrice, lineId, estPnl, nextSl, nextTp }
   const bodyRef = useRef(null);
   const containerRef = useRef(null);
 
@@ -78,45 +102,226 @@ export default function ChartPage() {
   const term = useTradingTerminal({ symbolId, newsBriefAccountId });
   const sym = chartSymbol(symbolId);
 
+  const patchDraft = useCallback((patch) => {
+    setTicketDraft((cur) => ({ ...cur, ...patch }));
+  }, []);
+
+  // Reset price inputs & active chart picker when switching chart symbol or disconnecting
+  useEffect(() => {
+    setTicketDraft((cur) => ({ ...cur, entryInput: '', slInput: '', tpInput: '' }));
+    setPickTarget(null);
+    setPickHover(null);
+    setPendingModify(null);
+  }, [symbolId]);
+
+  useEffect(() => {
+    if (!term.connected) {
+      setPickTarget(null);
+      setPickHover(null);
+      setPendingModify(null);
+    }
+  }, [term.connected]);
+
+  // Keep drawing tools and SL/TP chart pick mode mutually exclusive
+  useEffect(() => {
+    if (c.activeTool) {
+      setPickTarget(null);
+      setPickHover(null);
+    }
+  }, [c.activeTool]);
+
+  useEffect(() => {
+    if (!pickTarget) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setPickTarget(null);
+        setPickHover(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pickTarget]);
+
   function openAccountModal(mode = 'unlock', accountId = '') {
     void term.refreshHealth();
     setUnlockModal({ open: true, mode, accountId });
   }
 
-  // Sync live MT5 open positions & pending orders onto KLineChart as non-persistent lines
+  const digits = Number(term.spec?.digits ?? term.quote?.digits ?? sym.decimals ?? 2);
+  const liveBid = Number(term.quote?.bid) || 0;
+  const liveAsk = Number(term.quote?.ask) || 0;
+  const liveEntry = ticketDraft.side === 'buy' ? liveAsk : liveBid;
+  const effectiveDraftEntry = ticketDraft.orderKind === 'market' ? liveEntry : (Number(ticketDraft.entryInput) || 0);
+  const draftSlNum = Number(ticketDraft.slInput) || 0;
+  const draftTpNum = Number(ticketDraft.tpInput) || 0;
+
+  const draftSizing = useMemo(() => calcRiskPosition({
+    equity: term.account?.equity ?? 0,
+    riskMode: ticketDraft.riskMode,
+    riskValue: ticketDraft.riskMode === 'pct' ? Number(ticketDraft.riskPct) : Number(ticketDraft.riskUsd),
+    fixedLots: Number(ticketDraft.fixedLots),
+    side: ticketDraft.side,
+    entryPrice: effectiveDraftEntry,
+    slPrice: draftSlNum,
+    tpPrice: draftTpNum,
+    spec: term.spec,
+  }), [
+    term.account?.equity,
+    ticketDraft.riskMode,
+    ticketDraft.riskPct,
+    ticketDraft.riskUsd,
+    ticketDraft.fixedLots,
+    ticketDraft.side,
+    effectiveDraftEntry,
+    draftSlNum,
+    draftTpNum,
+    term.spec,
+  ]);
+
+  const draftValuePerUnit = useMemo(() => {
+    const lots = Number(draftSizing.lots);
+    const point = Number(term.spec?.point) > 0 ? Number(term.spec.point) : 0;
+    const tickSize = Number(term.spec?.tick_size) > 0 ? Number(term.spec.tick_size) : point;
+    const tickValue = Number(term.spec?.tick_value) > 0 ? Number(term.spec.tick_value) : 0;
+    if (lots > 0 && tickSize > 0 && tickValue > 0) return (tickValue / tickSize) * lots;
+    return 0;
+  }, [draftSizing.lots, term.spec]);
+
+  const acctCurrency = term.account?.currency || 'USD';
+  const currencyPrefix = acctCurrency === 'USD' ? '$' : `${acctCurrency} `;
+
+  const handleTogglePick = useCallback((kind) => {
+    setPickHover(null);
+    setPickTarget((cur) => {
+      if (cur?.kind === kind) return null;
+      c.cancelDrawing();
+      if (kind === 'draft_sl') return { kind, label: 'Stop Loss', color: '#e5484d' };
+      if (kind === 'draft_tp') return { kind, label: 'Take Profit', color: '#22a06b' };
+      if (kind === 'draft_entry') return { kind, label: 'Trigger Price', color: '#d97706' };
+      return null;
+    });
+  }, [c]);
+
+  const handleDropChartBracket = useCallback(() => {
+    if (effectiveDraftEntry <= 0) return;
+    const span = c.getVisiblePriceSpan();
+    const res = defaultBracketPrices({
+      side: ticketDraft.side,
+      entryPrice: effectiveDraftEntry,
+      spec: term.spec,
+      fallbackDigits: digits,
+      visibleSpan: span,
+    });
+    if (!res) return;
+    setPickTarget(null);
+    setPickHover(null);
+    patchDraft({ slInput: res.slText, tpInput: res.tpText });
+  }, [c, effectiveDraftEntry, ticketDraft.side, term.spec, digits, patchDraft]);
+
+  const handleClearBracket = useCallback(() => {
+    setPickTarget((cur) => (cur?.kind === 'draft_sl' || cur?.kind === 'draft_tp' ? null : cur));
+    patchDraft({ slInput: '', tpInput: '' });
+  }, [patchDraft]);
+
+  const requestPositionStopUpdate = useCallback(({ pos, field, nextPrice, lineId }) => {
+    if (!pos) return;
+    const isSl = field === 'sl';
+    const prevPrice = isSl ? Number(pos.sl || 0) : Number(pos.tp || 0);
+    const nextSl = isSl ? nextPrice : (Number(pos.sl || 0) > 0 ? Number(pos.sl) : 0);
+    const nextTp = !isSl ? nextPrice : (Number(pos.tp || 0) > 0 ? Number(pos.tp) : 0);
+    const valuePerUnit = inferPositionValuePerUnit(pos, term.spec);
+    const estPnl = nextPrice > 0
+      ? estimateLevelPnl({ side: pos.side, entryPrice: pos.price_open, targetPrice: nextPrice, lots: pos.volume, spec: term.spec, valuePerUnit })
+      : null;
+
+    if (confirmEnabled) {
+      setPendingModify({ pos, field, nextPrice, prevPrice, lineId, estPnl, nextSl, nextTp });
+      return;
+    }
+
+    void term.modifyPosition(pos.ticket, { sl: nextSl, tp: nextTp }).catch(() => {
+      if (lineId && prevPrice > 0) c.resetTerminalLinePrice(lineId, prevPrice);
+    });
+  }, [confirmEnabled, term, c]);
+
+  // Sync live MT5 open positions, pending orders, and pre-trade draft lines onto KLineChart
   const positionLines = useMemo(() => {
     if (!term.connected) return [];
     const lines = [];
+
     for (const pos of term.positions) {
       if (!symbolMatchesChart(pos.symbol, symbolId)) continue;
+      const pendingForPos = pendingModify?.pos?.ticket === pos.ticket ? pendingModify : null;
+      const effectiveSl = pendingForPos ? pendingForPos.nextSl : Number(pos.sl || 0);
+      const effectiveTp = pendingForPos ? pendingForPos.nextTp : Number(pos.tp || 0);
+      const valuePerUnit = inferPositionValuePerUnit(pos, term.spec);
       const pnl = Number(pos.profit || 0);
-      const pnlStr = `${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`;
+      const pnlStr = `${pnl >= 0 ? '+' : '-'}${currencyPrefix}${Math.abs(pnl).toFixed(2)}`;
+
       lines.push({
         id: `pos_${pos.ticket}_entry`,
         price: pos.price_open,
         color: pos.side === 'buy' ? '#1f8a4c' : '#c2412d',
         dashed: false,
+        draggable: false,
+        zLevel: 8,
         label: `${pos.side.toUpperCase()} ${Number(pos.volume).toFixed(2)} · ${pnlStr}`,
+        meta: {
+          kind: 'pos_entry',
+          ticket: pos.ticket,
+          side: pos.side,
+          hasSl: effectiveSl > 0,
+          hasTp: effectiveTp > 0,
+          digits,
+          currencyPrefix,
+        },
       });
-      if (pos.sl > 0) {
+      if (effectiveSl > 0) {
         lines.push({
           id: `pos_${pos.ticket}_sl`,
-          price: pos.sl,
+          price: effectiveSl,
           color: '#e5484d',
           dashed: true,
-          label: `SL ${pos.sl}`,
+          draggable: true,
+          clearable: true,
+          zLevel: 12,
+          meta: {
+            kind: 'pos_sl',
+            ticket: pos.ticket,
+            side: pos.side,
+            entryPrice: pos.price_open,
+            currentPrice: pos.price_current,
+            lots: pos.volume,
+            valuePerUnit,
+            digits,
+            currencyPrefix,
+          },
         });
       }
-      if (pos.tp > 0) {
+      if (effectiveTp > 0) {
         lines.push({
           id: `pos_${pos.ticket}_tp`,
-          price: pos.tp,
+          price: effectiveTp,
           color: '#22a06b',
           dashed: true,
-          label: `TP ${pos.tp}`,
+          draggable: true,
+          clearable: true,
+          zLevel: 12,
+          meta: {
+            kind: 'pos_tp',
+            ticket: pos.ticket,
+            side: pos.side,
+            entryPrice: pos.price_open,
+            currentPrice: pos.price_current,
+            lots: pos.volume,
+            valuePerUnit,
+            digits,
+            currencyPrefix,
+          },
         });
       }
     }
+
     for (const ord of term.orders) {
       if (!symbolMatchesChart(ord.symbol, symbolId)) continue;
       lines.push({
@@ -124,16 +329,311 @@ export default function ChartPage() {
         price: ord.price_open,
         color: '#d97706',
         dashed: true,
+        draggable: false,
+        zLevel: 7,
         label: `${String(ord.order_type || '').replace('_', ' ').toUpperCase()} ${Number(ord.volume).toFixed(2)}`,
+        meta: { kind: 'ord_entry', digits, currencyPrefix },
       });
     }
+
+    // Pre-trade Order Ticket draft lines (draggable & 2-way synced with ticket inputs)
+    if (ticketOpen || pickTarget?.kind?.startsWith('draft_')) {
+      const draftEntryNum = Number(ticketDraft.entryInput) || 0;
+      if (ticketDraft.orderKind !== 'market' && draftEntryNum > 0) {
+        lines.push({
+          id: 'draft_entry',
+          price: draftEntryNum,
+          color: '#d97706',
+          dashed: true,
+          draggable: true,
+          clearable: false,
+          zLevel: 11,
+          meta: {
+            kind: 'draft_entry',
+            prefix: `${ticketDraft.side.toUpperCase()} ${ticketDraft.orderKind.toUpperCase()}`,
+            side: ticketDraft.side,
+            digits,
+            currencyPrefix,
+          },
+        });
+      }
+      if (draftSlNum > 0) {
+        lines.push({
+          id: 'draft_sl',
+          price: draftSlNum,
+          color: '#e5484d',
+          dashed: true,
+          draggable: true,
+          clearable: true,
+          zLevel: 13,
+          meta: {
+            kind: 'draft_sl',
+            side: ticketDraft.side,
+            entryPrice: effectiveDraftEntry,
+            lots: draftSizing.lots,
+            valuePerUnit: draftValuePerUnit,
+            digits,
+            currencyPrefix,
+          },
+        });
+      }
+      if (draftTpNum > 0) {
+        lines.push({
+          id: 'draft_tp',
+          price: draftTpNum,
+          color: '#22a06b',
+          dashed: true,
+          draggable: true,
+          clearable: true,
+          zLevel: 13,
+          meta: {
+            kind: 'draft_tp',
+            side: ticketDraft.side,
+            entryPrice: effectiveDraftEntry,
+            lots: draftSizing.lots,
+            valuePerUnit: draftValuePerUnit,
+            slPrice: draftSlNum,
+            digits,
+            currencyPrefix,
+          },
+        });
+      }
+    }
+
     return lines;
-  }, [term.connected, term.positions, term.orders, symbolId]);
+  }, [
+    term.connected,
+    term.positions,
+    term.orders,
+    term.spec,
+    symbolId,
+    pendingModify,
+    currencyPrefix,
+    digits,
+    ticketOpen,
+    pickTarget,
+    ticketDraft.orderKind,
+    ticketDraft.entryInput,
+    ticketDraft.side,
+    draftSlNum,
+    draftTpNum,
+    effectiveDraftEntry,
+    draftSizing.lots,
+    draftValuePerUnit,
+  ]);
+
+  const terminalLineCallbacks = useMemo(() => ({
+    onDragMove: (meta, rawPrice) => {
+      if (!meta || !Number.isFinite(Number(rawPrice)) || Number(rawPrice) <= 0) return;
+      if (meta.kind === 'draft_sl' || meta.kind === 'draft_tp' || meta.kind === 'draft_entry') {
+        const snapped = snapPriceToSpec(rawPrice, term.spec, digits);
+        if (!snapped.text) return;
+        if (meta.kind === 'draft_sl') patchDraft({ slInput: snapped.text });
+        else if (meta.kind === 'draft_tp') patchDraft({ tpInput: snapped.text });
+        else patchDraft({ entryInput: snapped.text });
+      }
+    },
+    onDragEnd: (meta, rawPrice) => {
+      if (!meta) return;
+      const snapped = snapPriceToSpec(rawPrice, term.spec, digits);
+      if (meta.kind === 'draft_sl' || meta.kind === 'draft_tp' || meta.kind === 'draft_entry') {
+        if (snapped.value > 0) {
+          if (meta.kind === 'draft_sl') patchDraft({ slInput: snapped.text });
+          else if (meta.kind === 'draft_tp') patchDraft({ tpInput: snapped.text });
+          else patchDraft({ entryInput: snapped.text });
+          c.resetTerminalLinePrice(meta.lineId, snapped.value);
+        }
+        return;
+      }
+      if (meta.kind === 'pos_sl' || meta.kind === 'pos_tp') {
+        const isSl = meta.kind === 'pos_sl';
+        const pos = term.positions.find((p) => p.ticket === meta.ticket);
+        if (!pos) return;
+        const prevVal = isSl ? Number(pos.sl || 0) : Number(pos.tp || 0);
+        if (!snapped.value || Math.abs(snapped.value - prevVal) < snapped.step * 0.5) {
+          if (prevVal > 0) c.resetTerminalLinePrice(meta.lineId, prevVal);
+          return;
+        }
+        const check = validateLiveStopLevel({
+          side: pos.side,
+          kind: isSl ? 'sl' : 'tp',
+          targetPrice: snapped.value,
+          currentPrice: pos.price_current,
+          digits,
+        });
+        if (!check.ok) {
+          toast.warning(check.error);
+          if (prevVal > 0) c.resetTerminalLinePrice(meta.lineId, prevVal);
+          return;
+        }
+        c.resetTerminalLinePrice(meta.lineId, snapped.value);
+        requestPositionStopUpdate({ pos, field: isSl ? 'sl' : 'tp', nextPrice: snapped.value, lineId: meta.lineId });
+      }
+    },
+    onAction: (actionKey, meta) => {
+      if (!meta) return;
+      if (actionKey === 'clear') {
+        if (meta.kind === 'draft_sl') {
+          patchDraft({ slInput: '' });
+          return;
+        }
+        if (meta.kind === 'draft_tp') {
+          patchDraft({ tpInput: '' });
+          return;
+        }
+        if (meta.kind === 'pos_sl' || meta.kind === 'pos_tp') {
+          const pos = term.positions.find((p) => p.ticket === meta.ticket);
+          if (!pos) return;
+          requestPositionStopUpdate({
+            pos,
+            field: meta.kind === 'pos_sl' ? 'sl' : 'tp',
+            nextPrice: 0,
+            lineId: meta.lineId,
+          });
+        }
+        return;
+      }
+      if ((actionKey === 'add_sl' || actionKey === 'add_tp') && meta.kind === 'pos_entry') {
+        const pos = term.positions.find((p) => p.ticket === meta.ticket);
+        if (!pos) return;
+        const isSl = actionKey === 'add_sl';
+        c.cancelDrawing();
+        setPickHover(null);
+        setPickTarget({
+          kind: isSl ? 'pos_add_sl' : 'pos_add_tp',
+          ticket: pos.ticket,
+          symbol: pos.symbol,
+          side: pos.side,
+          volume: pos.volume,
+          price_open: pos.price_open,
+          price_current: pos.price_current,
+          sl: pos.sl,
+          tp: pos.tp,
+          valuePerUnit: inferPositionValuePerUnit(pos, term.spec),
+          label: isSl ? 'Stop Loss' : 'Take Profit',
+          color: isSl ? '#e5484d' : '#22a06b',
+        });
+      }
+    },
+  }), [term.spec, term.positions, digits, patchDraft, c, requestPositionStopUpdate]);
 
   useEffect(() => {
     if (!c.ready) return;
-    c.syncPositionLines(positionLines);
-  }, [c.ready, c.syncPositionLines, positionLines, symbolId]);
+    c.syncPositionLines(positionLines, terminalLineCallbacks);
+  }, [c.ready, c.syncPositionLines, positionLines, terminalLineCallbacks, symbolId]);
+
+  function evaluatePickPoint(clientX, clientY) {
+    if (!pickTarget) return null;
+    const hit = c.pixelToCandlePrice(clientX, clientY);
+    if (!hit) return null;
+    const snapped = snapPriceToSpec(hit.price, term.spec, digits);
+    if (!snapped.value) return null;
+
+    let estPnl = null;
+    let invalidMsg = '';
+
+    if (pickTarget.kind === 'draft_sl' || pickTarget.kind === 'draft_tp') {
+      const isSl = pickTarget.kind === 'draft_sl';
+      if (effectiveDraftEntry > 0) {
+        const badSide = isSl
+          ? (ticketDraft.side === 'buy' ? snapped.value >= effectiveDraftEntry : snapped.value <= effectiveDraftEntry)
+          : (ticketDraft.side === 'buy' ? snapped.value <= effectiveDraftEntry : snapped.value >= effectiveDraftEntry);
+        if (badSide) {
+          invalidMsg = isSl
+            ? (ticketDraft.side === 'buy' ? 'SL must be below entry' : 'SL must be above entry')
+            : (ticketDraft.side === 'buy' ? 'TP must be above entry' : 'TP must be below entry');
+        }
+        const previewSizing = calcRiskPosition({
+          equity: term.account?.equity ?? 0,
+          riskMode: ticketDraft.riskMode,
+          riskValue: ticketDraft.riskMode === 'pct' ? Number(ticketDraft.riskPct) : Number(ticketDraft.riskUsd),
+          fixedLots: Number(ticketDraft.fixedLots),
+          side: ticketDraft.side,
+          entryPrice: effectiveDraftEntry,
+          slPrice: isSl ? snapped.value : draftSlNum,
+          tpPrice: !isSl ? snapped.value : draftTpNum,
+          spec: term.spec,
+        });
+        estPnl = isSl
+          ? (previewSizing.riskUsd != null ? -previewSizing.riskUsd : null)
+          : (previewSizing.rewardUsd != null ? previewSizing.rewardUsd : null);
+      }
+    } else if (pickTarget.kind === 'pos_add_sl' || pickTarget.kind === 'pos_add_tp') {
+      const isSl = pickTarget.kind === 'pos_add_sl';
+      const check = validateLiveStopLevel({
+        side: pickTarget.side,
+        kind: isSl ? 'sl' : 'tp',
+        targetPrice: snapped.value,
+        currentPrice: pickTarget.price_current,
+        digits,
+      });
+      if (!check.ok) invalidMsg = check.error;
+      estPnl = estimateLevelPnl({
+        side: pickTarget.side,
+        entryPrice: pickTarget.price_open,
+        targetPrice: snapped.value,
+        lots: pickTarget.volume,
+        spec: term.spec,
+        valuePerUnit: pickTarget.valuePerUnit,
+      });
+    }
+
+    return {
+      y: hit.y,
+      paneWidth: hit.paneMain?.width || 0,
+      price: snapped.value,
+      text: snapped.text,
+      estPnl,
+      invalidMsg,
+    };
+  }
+
+  function handlePickPointerMove(e) {
+    const info = evaluatePickPoint(e.clientX, e.clientY);
+    setPickHover(info);
+  }
+
+  function handlePickClick(e) {
+    if (!pickTarget) return;
+    const info = evaluatePickPoint(e.clientX, e.clientY);
+    if (!info) return;
+
+    if (pickTarget.kind === 'draft_sl') {
+      patchDraft({ slInput: info.text });
+      setPickTarget(null);
+      setPickHover(null);
+      return;
+    }
+    if (pickTarget.kind === 'draft_tp') {
+      patchDraft({ tpInput: info.text });
+      setPickTarget(null);
+      setPickHover(null);
+      return;
+    }
+    if (pickTarget.kind === 'draft_entry') {
+      patchDraft({ entryInput: info.text });
+      setPickTarget(null);
+      setPickHover(null);
+      return;
+    }
+    if (pickTarget.kind === 'pos_add_sl' || pickTarget.kind === 'pos_add_tp') {
+      if (info.invalidMsg) {
+        toast.warning(info.invalidMsg);
+        return;
+      }
+      const pos = term.positions.find((p) => p.ticket === pickTarget.ticket);
+      const isSl = pickTarget.kind === 'pos_add_sl';
+      setPickTarget(null);
+      setPickHover(null);
+      if (!pos) return;
+      requestPositionStopUpdate({
+        pos,
+        field: isSl ? 'sl' : 'tp',
+        nextPrice: info.price,
+        lineId: `pos_${pos.ticket}_${isSl ? 'sl' : 'tp'}`,
+      });
+    }
+  }
 
   // When unlocked on MT5 Trade Terminal, feed live broker Bid into the chart as a fallback
   // if the chart relay is offline or for symbols without a live relay stream.
@@ -199,8 +699,6 @@ export default function ChartPage() {
 
   const floatingProfit = Number(term.account?.profit || 0);
   const liveEquity = Number(term.account?.equity);
-  const acctCurrency = term.account?.currency || 'USD';
-  const currencyPrefix = acctCurrency === 'USD' ? '$' : `${acctCurrency} `;
 
   const accountDropdown = (
     <Menu
@@ -443,8 +941,61 @@ export default function ChartPage() {
             ))}
           </div>
         ) : null}
-        <div className="kc__chartwrap">
+        <div className={`kc__chartwrap${pickTarget ? ' is-picking' : ''}`}>
           <div ref={containerRef} className="kc__chart" data-testid="kline-chart" />
+          {pickTarget ? (
+            <>
+              <div
+                className="kc-pick-layer"
+                onPointerMove={handlePickPointerMove}
+                onPointerLeave={() => setPickHover(null)}
+                onClick={handlePickClick}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setPickTarget(null);
+                  setPickHover(null);
+                }}
+              >
+                {pickHover ? (
+                  <div
+                    className="kc-pick-guide"
+                    style={{
+                      top: `${pickHover.y}px`,
+                      width: pickHover.paneWidth ? `${pickHover.paneWidth}px` : '100%',
+                      '--pick-color': pickHover.invalidMsg ? '#d97706' : pickTarget.color,
+                    }}
+                  >
+                    <span className="kc-pick-guide__pill">
+                      {pickTarget.label} · {pickHover.text}
+                      {pickHover.invalidMsg
+                        ? ` · ${pickHover.invalidMsg}`
+                        : pickHover.estPnl != null
+                          ? ` (${pickHover.estPnl >= 0 ? '+' : '-'}${currencyPrefix}${Math.abs(pickHover.estPnl).toFixed(2)})`
+                          : ''}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+              <div className="kc-pick-hud" role="status" aria-live="polite">
+                <LuCrosshair className="kc-pick-hud__icon" style={{ color: pickTarget.color }} aria-hidden="true" />
+                <span className="kc-pick-hud__text">
+                  Click chart to set <strong>{pickTarget.label}</strong>
+                  {pickTarget.ticket ? ` on ${String(pickTarget.side || '').toUpperCase()} ${Number(pickTarget.volume).toFixed(2)} ${pickTarget.symbol}` : ''}
+                  {pickHover ? ` · ${pickHover.text}` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="kc-pick-hud__cancel"
+                  onClick={() => {
+                    setPickTarget(null);
+                    setPickHover(null);
+                  }}
+                >
+                  Cancel (Esc)
+                </button>
+              </div>
+            </>
+          ) : null}
           {c.selected ? (
             <div className="kc__style" role="group" aria-label="Selected drawing">
               {COLORS.map((col) => (
@@ -467,6 +1018,13 @@ export default function ChartPage() {
             busy={term.busyAction === 'order'}
             confirmEnabled={confirmEnabled}
             onConfirmEnabledChange={setConfirmEnabled}
+            draft={ticketDraft}
+            onDraftChange={patchDraft}
+            sizing={draftSizing}
+            pickTarget={pickTarget}
+            onTogglePick={handleTogglePick}
+            onDropBracket={handleDropChartBracket}
+            onClearBracket={handleClearBracket}
             onPlaceOrder={term.placeOrder}
             onClosePanel={() => setTicketOpen(false)}
           />
@@ -505,6 +1063,58 @@ export default function ChartPage() {
           await term.unlock(args);
           setTicketOpen(true);
         }}
+      />
+      <ConfirmModal
+        open={Boolean(pendingModify)}
+        title={pendingModify
+          ? `${pendingModify.nextPrice === 0 ? 'Remove' : 'Update'} ${pendingModify.field === 'sl' ? 'Stop Loss' : 'Take Profit'} (#${pendingModify.pos.ticket})`
+          : ''}
+        tone={pendingModify?.nextPrice === 0 ? 'danger' : 'primary'}
+        confirmLabel={pendingModify?.nextPrice === 0
+          ? `Remove ${pendingModify?.field === 'sl' ? 'SL' : 'TP'}`
+          : `Set ${pendingModify?.field === 'sl' ? 'SL' : 'TP'} @ ${pendingModify?.nextPrice?.toFixed(digits)}`}
+        busyLabel="Updating MT5…"
+        onClose={() => {
+          if (pendingModify?.lineId && pendingModify.prevPrice > 0) {
+            c.resetTerminalLinePrice(pendingModify.lineId, pendingModify.prevPrice);
+          }
+          setPendingModify(null);
+        }}
+        onConfirm={async () => {
+          const target = pendingModify;
+          if (!target) return;
+          try {
+            await term.modifyPosition(target.pos.ticket, { sl: target.nextSl, tp: target.nextTp });
+          } catch {
+            if (target.lineId && target.prevPrice > 0) {
+              c.resetTerminalLinePrice(target.lineId, target.prevPrice);
+            }
+          } finally {
+            setPendingModify(null);
+          }
+        }}
+        message={pendingModify ? (
+          <div className="kc-confirm-grid">
+            <div><span>Position</span><strong>{pendingModify.pos.side.toUpperCase()} {Number(pendingModify.pos.volume).toFixed(2)} {pendingModify.pos.symbol}</strong></div>
+            <div><span>Entry</span><strong>{Number(pendingModify.pos.price_open).toFixed(digits)}</strong></div>
+            <div>
+              <span>{pendingModify.field === 'sl' ? 'Stop Loss' : 'Take Profit'}</span>
+              <strong>
+                {pendingModify.prevPrice > 0 ? pendingModify.prevPrice.toFixed(digits) : 'None'}
+                {' → '}
+                {pendingModify.nextPrice > 0 ? pendingModify.nextPrice.toFixed(digits) : 'None'}
+              </strong>
+            </div>
+            {pendingModify.estPnl != null ? (
+              <div>
+                <span>Est. P&amp;L at Level</span>
+                <strong className={pendingModify.estPnl >= 0 ? 'is-good' : 'is-bad'}>
+                  {pendingModify.estPnl >= 0 ? '+' : '-'}{currencyPrefix}{Math.abs(pendingModify.estPnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </strong>
+              </div>
+            ) : null}
+          </div>
+        ) : ''}
       />
     </div>
   );

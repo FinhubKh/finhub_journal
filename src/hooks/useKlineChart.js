@@ -102,6 +102,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const liveFeedCleanupRef = useRef(null);
   const liveBarSinkRef = useRef(null); // { symbolId, tfMs, callback } — KLineChart v10 subscribeBar sink
   const lastBarRef = useRef(null);
+  const activeDragIdRef = useRef(null);
+  const terminalCallbacksRef = useRef({});
 
   const writeRemote = useCallback(async (symbol, layout, savedAt, keepalive) => {
     try {
@@ -372,6 +374,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const epoch = session.current.epoch + 1;
     session.current = { symbol: symbolId, epoch, dataReady: false, layout: null, applied: false };
     lastBarRef.current = null;
+    activeDragIdRef.current = null;
     setStatus('idle');
     const sym = chartSymbol(symbolId);
     chart.setPeriod(timeframe(tfId).period);
@@ -532,32 +535,139 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     for (const o of chart.getOverlays()) if (isUserOverlay(o)) chart.overrideOverlay({ id: o.id, visible: !on });
   }, []);
 
-  /** Render live MT5 position/order Entry, SL, and TP horizontal lines without touching saved drawings. */
-  const syncPositionLines = useCallback((lines = []) => {
+  /** Render live & draft MT5 Entry/SL/TP interactive horizontal lines without touching saved drawings. */
+  const syncPositionLines = useCallback((lines = [], callbacks = null) => {
     const chart = chartRef.current;
     if (!chart) return;
+    if (callbacks) terminalCallbacksRef.current = callbacks;
     busy.current = true;
     try {
-      chart.removeOverlay({ groupId: TERMINAL_OVERLAY_GROUP });
+      const existing = chart.getOverlays({ groupId: TERMINAL_OVERLAY_GROUP });
+      const existingById = new Map(existing.map((o) => [o.id, o]));
+      const nextIds = new Set();
+
       for (const line of lines) {
         const price = Number(line?.price);
         if (!Number.isFinite(price) || price <= 0) continue;
-        chart.createOverlay({
-          name: 'terminalPriceLine',
-          id: `term_${line.id}`,
-          groupId: TERMINAL_OVERLAY_GROUP,
-          lock: true,
-          points: [{ value: price }],
-          extendData: {
-            label: line.label || '',
-            color: line.color || '#22a06b',
-            dashed: Boolean(line.dashed),
-          },
-        });
+        const overlayId = `term_${line.id}`;
+        nextIds.add(overlayId);
+        const draggable = Boolean(line.draggable);
+        const zLevel = line.zLevel ?? (draggable ? 12 : 8);
+        const extendData = {
+          ...(line.meta || {}),
+          lineId: line.id,
+          label: line.label || '',
+          color: line.color || '#22a06b',
+          dashed: Boolean(line.dashed),
+          draggable,
+          clearable: Boolean(line.clearable),
+        };
+
+        if (existingById.has(overlayId)) {
+          if (activeDragIdRef.current === overlayId) {
+            // Preserve live drag point coordinates while updating computed labels/P&L
+            chart.overrideOverlay({ id: overlayId, extendData });
+          } else {
+            chart.overrideOverlay({
+              id: overlayId,
+              lock: !draggable,
+              zLevel,
+              points: [{ value: price }],
+              extendData,
+            });
+          }
+        } else {
+          chart.createOverlay({
+            name: 'terminalPriceLine',
+            id: overlayId,
+            groupId: TERMINAL_OVERLAY_GROUP,
+            lock: !draggable,
+            zLevel,
+            points: [{ value: price }],
+            extendData,
+            onPressedMoveStart: ({ overlay }) => {
+              activeDragIdRef.current = overlay.id;
+              terminalCallbacksRef.current.onDragStart?.(overlay.extendData, overlay.points[0]?.value);
+            },
+            onPressedMoving: ({ overlay }) => {
+              terminalCallbacksRef.current.onDragMove?.(overlay.extendData, overlay.points[0]?.value, overlay.id);
+            },
+            onPressedMoveEnd: ({ overlay }) => {
+              if (activeDragIdRef.current === overlay.id) activeDragIdRef.current = null;
+              terminalCallbacksRef.current.onDragEnd?.(overlay.extendData, overlay.points[0]?.value, overlay.id);
+            },
+            onClick: ({ overlay, figure }) => {
+              const key = figure?.key;
+              if (key === 'clear' || key === 'add_sl' || key === 'add_tp') {
+                terminalCallbacksRef.current.onAction?.(key, overlay.extendData, overlay.points[0]?.value);
+              }
+            },
+          });
+        }
+      }
+
+      for (const old of existing) {
+        if (!nextIds.has(old.id) && old.id !== activeDragIdRef.current) {
+          chart.removeOverlay({ id: old.id });
+        }
       }
     } finally {
       busy.current = false;
     }
+  }, []);
+
+  /** Immediately snap a terminal price line back to a specific price (e.g. after cancel/reject). */
+  const resetTerminalLinePrice = useCallback((lineId, price) => {
+    const chart = chartRef.current;
+    const p = Number(price);
+    if (!chart || !lineId || !Number.isFinite(p) || p <= 0) return;
+    const overlayId = `term_${lineId}`;
+    if (activeDragIdRef.current === overlayId) activeDragIdRef.current = null;
+    chart.overrideOverlay({ id: overlayId, points: [{ value: p }] });
+  }, []);
+
+  /** Convert viewport client (x, y) to candle_pane price, returning null if outside the candle area. */
+  const pixelToCandlePrice = useCallback((clientX, clientY) => {
+    const chart = chartRef.current;
+    const el = containerRef.current;
+    if (!chart || !el) return null;
+    const rect = el.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const paneRoot = chart.getSize?.('candle_pane', 'root');
+    const paneMain = chart.getSize?.('candle_pane', 'main');
+    if (paneRoot && paneMain) {
+      const minX = paneRoot.left + paneMain.left;
+      const maxX = minX + paneMain.width;
+      const minY = paneRoot.top + paneMain.top;
+      const maxY = minY + paneMain.height;
+      if (localX < minX || localX > maxX || localY < minY || localY > maxY) return null;
+    }
+    const pt = chart.convertFromPixel?.({ x: localX, y: localY }, { paneId: 'candle_pane', absolute: true });
+    const value = Number(pt?.value);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return {
+      price: value,
+      x: localX,
+      y: localY,
+      paneMain: paneMain || null,
+      paneRoot: paneRoot || null,
+    };
+  }, [containerRef]);
+
+  /** Visible vertical price span of the candle pane (for smart 1-click SL/TP placement). */
+  const getVisiblePriceSpan = useCallback(() => {
+    const chart = chartRef.current;
+    if (!chart) return 0;
+    const paneRoot = chart.getSize?.('candle_pane', 'root');
+    const paneMain = chart.getSize?.('candle_pane', 'main');
+    if (!paneRoot || !paneMain || paneMain.height <= 20) return 0;
+    const topY = paneRoot.top + paneMain.top + 8;
+    const botY = paneRoot.top + paneMain.top + paneMain.height - 8;
+    const hi = Number(chart.convertFromPixel?.({ y: topY }, { paneId: 'candle_pane', absolute: true })?.value);
+    const lo = Number(chart.convertFromPixel?.({ y: botY }, { paneId: 'candle_pane', absolute: true })?.value);
+    if (!Number.isFinite(hi) || !Number.isFinite(lo)) return 0;
+    return Math.abs(hi - lo);
   }, []);
 
   const styleSelected = useCallback(
@@ -615,6 +725,6 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   return {
     ready, loadError, status, feedStatus, limitHit, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, chartType, activeTool, selected, magnet, locked, hidden,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, pushLiveTick,
+    styleSelected, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, resetTerminalLinePrice, pixelToCandlePrice, getVisiblePriceSpan, pushLiveTick,
   };
 }

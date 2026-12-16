@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { LuChevronDown, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
-import { calcRiskPosition, findNewsGuard } from '../../../lib/terminalRisk';
+import { LuChevronDown, LuCrosshair, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { findNewsGuard } from '../../../lib/terminalRisk';
 import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import Input from '../../ui/Input';
@@ -57,28 +57,24 @@ export default function OrderTicketPanel({
   busy,
   confirmEnabled,
   onConfirmEnabledChange,
+  draft,
+  onDraftChange,
+  sizing,
+  pickTarget,
+  onTogglePick,
+  onDropBracket,
+  onClearBracket,
   onPlaceOrder,
   onClosePanel,
 }) {
-  const [side, setSide] = useState('buy');
-  const [orderKind, setOrderKind] = useState('market'); // market | limit | stop
-  const [riskMode, setRiskMode] = useState('pct'); // pct | usd | lots
-  const [riskPct, setRiskPct] = useState('1');
-  const [riskUsd, setRiskUsd] = useState('50');
-  const [fixedLots, setFixedLots] = useState('0.01');
-  const [entryInput, setEntryInput] = useState('');
-  const [slInput, setSlInput] = useState('');
-  const [tpInput, setTpInput] = useState('');
+  const { side, orderKind, riskMode, riskPct, riskUsd, fixedLots, entryInput, slInput, tpInput } = draft;
   const [setupTag, setSetupTag] = useState('');
   const [preTradeNote, setPreTradeNote] = useState('');
   const [pendingSubmit, setPendingSubmit] = useState(null); // { payload, summary }
   const confirmLabelId = useId();
 
-  // Reset price inputs whenever the trader switches chart symbol
+  // Clear pending confirm modal whenever the trader switches chart symbol
   useEffect(() => {
-    setEntryInput('');
-    setSlInput('');
-    setTpInput('');
     setPendingSubmit(null);
   }, [symbolId]);
 
@@ -91,25 +87,13 @@ export default function OrderTicketPanel({
   // Pre-fill pending trigger price when switching from Market to Limit/Stop
   useEffect(() => {
     if (orderKind !== 'market' && !entryInput && liveEntry > 0) {
-      setEntryInput(liveEntry.toFixed(digits));
+      onDraftChange({ entryInput: liveEntry.toFixed(digits) });
     }
-  }, [orderKind, entryInput, liveEntry, digits]);
+  }, [orderKind, entryInput, liveEntry, digits, onDraftChange]);
 
   const effectiveEntry = orderKind === 'market' ? liveEntry : (Number(entryInput) || 0);
   const slNum = Number(slInput) || 0;
   const tpNum = Number(tpInput) || 0;
-
-  const sizing = useMemo(() => calcRiskPosition({
-    equity: account?.equity ?? 0,
-    riskMode,
-    riskValue: riskMode === 'pct' ? Number(riskPct) : Number(riskUsd),
-    fixedLots: Number(fixedLots),
-    side,
-    entryPrice: effectiveEntry,
-    slPrice: slNum,
-    tpPrice: tpNum,
-    spec,
-  }), [account?.equity, riskMode, riskPct, riskUsd, fixedLots, side, effectiveEntry, slNum, tpNum, spec]);
 
   const newsGuard = useMemo(() => findNewsGuard(brief, symbolId), [brief, symbolId]);
   const tiltLossStreak = brief?.streak?.kind === 'loss' && Number(brief?.streak?.count) >= 2
@@ -167,6 +151,7 @@ export default function OrderTicketPanel({
   async function executeOrder(payload) {
     await onPlaceOrder(payload);
     setPendingSubmit(null);
+    onDraftChange({ entryInput: '', slInput: '', tpInput: '' });
   }
 
   function handleTicketSubmit(e) {
@@ -250,7 +235,7 @@ export default function OrderTicketPanel({
           <button
             type="button"
             className={`kc-quote kc-quote--sell${side === 'sell' ? ' is-active' : ''}`}
-            onClick={() => setSide('sell')}
+            onClick={() => onDraftChange({ side: 'sell' })}
           >
             <span className="kc-quote__label">SELL · BID</span>
             <strong className="kc-quote__price">{fmtPrice(bid, digits)}</strong>
@@ -258,7 +243,7 @@ export default function OrderTicketPanel({
           <button
             type="button"
             className={`kc-quote kc-quote--buy${side === 'buy' ? ' is-active' : ''}`}
-            onClick={() => setSide('buy')}
+            onClick={() => onDraftChange({ side: 'buy' })}
           >
             <span className="kc-quote__label">BUY · ASK</span>
             <strong className="kc-quote__price">{fmtPrice(ask, digits)}</strong>
@@ -266,7 +251,7 @@ export default function OrderTicketPanel({
         </div>
 
         {/* Market / Limit / Stop */}
-        <Seg label="Order type" options={ORDER_KINDS} value={orderKind} onChange={setOrderKind} />
+        <Seg label="Order type" options={ORDER_KINDS} value={orderKind} onChange={(v) => onDraftChange({ orderKind: v })} />
 
         {orderKind !== 'market' ? (
           <div className="kc-ticket__row">
@@ -276,20 +261,32 @@ export default function OrderTicketPanel({
                 <button
                   type="button"
                   className="kc-ticket__link"
-                  onClick={() => setEntryInput(liveEntry.toFixed(digits))}
+                  onClick={() => onDraftChange({ entryInput: liveEntry.toFixed(digits) })}
                 >
                   Use {fmtPrice(liveEntry, digits)}
                 </button>
               ) : null}
             </label>
-            <Input
-              id="kc-entry-price"
-              type="number"
-              step={priceStep}
-              value={entryInput}
-              onChange={(e) => setEntryInput(e.target.value)}
-              placeholder={liveEntry > 0 ? liveEntry.toFixed(digits) : 'Entry price'}
-            />
+            <div className="kc-input-pick">
+              <Input
+                id="kc-entry-price"
+                type="number"
+                step={priceStep}
+                value={entryInput}
+                onChange={(e) => onDraftChange({ entryInput: e.target.value })}
+                placeholder={liveEntry > 0 ? liveEntry.toFixed(digits) : 'Entry price'}
+              />
+              <button
+                type="button"
+                className={`kc-pick-btn kc-pick-btn--entry${pickTarget?.kind === 'draft_entry' ? ' is-active' : ''}`}
+                aria-label="Pick trigger price on chart"
+                aria-pressed={pickTarget?.kind === 'draft_entry'}
+                title="Pick trigger price on chart"
+                onClick={() => onTogglePick?.('draft_entry')}
+              >
+                <LuCrosshair aria-hidden="true" />
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -301,7 +298,7 @@ export default function OrderTicketPanel({
               <span className="kc-ticket__hint">Step {spec.volume_step} · Min {spec.volume_min}</span>
             ) : null}
           </div>
-          <Seg label="Risk mode" options={RISK_MODES} value={riskMode} onChange={setRiskMode} />
+          <Seg label="Risk mode" options={RISK_MODES} value={riskMode} onChange={(v) => onDraftChange({ riskMode: v })} />
 
           {riskMode === 'pct' ? (
             <div className="kc-sizer-input">
@@ -311,7 +308,7 @@ export default function OrderTicketPanel({
                     key={p}
                     type="button"
                     className={`kc-chip${Number(riskPct) === p ? ' is-active' : ''}`}
-                    onClick={() => setRiskPct(String(p))}
+                    onClick={() => onDraftChange({ riskPct: String(p) })}
                   >
                     {p}%
                   </button>
@@ -323,7 +320,7 @@ export default function OrderTicketPanel({
                 max="100"
                 step="0.1"
                 value={riskPct}
-                onChange={(e) => setRiskPct(e.target.value)}
+                onChange={(e) => onDraftChange({ riskPct: e.target.value })}
                 aria-label="Risk percent of equity"
               />
             </div>
@@ -335,7 +332,7 @@ export default function OrderTicketPanel({
                     key={u}
                     type="button"
                     className={`kc-chip${Number(riskUsd) === u ? ' is-active' : ''}`}
-                    onClick={() => setRiskUsd(String(u))}
+                    onClick={() => onDraftChange({ riskUsd: String(u) })}
                   >
                     ${u}
                   </button>
@@ -346,7 +343,7 @@ export default function OrderTicketPanel({
                 min="1"
                 step="5"
                 value={riskUsd}
-                onChange={(e) => setRiskUsd(e.target.value)}
+                onChange={(e) => onDraftChange({ riskUsd: e.target.value })}
                 aria-label="Risk amount in currency"
               />
             </div>
@@ -358,7 +355,7 @@ export default function OrderTicketPanel({
                     key={l}
                     type="button"
                     className={`kc-chip${Number(fixedLots) === l ? ' is-active' : ''}`}
-                    onClick={() => setFixedLots(String(l))}
+                    onClick={() => onDraftChange({ fixedLots: String(l) })}
                   >
                     {l}
                   </button>
@@ -370,46 +367,91 @@ export default function OrderTicketPanel({
                 max={spec?.volume_max ?? 100}
                 step={spec?.volume_step ?? 0.01}
                 value={fixedLots}
-                onChange={(e) => setFixedLots(e.target.value)}
+                onChange={(e) => onDraftChange({ fixedLots: e.target.value })}
                 aria-label="Fixed lot size"
               />
             </div>
           )}
         </div>
 
-        {/* Stop Loss & Take Profit */}
-        <div className="kc-sltp">
-          <div className="kc-ticket__row">
-            <label className="kc-ticket__lbl" htmlFor="kc-sl-price">
-              Stop Loss{riskMode !== 'lots' ? ' *' : ''}
-              {slInput ? (
-                <button type="button" className="kc-ticket__link" onClick={() => setSlInput('')}>Clear</button>
-              ) : null}
-            </label>
-            <Input
-              id="kc-sl-price"
-              type="number"
-              step={priceStep}
-              value={slInput}
-              onChange={(e) => setSlInput(e.target.value)}
-              placeholder="Optional"
-            />
+        {/* Stop Loss & Take Profit (2-way synced with draggable chart lines) */}
+        <div className="kc-ticket__section">
+          <div className="kc-ticket__sec-head">
+            <span className="kc-ticket__lbl">Protection (SL / TP)</span>
+            {slInput || tpInput ? (
+              <button type="button" className="kc-ticket__link" onClick={onClearBracket}>
+                Clear lines
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="kc-chart-set-btn"
+                disabled={effectiveEntry <= 0}
+                onClick={onDropBracket}
+                title="Drop draggable SL & TP lines onto the chart"
+              >
+                <LuCrosshair aria-hidden="true" />
+                <span>Set on chart</span>
+              </button>
+            )}
           </div>
-          <div className="kc-ticket__row">
-            <label className="kc-ticket__lbl" htmlFor="kc-tp-price">
-              Take Profit
-              {tpInput ? (
-                <button type="button" className="kc-ticket__link" onClick={() => setTpInput('')}>Clear</button>
-              ) : null}
-            </label>
-            <Input
-              id="kc-tp-price"
-              type="number"
-              step={priceStep}
-              value={tpInput}
-              onChange={(e) => setTpInput(e.target.value)}
-              placeholder="Optional"
-            />
+          <div className="kc-sltp">
+            <div className="kc-ticket__row">
+              <label className="kc-ticket__lbl" htmlFor="kc-sl-price">
+                Stop Loss{riskMode !== 'lots' ? ' *' : ''}
+                {slInput ? (
+                  <button type="button" className="kc-ticket__link" onClick={() => onDraftChange({ slInput: '' })}>Clear</button>
+                ) : null}
+              </label>
+              <div className="kc-input-pick">
+                <Input
+                  id="kc-sl-price"
+                  type="number"
+                  step={priceStep}
+                  value={slInput}
+                  onChange={(e) => onDraftChange({ slInput: e.target.value })}
+                  placeholder="Optional"
+                />
+                <button
+                  type="button"
+                  className={`kc-pick-btn kc-pick-btn--sl${pickTarget?.kind === 'draft_sl' ? ' is-active' : ''}`}
+                  aria-label="Pick Stop Loss price on chart"
+                  aria-pressed={pickTarget?.kind === 'draft_sl'}
+                  title="Pick Stop Loss price on chart"
+                  onClick={() => onTogglePick?.('draft_sl')}
+                >
+                  <LuCrosshair aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div className="kc-ticket__row">
+              <label className="kc-ticket__lbl" htmlFor="kc-tp-price">
+                Take Profit
+                {tpInput ? (
+                  <button type="button" className="kc-ticket__link" onClick={() => onDraftChange({ tpInput: '' })}>Clear</button>
+                ) : null}
+              </label>
+              <div className="kc-input-pick">
+                <Input
+                  id="kc-tp-price"
+                  type="number"
+                  step={priceStep}
+                  value={tpInput}
+                  onChange={(e) => onDraftChange({ tpInput: e.target.value })}
+                  placeholder="Optional"
+                />
+                <button
+                  type="button"
+                  className={`kc-pick-btn kc-pick-btn--tp${pickTarget?.kind === 'draft_tp' ? ' is-active' : ''}`}
+                  aria-label="Pick Take Profit price on chart"
+                  aria-pressed={pickTarget?.kind === 'draft_tp'}
+                  title="Pick Take Profit price on chart"
+                  onClick={() => onTogglePick?.('draft_tp')}
+                >
+                  <LuCrosshair aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

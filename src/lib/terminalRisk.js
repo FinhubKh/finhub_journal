@@ -161,6 +161,138 @@ export function calcRiskPosition({
   };
 }
 
+/** Snap an arbitrary chart Y-value cleanly to broker tick_size / point precision. */
+export function snapPriceToSpec(rawPrice, spec = null, fallbackDigits = 2) {
+  const n = Number(rawPrice);
+  const digits = Math.max(0, Math.min(6, Number.isFinite(Number(spec?.digits)) ? Number(spec.digits) : fallbackDigits));
+  const step = Number(spec?.tick_size) > 0
+    ? Number(spec.tick_size)
+    : Number(spec?.point) > 0
+      ? Number(spec.point)
+      : 10 ** -digits;
+  if (!Number.isFinite(n) || n <= 0) {
+    return { value: 0, text: '', digits, step };
+  }
+  const snapped = round(Math.round(n / step) * step, digits);
+  const safe = snapped > 0 ? snapped : round(step, digits);
+  return {
+    value: safe,
+    text: safe.toFixed(digits),
+    digits,
+    step,
+  };
+}
+
+/** Estimate signed P&L in account currency at a target price level for a trade. */
+export function estimateLevelPnl({
+  side = 'buy',
+  entryPrice = 0,
+  targetPrice = 0,
+  lots = 0,
+  spec = null,
+  valuePerUnit = 0,
+}) {
+  const entry = Number(entryPrice);
+  const target = Number(targetPrice);
+  if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(target) || target <= 0) return null;
+  const dir = side === 'sell' ? -1 : 1;
+  const diff = (target - entry) * dir;
+  let perUnit = Number(valuePerUnit);
+  if (!Number.isFinite(perUnit) || perUnit <= 0) {
+    const vol = Number(lots);
+    const point = Number(spec?.point) > 0 ? Number(spec.point) : 0;
+    const tickSize = Number(spec?.tick_size) > 0 ? Number(spec.tick_size) : point;
+    const tickValue = Number(spec?.tick_value) > 0 ? Number(spec.tick_value) : 0;
+    if (vol > 0 && tickSize > 0 && tickValue > 0) {
+      perUnit = (tickValue / tickSize) * vol;
+    }
+  }
+  if (!Number.isFinite(perUnit) || perUnit <= 0) return null;
+  return round(diff * perUnit, 2);
+}
+
+/** Infer account-currency P&L per 1.0 price move for an open MT5 position. */
+export function inferPositionValuePerUnit(pos, spec = null) {
+  const vol = Number(pos?.volume);
+  const point = Number(spec?.point) > 0 ? Number(spec.point) : 0;
+  const tickSize = Number(spec?.tick_size) > 0 ? Number(spec.tick_size) : point;
+  const tickValue = Number(spec?.tick_value) > 0 ? Number(spec.tick_value) : 0;
+  if (vol > 0 && tickSize > 0 && tickValue > 0) {
+    return (tickValue / tickSize) * vol;
+  }
+  const open = Number(pos?.price_open);
+  const cur = Number(pos?.price_current);
+  const profit = Number(pos?.profit);
+  const dir = pos?.side === 'sell' ? -1 : 1;
+  const delta = (cur - open) * dir;
+  if (Number.isFinite(delta) && Math.abs(delta) > 1e-6 && Number.isFinite(profit) && profit !== 0) {
+    const inferred = profit / delta;
+    if (Number.isFinite(inferred) && inferred > 0) return inferred;
+  }
+  return 0;
+}
+
+/** Compute visible default SL (1R) and TP (2R) bracket prices around an entry for 1-click chart setup. */
+export function defaultBracketPrices({
+  side = 'buy',
+  entryPrice = 0,
+  spec = null,
+  fallbackDigits = 2,
+  visibleSpan = 0,
+}) {
+  const entry = Number(entryPrice);
+  if (!Number.isFinite(entry) || entry <= 0) return null;
+  const { digits, step } = snapPriceToSpec(entry, spec, fallbackDigits);
+  const span = Number(visibleSpan);
+  const minDist = Math.max(step * 25, entry * 0.001);
+  const baseDist = Number.isFinite(span) && span > 0
+    ? Math.max(minDist, Math.min(span * 0.14, entry * 0.05))
+    : Math.max(minDist, entry * 0.0025);
+  const dir = side === 'sell' ? -1 : 1;
+  const slRaw = entry - dir * baseDist;
+  const tpRaw = entry + dir * baseDist * 2;
+  const sl = snapPriceToSpec(Math.max(step, slRaw), spec, digits);
+  const tp = snapPriceToSpec(Math.max(step, tpRaw), spec, digits);
+  return {
+    sl: sl.value,
+    tp: tp.value,
+    slText: sl.text,
+    tpText: tp.text,
+  };
+}
+
+/**
+ * Validate a Stop Loss or Take Profit level for an already-open MT5 position.
+ * MT5 validates stops against the current market price (allowing trailing SL into profit).
+ */
+export function validateLiveStopLevel({ side = 'buy', kind = 'sl', targetPrice = 0, currentPrice = 0, digits = 2 }) {
+  const target = Number(targetPrice);
+  const cur = Number(currentPrice);
+  if (!Number.isFinite(target) || target <= 0) {
+    return { ok: false, error: 'Price must be greater than 0' };
+  }
+  if (!Number.isFinite(cur) || cur <= 0) {
+    return { ok: true, error: '' };
+  }
+  const curStr = cur.toFixed(Math.max(0, Math.min(6, digits)));
+  if (kind === 'sl') {
+    if (side === 'buy' && target >= cur) {
+      return { ok: false, error: `Buy Stop Loss must be below current price (${curStr})` };
+    }
+    if (side === 'sell' && target <= cur) {
+      return { ok: false, error: `Sell Stop Loss must be above current price (${curStr})` };
+    }
+  } else if (kind === 'tp') {
+    if (side === 'buy' && target <= cur) {
+      return { ok: false, error: `Buy Take Profit must be above current price (${curStr})` };
+    }
+    if (side === 'sell' && target >= cur) {
+      return { ok: false, error: `Sell Take Profit must be below current price (${curStr})` };
+    }
+  }
+  return { ok: true, error: '' };
+}
+
 /** Check Pre-Session brief for any active (±15m) or imminent (next 30m) high-impact news matching the chart symbol. */
 export function findNewsGuard(brief, symbolId, nowMs = Date.now()) {
   const list = Array.isArray(brief?.news_blackouts) ? brief.news_blackouts : [];

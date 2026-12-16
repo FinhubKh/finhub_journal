@@ -1,12 +1,123 @@
-import { registerOverlay } from 'klinecharts';
+import { registerOverlay, utils } from 'klinecharts';
 import { arrowHead, changeText, fmtPrice, riskReward, spanText, takeProfitPrice } from './overlayMath.js';
+import { estimateLevelPnl } from '../terminalRisk.js';
 
 /** Extra drawing tools on top of KLineChart's built-ins. Call registerCustomOverlays() once. */
 
 const UP = '#22a06b';
 const DOWN = '#e5484d';
+const WARN = '#d97706';
 const ACCENT = '#7c3aed';
 const FILL = (hex, a) => `${hex}${a}`;
+
+function measureText(text, size = 11, weight = 600) {
+  const s = String(text || '');
+  if (!s) return 0;
+  if (typeof document !== 'undefined' && typeof utils?.calcTextWidth === 'function') {
+    try {
+      return utils.calcTextWidth(s, size, weight);
+    } catch {
+      /* fallback below */
+    }
+  }
+  return Math.round(s.length * size * 0.62);
+}
+
+function fmtSignedMoney(val, prefix = '$') {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '';
+  const sign = n >= 0 ? '+' : '-';
+  return `${sign}${prefix}${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function fmtTermPrice(val, digits = 2) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return n.toFixed(Math.max(0, Math.min(6, digits)));
+}
+
+function buildTerminalLabel(price, meta) {
+  const kind = meta.kind || '';
+  const digits = Number.isFinite(Number(meta.digits)) ? Number(meta.digits) : 2;
+  const priceStr = fmtTermPrice(price, digits);
+  const ccy = meta.currencyPrefix || '$';
+  const side = meta.side === 'sell' ? 'sell' : 'buy';
+  const entry = Number(meta.entryPrice) || 0;
+  const current = Number(meta.currentPrice) || 0;
+  const refCur = current > 0 ? current : entry;
+
+  if (kind === 'draft_sl' || kind === 'draft_tp') {
+    const isSl = kind === 'draft_sl';
+    const invalid = entry > 0 && (
+      isSl
+        ? (side === 'buy' ? price >= entry : price <= entry)
+        : (side === 'buy' ? price <= entry : price >= entry)
+    );
+    if (invalid) {
+      return {
+        text: `⇅ ${isSl ? 'SL' : 'TP'} · Invalid side`,
+        color: WARN,
+      };
+    }
+    const est = estimateLevelPnl({
+      side,
+      entryPrice: entry,
+      targetPrice: price,
+      lots: meta.lots,
+      valuePerUnit: meta.valuePerUnit,
+    });
+    const parts = [`⇅ ${isSl ? 'SL' : 'TP'}`];
+    if (est != null) parts.push(fmtSignedMoney(est, ccy));
+    else if (priceStr) parts.push(priceStr);
+    if (!isSl && Number(meta.slPrice) > 0 && entry > 0) {
+      const slDist = Math.abs(entry - Number(meta.slPrice));
+      const tpDist = Math.abs(price - entry);
+      if (slDist > 0 && tpDist > 0) {
+        parts.push(`1:${(tpDist / slDist).toFixed(1)}`);
+      }
+    }
+    return { text: parts.join(' · '), color: meta.color || (isSl ? DOWN : UP) };
+  }
+
+  if (kind === 'draft_entry') {
+    const prefix = meta.prefix || 'LIMIT';
+    return {
+      text: `⇅ ${prefix}${priceStr ? ` · ${priceStr}` : ''}`,
+      color: meta.color || WARN,
+    };
+  }
+
+  if (kind === 'pos_sl' || kind === 'pos_tp') {
+    const isSl = kind === 'pos_sl';
+    const invalid = refCur > 0 && (
+      isSl
+        ? (side === 'buy' ? price >= refCur : price <= refCur)
+        : (side === 'buy' ? price <= refCur : price >= refCur)
+    );
+    if (invalid) {
+      return {
+        text: `⇅ ${isSl ? 'SL' : 'TP'} · Invalid vs market`,
+        color: WARN,
+      };
+    }
+    const est = estimateLevelPnl({
+      side,
+      entryPrice: entry,
+      targetPrice: price,
+      lots: meta.lots,
+      valuePerUnit: meta.valuePerUnit,
+    });
+    const parts = [`⇅ ${isSl ? 'SL' : 'TP'}`];
+    if (est != null) parts.push(fmtSignedMoney(est, ccy));
+    else if (priceStr) parts.push(priceStr);
+    return { text: parts.join(' · '), color: meta.color || (isSl ? DOWN : UP) };
+  }
+
+  return {
+    text: meta.label || '',
+    color: meta.color || UP,
+  };
+}
 
 const LINE = (coordinates, color) => ({ type: 'line', attrs: { coordinates }, styles: color ? { color } : undefined });
 const TEXT = (x, y, text, extra = {}, styles = {}) => ({
@@ -221,46 +332,177 @@ export const CUSTOM_OVERLAYS = [
     totalStep: 2,
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
-    needDefaultYAxisFigure: true,
+    needDefaultYAxisFigure: false,
     createPointFigures: ({ coordinates, bounding, overlay }) => {
       if (!coordinates.length) return [];
       const y = coordinates[0].y;
+      const price = Number(overlay.points[0]?.value);
       const meta = overlay.extendData || {};
-      const color = meta.color || UP;
-      const label = meta.label || '';
+      const draggable = Boolean(meta.draggable);
+      const clearable = Boolean(meta.clearable);
       const dashed = Boolean(meta.dashed);
+      const { text: label, color } = buildTerminalLabel(price, meta);
+      const clickOnly = ['onPressedMoveStart', 'onPressedMoving', 'onPressedMoveEnd'];
+      const figs = [];
+
+      const clearW = clearable ? measureText('×', 12, 700) + 12 : 0;
+
+      // Generous transparent vertical drag zone across the line (stops before the × clear button)
+      if (draggable) {
+        const dragWidth = Math.max(0, clearable ? bounding.width - clearW - 14 : bounding.width);
+        figs.push({
+          key: 'drag_bar',
+          type: 'rect',
+          attrs: { x: 0, y: y - 7, width: dragWidth, height: 14 },
+          styles: { style: 'fill', color: 'rgba(0,0,0,0)', borderSize: 0 },
+        });
+      }
+
+      figs.push({
+        key: 'line',
+        type: 'line',
+        attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] },
+        styles: {
+          color,
+          size: dashed ? 1.25 : 1.5,
+          style: dashed ? 'dashed' : 'solid',
+          dashedValue: [5, 4],
+        },
+        ignoreEvent: true,
+      });
+
+      let cursorRight = bounding.width - 8;
+
+      if (clearable) {
+        figs.push({
+          key: 'clear',
+          type: 'text',
+          attrs: { x: cursorRight, y, text: '×', align: 'right', baseline: 'middle' },
+          styles: {
+            color: '#ffffff',
+            size: 12,
+            weight: 700,
+            backgroundColor: '#2a2e39',
+            borderColor: color,
+            borderSize: 1,
+            borderRadius: 4,
+            paddingLeft: 6,
+            paddingRight: 6,
+            paddingTop: 2,
+            paddingBottom: 2,
+            style: 'stroke_fill',
+          },
+          ignoreEvent: clickOnly,
+        });
+        cursorRight -= clearW + 4;
+      }
+
+      if (label) {
+        const padX = 7;
+        const labelW = measureText(label, 11, 600) + padX * 2;
+        figs.push({
+          key: 'drag_pill',
+          type: 'text',
+          attrs: { x: cursorRight, y, text: label, align: 'right', baseline: 'middle' },
+          styles: {
+            color: '#ffffff',
+            size: 11,
+            weight: 600,
+            backgroundColor: color,
+            borderRadius: 4,
+            paddingLeft: padX,
+            paddingRight: padX,
+            paddingTop: 3,
+            paddingBottom: 3,
+            style: 'fill',
+          },
+          ignoreEvent: !draggable,
+        });
+        cursorRight -= labelW + 5;
+      }
+
+      // Open position Entry line quick-attach pills when SL or TP isn't set yet
+      if (meta.kind === 'pos_entry') {
+        if (!meta.hasSl) {
+          const slTxt = '+ SL';
+          const slW = measureText(slTxt, 10.5, 700) + 12;
+          figs.push({
+            key: 'add_sl',
+            type: 'text',
+            attrs: { x: cursorRight, y, text: slTxt, align: 'right', baseline: 'middle' },
+            styles: {
+              color: '#ffffff',
+              size: 10.5,
+              weight: 700,
+              backgroundColor: DOWN,
+              borderRadius: 4,
+              paddingLeft: 6,
+              paddingRight: 6,
+              paddingTop: 3,
+              paddingBottom: 3,
+              style: 'fill',
+            },
+            ignoreEvent: clickOnly,
+          });
+          cursorRight -= slW + 4;
+        }
+        if (!meta.hasTp) {
+          const tpTxt = '+ TP';
+          figs.push({
+            key: 'add_tp',
+            type: 'text',
+            attrs: { x: cursorRight, y, text: tpTxt, align: 'right', baseline: 'middle' },
+            styles: {
+              color: '#ffffff',
+              size: 10.5,
+              weight: 700,
+              backgroundColor: UP,
+              borderRadius: 4,
+              paddingLeft: 6,
+              paddingRight: 6,
+              paddingTop: 3,
+              paddingBottom: 3,
+              style: 'fill',
+            },
+            ignoreEvent: clickOnly,
+          });
+        }
+      }
+
+      return figs;
+    },
+    createYAxisFigures: ({ coordinates, bounding, overlay, yAxis }) => {
+      if (!coordinates.length) return [];
+      const price = Number(overlay.points[0]?.value);
+      if (!Number.isFinite(price) || price <= 0) return [];
+      const meta = overlay.extendData || {};
+      const digits = Number.isFinite(Number(meta.digits)) ? Number(meta.digits) : 2;
+      const { color } = buildTerminalLabel(price, meta);
+      const isFromZero = yAxis?.isFromZero?.() ?? true;
       return [
         {
-          type: 'line',
-          attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] },
+          type: 'text',
+          attrs: {
+            x: isFromZero ? 0 : bounding.width,
+            y: coordinates[0].y,
+            text: fmtTermPrice(price, digits),
+            align: isFromZero ? 'left' : 'right',
+            baseline: 'middle',
+          },
           styles: {
-            color,
-            size: dashed ? 1 : 1.5,
-            style: dashed ? 'dashed' : 'solid',
-            dashedValue: [4, 4],
+            color: '#ffffff',
+            size: 11,
+            weight: 600,
+            backgroundColor: color,
+            borderRadius: 3,
+            paddingLeft: 5,
+            paddingRight: 5,
+            paddingTop: 3,
+            paddingBottom: 3,
+            style: 'fill',
           },
           ignoreEvent: true,
         },
-        ...(label
-          ? [
-              {
-                type: 'text',
-                attrs: { x: bounding.width - 8, y, text: label, align: 'right', baseline: 'middle' },
-                styles: {
-                  color: '#ffffff',
-                  size: 11,
-                  backgroundColor: color,
-                  borderRadius: 4,
-                  paddingLeft: 6,
-                  paddingRight: 6,
-                  paddingTop: 2,
-                  paddingBottom: 2,
-                  style: 'fill',
-                },
-                ignoreEvent: true,
-              },
-            ]
-          : []),
       ];
     },
   },

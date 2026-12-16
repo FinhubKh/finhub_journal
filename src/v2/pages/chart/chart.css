@@ -752,6 +752,159 @@
   .kc-sltp { grid-template-columns: 1fr; }
 }
 
+.kc-chart-set-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 24px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease);
+}
+.kc-chart-set-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
+.kc-chart-set-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: var(--accent);
+}
+.kc-chart-set-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kc-chart-set-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.kc-input-pick {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.kc-input-pick .v2-input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 8px;
+}
+.kc-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 30px;
+  min-block-size: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease);
+}
+.kc-pick-btn svg { width: 14px; height: 14px; }
+.kc-pick-btn:hover { color: var(--text); border-color: var(--line-2); background: var(--well-2); }
+.kc-pick-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kc-pick-btn--sl.is-active {
+  color: #ffffff;
+  background: var(--bad);
+  border-color: var(--bad);
+}
+.kc-pick-btn--tp.is-active {
+  color: #ffffff;
+  background: var(--good);
+  border-color: var(--good);
+}
+.kc-pick-btn--entry.is-active {
+  color: #ffffff;
+  background: var(--warn);
+  border-color: var(--warn);
+}
+
+/* ── On-Chart Interactive SL/TP Crosshair Pick Mode ── */
+.kc-pick-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  cursor: crosshair;
+}
+.kc-pick-guide {
+  position: absolute;
+  left: 0;
+  height: 0;
+  border-top: 1.5px dashed var(--pick-color, var(--accent));
+  pointer-events: none;
+}
+.kc-pick-guide__pill {
+  position: absolute;
+  right: 8px;
+  top: 0;
+  transform: translateY(-50%);
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--pick-color, var(--accent));
+  color: #ffffff;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.kc-pick-hud {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px 6px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--float) 94%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+.kc-pick-hud__icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.kc-pick-hud__text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-pick-hud__cancel {
+  min-block-size: 24px;
+  padding: 2px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--well);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.kc-pick-hud__cancel:hover { color: var(--text); background: var(--well-2); }
+.kc-pick-hud__cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (pointer: coarse) {
+  .kc-pick-btn { min-inline-size: 36px; min-block-size: 36px; }
+  .kc-chart-set-btn { min-block-size: 32px; padding: 4px 10px; }
+  .kc-pick-hud__cancel { min-block-size: 32px; }
+}
+
 .kc-calc {
   display: grid;
   grid-template-columns: 1fr 1fr;
