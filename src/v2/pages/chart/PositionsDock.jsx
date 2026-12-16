@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { LuCheck, LuLock, LuPencil, LuX } from 'react-icons/lu';
+import { LuCheck, LuPencil, LuX } from 'react-icons/lu';
 import { CHART_SYMBOLS } from '../../../lib/chart/markets';
 import { symbolMatchesChart } from '../../../lib/terminalRisk';
-import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
 
 function fmtMoney(val, currency = 'USD', signed = false) {
@@ -39,8 +38,6 @@ function chartIdForBrokerSymbol(brokerSym) {
  * Bottom Live MT5 Positions, Pending Orders, and Execution Audit Dock.
  */
 export default function PositionsDock({
-  session,
-  wsStatus,
   account,
   positions = [],
   orders = [],
@@ -52,17 +49,12 @@ export default function PositionsDock({
   onMoveToBreakeven,
   onClosePosition,
   onCancelOrder,
-  onSwitchAccount,
-  onLock,
 }) {
   const [tab, setTab] = useState('positions'); // positions | orders | executions
   const [editing, setEditing] = useState(null); // { ticket, sl, tp }
   const [confirmClose, setConfirmClose] = useState(null); // { ticket, symbol, volume, partial }
 
   const currency = account?.currency || 'USD';
-  const floatingPnl = Number(account?.profit ?? 0);
-  const tradeMode = String(account?.trade_mode || session?.tradeMode || 'mt5').toLowerCase();
-  const isLive = tradeMode === 'live';
 
   function startEdit(pos) {
     setEditing({
@@ -121,40 +113,6 @@ export default function PositionsDock({
           >
             Executions <span className="kc-dock__count">{executions.length}</span>
           </button>
-        </div>
-
-        <div className="kc-dock__stats">
-          <span className="kc-dock__acct">
-            <span className={`kc-ws-dot kc-ws-dot--${wsStatus}`} aria-hidden="true" />
-            <strong>{session?.accountName || `MT5 ${account?.login || ''}`}</strong>
-            <span className={`kc-mode-pill ${isLive ? 'kc-mode-pill--live' : 'kc-mode-pill--demo'}`}>
-              {tradeMode.toUpperCase()}
-            </span>
-          </span>
-          <span className="kc-dock__metric"><em>Bal</em> <strong>{fmtMoney(account?.balance, currency)}</strong></span>
-          <span className="kc-dock__metric"><em>Eq</em> <strong>{fmtMoney(account?.equity, currency)}</strong></span>
-          <span className="kc-dock__metric">
-            <em>P&amp;L</em>{' '}
-            <strong className={floatingPnl > 0 ? 'is-good' : floatingPnl < 0 ? 'is-bad' : ''}>
-              {fmtMoney(floatingPnl, currency, true)}
-            </strong>
-          </span>
-          <span className="kc-dock__metric kc-dock__metric--hide-sm">
-            <em>Free</em> <strong>{fmtMoney(account?.margin_free, currency)}</strong>
-          </span>
-          {Number(account?.margin_level) > 0 ? (
-            <span className="kc-dock__metric kc-dock__metric--hide-sm">
-              <em>Margin</em> <strong>{Number(account.margin_level).toFixed(0)}%</strong>
-            </span>
-          ) : null}
-          {onSwitchAccount ? (
-            <Button variant="ghost" className="kc-dock__lock" onClick={onSwitchAccount} title="Switch MT5 Trade Account">
-              Switch
-            </Button>
-          ) : null}
-          <Button variant="ghost" className="kc-dock__lock" onClick={onLock} title="Lock terminal & wipe RAM session">
-            <LuLock aria-hidden="true" /> Lock
-          </Button>
         </div>
       </div>
 

@@ -784,7 +784,44 @@ export default function ChartPage() {
   );
 
   const floatingProfit = Number(term.account?.profit || 0);
+  const liveBalance = Number(term.account?.balance);
   const liveEquity = Number(term.account?.equity);
+  const liveFreeMargin = Number(term.account?.margin_free);
+  const liveMarginLevel = Number(term.account?.margin_level);
+  const activeTradeMode = String(term.account?.trade_mode || term.session?.tradeMode || '').toLowerCase();
+  const fmtTopMoney = (val) => (
+    Number.isFinite(val)
+      ? `${currencyPrefix}${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : '—'
+  );
+
+  const accountMetricsStrip = term.connected ? (
+    <div className="kc-top-metrics" aria-label="MT5 account metrics">
+      <span className="kc-top-metric">
+        <em>Bal</em>
+        <strong>{fmtTopMoney(liveBalance)}</strong>
+      </span>
+      <span className="kc-top-metric__sep" aria-hidden="true" />
+      <span className="kc-top-metric">
+        <em>Eq</em>
+        <strong>{fmtTopMoney(liveEquity)}</strong>
+      </span>
+      <span className="kc-top-metric__sep kc-top-metric--lg" aria-hidden="true" />
+      <span className="kc-top-metric kc-top-metric--lg">
+        <em>Free</em>
+        <strong>{fmtTopMoney(liveFreeMargin)}</strong>
+      </span>
+      {liveMarginLevel > 0 ? (
+        <>
+          <span className="kc-top-metric__sep kc-top-metric--xl" aria-hidden="true" />
+          <span className="kc-top-metric kc-top-metric--xl">
+            <em>Margin</em>
+            <strong>{liveMarginLevel.toFixed(0)}%</strong>
+          </span>
+        </>
+      ) : null}
+    </div>
+  ) : null;
 
   const accountDropdown = (
     <Menu
@@ -798,6 +835,11 @@ export default function ChartPage() {
               <img src={activeBrokerLogo} alt="" />
             </span>
             <span className="kc__termpill-name">{term.session?.accountName || `MT5 ${term.account?.login || ''}`}</span>
+            {activeTradeMode && activeTradeMode !== 'unknown' ? (
+              <span className={`kc-mode-pill kc-mode-pill--xs ${activeTradeMode === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
+                {activeTradeMode.toUpperCase()}
+              </span>
+            ) : null}
             <span className="kc__termpill-sep" aria-hidden="true" />
             <strong className={`kc__termpill-pnl ${floatingProfit > 0 ? 'is-good' : floatingProfit < 0 ? 'is-bad' : ''}`}>
               {floatingProfit >= 0 ? '+' : '-'}{currencyPrefix}{Math.abs(floatingProfit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -908,9 +950,16 @@ export default function ChartPage() {
     </Menu>
   );
 
+  const topTerminalContent = (
+    <>
+      {accountMetricsStrip}
+      {accountDropdown}
+    </>
+  );
+
   return (
     <div className={`kc${full ? ' kc--full' : ''}`}>
-      {!full && topSlot ? createPortal(accountDropdown, topSlot) : null}
+      {!full && topSlot ? createPortal(topTerminalContent, topSlot) : null}
       <div className="kc__top">
         <Menu
           label="Symbol"
@@ -971,7 +1020,7 @@ export default function ChartPage() {
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
         <span className="kc__status" aria-live="polite">{STATUS_TEXT[c.status]}</span>
-        {full || !topSlot ? accountDropdown : null}
+        {full || !topSlot ? topTerminalContent : null}
         {term.connected ? (
           <IconButton
             label={ticketOpen ? 'Hide Order Ticket' : 'Show Order Ticket'}
@@ -1120,8 +1169,6 @@ export default function ChartPage() {
       </div>
       {term.connected ? (
         <PositionsDock
-          session={term.session}
-          wsStatus={term.wsStatus}
           account={term.account}
           positions={term.positions}
           orders={term.orders}
@@ -1133,8 +1180,6 @@ export default function ChartPage() {
           onMoveToBreakeven={term.moveToBreakeven}
           onClosePosition={term.closePosition}
           onCancelOrder={term.cancelOrder}
-          onSwitchAccount={() => openAccountModal('unlock')}
-          onLock={term.lock}
         />
       ) : null}
       <TerminalUnlockModal
