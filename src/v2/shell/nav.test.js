@@ -38,9 +38,14 @@ describe('nav items', () => {
     expect(ALL_NAV).toHaveLength(12);
   });
 
-  it('points every item at a defined dashboard route', () => {
+  it('points every item and child item at a defined dashboard route', () => {
     const routePaths = DASHBOARD_ROUTES.map((r) => `${V2_DASHBOARD}/${r.path}`);
-    for (const item of ALL_NAV) expect(routePaths).toContain(item.path);
+    for (const item of ALL_NAV) {
+      expect(routePaths).toContain(item.path);
+      for (const child of item.children || []) {
+        expect(routePaths).toContain(child.path);
+      }
+    }
   });
 
   it('gives every dashboard route a unique path and page key', () => {
@@ -65,6 +70,12 @@ describe('topbarTitleForPath', () => {
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab')).toBe('Strategy Lab');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/compare')).toBe('Equity comparison');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/auto')).toBe('Auto backtest');
+  });
+
+  it('uses Trade Terminal dropdown titles', () => {
+    expect(topbarTitleForPath('/v2/dashboard/chart')).toBe('Trade Terminal');
+    expect(topbarTitleForPath('/v2/dashboard/chart/accounts')).toBe('Terminal Accounts');
+    expect(navItemForPath('/v2/dashboard/chart/accounts')?.id).toBe('chart');
   });
 
   it('uses Trade history for the log route', () => {

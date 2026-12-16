@@ -17,7 +17,15 @@ export const PRIMARY_NAV = [
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
-  { id: 'chart', label: 'Trade Terminal', path: `${V2_DASHBOARD}/chart` },
+  {
+    id: 'chart',
+    label: 'Trade Terminal',
+    path: `${V2_DASHBOARD}/chart`,
+    children: [
+      { id: 'terminal-accounts', label: 'Accounts', path: `${V2_DASHBOARD}/chart/accounts` },
+      { id: 'terminal-trade', label: 'Terminal', path: `${V2_DASHBOARD}/chart`, end: true },
+    ],
+  },
   { id: 'compound', label: 'Compound', path: `${V2_DASHBOARD}/compound` },
   { id: 'leaderboard', label: 'Leaderboard', path: `${V2_DASHBOARD}/leaderboard` },
 ];
@@ -43,6 +51,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
+  { path: 'chart/accounts', page: 'terminalAccounts', fill: false },
   { path: 'chart', page: 'chart', fill: true },
   // Old bookmarks / classic tab alias.
   { path: 'checklist', page: 'chartRedirect', fill: true },
@@ -68,6 +77,9 @@ export function navItemForPath(pathname) {
 export function topbarTitleForPath(pathname) {
   if (pathname.includes('/strategy-lab/compare')) return 'Equity comparison';
   if (pathname.includes('/strategy-lab/auto')) return 'Auto backtest';
+  if (pathname === `${V2_DASHBOARD}/chart/accounts` || pathname.startsWith(`${V2_DASHBOARD}/chart/accounts/`)) {
+    return 'Terminal Accounts';
+  }
   return navItemForPath(pathname)?.label ?? 'Dashboard';
 }
 
@@ -77,6 +89,7 @@ const SHORT_TOPBAR_TITLES = {
   'Journal Book': 'Journal',
   'Strategy Lab': 'Lab',
   'Trade Terminal': 'Terminal',
+  'Terminal Accounts': 'Accounts',
   'Equity comparison': 'Compare',
   'Auto backtest': 'Auto',
   Leaderboard: 'Board',

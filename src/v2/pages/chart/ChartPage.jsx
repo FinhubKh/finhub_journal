@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
   LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
-  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuStickyNote, LuTrash2, LuTriangle, LuType, LuX,
+  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuStickyNote, LuTrash2, LuTriangle, LuType, LuWallet, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
@@ -21,6 +22,7 @@ import {
   validateLiveStopLevel,
 } from '../../../lib/terminalRisk';
 import useChartTokens from '../../lib/useChartTokens';
+import { V2_DASHBOARD } from '../../shell/nav';
 import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
@@ -65,6 +67,7 @@ function readParams() {
 }
 
 export default function ChartPage() {
+  const navigate = useNavigate();
   const initial = useMemo(readParams, []);
   const [symbolId, setSymbolId] = useState(initial.symbol);
   const [tfId, setTfId] = useState(initial.tf);
@@ -952,6 +955,11 @@ export default function ChartPage() {
         <button type="button" role="menuitem" className="v2-menu__item kc-acct-act" onClick={() => openAccountModal('add')}>
           <span className="kc-acct-add">
             <LuPlus aria-hidden="true" /> Add MT5 Account
+          </span>
+        </button>
+        <button type="button" role="menuitem" className="v2-menu__item kc-acct-act" onClick={() => navigate(`${V2_DASHBOARD}/chart/accounts`)}>
+          <span className="kc-acct-manage">
+            <LuWallet aria-hidden="true" /> Manage Trade Accounts
           </span>
         </button>
         {term.connected ? (

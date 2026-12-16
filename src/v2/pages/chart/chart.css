@@ -548,6 +548,14 @@
   color: var(--accent);
   font-weight: 600;
 }
+.kc-acct-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  font-weight: 500;
+}
 .kc-acct-lock {
   display: inline-flex;
   align-items: center;
@@ -557,6 +565,7 @@
   font-weight: 600;
 }
 .kc-acct-add svg { width: 15px; height: 15px; color: var(--accent); }
+.kc-acct-manage svg { width: 15px; height: 15px; color: var(--muted); }
 .kc-acct-lock svg { width: 15px; height: 15px; color: var(--bad); }
 
 .kc-unlock__pickrow {
