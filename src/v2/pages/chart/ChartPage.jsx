@@ -175,7 +175,16 @@ export default function ChartPage() {
   return (
     <div className={`kc${full ? ' kc--full' : ''}`}>
       <div className="kc__top">
-        <Menu label="Symbol" align="start" trigger={<span className="kc__sym">{sym.label}</span>}>
+        <Menu
+          label="Symbol"
+          align="start"
+          trigger={(
+            <span className="kc__sym kc__drop">
+              {sym.label}
+              <LuChevronDown className="kc__drop-chev" aria-hidden="true" />
+            </span>
+          )}
+        >
           {symbolGroups().map(([group, list]) => (
             <div key={group}>
               <div className="kc__group">{group}</div>
@@ -189,7 +198,15 @@ export default function ChartPage() {
         </Menu>
         <Seg label="Timeframe" options={TIMEFRAMES.map((t) => ({ id: t.id, label: t.label }))} value={tfId} onChange={setTfId} />
         <Seg label="Chart type" options={CHART_TYPES} value={c.chartType} onChange={c.setChartType} />
-        <Menu label="Indicators" trigger={<span>Indicators{c.indicators.length ? ` (${c.indicators.length})` : ''}</span>}>
+        <Menu
+          label="Indicators"
+          trigger={(
+            <span className="kc__drop">
+              Indicators{c.indicators.length ? ` (${c.indicators.length})` : ''}
+              <LuChevronDown className="kc__drop-chev" aria-hidden="true" />
+            </span>
+          )}
+        >
           {INDICATORS.map((n) => (
             <MenuCheckboxItem key={n} checked={c.indicators.includes(n)} onChange={() => c.toggleIndicator(n)}>{n}</MenuCheckboxItem>
           ))}

@@ -3,6 +3,10 @@
 .kc__top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .kc__spacer { flex: 1; }
 .kc__sym { font-weight: 700; font-size: var(--fs-md); }
+.kc__drop { display: inline-flex; align-items: center; gap: 6px; }
+.kc__drop-chev { width: 14px; height: 14px; color: var(--muted); flex-shrink: 0; transition: transform 150ms var(--ease); }
+.v2-menu__trigger[aria-expanded="true"] .kc__drop-chev,
+.v2-menu__trigger[aria-expanded="true"] .kc__termpill-chev { transform: rotate(180deg); }
 .kc__name { margin-left: 8px; color: var(--faint); font-size: var(--fs-xs); }
 .kc__group { padding: 6px 12px 2px; color: var(--faint); font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.06em; }
 .kc__badge { padding: 3px 9px; border-radius: var(--r-pill); background: var(--well-2); color: var(--warn); font-size: var(--fs-xs); font-weight: 600; }
