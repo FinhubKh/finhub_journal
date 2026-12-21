@@ -6,6 +6,8 @@
 const buckets = new Map();
 
 export function clientIp(req) {
+  const cf = req.headers?.['cf-connecting-ip'] || req.headers?.['CF-Connecting-IP'] || '';
+  if (typeof cf === 'string' && cf.trim()) return cf.trim();
   const xf = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'] || '';
   if (typeof xf === 'string' && xf.trim()) return xf.split(',')[0].trim();
   return String(req.headers?.['x-real-ip'] || req.socket?.remoteAddress || 'unknown');
