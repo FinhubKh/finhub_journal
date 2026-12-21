@@ -48,7 +48,7 @@
 .au-title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .au-sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); }
 .au-form { display: flex; flex-direction: column; gap: 14px; }
-.au-turnstile { min-height: 65px; }
+.au-turnstile { width: 100%; min-width: 0; min-height: 65px; }
 .au-check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
 .au-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .au-submit { width: 100%; }
@@ -66,15 +66,16 @@ a.au-text-btn { text-decoration: none; }
 .au-foot { color: var(--faint); font-size: var(--fs-sm); text-align: center; }
 
 @media (max-width: 767px) {
+  .au { padding: 12px; }
   .au-main { width: 100%; min-width: 0; }
   .au-card { grid-template-columns: minmax(0, 1fr); width: 100%; min-height: 0; }
   .au-welcome { display: none; }
   .au-brand-sm { display: block; }
-  .au-form-wrap { width: 100%; min-width: 0; padding: 28px 22px; }
+  .au-form-wrap { width: 100%; min-width: 0; padding: 24px 16px; }
   .au-form { min-width: 0; }
   .au-form .v2-pass { min-width: 0; }
   .au-form .v2-pass .v2-input { box-sizing: border-box; width: 100%; min-width: 0; }
-  .au-turnstile { display: flex; max-width: 100%; overflow-x: clip; justify-content: flex-start; }
+  .au-turnstile { display: flex; width: 100%; max-width: 100%; justify-content: flex-start; }
   .au-turnstile > * { max-width: 100%; }
 }
 
