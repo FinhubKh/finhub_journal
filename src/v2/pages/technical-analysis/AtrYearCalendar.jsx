@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { MONTHS, MONTHS_SHORT, WEEKDAY_COLUMNS, WEEK_DAYS } from '../../../lib/calendarCells';
 import { stepYear, yearChoices } from '../../../lib/calendarView';
-import { buildAtrMiniMonth } from '../../../lib/technicalAnalysis/atr';
+import { ATR_REGIMES, buildAtrMiniMonth } from '../../../lib/technicalAnalysis/atr';
 import { formatAtrValue } from '../../../lib/technicalAnalysis/pairs';
 import { IconButton } from '../../ui/IconButton';
 import Select from '../../ui/Select';
@@ -20,7 +20,7 @@ function MiniMonthCard({ year, month, dayMap, includeWeekends, today, period, un
   return (
     <button
       type="button"
-      className="v2-glass ta-month-card"
+      className="ta-month-card"
       onClick={() => onSelectMonth(month)}
       aria-label={`${MONTHS[month - 1]} ${year}: average ATR(${period}) ${avgText}, ${mini.count} trading days`}
     >
@@ -28,7 +28,7 @@ function MiniMonthCard({ year, month, dayMap, includeWeekends, today, period, un
         <span className="ta-month-card__name">{MONTHS_SHORT[month - 1]}</span>
         <span className="ta-month-card__sum">
           <span className="ta-month-card__avg num">{avgText}</span>
-          <span className="ta-month-card__days">{mini.count}d avg</span>
+          <span className="ta-month-card__days num">{mini.count}d</span>
         </span>
       </span>
 
@@ -86,9 +86,14 @@ export default function AtrYearCalendar({
   }, [year, dayMap]);
 
   return (
-    <div className="ta-year">
-      <div className="ta-cal-bar ta-cal-bar--year">
-        <div className="ta-cal-bar__nav">
+    <section className="v2-glass ta-board ta-board--year" aria-label={`${meta?.label || ''} ${year} ATR overview`}>
+      <div className="ta-board__head">
+        <div className="ta-board__head-left">
+          <h2 className="ta-board__title" aria-live="polite">{year} Overview</h2>
+          <span className="ta-board__sub">{activeMonths.length} active {activeMonths.length === 1 ? 'month' : 'months'}</span>
+        </div>
+
+        <div className="ta-board__nav">
           <IconButton label="Previous year" disabled={prevYear == null} onClick={() => onYearChange(prevYear)}>
             <LuChevronLeft aria-hidden="true" />
           </IconButton>
@@ -105,7 +110,7 @@ export default function AtrYearCalendar({
       </div>
 
       {activeMonths.length === 0 ? (
-        <div className="v2-glass ta-empty">
+        <div className="ta-empty">
           <p className="ta-empty__title">No daily ATR bars in {year}</p>
           <p className="ta-empty__sub">Select another year in the 5-year history window.</p>
         </div>
@@ -127,6 +132,19 @@ export default function AtrYearCalendar({
           ))}
         </div>
       )}
-    </div>
+
+      <div className="ta-board__foot">
+        <div className="ta-legend" aria-label="Volatility regime legend">
+          {Object.values(ATR_REGIMES).map((r) => (
+            <span key={r.id} className="ta-legend__item">
+              <span className="ta-legend__swatch" data-regime={r.id} aria-hidden="true" />
+              <span>{r.label}</span>
+              <span className="ta-legend__range num">{r.range}</span>
+            </span>
+          ))}
+        </div>
+        <span className="ta-board__hint">Select a month to inspect daily cells</span>
+      </div>
+    </section>
   );
 }

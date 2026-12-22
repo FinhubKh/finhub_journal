@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { LuFlame, LuRefreshCw } from 'react-icons/lu';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { LuChartLine, LuRefreshCw } from 'react-icons/lu';
 import { useAtrDailyData } from '../../../hooks/useAtrDailyData';
 import { MONTHS_SHORT } from '../../../lib/calendarCells';
 import { shiftMonth, todayString } from '../../../lib/calendarView';
+import { isChartSymbol } from '../../../lib/chart/markets';
 import {
   ATR_REGIMES,
   computeDailyAtrSeries,
@@ -20,6 +21,7 @@ import {
   inferPairMeta,
   normalizePairInput,
 } from '../../../lib/technicalAnalysis/pairs';
+import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import { IconButton } from '../../ui/IconButton';
@@ -28,6 +30,7 @@ import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import AtrDayModal from './AtrDayModal';
 import AtrMonthCalendar from './AtrMonthCalendar';
+import AtrSizingCard from './AtrSizingCard';
 import AtrYearCalendar from './AtrYearCalendar';
 import PairCombobox from './PairCombobox';
 import WeekdayVolatilityCard from './WeekdayVolatilityCard';
@@ -67,6 +70,7 @@ function formatShortDate(ds) {
 }
 
 export default function TechnicalAnalysisPage() {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const initialPair = normalizePairInput(params.get('pair')) || readStoredPair();
   const urlPeriod = Number(params.get('period'));
@@ -74,8 +78,8 @@ export default function TechnicalAnalysisPage() {
 
   const [pair, setPair] = useState(initialPair);
   const [period, setPeriod] = useState(initialPeriod);
-  const [view, setView] = useState('month'); // 'month' | 'year'
-  const [unitOverride, setUnitOverride] = useState(null); // null => auto default for pair
+  const [view, setView] = useState('month');
+  const [unitOverride, setUnitOverride] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
 
   const now = useMemo(() => new Date(), []);
@@ -100,7 +104,6 @@ export default function TechnicalAnalysisPage() {
     [data?.bars, data?.timezone, period],
   );
 
-  // Sync pair & period into URL and localStorage cleanly.
   useEffect(() => {
     try {
       window.localStorage.setItem(PAIR_STORAGE_KEY, pair);
@@ -114,7 +117,6 @@ export default function TechnicalAnalysisPage() {
     setParams(next, { replace: true });
   }, [pair, period, setParams]);
 
-  // Snap to the latest available month whenever a new pair loads with data.
   useEffect(() => {
     if (!series.latest) return;
     const latestYear = Number(series.latest.date.slice(0, 4));
@@ -158,7 +160,6 @@ export default function TechnicalAnalysisPage() {
     setMonth(Number(series.latest.date.slice(5, 7)));
   }
 
-  // Rows scoped to current Month (in Month view) or current Year (in Year view) for KPI summary.
   const scopePrefix = view === 'month'
     ? `${year}-${String(month).padStart(2, '0')}-`
     : `${year}-`;
@@ -179,65 +180,84 @@ export default function TechnicalAnalysisPage() {
   );
 
   const latest = series.latest;
+  const latestRegime = latest ? ATR_REGIMES[latest.regime] : null;
+  const latestPct = latest && Number.isFinite(latest.percentile) ? Math.round(latest.percentile) : null;
   const deltaVs1Y = unit === 'pct' ? summary.vsBaselinePctUnit : summary.vsBaselinePct;
   const scopeTitle = view === 'month' ? `${MONTHS_SHORT[month - 1]} ${year}` : `${year}`;
+  const terminalSym = meta?.chartSymbolId || meta?.id;
+  const canOpenTerminal = Boolean(terminalSym && isChartSymbol(terminalSym));
 
   return (
     <div className="ta-page">
-      <header className="ta-head">
-        <div className="ta-head__intro">
-          <h2 className="ta-head__title">Daily ATR Calendar</h2>
-          <p className="ta-head__sub">
-            Wilder&apos;s Average True Range mapped day by day for any forex pair, metal, index, or crypto market.
-          </p>
-        </div>
-
-        <div className="ta-controls">
+      <header className="ta-toolbar v2-glass">
+        <div className="ta-toolbar__left">
           <PairCombobox value={pair} meta={meta} onSelect={handleSelectPair} />
 
-          <div className="ta-controls__group">
-            <div className="ta-ctrl">
-              <span className="ta-ctrl__label" id="ta-period-label">ATR</span>
-              <Seg
-                label="ATR period"
-                options={PERIOD_OPTIONS}
-                value={String(period)}
-                onChange={(v) => setPeriod(Number(v))}
-              />
+          {latest && latestRegime ? (
+            <div className="ta-status" data-regime={latest.regime} title="Current volatility regime versus 5-year history">
+              <span className="ta-status__dot" aria-hidden="true" />
+              <span className="ta-status__label">{latestRegime.label}</span>
+              {latestPct != null ? <span className="ta-status__pct num">P{latestPct}</span> : null}
             </div>
+          ) : null}
+        </div>
 
-            <div className="ta-ctrl">
-              <Seg
-                label="Display unit"
-                options={unitOptions}
-                value={unit}
-                onChange={setUnitOverride}
-              />
-            </div>
-
-            <div className="ta-ctrl">
-              <Seg
-                label="Calendar view"
-                options={VIEW_OPTIONS}
-                value={view}
-                onChange={setView}
-              />
-            </div>
-
-            <IconButton label="Refresh daily market data" disabled={loading} onClick={retry}>
-              <LuRefreshCw className={loading ? 'ta-spin' : undefined} aria-hidden="true" />
-            </IconButton>
+        <div className="ta-toolbar__right">
+          <div className="ta-ctrl">
+            <span className="ta-ctrl__label" id="ta-period-label">Period</span>
+            <Seg
+              label="ATR period"
+              options={PERIOD_OPTIONS}
+              value={String(period)}
+              onChange={(v) => setPeriod(Number(v))}
+            />
           </div>
+
+          <div className="ta-ctrl">
+            <Seg
+              label="Display unit"
+              options={unitOptions}
+              value={unit}
+              onChange={setUnitOverride}
+            />
+          </div>
+
+          <div className="ta-ctrl">
+            <Seg
+              label="Calendar view"
+              options={VIEW_OPTIONS}
+              value={view}
+              onChange={setView}
+            />
+          </div>
+
+          {canOpenTerminal ? (
+            <Button
+              variant="ghost"
+              className="ta-chart-btn"
+              onClick={() => navigate(`${V2_DASHBOARD}/chart?symbol=${encodeURIComponent(terminalSym)}&tf=1D`)}
+            >
+              <LuChartLine aria-hidden="true" />
+              <span>Chart</span>
+            </Button>
+          ) : null}
+
+          <IconButton label="Refresh daily market data" disabled={loading} onClick={retry}>
+            <LuRefreshCw className={loading ? 'ta-spin' : undefined} aria-hidden="true" />
+          </IconButton>
         </div>
       </header>
 
       {loading ? (
-        <div className="ta-loading" aria-busy="true" aria-live="polite">
-          <span className="sr-only">Loading daily ATR data for {pair}</span>
+        <div className="ta-loading" aria-busy="true">
           <div className="ta-kpis">
-            {[1, 2, 3, 4].map((n) => <Skeleton key={n} height={92} />)}
+            {[1, 2, 3, 4].map((n) => <Skeleton key={n} height={88} />)}
           </div>
           <Skeleton height={440} />
+          <div className="ta-analytics">
+            <Skeleton height={220} />
+            <Skeleton height={220} />
+          </div>
         </div>
       ) : error ? (
         <GlassCard title={`Could not load daily ATR for ${pair}`} role="alert" className="ta-error">
@@ -278,11 +298,11 @@ export default function TechnicalAnalysisPage() {
                 ? formatAtrValue(summary.avgAtr, { unit, meta, pctValue: summary.avgAtrPct })
                 : '—'}
               hint={deltaVs1Y != null
-                ? `${formatPct(deltaVs1Y, { signed: true })} vs 1Y avg`
+                ? `${formatPct(deltaVs1Y, { signed: true })} vs 1Y baseline`
                 : `${summary.count} trading days`}
             />
             <Kpi
-              label={`${scopeTitle} Peak ATR`}
+              label={`${scopeTitle} Peak`}
               value={summary.peakAtrDay
                 ? formatAtrValue(summary.peakAtrDay.atr, { unit, meta, pctValue: summary.peakAtrDay.atrPct })
                 : '—'}
@@ -296,7 +316,7 @@ export default function TechnicalAnalysisPage() {
                 ? formatAtrValue(summary.avgRange, { unit, meta, pctValue: summary.avgRangePct })
                 : '—'}
               hint={summary.avgRangeToAtr != null
-                ? `${Math.round(summary.avgRangeToAtr)}% of ATR · ${summary.expansionDays} exp. days`
+                ? `${Math.round(summary.avgRangeToAtr)}% of ATR · ${summary.expansionDays} expansion ${summary.expansionDays === 1 ? 'day' : 'days'}`
                 : undefined}
             />
           </div>
@@ -339,31 +359,26 @@ export default function TechnicalAnalysisPage() {
             />
           )}
 
-          <div className="ta-legend" aria-label="Volatility regime legend">
-            {Object.values(ATR_REGIMES).map((r) => (
-              <span key={r.id} className="ta-legend__item">
-                <span className="ta-legend__dot" data-regime={r.id} aria-hidden="true" />
-                {r.label} ({r.range})
-              </span>
-            ))}
-            <span className="ta-legend__item">
-              <LuFlame className="ta-legend__flame" aria-hidden="true" />
-              Expansion (&ge;1.25&times; ATR)
-            </span>
+          <div className="ta-analytics">
+            <WeekdayVolatilityCard
+              rows={yearRows.length > 0 ? yearRows : series.rows}
+              scopeLabel={`${year} · ${yearRows.length || series.rows.length} sessions`}
+              includeWeekends={includeWeekends}
+              period={period}
+              unit={unit}
+              meta={meta}
+            />
+            <AtrSizingCard
+              latest={latest}
+              period={period}
+              unit={unit}
+              meta={meta}
+              scopeDate={latest ? formatShortDate(latest.date) : ''}
+            />
           </div>
 
-          <WeekdayVolatilityCard
-            rows={yearRows.length > 0 ? yearRows : series.rows}
-            scopeLabel={`${year} (${yearRows.length || series.rows.length} days)`}
-            includeWeekends={includeWeekends}
-            period={period}
-            unit={unit}
-            meta={meta}
-          />
-
           <p className="ta-attrib">
-            Wilder&apos;s ATR({period}) computed from daily OHLC candles ({data?.yahoo || pair},{' '}
-            {data?.timezone || 'UTC'}). Volatility percentiles compare each day against up to 5 years of history.
+            Wilder&apos;s ATR({period}) from daily OHLC ({data?.yahoo || pair} · {data?.timezone || 'UTC'}) · Regimes ranked against 5Y history.
           </p>
         </>
       )}

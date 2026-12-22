@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react';
-import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuFlame } from 'react-icons/lu';
+import { LuArrowLeft, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { MONTHS, WEEKDAY_COLUMNS, WEEK_DAYS } from '../../../lib/calendarCells';
 import { ATR_REGIMES, buildAtrMonthWeeks } from '../../../lib/technicalAnalysis/atr';
 import { formatAtrValue } from '../../../lib/technicalAnalysis/pairs';
@@ -41,7 +41,7 @@ function AtrDayCell({ ds, row, isToday, period, unit, meta, onSelectDay }) {
     return (
       <div {...attrs}>
         <span className="ta-day__top">
-          <span className="ta-day__num">{dayNum}</span>
+          <span className="ta-day__num num">{dayNum}</span>
         </span>
       </div>
     );
@@ -55,10 +55,13 @@ function AtrDayCell({ ds, row, isToday, period, unit, meta, onSelectDay }) {
       onClick={() => onSelectDay(row)}
     >
       <span className="ta-day__top">
-        <span className="ta-day__num">{dayNum}</span>
+        <span className="ta-day__num num">{dayNum}</span>
         {isExpansion ? (
-          <span className="ta-day__exp" title={`Expansion day: True Range was ${Math.round(row.expansion * 100)}% of ATR(${period})`}>
-            <LuFlame aria-hidden="true" />
+          <span
+            className="ta-day__exp num"
+            title={`Expansion day: True Range was ${row.expansion.toFixed(2)}× ATR(${period})`}
+          >
+            {row.expansion.toFixed(1)}×
           </span>
         ) : null}
       </span>
@@ -66,7 +69,7 @@ function AtrDayCell({ ds, row, isToday, period, unit, meta, onSelectDay }) {
         {atrText}
       </span>
       <span className="ta-day__rng num" title={`Daily High–Low Range: ${formatAtrValue(row.range, { unit, meta, pctValue: row.rangePct })}`}>
-        Rng {rangeText}
+        H–L {rangeText}
       </span>
     </button>
   );
@@ -99,81 +102,92 @@ export default function AtrMonthCalendar({
   const label = `${MONTHS[month - 1]} ${year}`;
 
   return (
-    <div className="ta-cal-wrap">
-      <div className="ta-cal-bar">
-        <div className="ta-cal-bar__start">
-          <Button variant="ghost" onClick={onOpenYear}>
+    <section className="v2-glass ta-board" aria-label={`${meta?.label || ''} Daily ATR(${period}) for ${label}`}>
+      <div className="ta-board__head">
+        <div className="ta-board__head-left">
+          <h2 className="ta-board__title" aria-live="polite">{label}</h2>
+          <Button variant="ghost" className="ta-year-btn" onClick={onOpenYear}>
             <LuArrowLeft aria-hidden="true" />
-            {year} overview
+            <span>{year}</span>
           </Button>
         </div>
 
-        <div className="ta-cal-bar__nav">
-          <IconButton label="Previous month" disabled={!canPrev} onClick={onPrevMonth}>
-            <LuChevronLeft aria-hidden="true" />
-          </IconButton>
-          <span className="ta-cal-bar__label" aria-live="polite">{label}</span>
-          <IconButton label="Next month" disabled={!canNext} onClick={onNextMonth}>
-            <LuChevronRight aria-hidden="true" />
-          </IconButton>
+        <div className="ta-board__nav">
           {!isLatestMonth ? (
             <Button variant="ghost" className="ta-latest-btn" onClick={onJumpLatest}>
               Latest
             </Button>
           ) : null}
+          <IconButton label="Previous month" disabled={!canPrev} onClick={onPrevMonth}>
+            <LuChevronLeft aria-hidden="true" />
+          </IconButton>
+          <IconButton label="Next month" disabled={!canNext} onClick={onNextMonth}>
+            <LuChevronRight aria-hidden="true" />
+          </IconButton>
         </div>
       </div>
 
-      <p className="v2-dim ta-hint">
-        Click any trading day to inspect OHLC, True Range, volatility percentile, and ATR stop-loss multiples.
-      </p>
+      <div className="ta-board__scroll">
+        <div className={`ta-grid${includeWeekends ? ' ta-grid--7' : ''}`}>
+          {columns.map((w) => (
+            <div key={w} className="ta-dow">{w}</div>
+          ))}
+          <div className="ta-dow ta-dow--week">Week Avg</div>
 
-      <section className="v2-glass ta-board" aria-label={`${meta?.label || ''} Daily ATR(${period}) for ${label}`}>
-        <div className="ta-board__scroll">
-          <div className={`ta-grid${includeWeekends ? ' ta-grid--7' : ''}`}>
-            {columns.map((w) => (
-              <div key={w} className="ta-dow">{w}</div>
-            ))}
-            <div className="ta-dow ta-dow--week">Week Avg</div>
+          {weeks.map((week) => (
+            <Fragment key={week.index}>
+              {week.days.map((ds, i) => {
+                if (!ds) {
+                  return <div key={`blank-${week.index}-${i}`} className="ta-day ta-day--blank" aria-hidden="true" />;
+                }
+                return (
+                  <AtrDayCell
+                    key={ds}
+                    ds={ds}
+                    row={dayMap[ds] || null}
+                    isToday={ds === today}
+                    period={period}
+                    unit={unit}
+                    meta={meta}
+                    onSelectDay={onSelectDay}
+                  />
+                );
+              })}
 
-            {weeks.map((week) => (
-              <Fragment key={week.index}>
-                {week.days.map((ds, i) => {
-                  if (!ds) {
-                    return <div key={`blank-${week.index}-${i}`} className="ta-day ta-day--blank" aria-hidden="true" />;
-                  }
-                  return (
-                    <AtrDayCell
-                      key={ds}
-                      ds={ds}
-                      row={dayMap[ds] || null}
-                      isToday={ds === today}
-                      period={period}
-                      unit={unit}
-                      meta={meta}
-                      onSelectDay={onSelectDay}
-                    />
-                  );
-                })}
-
-                <div className="ta-week" data-regime={week.tradingDays > 0 ? week.regime : 'none'}>
-                  <span className="ta-week__range">{week.rangeLabel}</span>
-                  <span className="ta-week__atr num">
-                    {week.avgAtr != null
-                      ? formatAtrValue(week.avgAtr, { unit, meta, pctValue: week.avgAtrPct, compact: true })
-                      : '—'}
+              <div className="ta-week" data-regime={week.tradingDays > 0 ? week.regime : 'none'}>
+                <span className="ta-week__range">{week.rangeLabel}</span>
+                <span className="ta-week__atr num">
+                  {week.avgAtr != null
+                    ? formatAtrValue(week.avgAtr, { unit, meta, pctValue: week.avgAtrPct, compact: true })
+                    : '—'}
+                </span>
+                {week.avgRange != null ? (
+                  <span className="ta-week__sub num">
+                    H–L {formatAtrValue(week.avgRange, { unit, meta, pctValue: week.avgRangePct, compact: true })}
                   </span>
-                  {week.avgRange != null ? (
-                    <span className="ta-week__sub num">
-                      Rng {formatAtrValue(week.avgRange, { unit, meta, pctValue: week.avgRangePct, compact: true })}
-                    </span>
-                  ) : null}
-                </div>
-              </Fragment>
-            ))}
-          </div>
+                ) : null}
+              </div>
+            </Fragment>
+          ))}
         </div>
-      </section>
-    </div>
+      </div>
+
+      <div className="ta-board__foot">
+        <div className="ta-legend" aria-label="Volatility regime legend">
+          {Object.values(ATR_REGIMES).map((r) => (
+            <span key={r.id} className="ta-legend__item">
+              <span className="ta-legend__swatch" data-regime={r.id} aria-hidden="true" />
+              <span>{r.label}</span>
+              <span className="ta-legend__range num">{r.range}</span>
+            </span>
+          ))}
+          <span className="ta-legend__item">
+            <span className="ta-legend__pill num" aria-hidden="true">1.3×</span>
+            <span>Expansion (&ge;1.25&times;)</span>
+          </span>
+        </div>
+        <span className="ta-board__hint">Select a day for OHLC &amp; stops</span>
+      </div>
+    </section>
   );
 }

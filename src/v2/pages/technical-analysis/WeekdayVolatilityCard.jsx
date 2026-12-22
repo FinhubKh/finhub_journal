@@ -25,9 +25,17 @@ export default function WeekdayVolatilityCard({ rows, scopeLabel, includeWeekend
 
   return (
     <GlassCard
-      title="Volatility by day of week"
-      actions={<span className="ta-weekday__scope">{scopeLabel}</span>}
+      title="Volatility by weekday"
+      actions={<span className="ta-card-meta">{scopeLabel}</span>}
     >
+      <div className="ta-weekday-head" aria-hidden="true">
+        <span>Day</span>
+        <span>Avg daily range</span>
+        <span className="ta-weekday-head__vals">
+          <span>Range</span>
+          <span>ATR({period})</span>
+        </span>
+      </div>
       <div className="ta-weekdays" role="list" aria-label={`Average daily range by weekday for ${scopeLabel}`}>
         {days.map((d) => {
           const val = d[metricKey];
@@ -42,13 +50,16 @@ export default function WeekdayVolatilityCard({ rows, scopeLabel, includeWeekend
 
           return (
             <div key={d.label} className="ta-weekday" role="listitem" data-peak={isPeak || undefined}>
-              <span className="ta-weekday__name">{d.label}</span>
+              <span className="ta-weekday__name">
+                <span>{d.label}</span>
+                {isPeak ? <span className="ta-weekday__peak">Peak</span> : null}
+              </span>
               <span className="ta-weekday__track" aria-hidden="true">
                 <span className="ta-weekday__fill" style={{ width: `${pctWidth}%` }} />
               </span>
               <span className="ta-weekday__vals num">
                 <span className="ta-weekday__rng" title="Average Daily High–Low Range">{rangeStr}</span>
-                <span className="ta-weekday__atr" title={`Average Daily ATR(${period})`}>ATR {atrStr}</span>
+                <span className="ta-weekday__atr" title={`Average Daily ATR(${period})`}>{atrStr}</span>
               </span>
             </div>
           );
