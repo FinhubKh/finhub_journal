@@ -6,6 +6,7 @@ import {
   formatOffsetLabel,
   formatSessionWindow,
   isSessionActiveNow,
+  sessionHourSpans,
 } from './sessions.js';
 
 function makeHourlyDays(dayCount = 5) {
@@ -55,6 +56,9 @@ describe('sessions analytics', () => {
     expect(res.peakHourUtc).toBe(13);
     expect(res.hours[13].isPeak).toBe(true);
     expect(res.hours[13].avgRange).toBeCloseTo(30, 6);
+    expect(res.avgHourlyRange).toBeGreaterThan(0);
+    expect(res.avgHourlyRange).toBeLessThan(res.hours[13].avgRange);
+    expect(res.avgHourlyRangePct).toBeGreaterThan(0);
 
     const byId = Object.fromEntries(res.sessions.map((s) => [s.id, s]));
     expect(byId.asia.isActiveNow).toBe(false);
@@ -87,6 +91,31 @@ describe('sessions analytics', () => {
     expect(localHours[0].displayHour).toBe(0);
     // 13:00 UTC peak maps to 20:00 in UTC+7.
     expect(localHours.find((h) => h.isPeak)?.displayHour).toBe(20);
+  });
+
+  it('computes 0..24 hour spans including midnight wrap-around in local timezones', () => {
+    const asia = TRADING_SESSIONS[0]; // 00..08 UTC
+    const london = TRADING_SESSIONS[1]; // 07..16 UTC
+    const ny = TRADING_SESSIONS[2]; // 12..21 UTC
+
+    // UTC: single contiguous segments
+    expect(sessionHourSpans(asia, { useLocal: false })).toEqual([{ start: 0, span: 8 }]);
+    expect(sessionHourSpans(london, { useLocal: false })).toEqual([{ start: 7, span: 9 }]);
+    expect(sessionHourSpans(ny, { useLocal: false })).toEqual([{ start: 12, span: 9 }]);
+
+    // UTC+7 (Phnom Penh): NY 19:00–04:00 wraps past midnight into 2 segments
+    expect(sessionHourSpans(asia, { useLocal: true, offsetMinutes: 420 })).toEqual([{ start: 7, span: 8 }]);
+    expect(sessionHourSpans(london, { useLocal: true, offsetMinutes: 420 })).toEqual([{ start: 14, span: 9 }]);
+    expect(sessionHourSpans(ny, { useLocal: true, offsetMinutes: 420 })).toEqual([
+      { start: 19, span: 5 },
+      { start: 0, span: 4 },
+    ]);
+
+    // UTC-5 (New York): Asia 19:00–03:00 wraps past midnight into 2 segments
+    expect(sessionHourSpans(asia, { useLocal: true, offsetMinutes: -300 })).toEqual([
+      { start: 19, span: 5 },
+      { start: 0, span: 3 },
+    ]);
   });
 
   it('detects active sessions accurately and returns null on empty input', () => {

@@ -2,7 +2,7 @@ import { Fragment, useMemo } from 'react';
 import { LuArrowLeft, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { MONTHS, WEEKDAY_COLUMNS, WEEK_DAYS } from '../../../lib/calendarCells';
 import { ATR_REGIMES, buildAtrMonthWeeks } from '../../../lib/technicalAnalysis/atr';
-import { formatAtrValue } from '../../../lib/technicalAnalysis/pairs';
+import { formatAtrValue, formatPct } from '../../../lib/technicalAnalysis/pairs';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 
@@ -41,7 +41,7 @@ function AtrDayCell({ ds, row, isToday, period, unit, meta, onSelectDay }) {
     return (
       <div {...attrs}>
         <span className="ta-day__top">
-          <span className="ta-day__num num">{dayNum}</span>
+          <span className="ta-day__num ta-num">{dayNum}</span>
         </span>
       </div>
     );
@@ -55,21 +55,21 @@ function AtrDayCell({ ds, row, isToday, period, unit, meta, onSelectDay }) {
       onClick={() => onSelectDay(row)}
     >
       <span className="ta-day__top">
-        <span className="ta-day__num num">{dayNum}</span>
+        <span className="ta-day__num ta-num">{dayNum}</span>
         {isExpansion ? (
           <span
-            className="ta-day__exp num"
+            className="ta-day__exp ta-num"
             title={`Expansion day: True Range was ${row.expansion.toFixed(2)}× ATR(${period})`}
           >
             {row.expansion.toFixed(1)}×
           </span>
         ) : null}
       </span>
-      <span className="ta-day__atr num" title={`Daily ATR(${period}): ${formatAtrValue(row.atr, { unit, meta, pctValue: row.atrPct })}`}>
+      <span className="ta-day__atr ta-num" title={`Daily ATR(${period}): ${formatAtrValue(row.atr, { unit, meta, pctValue: row.atrPct })}`}>
         {atrText}
       </span>
-      <span className="ta-day__rng num" title={`Daily High–Low Range: ${formatAtrValue(row.range, { unit, meta, pctValue: row.rangePct })}`}>
-        H–L {rangeText}
+      <span className="ta-day__rng ta-num" title={`Daily High–Low Range: ${formatAtrValue(row.range, { unit, meta, pctValue: row.rangePct })}`}>
+        {rangeText}
       </span>
     </button>
   );
@@ -85,6 +85,9 @@ export default function AtrMonthCalendar({
   period,
   unit,
   meta,
+  latest,
+  summary,
+  deltaVs1Y,
   canPrev,
   canNext,
   isLatestMonth,
@@ -101,6 +104,16 @@ export default function AtrMonthCalendar({
   const columns = includeWeekends ? WEEK_DAYS : WEEKDAY_COLUMNS;
   const label = `${MONTHS[month - 1]} ${year}`;
 
+  const latestAtrStr = latest
+    ? formatAtrValue(latest.atr, { unit, meta, pctValue: latest.atrPct, compact: true })
+    : null;
+  const avgAtrStr = summary?.avgAtr != null
+    ? formatAtrValue(summary.avgAtr, { unit, meta, pctValue: summary.avgAtrPct, compact: true })
+    : null;
+  const peakAtrStr = summary?.peakAtrDay
+    ? formatAtrValue(summary.peakAtrDay.atr, { unit, meta, pctValue: summary.peakAtrDay.atrPct, compact: true })
+    : null;
+
   return (
     <section className="v2-glass ta-board" aria-label={`${meta?.label || ''} Daily ATR(${period}) for ${label}`}>
       <div className="ta-board__head">
@@ -112,18 +125,46 @@ export default function AtrMonthCalendar({
           </Button>
         </div>
 
-        <div className="ta-board__nav">
-          {!isLatestMonth ? (
-            <Button variant="ghost" className="ta-latest-btn" onClick={onJumpLatest}>
-              Latest
-            </Button>
-          ) : null}
-          <IconButton label="Previous month" disabled={!canPrev} onClick={onPrevMonth}>
-            <LuChevronLeft aria-hidden="true" />
-          </IconButton>
-          <IconButton label="Next month" disabled={!canNext} onClick={onNextMonth}>
-            <LuChevronRight aria-hidden="true" />
-          </IconButton>
+        <div className="ta-board__head-right">
+          <div className="ta-board__stats ta-num">
+            {latestAtrStr ? (
+              <span className="ta-board__stat">
+                <span className="ta-board__stat-lbl">ATR({period})</span>
+                <strong>{latestAtrStr}</strong>
+              </span>
+            ) : null}
+            {avgAtrStr ? (
+              <span className="ta-board__stat">
+                <span className="ta-board__stat-lbl">Avg</span>
+                <strong>{avgAtrStr}</strong>
+                {deltaVs1Y != null ? (
+                  <span className="ta-board__delta" data-pos={deltaVs1Y > 0 || undefined}>
+                    {formatPct(deltaVs1Y, { signed: true })}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+            {peakAtrStr ? (
+              <span className="ta-board__stat">
+                <span className="ta-board__stat-lbl">Peak</span>
+                <strong>{peakAtrStr}</strong>
+              </span>
+            ) : null}
+          </div>
+
+          <div className="ta-board__nav">
+            {!isLatestMonth ? (
+              <Button variant="ghost" className="ta-latest-btn" onClick={onJumpLatest}>
+                Latest
+              </Button>
+            ) : null}
+            <IconButton label="Previous month" disabled={!canPrev} onClick={onPrevMonth}>
+              <LuChevronLeft aria-hidden="true" />
+            </IconButton>
+            <IconButton label="Next month" disabled={!canNext} onClick={onNextMonth}>
+              <LuChevronRight aria-hidden="true" />
+            </IconButton>
+          </div>
         </div>
       </div>
 
@@ -156,14 +197,14 @@ export default function AtrMonthCalendar({
 
               <div className="ta-week" data-regime={week.tradingDays > 0 ? week.regime : 'none'}>
                 <span className="ta-week__range">{week.rangeLabel}</span>
-                <span className="ta-week__atr num">
+                <span className="ta-week__atr ta-num">
                   {week.avgAtr != null
                     ? formatAtrValue(week.avgAtr, { unit, meta, pctValue: week.avgAtrPct, compact: true })
                     : '—'}
                 </span>
                 {week.avgRange != null ? (
-                  <span className="ta-week__sub num">
-                    H–L {formatAtrValue(week.avgRange, { unit, meta, pctValue: week.avgRangePct, compact: true })}
+                  <span className="ta-week__sub ta-num">
+                    {formatAtrValue(week.avgRange, { unit, meta, pctValue: week.avgRangePct, compact: true })}
                   </span>
                 ) : null}
               </div>
@@ -178,15 +219,15 @@ export default function AtrMonthCalendar({
             <span key={r.id} className="ta-legend__item">
               <span className="ta-legend__swatch" data-regime={r.id} aria-hidden="true" />
               <span>{r.label}</span>
-              <span className="ta-legend__range num">{r.range}</span>
+              <span className="ta-legend__range ta-num">{r.range}</span>
             </span>
           ))}
           <span className="ta-legend__item">
-            <span className="ta-legend__pill num" aria-hidden="true">1.3×</span>
-            <span>Expansion (&ge;1.25&times;)</span>
+            <span className="ta-legend__pill ta-num" aria-hidden="true">1.3×</span>
+            <span>Expansion</span>
           </span>
         </div>
-        <span className="ta-board__hint">Select a day for OHLC &amp; stops</span>
+        <span className="ta-board__hint">Top value ATR({period}) · Bottom value H–L range · Click any day for OHLC</span>
       </div>
     </section>
   );

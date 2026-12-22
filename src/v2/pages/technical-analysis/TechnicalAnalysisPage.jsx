@@ -17,8 +17,6 @@ import {
   DEFAULT_ATR_PERIOD,
   availableUnitsForPair,
   defaultUnitForPair,
-  formatAtrValue,
-  formatPct,
   inferPairMeta,
   normalizePairInput,
 } from '../../../lib/technicalAnalysis/pairs';
@@ -26,7 +24,6 @@ import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import { IconButton } from '../../ui/IconButton';
-import Kpi from '../../ui/Kpi';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import AtrDayModal from './AtrDayModal';
@@ -191,13 +188,12 @@ export default function TechnicalAnalysisPage() {
   const latestRegime = latest ? ATR_REGIMES[latest.regime] : null;
   const latestPct = latest && Number.isFinite(latest.percentile) ? Math.round(latest.percentile) : null;
   const deltaVs1Y = unit === 'pct' ? summary.vsBaselinePctUnit : summary.vsBaselinePct;
-  const scopeTitle = view === 'month' ? `${MONTHS_SHORT[month - 1]} ${year}` : `${year}`;
   const terminalSym = meta?.chartSymbolId || meta?.id;
   const canOpenTerminal = Boolean(terminalSym && isChartSymbol(terminalSym));
 
   return (
     <div className="ta-page">
-      <header className="ta-toolbar v2-glass">
+      <header className="ta-toolbar">
         <div className="ta-toolbar__left">
           <PairCombobox value={pair} meta={meta} onSelect={handleSelectPair} />
 
@@ -205,49 +201,40 @@ export default function TechnicalAnalysisPage() {
             <div className="ta-status" data-regime={latest.regime} title="Current volatility regime versus 5-year history">
               <span className="ta-status__dot" aria-hidden="true" />
               <span className="ta-status__label">{latestRegime.label}</span>
-              {latestPct != null ? <span className="ta-status__pct num">P{latestPct}</span> : null}
+              {latestPct != null ? <span className="ta-status__pct ta-num">P{latestPct}</span> : null}
             </div>
           ) : null}
         </div>
 
         <div className="ta-toolbar__right">
-          <div className="ta-ctrl">
-            <span className="ta-ctrl__label" id="ta-period-label">Period</span>
-            <Seg
-              label="ATR period"
-              options={PERIOD_OPTIONS}
-              value={String(period)}
-              onChange={(v) => setPeriod(Number(v))}
-            />
-          </div>
+          <Seg
+            label="ATR period"
+            options={PERIOD_OPTIONS}
+            value={String(period)}
+            onChange={(v) => setPeriod(Number(v))}
+          />
 
-          <div className="ta-ctrl">
-            <Seg
-              label="Display unit"
-              options={unitOptions}
-              value={unit}
-              onChange={setUnitOverride}
-            />
-          </div>
+          <Seg
+            label="Display unit"
+            options={unitOptions}
+            value={unit}
+            onChange={setUnitOverride}
+          />
 
-          <div className="ta-ctrl">
-            <Seg
-              label="Calendar view"
-              options={VIEW_OPTIONS}
-              value={view}
-              onChange={setView}
-            />
-          </div>
+          <Seg
+            label="Calendar view"
+            options={VIEW_OPTIONS}
+            value={view}
+            onChange={setView}
+          />
 
           {canOpenTerminal ? (
-            <Button
-              variant="ghost"
-              className="ta-chart-btn"
+            <IconButton
+              label={`Open ${meta?.label || pair} Daily Chart`}
               onClick={() => navigate(`${V2_DASHBOARD}/chart?symbol=${encodeURIComponent(terminalSym)}&tf=1D`)}
             >
               <LuChartLine aria-hidden="true" />
-              <span>Chart</span>
-            </Button>
+            </IconButton>
           ) : null}
 
           <IconButton label="Refresh daily market data" disabled={loading} onClick={retry}>
@@ -258,14 +245,11 @@ export default function TechnicalAnalysisPage() {
 
       {loading ? (
         <div className="ta-loading" aria-busy="true">
-          <Skeleton height={148} />
-          <div className="ta-kpis">
-            {[1, 2, 3, 4].map((n) => <Skeleton key={n} height={88} />)}
-          </div>
+          <Skeleton height={224} />
           <Skeleton height={440} />
           <div className="ta-analytics">
-            <Skeleton height={220} />
-            <Skeleton height={220} />
+            <Skeleton height={240} />
+            <Skeleton height={240} />
           </div>
         </div>
       ) : error ? (
@@ -291,54 +275,16 @@ export default function TechnicalAnalysisPage() {
         </GlassCard>
       ) : (
         <>
-          <AverageMoveStrip moves={avgMoves} unit={unit} meta={meta} />
-
-          <AtrExhaustionCard
-            latest={latest}
-            period={period}
-            unit={unit}
-            meta={meta}
-            scopeDate={latest ? formatShortDate(latest.date) : ''}
-          />
-
-          <div className="ta-kpis">
-            <Kpi
-              label={`Latest ATR(${period})`}
-              value={latest ? formatAtrValue(latest.atr, { unit, meta, pctValue: latest.atrPct }) : '—'}
-              hint={latest
-                ? `${formatShortDate(latest.date)} · ${unit === 'pct'
-                  ? formatAtrValue(latest.atr, { unit: defaultUnitForPair(meta), meta })
-                  : `${formatPct(latest.atrPct)} of price`}`
-                : undefined}
+          <section className="v2-glass ta-hero" aria-label={`Average move and ATR exhaustion for ${meta?.label || pair}`}>
+            <AverageMoveStrip moves={avgMoves} unit={unit} meta={meta} />
+            <AtrExhaustionCard
+              latest={latest}
+              period={period}
+              unit={unit}
+              meta={meta}
+              scopeDate={latest ? formatShortDate(latest.date) : ''}
             />
-            <Kpi
-              label={`${scopeTitle} Avg ATR`}
-              value={summary.avgAtr != null
-                ? formatAtrValue(summary.avgAtr, { unit, meta, pctValue: summary.avgAtrPct })
-                : '—'}
-              hint={deltaVs1Y != null
-                ? `${formatPct(deltaVs1Y, { signed: true })} vs 1Y baseline`
-                : `${summary.count} trading days`}
-            />
-            <Kpi
-              label={`${scopeTitle} Peak`}
-              value={summary.peakAtrDay
-                ? formatAtrValue(summary.peakAtrDay.atr, { unit, meta, pctValue: summary.peakAtrDay.atrPct })
-                : '—'}
-              hint={summary.peakAtrDay
-                ? `${formatShortDate(summary.peakAtrDay.date)} · ${ATR_REGIMES[summary.peakAtrDay.regime]?.label || ''}`
-                : undefined}
-            />
-            <Kpi
-              label={`${scopeTitle} Avg Range`}
-              value={summary.avgRange != null
-                ? formatAtrValue(summary.avgRange, { unit, meta, pctValue: summary.avgRangePct })
-                : '—'}
-              hint={summary.avgRangeToAtr != null
-                ? `${Math.round(summary.avgRangeToAtr)}% of ATR · ${summary.expansionDays} expansion ${summary.expansionDays === 1 ? 'day' : 'days'}`
-                : undefined}
-            />
-          </div>
+          </section>
 
           {view === 'month' ? (
             <AtrMonthCalendar
@@ -351,6 +297,9 @@ export default function TechnicalAnalysisPage() {
               period={period}
               unit={unit}
               meta={meta}
+              latest={latest}
+              summary={summary}
+              deltaVs1Y={deltaVs1Y}
               canPrev={canPrev}
               canNext={canNext}
               isLatestMonth={isLatestMonth}
@@ -397,7 +346,7 @@ export default function TechnicalAnalysisPage() {
           </div>
 
           <p className="ta-attrib">
-            Wilder&apos;s ATR({period}) from daily OHLC ({data?.yahoo || pair} · {data?.timezone || 'UTC'}) · Regimes ranked against 5Y history.
+            Wilder&apos;s ATR({period}) · {data?.yahoo || pair} ({data?.timezone || 'UTC'}) · 5Y historical regime percentiles.
           </p>
         </>
       )}

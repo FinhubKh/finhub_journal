@@ -123,7 +123,7 @@ export default function AtrDayModal({ row, period, unit, meta, onClose }) {
             {ohlc.map((item) => (
               <div key={item.label} className="ta-ohlc__cell">
                 <dt>{item.label}</dt>
-                <dd className="num">{item.value}</dd>
+                <dd className="ta-num">{item.value}</dd>
               </div>
             ))}
           </dl>
@@ -136,11 +136,11 @@ export default function AtrDayModal({ row, period, unit, meta, onClose }) {
               {multiples.map((m) => (
                 <div key={m.mult} className="ta-mult">
                   <span className="ta-mult__lbl">{m.label}</span>
-                  <span className="ta-mult__val num">
+                  <span className="ta-mult__val ta-num">
                     {formatAtrValue(m.value, { unit, meta, pctValue: m.pct })}
                   </span>
                   {unit !== 'pct' && m.pct != null ? (
-                    <span className="ta-mult__pct num">{formatPct(m.pct)}</span>
+                    <span className="ta-mult__pct ta-num">{formatPct(m.pct)}</span>
                   ) : null}
                 </div>
               ))}

@@ -128,7 +128,7 @@ export default function PairCombobox({ value, meta, onSelect }) {
         aria-controls={open ? listboxId : undefined}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="ta-pair__symbol mono">{meta?.label || value}</span>
+        <span className="ta-pair__symbol ta-num">{meta?.label || value}</span>
         <span className="ta-pair__name">{meta?.name || value}</span>
         {meta?.group ? <span className="ta-pair__tag">{meta.group}</span> : null}
         <LuChevronDown className={`ta-pair__chev${open ? ' is-open' : ''}`} aria-hidden="true" />
@@ -204,7 +204,7 @@ export default function PairCombobox({ value, meta, onSelect }) {
                 >
                   <span className="ta-pair__opt-main">
                     <LuSparkles className="ta-pair__spark" aria-hidden="true" />
-                    <span className="mono ta-pair__opt-sym">{normalizedQuery}</span>
+                    <span className="ta-pair__opt-sym ta-num">{normalizedQuery}</span>
                     <span className="ta-pair__opt-name">Load custom pair / ticker</span>
                   </span>
                   <span className="ta-pair__opt-hint">Enter</span>
@@ -233,7 +233,7 @@ export default function PairCombobox({ value, meta, onSelect }) {
                         onClick={() => commitPair(p.id)}
                       >
                         <span className="ta-pair__opt-main">
-                          <span className="mono ta-pair__opt-sym">{p.label}</span>
+                          <span className="ta-pair__opt-sym ta-num">{p.label}</span>
                           <span className="ta-pair__opt-name">{p.name}</span>
                         </span>
                         {selected ? <LuCheck className="ta-pair__check" aria-hidden="true" /> : null}

@@ -8,7 +8,7 @@
 
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   min-width: 0;
 }
 
@@ -16,7 +16,13 @@
   --ta-low: #8b95a7;
 }
 
-/* ── Unified Instrument & Controls Toolbar ──────────────────────── */
+/* Crisp geometric sans tabular numerals (matches flagship Pricing / Overview aesthetic) */
+.ta-page .ta-num {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ── Open-Canvas Instrument & Controls Toolbar ──────────────────── */
 .ta-toolbar {
   position: relative;
   z-index: 20;
@@ -24,15 +30,14 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: 10px 16px;
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: var(--r-card);
+  padding: 2px 0;
 }
 
 .ta-toolbar__left {
   display: flex;
-  flex: 1 1 300px;
+  flex: 1 1 280px;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
@@ -47,41 +52,20 @@
   min-width: 0;
 }
 
-.ta-ctrl {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.ta-ctrl__label {
-  color: var(--faint);
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.ta-chart-btn {
-  height: 34px;
-  padding-inline: 11px;
-  font-size: var(--fs-xs);
-}
-
 .ta-spin {
   animation: v2-spin 0.8s linear infinite;
 }
 
-/* Live regime indicator pill next to pair selector */
+/* Calm regime status pill floating next to pair combobox */
 .ta-status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 11px;
+  height: 38px;
+  padding: 0 13px;
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
-  background: var(--solid);
+  background: var(--glass);
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
@@ -104,7 +88,7 @@
 }
 
 .ta-status__pct {
-  padding-inline-start: 6px;
+  padding-inline-start: 7px;
   border-inline-start: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--fs-2xs);
@@ -115,8 +99,8 @@
 .ta-pair {
   position: relative;
   flex: 1 1 250px;
-  max-inline-size: 340px;
-  min-inline-size: min(220px, 100%);
+  max-inline-size: 330px;
+  min-inline-size: min(210px, 100%);
 }
 
 .ta-pair__trigger {
@@ -124,11 +108,11 @@
   align-items: center;
   gap: 8px;
   inline-size: 100%;
-  min-block-size: 36px;
+  min-block-size: 38px;
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--solid);
+  background: var(--glass);
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -146,6 +130,7 @@
   color: var(--text);
   font-size: var(--fs-md);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-pair__name {
@@ -161,7 +146,7 @@
 .ta-pair__tag {
   flex-shrink: 0;
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--well);
   color: var(--faint);
   font-size: 10px;
@@ -353,6 +338,7 @@
   flex-shrink: 0;
   font-size: var(--fs-sm);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-pair__opt-name {
@@ -391,7 +377,7 @@
 .ta-loading {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .ta-error {
@@ -429,30 +415,13 @@
   font-size: var(--fs-sm);
 }
 
-/* ── Multi-timeframe Average Move Strip (Daily / Weekly / Monthly / Yearly) ── */
-.ta-moves {
+/* ── Unified Hero Panel (4-Col Average Move Strip + Exhaustion) ─── */
+.ta-hero {
   display: flex;
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
   border-radius: var(--r-card);
-}
-
-.ta-moves__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px 12px;
-  padding: 13px 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.ta-moves__title {
-  color: var(--text);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
 }
 
 .ta-moves__grid {
@@ -463,9 +432,10 @@
 .ta-move {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 15px 18px 16px;
+  padding: 22px 24px 20px;
+  transition: background-color 0.16s var(--ease);
 }
 
 .ta-move + .ta-move {
@@ -483,14 +453,14 @@
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .ta-move__sample {
   color: var(--faint);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .ta-move__val-row {
@@ -502,10 +472,10 @@
 
 .ta-move__val {
   color: var(--text);
-  font-size: var(--fs-2xl);
+  font-size: clamp(22px, 2.2vw, 28px);
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
 }
 
 .ta-move__avgpct {
@@ -546,6 +516,7 @@
 .ta-move__cur {
   overflow: hidden;
   color: var(--muted);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -561,121 +532,101 @@
   color: var(--warn);
 }
 
-/* ── Daily ATR Exhaustion Band ("Room Left Today") ──────────────── */
+/* ── Embedded Daily ATR Exhaustion Band ("Room Left Today") ─────── */
 .ta-exhaust {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border-radius: var(--r-card);
+  padding: 16px 24px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--well);
 }
 
-.ta-exhaust__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 13px 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.ta-exhaust__head-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 10px;
-  min-width: 0;
-}
-
-.ta-exhaust__title {
-  color: var(--text);
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.ta-exhaust__close {
-  color: var(--faint);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.ta-exhaust__pill {
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background: var(--solid);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.ta-exhaust__pill[data-exhausted] {
-  border-color: color-mix(in oklab, var(--warn) 38%, transparent);
-  background: color-mix(in oklab, var(--warn) 12%, transparent);
-  color: var(--warn);
-}
-
-.ta-exhaust__body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 15px 18px 16px;
-}
-
-.ta-exhaust__cols {
+.ta-exhaust__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
 }
 
-.ta-exhaust__col {
+.ta-exhaust__end {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
 }
 
-.ta-exhaust__col--center {
-  align-items: center;
-  text-align: center;
-}
-
-.ta-exhaust__col--end {
+.ta-exhaust__end--right {
   align-items: flex-end;
   text-align: right;
 }
 
 .ta-exhaust__lbl {
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-.ta-exhaust__price,
-.ta-exhaust__room {
+.ta-exhaust__val-line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.ta-exhaust__price {
   color: var(--text);
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
-.ta-exhaust[data-exhausted] .ta-exhaust__room {
-  color: var(--warn);
-}
-
-.ta-exhaust__sub {
+.ta-exhaust__room-sub {
   color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.ta-exhaust__mid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ta-exhaust__mid-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
   font-size: var(--fs-xs);
 }
 
-.ta-exhaust__gauge {
-  display: flex;
-  flex-direction: column;
+.ta-exhaust__status {
+  display: inline-flex;
+  align-items: baseline;
   gap: 6px;
+  color: var(--muted);
+}
+
+.ta-exhaust__status strong {
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ta-exhaust[data-exhausted] .ta-exhaust__status strong {
+  color: var(--warn);
+}
+
+.ta-exhaust__sep {
+  color: var(--faint);
+}
+
+.ta-exhaust__last {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
 }
 
 .ta-exhaust__rail {
@@ -689,7 +640,7 @@
   position: absolute;
   inset-block: 0;
   border-radius: var(--r-pill);
-  background: color-mix(in oklab, var(--accent) 75%, transparent);
+  background: color-mix(in oklab, var(--accent) 82%, transparent);
 }
 
 .ta-exhaust[data-exhausted] .ta-exhaust__band {
@@ -704,6 +655,7 @@
   border: 2px solid var(--solid);
   border-radius: 50%;
   background: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
   transform: translate(-50%, -50%);
 }
 
@@ -712,14 +664,8 @@
   justify-content: space-between;
   gap: 8px;
   color: var(--faint);
-  font-size: 10px;
-}
-
-/* ── KPI strip ──────────────────────────────────────────────────── */
-.ta-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
 /* ── Integrated Calendar Board (Month & Year) ───────────────────── */
@@ -736,8 +682,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding: 14px 18px;
+  gap: 12px 18px;
+  padding: 16px 22px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -748,17 +694,72 @@
   min-width: 0;
 }
 
+.ta-board__head-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  min-width: 0;
+}
+
 .ta-board__title {
   color: var(--text);
   font-size: var(--fs-xl);
   font-weight: 700;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .ta-board__sub {
   color: var(--faint);
   font-size: var(--fs-xs);
   font-weight: 600;
+}
+
+/* Inline scope metrics (ATR / Avg vs 1Y / Peak) inside calendar header */
+.ta-board__stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: var(--fs-xs);
+}
+
+.ta-board__stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ta-board__stat + .ta-board__stat {
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--line);
+}
+
+.ta-board__stat-lbl {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ta-board__stat strong {
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ta-board__delta {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--well-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.ta-board__delta[data-pos] {
+  background: color-mix(in oklab, var(--warn) 14%, transparent);
+  color: var(--warn);
 }
 
 .ta-board__nav {
@@ -780,7 +781,7 @@
 }
 
 .ta-board__scroll {
-  padding: 14px 18px 16px;
+  padding: 16px 22px 18px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
@@ -800,9 +801,9 @@
 .ta-dow {
   padding-block: 0 6px;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-align: center;
   text-transform: uppercase;
 }
@@ -811,7 +812,7 @@
   color: var(--muted);
 }
 
-/* Calm institutional day cells with subtle 2.5px regime hairline */
+/* Calm smoked-glass day cells with slim 2px regime hairline */
 .ta-day,
 .ta-week {
   position: relative;
@@ -819,12 +820,12 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  min-block-size: 86px;
-  padding: 10px 10px 12px;
+  min-block-size: 84px;
+  padding: 10px 11px 12px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--solid);
+  background: color-mix(in oklab, var(--solid) 76%, transparent);
 }
 
 .ta-day {
@@ -835,18 +836,19 @@
 
 .ta-day[data-regime="none"] {
   background: transparent;
-  border-color: color-mix(in oklab, var(--line) 65%, transparent);
-  opacity: 0.6;
+  border-color: color-mix(in oklab, var(--line) 55%, transparent);
+  opacity: 0.52;
 }
 
 button.ta-day {
   cursor: pointer;
-  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease), transform 0.16s var(--ease);
 }
 
 button.ta-day:hover {
   border-color: var(--line-2);
   background: var(--glass-2);
+  transform: translateY(-1px);
 }
 
 .ta-day--blank {
@@ -861,18 +863,18 @@ button.ta-day:hover {
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
-  block-size: 2.5px;
+  block-size: 2px;
   background: transparent;
 }
 
 .ta-day[data-regime="low"]::after,
 .ta-week[data-regime="low"]::after {
-  background: color-mix(in oklab, var(--ta-low) 65%, transparent);
+  background: color-mix(in oklab, var(--ta-low) 55%, transparent);
 }
 
 .ta-day[data-regime="normal"]::after,
 .ta-week[data-regime="normal"]::after {
-  background: color-mix(in oklab, var(--ta-normal) 80%, transparent);
+  background: color-mix(in oklab, var(--ta-normal) 75%, transparent);
 }
 
 .ta-day[data-regime="high"]::after,
@@ -885,15 +887,15 @@ button.ta-day:hover {
   background: var(--ta-extreme);
 }
 
-/* Reserve surface tinting only for elevated/extreme volatility so outliers stand out immediately */
+/* Whisper surface tint only on elevated/extreme volatility */
 .ta-day[data-regime="high"] {
-  border-color: color-mix(in oklab, var(--ta-high) 30%, var(--line));
-  background: color-mix(in oklab, var(--ta-high) 6%, var(--solid));
+  border-color: color-mix(in oklab, var(--ta-high) 26%, var(--line));
+  background: color-mix(in oklab, var(--ta-high) 5%, var(--solid));
 }
 
 .ta-day[data-regime="extreme"] {
-  border-color: color-mix(in oklab, var(--ta-extreme) 36%, var(--line));
-  background: color-mix(in oklab, var(--ta-extreme) 9%, var(--solid));
+  border-color: color-mix(in oklab, var(--ta-extreme) 32%, var(--line));
+  background: color-mix(in oklab, var(--ta-extreme) 8%, var(--solid));
 }
 
 .ta-day[data-today] {
@@ -919,7 +921,7 @@ button.ta-day:hover {
   font-weight: 700;
 }
 
-/* Quantitative expansion multiple badge (replaces flame icon clutter) */
+/* Quantitative expansion multiple badge */
 .ta-day__exp {
   padding: 1px 5px;
   border-radius: 5px;
@@ -936,14 +938,14 @@ button.ta-day:hover {
   max-inline-size: 100%;
   color: var(--text);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ta-day__atr {
   margin-block-start: auto;
-  font-size: var(--fs-md);
+  font-size: 15px;
 }
 
 .ta-day[data-regime="high"] .ta-day__atr,
@@ -959,7 +961,8 @@ button.ta-day:hover {
 .ta-day__rng {
   overflow: hidden;
   color: var(--faint);
-  font-size: var(--fs-2xs);
+  font-size: 11px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -968,7 +971,7 @@ button.ta-day:hover {
 .ta-week {
   align-items: flex-end;
   justify-content: center;
-  border-inline-start: 2px solid var(--line-2);
+  border-inline-start: 1px solid var(--line-2);
   background: var(--well);
   text-align: right;
 }
@@ -981,12 +984,13 @@ button.ta-day:hover {
 
 .ta-week__atr {
   margin-block-start: 2px;
-  font-size: var(--fs-md);
+  font-size: 14.5px;
 }
 
 .ta-week__sub {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
 /* Integrated board footer (legend + quiet interaction hint) */
@@ -996,7 +1000,7 @@ button.ta-day:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 11px 18px;
+  padding: 12px 22px;
   border-top: 1px solid var(--line);
   background: var(--well);
 }
@@ -1051,8 +1055,8 @@ button.ta-day:hover {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-auto-rows: clamp(168px, 24dvh, 218px);
-  gap: 10px;
-  padding: 16px 18px;
+  gap: 12px;
+  padding: 18px 22px;
 }
 
 .ta-month-card {
@@ -1061,20 +1065,21 @@ button.ta-day:hover {
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  padding: 12px;
+  padding: 13px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--solid);
+  background: color-mix(in oklab, var(--solid) 76%, transparent);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease), transform 0.16s var(--ease);
 }
 
 .ta-month-card:hover {
   border-color: var(--line-2);
   background: var(--glass-2);
+  transform: translateY(-1px);
 }
 
 .ta-month-card__head {
@@ -1100,11 +1105,12 @@ button.ta-day:hover {
 .ta-month-card__avg {
   color: var(--text);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-month-card__days {
   color: var(--faint);
-  font-size: 10px;
+  font-size: 10.5px;
 }
 
 .ta-mini {
@@ -1166,30 +1172,30 @@ button.ta-day:hover {
 /* ── Bottom 2-column Analytics Row ──────────────────────────────── */
 .ta-analytics {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
 }
 
 .ta-card-meta {
   color: var(--faint);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Weekday volatility table/bars */
 .ta-weekday-head {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 124px;
+  grid-template-columns: 78px minmax(0, 1fr) 128px;
   align-items: center;
-  gap: 12px;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
+  gap: 14px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--line);
   color: var(--faint);
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -1203,14 +1209,14 @@ button.ta-day:hover {
 .ta-weekdays {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 13px;
 }
 
 .ta-weekday {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 124px;
+  grid-template-columns: 78px minmax(0, 1fr) 128px;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .ta-weekday__name {
@@ -1228,8 +1234,8 @@ button.ta-day:hover {
 }
 
 .ta-weekday__peak {
-  padding: 1px 5px;
-  border-radius: 5px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
   background: color-mix(in oklab, var(--accent) 16%, transparent);
   color: var(--accent);
   font-size: 9.5px;
@@ -1241,7 +1247,7 @@ button.ta-day:hover {
 .ta-weekday__track {
   position: relative;
   display: block;
-  block-size: 6px;
+  block-size: 5px;
   border-radius: var(--r-pill);
   background: var(--well-2);
   overflow: hidden;
@@ -1251,7 +1257,7 @@ button.ta-day:hover {
   display: block;
   block-size: 100%;
   border-radius: var(--r-pill);
-  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  background: color-mix(in oklab, var(--muted) 42%, transparent);
   transition: width 0.25s var(--ease);
 }
 
@@ -1263,17 +1269,19 @@ button.ta-day:hover {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   text-align: right;
 }
 
 .ta-weekday__rng {
   color: var(--text);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-weekday__atr {
   color: var(--faint);
+  font-size: var(--fs-xs);
 }
 
 /* Live ATR Stop & Position Sizing Calculator */
@@ -1282,7 +1290,7 @@ button.ta-day:hover {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.8fr) auto;
   align-items: end;
   gap: 10px;
-  padding-bottom: 12px;
+  padding-bottom: 14px;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--line);
 }
@@ -1290,7 +1298,7 @@ button.ta-day:hover {
 .ta-calc__field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -1298,49 +1306,56 @@ button.ta-day:hover {
   color: var(--faint);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .ta-calc__input {
   inline-size: 100%;
-  block-size: 34px;
-  padding-inline: 10px;
+  block-size: 36px;
+  padding-inline: 11px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--solid);
+  border-radius: 10px;
+  background: var(--well);
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 600;
   outline: none;
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+
+.ta-calc__input:hover {
+  border-color: var(--line-2);
 }
 
 .ta-calc__input:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+  background: var(--solid);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent);
 }
 
 .ta-calc__risk {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--well);
-  min-block-size: 34px;
   justify-content: center;
+  gap: 2px;
+  min-block-size: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--well);
 }
 
 .ta-calc__usd {
   color: var(--accent);
   font-size: var(--fs-sm);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-calc__note {
-  padding-bottom: 10px;
+  padding-bottom: 12px;
   margin-bottom: 8px;
   border-bottom: 1px solid var(--line);
   color: var(--faint);
@@ -1357,7 +1372,7 @@ button.ta-day:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-block: 10px;
+  padding-block: 11px;
 }
 
 .ta-sizing__row:first-child {
@@ -1393,7 +1408,7 @@ button.ta-day:hover {
 .ta-sizing__right {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 9px;
   flex-shrink: 0;
 }
 
@@ -1401,6 +1416,7 @@ button.ta-day:hover {
   color: var(--text);
   font-size: var(--fs-md);
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .ta-sizing__pct {
@@ -1409,10 +1425,10 @@ button.ta-day:hover {
 }
 
 .ta-sizing__lot {
-  padding: 2px 8px;
-  border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
-  border-radius: 7px;
-  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  padding: 2px 9px;
+  border: 1px solid color-mix(in oklab, var(--accent) 28%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--accent) 11%, transparent);
   color: var(--accent);
   font-size: var(--fs-xs);
   font-weight: 700;
@@ -1423,7 +1439,7 @@ button.ta-day:hover {
   padding-inline: 2px;
   color: var(--faint);
   font-size: var(--fs-2xs);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 /* ── Day Detail Modal ───────────────────────────────────────────── */
@@ -1471,10 +1487,10 @@ button.ta-day:hover {
 .ta-ohlc__cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
+  gap: 3px;
+  padding: 11px 13px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--well);
 }
 
@@ -1488,7 +1504,8 @@ button.ta-day:hover {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-mults {
@@ -1500,10 +1517,10 @@ button.ta-day:hover {
 .ta-mult {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
+  gap: 3px;
+  padding: 11px 13px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--well);
 }
 
@@ -1517,11 +1534,12 @@ button.ta-day:hover {
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 .ta-mult__pct {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 10.5px;
 }
 
 /* ── Responsive ─────────────────────────────────────────────────── */
@@ -1548,18 +1566,26 @@ button.ta-day:hover {
     border-top: 1px solid var(--line);
   }
 
-  .ta-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .ta-analytics {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
+@media (max-width: 860px) {
+  .ta-exhaust__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
+  .ta-exhaust__mid {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+
 @media (max-width: 767px) {
-  .ta-toolbar {
-    padding: 10px;
+  .ta-page {
+    gap: 14px;
   }
 
   .ta-pair {
@@ -1567,26 +1593,25 @@ button.ta-day:hover {
     max-inline-size: none;
   }
 
+  .ta-move {
+    padding: 16px 16px 15px;
+  }
+
+  .ta-exhaust {
+    padding: 14px 16px 15px;
+  }
+
   .ta-board__head,
-  .ta-board__foot,
-  .ta-moves__head,
-  .ta-exhaust__head {
-    padding: 12px 12px;
+  .ta-board__foot {
+    padding: 13px 14px;
   }
 
-  .ta-exhaust__body {
-    padding: 12px;
+  .ta-board__stats {
+    gap: 6px 10px;
   }
 
-  .ta-exhaust__cols {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .ta-exhaust__col--center,
-  .ta-exhaust__col--end {
-    align-items: flex-start;
-    text-align: left;
+  .ta-board__stat + .ta-board__stat {
+    padding-inline-start: 10px;
   }
 
   .ta-calc {
@@ -1600,16 +1625,8 @@ button.ta-day:hover {
     justify-content: space-between;
   }
 
-  .ta-move {
-    padding: 12px;
-  }
-
-  .ta-move__val {
-    font-size: var(--fs-xl);
-  }
-
   .ta-board__scroll {
-    padding: 10px 10px 12px;
+    padding: 12px 12px 14px;
   }
 
   .ta-grid {
@@ -1631,12 +1648,12 @@ button.ta-day:hover {
   .ta-day,
   .ta-week {
     min-block-size: 70px;
-    padding: 6px 5px 8px;
+    padding: 6px 6px 8px;
     border-radius: 9px;
   }
 
   .ta-day__atr {
-    font-size: 11px;
+    font-size: 11.5px;
   }
 
   .ta-day__exp {
@@ -1647,7 +1664,7 @@ button.ta-day:hover {
   .ta-day__rng,
   .ta-week__range,
   .ta-week__sub {
-    font-size: 9px;
+    font-size: 9.5px;
   }
 
   .ta-week__atr {
@@ -1655,7 +1672,7 @@ button.ta-day:hover {
   }
 
   .ta-months {
-    padding: 12px;
+    padding: 14px;
   }
 }
 
@@ -1680,7 +1697,7 @@ button.ta-day:hover {
 
   .ta-weekday-head,
   .ta-weekday {
-    grid-template-columns: 64px minmax(0, 1fr) 106px;
+    grid-template-columns: 64px minmax(0, 1fr) 108px;
     gap: 8px;
   }
 }
@@ -1709,8 +1726,11 @@ button.ta-day:hover {
   .ta-pair__pop,
   .ta-pair__chev,
   .ta-weekday__fill,
-  .ta-move__fill {
+  .ta-move__fill,
+  button.ta-day,
+  .ta-month-card {
     animation: none;
     transition: none;
+    transform: none;
   }
 }

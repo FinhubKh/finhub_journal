@@ -83,7 +83,7 @@ export default function AtrSizingCard({ latest, period, unit, meta, scopeDate })
               inputMode="decimal"
               min="1"
               step="100"
-              className="ta-calc__input num"
+              className="ta-calc__input ta-num"
               value={balanceStr}
               onChange={(e) => setBalanceStr(e.target.value)}
             />
@@ -97,14 +97,14 @@ export default function AtrSizingCard({ latest, period, unit, meta, scopeDate })
               min="0.1"
               max="25"
               step="0.25"
-              className="ta-calc__input num"
+              className="ta-calc__input ta-num"
               value={riskPctStr}
               onChange={(e) => setRiskPctStr(e.target.value)}
             />
           </div>
           <div className="ta-calc__risk">
             <span className="ta-calc__lbl">Risk / trade</span>
-            <span className="ta-calc__usd num">{riskUsdText || '—'}</span>
+            <span className="ta-calc__usd ta-num">{riskUsdText || '—'}</span>
           </div>
         </div>
       ) : (
@@ -119,12 +119,12 @@ export default function AtrSizingCard({ latest, period, unit, meta, scopeDate })
             ? computeAtrLotSize({ riskUsd, stopDistance: m.value, meta, price: latest.close })
             : null;
           return (
-            <div key={m.mult} className="ta-sizing__row" role="listitem">
+            <div className="ta-sizing__row" key={m.mult} role="listitem">
               <div className="ta-sizing__left">
-                <span className="ta-sizing__mult num">{m.label}</span>
+                <span className="ta-sizing__mult ta-num">{m.label}</span>
                 <span className="ta-sizing__role">{MULTIPLE_ROLES[m.mult] || ''}</span>
               </div>
-              <div className="ta-sizing__right num">
+              <div className="ta-sizing__right ta-num">
                 <span className="ta-sizing__val">
                   {formatAtrValue(m.value, { unit, meta, pctValue: m.pct })}
                 </span>

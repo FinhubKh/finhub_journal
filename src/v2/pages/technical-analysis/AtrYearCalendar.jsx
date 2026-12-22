@@ -26,9 +26,9 @@ function MiniMonthCard({ year, month, dayMap, includeWeekends, today, period, un
     >
       <span className="ta-month-card__head">
         <span className="ta-month-card__name">{MONTHS_SHORT[month - 1]}</span>
-        <span className="ta-month-card__sum">
-          <span className="ta-month-card__avg num">{avgText}</span>
-          <span className="ta-month-card__days num">{mini.count}d</span>
+        <span className="ta-month-card__sum ta-num">
+          <span className="ta-month-card__avg">{avgText}</span>
+          <span className="ta-month-card__days">{mini.count}d</span>
         </span>
       </span>
 
@@ -139,7 +139,7 @@ export default function AtrYearCalendar({
             <span key={r.id} className="ta-legend__item">
               <span className="ta-legend__swatch" data-regime={r.id} aria-hidden="true" />
               <span>{r.label}</span>
-              <span className="ta-legend__range num">{r.range}</span>
+              <span className="ta-legend__range ta-num">{r.range}</span>
             </span>
           ))}
         </div>

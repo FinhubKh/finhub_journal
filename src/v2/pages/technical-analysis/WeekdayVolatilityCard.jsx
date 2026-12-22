@@ -57,7 +57,7 @@ export default function WeekdayVolatilityCard({ rows, scopeLabel, includeWeekend
               <span className="ta-weekday__track" aria-hidden="true">
                 <span className="ta-weekday__fill" style={{ width: `${pctWidth}%` }} />
               </span>
-              <span className="ta-weekday__vals num">
+              <span className="ta-weekday__vals ta-num">
                 <span className="ta-weekday__rng" title="Average Daily High–Low Range">{rangeStr}</span>
                 <span className="ta-weekday__atr" title={`Average Daily ATR(${period})`}>{atrStr}</span>
               </span>

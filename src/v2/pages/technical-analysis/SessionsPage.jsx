@@ -14,10 +14,13 @@ import {
 } from '../../../lib/technicalAnalysis/pairs';
 import {
   SESSION_LOOKBACKS,
+  TRADING_SESSIONS,
   analyzeSessions,
   displayHourlyProfile,
   formatOffsetLabel,
   formatSessionWindow,
+  isUtcHourInSession,
+  sessionHourSpans,
 } from '../../../lib/technicalAnalysis/sessions';
 import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
@@ -37,6 +40,8 @@ const CLOCK_OPTIONS = [
   { id: 'local', label: 'Local' },
   { id: 'utc', label: 'UTC' },
 ];
+
+const TIMELINE_SESSIONS = TRADING_SESSIONS.filter((s) => s.id !== 'overlap');
 
 function readStoredPair() {
   try {
@@ -105,11 +110,32 @@ export default function SessionsPage() {
     [analysis?.hours, useLocal, offsetMinutes],
   );
 
+  const sessionLanes = useMemo(
+    () => TIMELINE_SESSIONS.map((s) => ({
+      ...s,
+      windowStr: formatSessionWindow(s, { useLocal, offsetMinutes }),
+      spans: sessionHourSpans(s, { useLocal, offsetMinutes }),
+    })),
+    [useLocal, offsetMinutes],
+  );
+
   const metricKey = unit === 'pct' ? 'avgRangePct' : 'avgRange';
   const maxHourVal = useMemo(
     () => Math.max(0, ...hours.map((h) => h[metricKey] ?? 0)),
     [hours, metricKey],
   );
+  const avgHourVal = unit === 'pct' ? analysis?.avgHourlyRangePct : analysis?.avgHourlyRange;
+  const avgLinePct = avgHourVal != null && maxHourVal > 0
+    ? Math.min(92, Math.max(8, (avgHourVal / maxHourVal) * 100))
+    : null;
+  const avgHourStr = analysis?.avgHourlyRange != null
+    ? formatAtrValue(analysis.avgHourlyRange, {
+      unit,
+      meta,
+      pctValue: analysis.avgHourlyRangePct,
+      compact: true,
+    })
+    : null;
 
   const peakHourObj = useMemo(() => hours.find((h) => h.isPeak) || null, [hours]);
   const activeHourObj = hoveredHour != null
@@ -124,12 +150,18 @@ export default function SessionsPage() {
     ? activeNowSessions.map((s) => s.label).join(' · ')
     : 'Off-hours';
 
+  const topExtremeSession = useMemo(() => {
+    const main = (analysis?.sessions || []).filter((s) => s.id !== 'overlap');
+    if (main.length === 0) return null;
+    return main.reduce((best, s) => (s.eitherExtremePct > best.eitherExtremePct ? s : best), main[0]);
+  }, [analysis?.sessions]);
+
   const terminalSym = meta?.chartSymbolId || meta?.id;
   const canOpenTerminal = Boolean(terminalSym && isChartSymbol(terminalSym));
 
   return (
     <div className="ta-page ses-page">
-      <header className="ta-toolbar v2-glass">
+      <header className="ta-toolbar">
         <div className="ta-toolbar__left">
           <PairCombobox value={pair} meta={meta} onSelect={handleSelectPair} />
 
@@ -140,48 +172,39 @@ export default function SessionsPage() {
           >
             <span className="ses-live-pill__dot" aria-hidden="true" />
             <span className="ses-live-pill__name">{liveLabel}</span>
-            <span className="ses-live-pill__tz num">{tzBadge}</span>
+            <span className="ses-live-pill__tz ta-num">{tzBadge}</span>
           </div>
         </div>
 
         <div className="ta-toolbar__right">
-          <div className="ta-ctrl">
-            <span className="ta-ctrl__label">Window</span>
-            <Seg
-              label="Lookback window"
-              options={LOOKBACK_OPTIONS}
-              value={lookbackId}
-              onChange={setLookbackId}
-            />
-          </div>
+          <Seg
+            label="Lookback window"
+            options={LOOKBACK_OPTIONS}
+            value={lookbackId}
+            onChange={setLookbackId}
+          />
 
-          <div className="ta-ctrl">
-            <Seg
-              label="Display unit"
-              options={unitOptions}
-              value={unit}
-              onChange={setUnitOverride}
-            />
-          </div>
+          <Seg
+            label="Display unit"
+            options={unitOptions}
+            value={unit}
+            onChange={setUnitOverride}
+          />
 
-          <div className="ta-ctrl">
-            <Seg
-              label="Clock timezone"
-              options={CLOCK_OPTIONS}
-              value={clock}
-              onChange={setClock}
-            />
-          </div>
+          <Seg
+            label="Clock timezone"
+            options={CLOCK_OPTIONS}
+            value={clock}
+            onChange={setClock}
+          />
 
           {canOpenTerminal ? (
-            <Button
-              variant="ghost"
-              className="ta-chart-btn"
+            <IconButton
+              label={`Open ${meta?.label || pair} 1H Chart`}
               onClick={() => navigate(`${V2_DASHBOARD}/chart?symbol=${encodeURIComponent(terminalSym)}&tf=1H`)}
             >
               <LuChartLine aria-hidden="true" />
-              <span>Chart</span>
-            </Button>
+            </IconButton>
           ) : null}
 
           <IconButton label="Refresh hourly session data" disabled={loading} onClick={retry}>
@@ -192,8 +215,8 @@ export default function SessionsPage() {
 
       {loading ? (
         <div className="ta-loading" aria-busy="true">
-          <Skeleton height={164} />
-          <Skeleton height={270} />
+          <Skeleton height={184} />
+          <Skeleton height={320} />
           <div className="ta-analytics">
             <Skeleton height={240} />
             <Skeleton height={240} />
@@ -222,14 +245,18 @@ export default function SessionsPage() {
         </GlassCard>
       ) : (
         <>
-          <section className="v2-glass ta-moves" aria-label={`Average session moves for ${meta?.label || pair}`}>
-            <div className="ta-moves__head">
-              <h2 className="ta-moves__title">Session Volatility · {meta?.label || pair}</h2>
-              <span className="ta-card-meta">
-                {analysis.analyzedDays} trading days · Avg daily move{' '}
-                <strong className="num">
-                  {formatAtrValue(analysis.avgDailyRange, { unit, meta, pctValue: analysis.avgDailyRangePct })}
-                </strong>
+          <section className="v2-glass ta-hero" aria-label={`Average session moves for ${meta?.label || pair}`}>
+            <div className="ses-hero-bar">
+              <span className="ses-hero-bar__title">Session Volatility</span>
+              <span className="ses-hero-bar__meta ta-num">
+                <span>{analysis.analyzedDays} trading days</span>
+                <span className="ses-hero-bar__sep" aria-hidden="true">·</span>
+                <span>
+                  Avg daily move{' '}
+                  <strong>
+                    {formatAtrValue(analysis.avgDailyRange, { unit, meta, pctValue: analysis.avgDailyRangePct })}
+                  </strong>
+                </span>
               </span>
             </div>
 
@@ -255,13 +282,13 @@ export default function SessionsPage() {
                         <span className="ta-move__tf">{s.label}</span>
                         {s.isActiveNow ? <span className="ses-badge-live">Live</span> : null}
                       </span>
-                      <span className="ta-move__sample num">{winStr}</span>
+                      <span className="ta-move__sample ta-num">{winStr}</span>
                     </div>
 
                     <div className="ta-move__val-row">
-                      <span className="ta-move__val num">{avgText}</span>
+                      <span className="ta-move__val ta-num">{avgText}</span>
                       {unit !== 'pct' && s.avgRangePct != null ? (
-                        <span className="ta-move__avgpct num">{formatPct(s.avgRangePct)}</span>
+                        <span className="ta-move__avgpct ta-num">{formatPct(s.avgRangePct)}</span>
                       ) : null}
                     </div>
 
@@ -272,10 +299,10 @@ export default function SessionsPage() {
                       />
                     </div>
 
-                    <div className="ta-move__foot num">
+                    <div className="ta-move__foot ta-num">
                       <span className="ta-move__cur">{sharePct}% of day</span>
                       <span className="ta-move__pct" title="Percent of days this session sets the High or Low of Day">
-                        HOD/LOD {extremePct}%
+                        H/L {extremePct}%
                       </span>
                     </div>
                   </div>
@@ -288,11 +315,11 @@ export default function SessionsPage() {
             <div className="ta-board__head">
               <div className="ta-board__head-left">
                 <h2 className="ta-board__title">24-Hour Volatility Profile</h2>
-                <span className="ta-board__sub num">{tzBadge}</span>
+                <span className="ta-board__sub ta-num">{tzBadge}</span>
               </div>
 
               {activeHourObj ? (
-                <div className="ses-hour-readout num" aria-live="polite">
+                <div className="ses-hour-readout ta-num" aria-live="polite">
                   <span className="ses-hour-readout__tag">
                     {hoveredHour != null ? 'Hour' : 'Peak'} {activeHourObj.label}
                   </span>
@@ -313,42 +340,95 @@ export default function SessionsPage() {
               ) : null}
             </div>
 
-            <div
-              className="ses-bars"
-              role="list"
-              aria-label="Average hourly range by hour of day"
-              onMouseLeave={() => setHoveredHour(null)}
-            >
-              {hours.map((h) => {
-                const val = h[metricKey];
-                const pctHeight = val != null && maxHourVal > 0
-                  ? Math.max(6, Math.round((val / maxHourVal) * 100))
-                  : 0;
-                const valStr = val != null
-                  ? formatAtrValue(h.avgRange, { unit, meta, pctValue: h.avgRangePct, compact: true })
-                  : '—';
-                const isSelected = activeHourObj?.displayHour === h.displayHour;
+            <div className="ses-plot">
+              <div className="ses-bars-stage">
+                {avgLinePct != null ? (
+                  <div className="ses-avg-layer" aria-hidden="true">
+                    <div className="ses-avg-line" style={{ bottom: `${avgLinePct}%` }}>
+                      {avgHourStr ? <span className="ses-avg-tag ta-num">Avg {avgHourStr}</span> : null}
+                    </div>
+                  </div>
+                ) : null}
 
-                return (
-                  <button
-                    key={h.displayHour}
-                    type="button"
-                    role="listitem"
-                    className="ses-bar"
-                    data-peak={h.isPeak || undefined}
-                    data-selected={isSelected || undefined}
-                    aria-label={`${h.label} ${tzBadge}: average move ${valStr}, HOD ${Math.round(h.hodPct)}%, LOD ${Math.round(h.lodPct)}%`}
-                    onMouseEnter={() => setHoveredHour(h.displayHour)}
-                    onFocus={() => setHoveredHour(h.displayHour)}
-                    onClick={() => setHoveredHour(h.displayHour)}
-                  >
-                    <span className="ses-bar__track" aria-hidden="true">
-                      <span className="ses-bar__fill" style={{ height: `${pctHeight}%` }} />
-                    </span>
-                    <span className="ses-bar__lbl num">{h.shortLabel}</span>
-                  </button>
-                );
-              })}
+                <div
+                  className="ses-bars"
+                  role="list"
+                  aria-label="Average hourly range by hour of day"
+                  onMouseLeave={() => setHoveredHour(null)}
+                >
+                  {hours.map((h) => {
+                    const val = h[metricKey];
+                    const pctHeight = val != null && maxHourVal > 0
+                      ? Math.max(5, Math.round((val / maxHourVal) * 100))
+                      : 0;
+                    const valStr = val != null
+                      ? formatAtrValue(h.avgRange, { unit, meta, pctValue: h.avgRangePct, compact: true })
+                      : '—';
+                    const isSelected = activeHourObj?.displayHour === h.displayHour;
+                    const isAboveAvg = val != null && avgHourVal != null && val >= avgHourVal;
+
+                    return (
+                      <button
+                        key={h.displayHour}
+                        type="button"
+                        role="listitem"
+                        className="ses-bar"
+                        data-peak={h.isPeak || undefined}
+                        data-above-avg={isAboveAvg || undefined}
+                        data-selected={isSelected || undefined}
+                        aria-label={`${h.label} ${tzBadge}: average move ${valStr}, HOD ${Math.round(h.hodPct)}%, LOD ${Math.round(h.lodPct)}%`}
+                        onMouseEnter={() => setHoveredHour(h.displayHour)}
+                        onFocus={() => setHoveredHour(h.displayHour)}
+                        onClick={() => setHoveredHour(h.displayHour)}
+                      >
+                        <span className="ses-bar__track" aria-hidden="true">
+                          <span className="ses-bar__fill" style={{ height: `${pctHeight}%` }} />
+                        </span>
+                        <span className="ses-bar__lbl ta-num">{h.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="ses-lanes" aria-label={`Trading session windows (${tzBadge})`}>
+                {sessionLanes.map((lane) => {
+                  const isHit = activeHourObj ? isUtcHourInSession(activeHourObj.utcHour, lane) : false;
+                  const maxSpan = Math.max(...lane.spans.map((sp) => sp.span));
+                  let labeled = false;
+                  return (
+                    <div
+                      key={lane.id}
+                      className="ses-lane"
+                      data-session={lane.id}
+                      data-hit={isHit || undefined}
+                      title={`${lane.label} session (${lane.windowStr} ${tzBadge})`}
+                    >
+                      {lane.spans.map((seg, idx) => {
+                        const showLabel = !labeled && seg.span === maxSpan;
+                        if (showLabel) labeled = true;
+                        return (
+                          <span
+                            key={`${lane.id}-${idx}`}
+                            className="ses-lane__seg"
+                            style={{
+                              left: `${(seg.start / 24) * 100}%`,
+                              width: `${(seg.span / 24) * 100}%`,
+                            }}
+                          >
+                            {showLabel ? (
+                              <span className="ses-lane__text">
+                                <span className="ses-lane__name">{lane.label}</span>
+                                <span className="ses-lane__time ta-num">{lane.windowStr}</span>
+                              </span>
+                            ) : null}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
 
@@ -357,15 +437,22 @@ export default function SessionsPage() {
               title="High & Low of Day probability"
               actions={<span className="ta-card-meta">% of {analysis.analyzedDays} days</span>}
             >
-              <div className="ses-hl-legend">
-                <span className="ses-hl-legend__item">
-                  <span className="ses-hl-dot ses-hl-dot--hod" aria-hidden="true" />
-                  High of Day (HOD)
-                </span>
-                <span className="ses-hl-legend__item">
-                  <span className="ses-hl-dot ses-hl-dot--lod" aria-hidden="true" />
-                  Low of Day (LOD)
-                </span>
+              <div className="ses-hl-top">
+                <div className="ses-hl-legend">
+                  <span className="ses-hl-legend__item">
+                    <span className="ses-hl-dot ses-hl-dot--hod" aria-hidden="true" />
+                    High of Day
+                  </span>
+                  <span className="ses-hl-legend__item">
+                    <span className="ses-hl-dot ses-hl-dot--lod" aria-hidden="true" />
+                    Low of Day
+                  </span>
+                </div>
+                {topExtremeSession ? (
+                  <span className="ses-hl-note ta-num">
+                    {topExtremeSession.label} sets H/L {Math.round(topExtremeSession.eitherExtremePct)}% of days
+                  </span>
+                ) : null}
               </div>
 
               <div className="ses-hl-list" role="list">
@@ -376,7 +463,7 @@ export default function SessionsPage() {
                     <div key={s.id} className="ses-hl-row" role="listitem">
                       <div className="ses-hl-row__top">
                         <span className="ses-hl-row__name">{s.label}</span>
-                        <span className="ses-hl-row__vals num">
+                        <span className="ses-hl-row__vals ta-num">
                           <span className="ses-hl-row__hod">H {hod}%</span>
                           <span className="ses-hl-row__lod">L {lod}%</span>
                         </span>
@@ -397,58 +484,61 @@ export default function SessionsPage() {
 
             <GlassCard
               title="Session range breakdown"
-              actions={<span className="ta-card-meta">{analysis.firstDate} – {analysis.lastDate}</span>}
+              actions={<span className="ta-card-meta ta-num">{analysis.firstDate} – {analysis.lastDate}</span>}
             >
               <div className="ses-table-wrap">
                 <table className="ses-table">
                   <thead>
                     <tr>
                       <th scope="col">Session</th>
-                      <th scope="col" className="num">Avg</th>
-                      <th scope="col" className="num">Median</th>
-                      <th scope="col" className="num">Peak</th>
-                      <th scope="col" className="num">% Day</th>
+                      <th scope="col" className="ta-num">Avg</th>
+                      <th scope="col" className="ta-num">Median</th>
+                      <th scope="col" className="ta-num">Peak</th>
+                      <th scope="col" className="ta-num">% Day</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {analysis.sessions.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <span className="ses-table__name">{s.label}</span>
-                          <span className="ses-table__win num">
-                            {formatSessionWindow(s, { useLocal, offsetMinutes })}
-                          </span>
-                        </td>
-                        <td className="num ses-table__strong">
-                          {s.avgRange != null
-                            ? formatAtrValue(s.avgRange, { unit, meta, pctValue: s.avgRangePct, compact: true })
-                            : '—'}
-                        </td>
-                        <td className="num">
-                          {s.medianRange != null
-                            ? formatAtrValue(s.medianRange, {
-                              unit,
-                              meta,
-                              pctValue: s.avgRange && s.avgRangePct ? (s.medianRange / s.avgRange) * s.avgRangePct : null,
-                              compact: true,
-                            })
-                            : '—'}
-                        </td>
-                        <td className="num">
-                          {s.peakRange != null
-                            ? formatAtrValue(s.peakRange, {
-                              unit,
-                              meta,
-                              pctValue: s.avgRange && s.avgRangePct ? (s.peakRange / s.avgRange) * s.avgRangePct : null,
-                              compact: true,
-                            })
-                            : '—'}
-                        </td>
-                        <td className="num">
-                          {s.avgShareOfDayPct != null ? `${Math.round(s.avgShareOfDayPct)}%` : '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {analysis.sessions.map((s) => {
+                      const isTop = analysis.mostActiveSession?.id === s.id;
+                      return (
+                        <tr key={s.id} data-top={isTop || undefined}>
+                          <td>
+                            <span className="ses-table__name">{s.label}</span>
+                            <span className="ses-table__win ta-num">
+                              {formatSessionWindow(s, { useLocal, offsetMinutes })}
+                            </span>
+                          </td>
+                          <td className="ta-num ses-table__strong">
+                            {s.avgRange != null
+                              ? formatAtrValue(s.avgRange, { unit, meta, pctValue: s.avgRangePct, compact: true })
+                              : '—'}
+                          </td>
+                          <td className="ta-num">
+                            {s.medianRange != null
+                              ? formatAtrValue(s.medianRange, {
+                                unit,
+                                meta,
+                                pctValue: s.avgRange && s.avgRangePct ? (s.medianRange / s.avgRange) * s.avgRangePct : null,
+                                compact: true,
+                              })
+                              : '—'}
+                          </td>
+                          <td className="ta-num">
+                            {s.peakRange != null
+                              ? formatAtrValue(s.peakRange, {
+                                unit,
+                                meta,
+                                pctValue: s.avgRange && s.avgRangePct ? (s.peakRange / s.avgRange) * s.avgRangePct : null,
+                                compact: true,
+                              })
+                              : '—'}
+                          </td>
+                          <td className="ta-num">
+                            {s.avgShareOfDayPct != null ? `${Math.round(s.avgShareOfDayPct)}%` : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -456,7 +546,7 @@ export default function SessionsPage() {
           </div>
 
           <p className="ta-attrib">
-            Computed from hourly OHLC candles ({data?.yahoo || pair} · {analysis.analyzedDays} sessions). Windows: Asia 00–08, London 07–16, New York 12–21, Overlap 12–16 UTC (percentages can exceed 100% because sessions overlap).
+            Computed from hourly OHLC candles ({data?.yahoo || pair} · {analysis.analyzedDays} sessions). Windows: Asia 00–08, London 07–16, New York 12–21, Overlap 12–16 UTC (totals exceed 100% because sessions overlap).
           </p>
         </>
       )}

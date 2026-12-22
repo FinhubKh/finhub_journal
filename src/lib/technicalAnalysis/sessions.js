@@ -238,17 +238,43 @@ export function analyzeSessions(bars, { lookbackDays = 60, now = new Date() } = 
     ? mainSessions.reduce((best, s) => (s.avgRange > best.avgRange ? s : best), mainSessions[0])
     : null;
 
+  const activeHourlyRanges = hours.filter((h) => h.avgRange != null).map((h) => h.avgRange);
+  const activeHourlyRangePcts = hours.filter((h) => h.avgRangePct != null).map((h) => h.avgRangePct);
+
   return {
     analyzedDays: totalDays,
     firstDate: recentDays[0].date,
     lastDate: recentDays[recentDays.length - 1].date,
     avgDailyRange: mean(dailyRanges),
     avgDailyRangePct: mean(dailyRangePcts),
+    avgHourlyRange: mean(activeHourlyRanges),
+    avgHourlyRangePct: mean(activeHourlyRangePcts),
     mostActiveSession,
     peakHourUtc,
     sessions,
     hours,
   };
+}
+
+/**
+ * Compute 1 or 2 horizontal bar segments (in 0..24 display hours) for a session,
+ * handling midnight wrap-around when shifted into a local timezone (e.g. NY 19:00–04:00 in UTC+7).
+ */
+export function sessionHourSpans(session, { useLocal = true, offsetMinutes = 0 } = {}) {
+  if (!session) return [];
+  const duration = Math.max(0, Math.min(24, session.endUtc - session.startUtc));
+  if (duration === 0) return [];
+  const shiftHours = useLocal ? Math.round(offsetMinutes / 60) : 0;
+  const start = (((session.startUtc + shiftHours) % 24) + 24) % 24;
+  if (start + duration <= 24) {
+    return [{ start, span: duration }];
+  }
+  const firstSpan = 24 - start;
+  const secondSpan = duration - firstSpan;
+  return [
+    { start, span: firstSpan },
+    { start: 0, span: secondSpan },
+  ];
 }
 
 /**
