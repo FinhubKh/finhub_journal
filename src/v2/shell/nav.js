@@ -14,6 +14,7 @@ export const PRIMARY_NAV = [
   { id: 'log', label: 'Trade history', path: `${V2_DASHBOARD}/log` },
   { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
   { id: 'coach', label: 'AI Advisor', path: `${V2_DASHBOARD}/coach` },
+  { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   { id: 'technical-analysis', label: 'Technical Analysis', path: `${V2_DASHBOARD}/technical-analysis` },
@@ -47,8 +48,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'log', page: 'log', fill: true },
   { path: 'journal-book', page: 'journalBook', fill: true },
   { path: 'coach', page: 'coach', fill: true },
-  // Calendar is a tab of Overview now; the old URL redirects there.
-  { path: 'calendar', page: 'calendarRedirect', fill: false },
+  { path: 'calendar', page: 'calendar', fill: true },
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
@@ -105,7 +105,6 @@ export function topbarShortTitleForPath(pathname) {
 
 /** Classic tab aliases (DashboardPage.jsx; classic has no economic calendar any more, v2 does). */
 const TAB_ALIASES = {
-  calendar: 'overview?view=calendar',
   news: 'overview',
   'economic-calendar': 'news',
   'world-news': 'overview',

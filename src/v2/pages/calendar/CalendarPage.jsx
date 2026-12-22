@@ -20,18 +20,11 @@ export default function CalendarPage() {
     setSharingMonth(false);
   }, [cal.screen, cal.year, cal.month, viewMode, activeAccount?.id]);
 
-  const accountLabel = cal.useOverrides ? 'All accounts' : activeAccount?.name || 'Account';
-  const header = (
-    <header className="cal-head">
-      <h2 className="cal-head__title">{accountLabel}</h2>
-    </header>
-  );
-
   return (
     <div className={`cal-page${cal.screen === 'year' ? ' cal-page--year' : ''}`}>
       {cal.screen === 'year'
-        ? <YearGrid cal={cal} header={header} />
-        : <MonthDetail cal={cal} header={header} onShare={() => setSharingMonth(true)} />}
+        ? <YearGrid cal={cal} />
+        : <MonthDetail cal={cal} onShare={() => setSharingMonth(true)} />}
 
       <Legend showManual={cal.useOverrides} />
 

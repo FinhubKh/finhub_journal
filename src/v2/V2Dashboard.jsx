@@ -27,7 +27,7 @@ const NATIVE_PAGES = {
   log: { Component: lazy(() => import('./pages/log/LogPage')), fill: true },
   journalBook: { Component: lazy(() => import('./pages/journal-book/JournalBookPage')), fill: true },
   coach: { Component: lazy(() => import('./pages/coach/CoachPage')), fill: true },
-  calendarRedirect: { Component: () => <Navigate to={`${V2_DASHBOARD}/overview?view=calendar`} replace />, fill: false },
+  calendar: { Component: lazy(() => import('./pages/calendar/CalendarPage')), fill: true },
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: true },
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },

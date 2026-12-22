@@ -64,6 +64,22 @@ export function monthSummary({ year, month, days, overrideMap = {}, useOverrides
   };
 }
 
+/** Months (1–12) in `year` that have trades (or manual daily PnL entries in portfolio view). */
+export function activeMonthsInYear({ year, yearDays = {}, overrideMap = {}, useOverrides = false }) {
+  const months = [];
+  for (let month = 1; month <= 12; month++) {
+    const summary = monthSummary({
+      year,
+      month,
+      days: yearDays[month] || [],
+      overrideMap,
+      useOverrides,
+    });
+    if (summary.hasActivity) months.push(month);
+  }
+  return months;
+}
+
 /** The active week with the highest PnL (from buildMonthWeeks), or null. */
 export function bestWeek(weeks) {
   let best = null;

@@ -1,6 +1,14 @@
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { MONTHS, MONTHS_SHORT, WEEKDAY_COLUMNS } from '../../../lib/calendarCells';
-import { miniMonth, monthSummary, stepYear, todayString, yearChoices, yearOptions } from '../../../lib/calendarView';
+import {
+  activeMonthsInYear,
+  miniMonth,
+  monthSummary,
+  stepYear,
+  todayString,
+  yearChoices,
+  yearOptions,
+} from '../../../lib/calendarView';
 import { fmtPnlStrict } from '../../../lib/format';
 import { countLabel } from '../../../lib/tradeLogView';
 import { IconButton } from '../../ui/IconButton';
@@ -57,6 +65,14 @@ export default function YearGrid({ cal, header = null }) {
   const years = choices.map((y) => ({ value: String(y), label: String(y) }));
   const prevYear = stepYear(cal.year, -1, cal.years);
   const nextYear = stepYear(cal.year, 1, cal.years);
+  const activeMonths = cal.loading
+    ? []
+    : activeMonthsInYear({
+      year: cal.year,
+      yearDays: cal.yearDays,
+      overrideMap: cal.overrideMap,
+      useOverrides: cal.useOverrides,
+    });
 
   return (
     <div className="cal-year">
@@ -73,11 +89,22 @@ export default function YearGrid({ cal, header = null }) {
         </div>
       </div>
 
-      <div className="cal-months">
-        {MONTHS.map((name, i) => (cal.loading
-          ? <Skeleton key={name} height={120} />
-          : <MonthCard key={name} cal={cal} month={i + 1} today={today} />))}
-      </div>
+      {cal.loading ? (
+        <div className="cal-months">
+          {[1, 2, 3, 4].map((n) => <Skeleton key={n} height={180} />)}
+        </div>
+      ) : activeMonths.length === 0 ? (
+        <div className="v2-glass cal-empty">
+          <p className="cal-empty__title">No trades in {cal.year}</p>
+          <p className="cal-empty__sub">Months with trades will appear here automatically.</p>
+        </div>
+      ) : (
+        <div className="cal-months">
+          {activeMonths.map((month) => (
+            <MonthCard key={month} cal={cal} month={month} today={today} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
