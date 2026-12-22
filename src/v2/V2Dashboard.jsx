@@ -20,6 +20,12 @@ function StrategyLabRedirect() {
   return <Navigate to={`${V2_DASHBOARD}/strategy-lab${rest ? `/${rest}` : ''}`} replace />;
 }
 
+/** /technical-analysis opens the default sub-tool (/technical-analysis/atr), keeping query params. */
+function TechnicalAnalysisRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`${V2_DASHBOARD}/technical-analysis/atr${search}`} replace />;
+}
+
 /** The v2 page for each DASHBOARD_ROUTES page key.
  *  fill: the page manages its own scrolling (e.g. a table that fills the height). */
 const NATIVE_PAGES = {
@@ -31,7 +37,8 @@ const NATIVE_PAGES = {
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: true },
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
-  technicalAnalysis: { Component: lazy(() => import('./pages/technical-analysis/TechnicalAnalysisPage')), fill: false },
+  technicalAnalysisAtr: { Component: lazy(() => import('./pages/technical-analysis/TechnicalAnalysisPage')), fill: false },
+  technicalAnalysis: { Component: TechnicalAnalysisRedirect, fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
   autoBacktest: { Component: lazy(() => import('./pages/backtests/AutoBacktestPage')), fill: false },
   strategyCompare: { Component: lazy(() => import('./pages/backtests/StrategyComparePage')), fill: true },

@@ -78,6 +78,14 @@ describe('topbarTitleForPath', () => {
     expect(navItemForPath('/v2/dashboard/chart/accounts')?.id).toBe('chart');
   });
 
+  it('uses Technical Analysis dropdown titles', () => {
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis/atr')).toBe('ATR');
+    expect(navItemForPath('/v2/dashboard/technical-analysis/atr')?.id).toBe('technical-analysis');
+    const ta = PRIMARY_NAV.find((n) => n.id === 'technical-analysis');
+    expect(ta?.children?.map((c) => c.id)).toEqual(['technical-atr']);
+  });
+
   it('uses Trade history for the log route', () => {
     expect(navItemForPath('/v2/dashboard/log')?.label).toBe('Trade history');
     expect(topbarTitleForPath('/v2/dashboard/log')).toBe('Trade history');

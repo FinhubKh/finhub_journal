@@ -17,7 +17,14 @@ export const PRIMARY_NAV = [
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
-  { id: 'technical-analysis', label: 'Technical Analysis', path: `${V2_DASHBOARD}/technical-analysis` },
+  {
+    id: 'technical-analysis',
+    label: 'Technical Analysis',
+    path: `${V2_DASHBOARD}/technical-analysis`,
+    children: [
+      { id: 'technical-atr', label: 'ATR', path: `${V2_DASHBOARD}/technical-analysis/atr` },
+    ],
+  },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
   {
     id: 'chart',
@@ -52,6 +59,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
+  { path: 'technical-analysis/atr', page: 'technicalAnalysisAtr', fill: false },
   { path: 'technical-analysis', page: 'technicalAnalysis', fill: false },
   { path: 'chart/accounts', page: 'terminalAccounts', fill: false },
   { path: 'chart', page: 'chart', fill: true },
@@ -79,6 +87,9 @@ export function navItemForPath(pathname) {
 export function topbarTitleForPath(pathname) {
   if (pathname.includes('/strategy-lab/compare')) return 'Equity comparison';
   if (pathname.includes('/strategy-lab/auto')) return 'Auto backtest';
+  if (pathname === `${V2_DASHBOARD}/technical-analysis/atr` || pathname.startsWith(`${V2_DASHBOARD}/technical-analysis/atr/`)) {
+    return 'ATR';
+  }
   if (pathname === `${V2_DASHBOARD}/chart/accounts` || pathname.startsWith(`${V2_DASHBOARD}/chart/accounts/`)) {
     return 'Terminal Accounts';
   }
