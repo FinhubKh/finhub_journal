@@ -21,7 +21,7 @@ const FAQ = [
   },
   {
     q: 'What does yearly billing save?',
-    a: 'Yearly is two months free: you pay for ten months and use twelve.',
+    a: 'Yearly is about two months free compared with paying monthly.',
   },
   {
     q: 'Can I change plans later?',

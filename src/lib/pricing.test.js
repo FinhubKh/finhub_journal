@@ -16,7 +16,7 @@ describe('planPricing', () => {
   });
 
   it('shows yearly as ten months and the monthly equivalent', () => {
-    expect(planPricing(pro, 'year')).toMatchObject({ priceLabel: '$99.90', listLabel: '$200', unit: '/ year', perMonthLabel: '$8.33 / month' });
+    expect(planPricing(pro, 'year')).toMatchObject({ priceLabel: '$99.99', listLabel: '$200', unit: '/ year', perMonthLabel: '$8.33 / month' });
   });
 });
 
@@ -52,8 +52,8 @@ describe('highlightLines', () => {
 
 describe('yearlySavingsLabel / statValue', () => {
   it('shows the dollar saving of paying yearly', () => {
-    expect(yearlySavingsLabel(pro)).toBe('Save $19.98 a year');
-    expect(yearlySavingsLabel(ultra)).toBe('Save $399.98 a year');
+    expect(yearlySavingsLabel(pro)).toBe('Save $19.89 a year');
+    expect(yearlySavingsLabel(ultra)).toBe('Save $399.89 a year');
     expect(yearlySavingsLabel(basic)).toBeNull();
   });
 
@@ -78,7 +78,7 @@ describe('cardLine', () => {
 
 describe('money formatting', () => {
   it('uses thousands separators', () => {
-    expect(planPricing(ultra, 'year')).toMatchObject({ priceLabel: '$1,999.90', listLabel: '$2,500' });
+    expect(planPricing(ultra, 'year')).toMatchObject({ priceLabel: '$1,999.99', listLabel: '$2,500' });
   });
 });
 
