@@ -16,6 +16,7 @@ export const PRIMARY_NAV = [
   { id: 'coach', label: 'AI Advisor', path: `${V2_DASHBOARD}/coach` },
   { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
+  { id: 'technical-analysis', label: 'Technical Analysis', path: `${V2_DASHBOARD}/technical-analysis` },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
   {
     id: 'chart',
@@ -51,6 +52,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
+  { path: 'technical-analysis', page: 'technicalAnalysis', fill: false },
   { path: 'chart/accounts', page: 'terminalAccounts', fill: false },
   { path: 'chart', page: 'chart', fill: true },
   // Old bookmarks / classic tab alias.
@@ -87,6 +89,7 @@ export function topbarTitleForPath(pathname) {
 const SHORT_TOPBAR_TITLES = {
   'Trade history': 'Log',
   'Journal Book': 'Journal',
+  'Technical Analysis': 'Technical',
   'Strategy Lab': 'Lab',
   'Trade Terminal': 'Terminal',
   'Terminal Accounts': 'Accounts',

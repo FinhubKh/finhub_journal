@@ -4,11 +4,9 @@ import { fileURLToPath } from 'url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-export function loadEnv() {
-  const envPath = resolve(root, '.env');
-  const env = {};
-  if (!existsSync(envPath)) return env;
-  for (const line of readFileSync(envPath, 'utf8').split('\n')) {
+function readEnvFile(filePath, target) {
+  if (!existsSync(filePath)) return;
+  for (const line of readFileSync(filePath, 'utf8').split('\n')) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
     const eq = trimmed.indexOf('=');
@@ -21,7 +19,13 @@ export function loadEnv() {
     ) {
       val = val.slice(1, -1);
     }
-    env[key] = val;
+    target[key] = val;
   }
+}
+
+export function loadEnv() {
+  const env = {};
+  readEnvFile(resolve(root, '.env'), env);
+  readEnvFile(resolve(root, '.env.local'), env);
   return env;
 }

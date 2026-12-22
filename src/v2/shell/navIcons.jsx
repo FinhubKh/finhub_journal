@@ -1,4 +1,5 @@
 import {
+  LuActivity,
   LuBookOpen,
   LuBot,
   LuCalendarDays,
@@ -23,6 +24,7 @@ const NAV_ICONS = {
   calendar: LuCalendarDays,
   news: LuNewspaper,
   macro: LuLandmark,
+  'technical-analysis': LuActivity,
   'strategy-lab': LuFlaskConical,
   chart: LuChartLine,
   'terminal-accounts': LuWallet,

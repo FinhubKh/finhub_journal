@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'journal-book', 'coach', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'coach', 'news', 'macro', 'technical-analysis', 'strategy-lab', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(12);
+    expect(ALL_NAV).toHaveLength(13);
   });
 
   it('points every item and child item at a defined dashboard route', () => {
@@ -89,6 +89,8 @@ describe('navItemForPath', () => {
     expect(navItemForPath('/v2/dashboard/log')?.id).toBe('log');
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
     expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
+    expect(navItemForPath('/v2/dashboard/technical-analysis')?.id).toBe('technical-analysis');
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
     expect(navItemForPath('/v2/dashboard/coach')?.id).toBe('coach');
     expect(topbarTitleForPath('/v2/dashboard/coach')).toBe('AI Advisor');
   });

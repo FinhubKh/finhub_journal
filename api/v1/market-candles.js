@@ -1,8 +1,8 @@
-import { handleCorsPreflight, applyCors } from '../../_cors.js';
+import { handleCorsPreflight, applyCors } from '../_cors.js';
 import {
   handleMarketCandles,
   getMarketCandlesDepsFromEnv,
-} from '../../../backend/api/market-candles-handler.mjs';
+} from '../../backend/api/market-candles-handler.mjs';
 
 export const config = {
   maxDuration: 15,

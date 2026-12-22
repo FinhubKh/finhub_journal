@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import vercelHandler from '../../../api/v1/market-candles.js';
 import {
   rangeForInterval,
   resolveYahooTicker,
@@ -7,10 +8,20 @@ import {
 } from '../market-candles-handler.mjs';
 
 describe('market candles', () => {
-  it('maps FinHub symbols to Yahoo tickers', () => {
+  it('maps FinHub symbols, forex crosses, crypto pairs, and indices to Yahoo tickers', () => {
     expect(resolveYahooTicker('XAUUSD')).toBe('GC=F');
     expect(resolveYahooTicker('EURUSD')).toBe('EURUSD=X');
+    expect(resolveYahooTicker('EUR/JPY')).toBe('EURJPY=X');
+    expect(resolveYahooTicker('gbpnzd')).toBe('GBPNZD=X');
+    expect(resolveYahooTicker('USDTHB')).toBe('USDTHB=X');
+    expect(resolveYahooTicker('BTCUSDT')).toBe('BTC-USD');
+    expect(resolveYahooTicker('SOLUSD')).toBe('SOL-USD');
+    expect(resolveYahooTicker('DE40')).toBe('^GDAXI');
+    expect(resolveYahooTicker('USOIL')).toBe('CL=F');
+    expect(resolveYahooTicker('^GSPC')).toBe('^GSPC');
     expect(resolveYahooTicker('NOPE')).toBeNull();
+    expect(resolveYahooTicker('AAPL', { allowDirectTicker: true })).toBe('AAPL');
+    expect(resolveYahooTicker('../etc', { allowDirectTicker: true })).toBeNull();
   });
 
   it('picks a Yahoo range for each interval', () => {
@@ -19,13 +30,16 @@ describe('market candles', () => {
     expect(rangeForInterval('1d')).toBe('2y');
   });
 
-  it('parses Yahoo chart JSON into KLine bars', async () => {
+  it('parses Yahoo chart JSON into KLine bars and returns timezone metadata', async () => {
+    const seenUrls = [];
     const fake = {
       ok: true,
+      status: 200,
       async json() {
         return {
           chart: {
             result: [{
+              meta: { exchangeTimezoneName: 'Europe/London', currency: 'USD', shortName: 'EUR/USD' },
               timestamp: [1700000000, 1700000900],
               indicators: {
                 quote: [{
@@ -43,14 +57,30 @@ describe('market candles', () => {
     };
     const result = await fetchYahooCandles({
       symbolId: 'EURUSD',
-      interval: '15m',
-      fetchImpl: async () => fake,
+      interval: '1d',
+      range: '5y',
+      fetchImpl: async (url) => {
+        seenUrls.push(url);
+        return fake;
+      },
     });
     expect(result.status).toBe(200);
+    expect(seenUrls[0]).toContain('interval=1d&range=5y');
+    expect(result.body.timezone).toBe('Europe/London');
+    expect(result.body.shortName).toBe('EUR/USD');
     expect(result.body.bars).toEqual([
       { timestamp: 1700000000000, open: 1.1, high: 1.15, low: 1.05, close: 1.12, volume: 10 },
       { timestamp: 1700000900000, open: 1.2, high: 1.25, low: 1.15, close: 1.22, volume: 20 },
     ]);
+  });
+
+  it('rejects unsupported range values', async () => {
+    const result = await fetchYahooCandles({
+      symbolId: 'EURUSD',
+      interval: '1d',
+      range: '99y',
+    });
+    expect(result.status).toBe(400);
   });
 
   it('rejects unauthenticated candle requests', async () => {
@@ -100,5 +130,9 @@ describe('market candles', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('exports a valid Vercel serverless handler with working relative imports', () => {
+    expect(typeof vercelHandler).toBe('function');
   });
 });

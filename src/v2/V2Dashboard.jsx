@@ -31,6 +31,7 @@ const NATIVE_PAGES = {
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: true },
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
+  technicalAnalysis: { Component: lazy(() => import('./pages/technical-analysis/TechnicalAnalysisPage')), fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
   autoBacktest: { Component: lazy(() => import('./pages/backtests/AutoBacktestPage')), fill: false },
   strategyCompare: { Component: lazy(() => import('./pages/backtests/StrategyComparePage')), fill: true },
