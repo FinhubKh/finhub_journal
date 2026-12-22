@@ -201,7 +201,12 @@ export default function TechnicalAnalysisPage() {
             <div className="ta-status" data-regime={latest.regime} title="Current volatility regime versus 5-year history">
               <span className="ta-status__dot" aria-hidden="true" />
               <span className="ta-status__label">{latestRegime.label}</span>
-              {latestPct != null ? <span className="ta-status__pct ta-num">P{latestPct}</span> : null}
+              {latestPct != null ? (
+                <>
+                  <span className="ta-status__sep" aria-hidden="true">·</span>
+                  <span className="ta-status__pct ta-num">P{latestPct}</span>
+                </>
+              ) : null}
             </div>
           ) : null}
         </div>

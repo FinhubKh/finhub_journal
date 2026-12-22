@@ -172,6 +172,7 @@ export default function SessionsPage() {
           >
             <span className="ses-live-pill__dot" aria-hidden="true" />
             <span className="ses-live-pill__name">{liveLabel}</span>
+            <span className="ta-status__sep" aria-hidden="true">·</span>
             <span className="ses-live-pill__tz ta-num">{tzBadge}</span>
           </div>
         </div>

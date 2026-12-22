@@ -1,4 +1,6 @@
 /* ── Technical Analysis — Sessions Volatility (prefix ses-) ─────── */
+/* Clean single-border aesthetic: outer .v2-glass surfaces only; all internal
+   columns, timeline lanes, badges, and table rows stay borderless. */
 
 .ses-page {
   --ses-track-h: 144px;
@@ -11,16 +13,13 @@
   --ses-asia: #8b95a7;
 }
 
-/* Calm live session status pill floating next to pair combobox */
+/* Borderless live session status floating quietly beside pair combobox */
 .ses-live-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 38px;
-  padding: 0 13px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background: var(--glass);
+  height: 36px;
+  padding: 0 4px;
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
@@ -34,7 +33,7 @@
 
 .ses-live-pill[data-active] .ses-live-pill__dot {
   background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent);
 }
 
 .ses-live-pill__name {
@@ -43,27 +42,23 @@
 }
 
 .ses-live-pill__tz {
-  padding-inline-start: 7px;
-  border-inline-start: 1px solid var(--line);
   color: var(--muted);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
-/* ── Unified 4-Column Session Hero Panel ────────────────────────── */
+/* ── Unified 4-Column Session Hero Panel (Zero Interior Lines) ──── */
 .ses-hero-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 6px 14px;
-  padding: 13px 24px;
-  border-bottom: 1px solid var(--line);
 }
 
 .ses-hero-bar__title {
   color: var(--text);
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   font-weight: 700;
   letter-spacing: -0.015em;
 }
@@ -87,13 +82,23 @@
   opacity: 0.6;
 }
 
-/* Subtle featured highlight on dominant session column (Pricing-card calm style) */
+.ses-page .ta-moves__grid {
+  gap: 12px;
+}
+
+/* Borderless session columns; subtle soft fill only on the most active session */
+.ses-col {
+  padding: 14px 16px;
+  border-radius: var(--r-inner);
+  transition: background-color 0.16s var(--ease);
+}
+
 .ses-col[data-top] {
   background: var(--well);
 }
 
 .ses-col .ta-move__fill {
-  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  background: color-mix(in oklab, var(--muted) 42%, transparent);
 }
 
 .ses-col[data-top] .ta-move__fill,
@@ -110,7 +115,7 @@
 .ses-badge-live {
   padding: 1px 6px;
   border-radius: var(--r-pill);
-  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
   color: var(--accent);
   font-size: 9.5px;
   font-weight: 700;
@@ -118,12 +123,13 @@
   text-transform: uppercase;
 }
 
-/* ── 24-Hour Volatility Profile + Aligned Session Timeline ──────── */
+/* ── 24-Hour Volatility Profile + Borderless Session Ribbons ────── */
 .ses-hours-card {
   display: flex;
   flex-direction: column;
+  gap: 16px;
   min-width: 0;
-  overflow: hidden;
+  padding: 20px 22px 18px;
   border-radius: var(--r-card);
 }
 
@@ -157,15 +163,14 @@
 .ses-plot {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 20px 22px 18px;
+  gap: 12px;
 }
 
 .ses-bars-stage {
   position: relative;
 }
 
-/* Pixel-locked dashed average line overlaying exact bar track height */
+/* Pixel-locked whisper-faint dashed average line */
 .ses-avg-layer {
   position: absolute;
   inset-inline: 0;
@@ -178,7 +183,7 @@
 .ses-avg-line {
   position: absolute;
   inset-inline: 0;
-  border-top: 1px dashed color-mix(in oklab, var(--text) 24%, transparent);
+  border-top: 1px dashed color-mix(in oklab, var(--text) 16%, transparent);
 }
 
 .ses-avg-tag {
@@ -186,7 +191,6 @@
   inset-inline-end: 0;
   inset-block-start: 0;
   padding: 1px 7px;
-  border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background: var(--float);
   color: var(--muted);
@@ -238,7 +242,7 @@
   inline-size: 100%;
   max-inline-size: 16px;
   border-radius: 5px 5px 2px 2px;
-  background: color-mix(in oklab, var(--muted) 28%, transparent);
+  background: color-mix(in oklab, var(--muted) 26%, transparent);
   transition: height 0.25s var(--ease), background-color 0.14s var(--ease);
 }
 
@@ -267,20 +271,17 @@
   font-weight: 700;
 }
 
-/* 3-Lane Session Timeline Strip (1:1 aligned to the 00..23 bar columns) */
+/* 3-Lane Session Timeline Strip — flat floating ribbons, zero box/border clutter */
 .ses-lanes {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  padding-top: 4px;
 }
 
 .ses-lane {
   position: relative;
   block-size: 22px;
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--well) 70%, transparent);
 }
 
 .ses-lane__seg {
@@ -288,45 +289,38 @@
   inset-block: 0;
   display: flex;
   align-items: center;
-  padding-inline: 8px;
+  padding-inline: 9px;
   overflow: hidden;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), opacity 0.16s var(--ease);
+  border-radius: 7px;
+  transition: background-color 0.16s var(--ease);
 }
 
 .ses-lane[data-session="asia"] .ses-lane__seg {
-  border-color: color-mix(in oklab, var(--ses-asia) 22%, transparent);
   background: color-mix(in oklab, var(--ses-asia) 13%, transparent);
   color: var(--muted);
 }
 
 .ses-lane[data-session="london"] .ses-lane__seg {
-  border-color: color-mix(in oklab, var(--ses-london) 26%, transparent);
   background: color-mix(in oklab, var(--ses-london) 14%, transparent);
   color: var(--accent);
 }
 
 .ses-lane[data-session="newyork"] .ses-lane__seg {
-  border-color: color-mix(in oklab, var(--ses-ny) 26%, transparent);
   background: color-mix(in oklab, var(--ses-ny) 14%, transparent);
   color: var(--warn);
 }
 
 .ses-lane[data-hit][data-session="asia"] .ses-lane__seg {
-  border-color: color-mix(in oklab, var(--ses-asia) 48%, transparent);
   background: color-mix(in oklab, var(--ses-asia) 24%, transparent);
   color: var(--text);
 }
 
 .ses-lane[data-hit][data-session="london"] .ses-lane__seg {
-  border-color: color-mix(in oklab, var(--ses-london) 52%, transparent);
-  background: color-mix(in oklab, var(--ses-london) 24%, transparent);
+  background: color-mix(in oklab, var(--ses-london) 25%, transparent);
 }
 
 .ses-lane[data-hit][data-session="newyork"] .ses-lane__seg {
-  border-color: color-mix(in oklab, var(--ses-ny) 52%, transparent);
-  background: color-mix(in oklab, var(--ses-ny) 24%, transparent);
+  background: color-mix(in oklab, var(--ses-ny) 25%, transparent);
 }
 
 .ses-lane__text {
@@ -352,16 +346,14 @@
   text-overflow: ellipsis;
 }
 
-/* ── HOD / LOD Probability Card ─────────────────────────────────── */
+/* ── HOD / LOD Probability Card (Borderless Spacing) ────────────── */
 .ses-hl-top {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 6px 12px;
-  padding-bottom: 11px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
 }
 
 .ses-hl-legend {
@@ -396,7 +388,7 @@
 .ses-hl-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 15px;
 }
 
 .ses-hl-row {
@@ -452,7 +444,7 @@
 .ses-hl-fill--hod { background: var(--good); }
 .ses-hl-fill--lod { background: var(--bad); }
 
-/* ── Session Breakdown Table ────────────────────────────────────── */
+/* ── Session Breakdown Table (Clean Borderless Rows) ────────────── */
 .ses-table-wrap {
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -460,13 +452,13 @@
 
 .ses-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 2px;
   font-size: var(--fs-xs);
 }
 
 .ses-table th {
-  padding: 0 8px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 10px 10px;
   color: var(--faint);
   font-size: 10.5px;
   font-weight: 700;
@@ -476,38 +468,32 @@
 }
 
 .ses-table th:first-child {
-  padding-inline-start: 0;
   text-align: left;
 }
 
 .ses-table td {
-  padding: 11px 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 10px;
   color: var(--muted);
   text-align: right;
   white-space: nowrap;
-}
-
-.ses-table tbody tr {
   transition: background-color 0.14s var(--ease);
 }
 
-.ses-table tbody tr:hover {
+.ses-table td:first-child {
+  border-radius: 10px 0 0 10px;
+  text-align: left;
+}
+
+.ses-table td:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.ses-table tbody tr:hover td {
   background: var(--well);
 }
 
 .ses-table tbody tr[data-top] td:first-child .ses-table__name {
   color: var(--accent);
-}
-
-.ses-table tr:last-child td {
-  border-bottom: 0;
-  padding-bottom: 2px;
-}
-
-.ses-table td:first-child {
-  padding-inline-start: 0;
-  text-align: left;
 }
 
 .ses-table__name {
@@ -535,13 +521,13 @@
     --ses-track-h: 112px;
   }
 
-  .ses-hero-bar {
-    padding: 12px 16px;
+  .ses-col {
+    padding: 12px 13px;
   }
 
-  .ses-plot {
+  .ses-hours-card {
     gap: 12px;
-    padding: 16px 12px 14px;
+    padding: 14px;
   }
 
   .ses-bars {
@@ -567,7 +553,7 @@
   }
 
   .ses-lane__seg {
-    padding-inline: 5px;
+    padding-inline: 6px;
   }
 
   .ses-lane__time {
@@ -579,7 +565,8 @@
   .ses-bar__fill,
   .ses-hl-fill,
   .ses-lane__seg,
-  .ses-table tbody tr {
+  .ses-col,
+  .ses-table td {
     transition: none;
   }
 }
