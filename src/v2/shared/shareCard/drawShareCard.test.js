@@ -218,5 +218,35 @@ describe('drawShareCard', () => {
         expect(LONE_SURROGATE.test(name.s)).toBe(false);
       }
     });
+
+    it('renders a 5-day weekly card cleanly above the QR footer', () => {
+      const ctx = fakeContext(scaledMeasure);
+      const week = {
+        kind: 'week',
+        display_name: 'Sokha',
+        denomination: 'usd',
+        balance_before: 10000,
+        week_start: '2026-12-07',
+        week_end: '2026-12-13',
+        pnl_usd: 773.5,
+        pct: 7.735,
+        r: 4.2,
+        trade_count: 18,
+        win_rate: 0.6667,
+        days: [
+          { date: '2026-12-07', pnl_usd: 200, pct: 2, r: 1.1 },
+          { date: '2026-12-08', pnl_usd: -50, pct: -0.5, r: -0.3 },
+          { date: '2026-12-09', pnl_usd: 150, pct: 1.5, r: 0.8 },
+          { date: '2026-12-10', pnl_usd: 300, pct: 3, r: 1.6 },
+          { date: '2026-12-11', pnl_usd: 173.5, pct: 1.735, r: 1.0 },
+        ],
+      };
+      drawShareCard(ctx, buildCardText(week, { showMoney: true }), VIOLET);
+      expect(ctx.texts.some((t) => t.s === 'Weekly P&L')).toBe(true);
+      expect(ctx.texts.some((t) => t.s === 'Fri, 11 Dec')).toBe(true);
+      const friText = ctx.texts.find((t) => t.s === 'Fri, 11 Dec');
+      const qrTop = CARD_H - 72 - 180;
+      expect(friText.y).toBeLessThan(qrTop - 20);
+    });
   });
 });

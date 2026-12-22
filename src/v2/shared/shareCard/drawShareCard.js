@@ -152,24 +152,32 @@ function drawStats(ctx, stats, top) {
 
 function drawRows(ctx, rows, top) {
   const right = CARD_W - PAD;
+  // Compact 68px step for 5-row weekly cards keeps all Mon–Fri rows cleanly above the QR footer.
+  const compact = rows.length > 4;
+  const step = compact ? 68 : 84;
+  const baseline = compact ? 46 : 56;
+  const maxValPx = compact ? 34 : 38;
+  const maxMoneyPx = compact ? 28 : 32;
+  const labelFont = compact ? `500 34px ${MONO}` : F.row;
+
   rows.forEach((row, i) => {
-    const y = top + i * 84;
+    const y = top + i * step;
     ctx.fillStyle = C.line;
     ctx.fillRect(PAD, y, CONTENT_W, 2);
 
-    const value = shrinkToFit(ctx, row.value, rowValueFont, { max: 38, min: 24, step: 2, maxWidth: ROW_VALUE_MAX });
-    drawText(ctx, value.text, right, y + 56, value.font, TONE[row.tone] || C.text, 'right');
+    const value = shrinkToFit(ctx, row.value, rowValueFont, { max: maxValPx, min: 22, step: 2, maxWidth: ROW_VALUE_MAX });
+    drawText(ctx, value.text, right, y + baseline, value.font, TONE[row.tone] || C.text, 'right');
     let left = right - value.width;
 
     if (row.money) {
       const room = CONTENT_W - value.width - ROW_GAP - LABEL_GAP - LABEL_MIN;
-      const money = shrinkToFit(ctx, row.money, rowMoneyFont, { max: 32, min: 20, step: 2, maxWidth: room });
-      drawText(ctx, money.text, right - value.width - ROW_GAP, y + 56, money.font, C.muted, 'right');
+      const money = shrinkToFit(ctx, row.money, rowMoneyFont, { max: maxMoneyPx, min: 20, step: 2, maxWidth: room });
+      drawText(ctx, money.text, right - value.width - ROW_GAP, y + baseline, money.font, C.muted, 'right');
       left = right - value.width - ROW_GAP - money.width;
     }
 
     const labelMax = Math.min(LABEL_MAX, left - LABEL_GAP - PAD);
-    drawText(ctx, fit(ctx, row.label, F.row, labelMax), PAD, y + 56, F.row, row.muted ? C.muted : C.text);
+    drawText(ctx, fit(ctx, row.label, labelFont, labelMax), PAD, y + baseline, labelFont, row.muted ? C.muted : C.text);
   });
 }
 
@@ -228,7 +236,7 @@ export function drawShareCard(ctx, t, { background, images = {} } = {}) {
   }
 
   const body = 726;
-  if (t.kind === 'day') drawRows(ctx, t.rows, body);
+  if (t.kind === 'day' || t.kind === 'week') drawRows(ctx, t.rows, body);
   else if (t.kind === 'month' && t.heat) drawHeat(ctx, t.heat, body);
   if (t.stats.length) drawStats(ctx, t.stats, body);
 

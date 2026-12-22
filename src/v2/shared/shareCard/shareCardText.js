@@ -79,6 +79,24 @@ export function dayLong(ds) {
   return `${DOW[dow]}, ${d} ${MON_SHORT[m - 1]} ${y}`;
 }
 
+/** "2026-11-10" → "Tue, 10 Nov" (compact daily row label for weekly cards). */
+export function dayShort(ds) {
+  const { y, m, d } = parseIsoDate(ds);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${DOW[dow]}, ${d} ${MON_SHORT[m - 1]}`;
+}
+
+/** "2026-12-07", "2026-12-13" → "7–13 Dec 2026" (handles single day and cross-month/year ranges). */
+export function weekRangeLong(startIso, endIso) {
+  if (!startIso) return null;
+  const s = parseIsoDate(startIso);
+  if (!endIso || startIso === endIso) return `${s.d} ${MON_SHORT[s.m - 1]} ${s.y}`;
+  const e = parseIsoDate(endIso);
+  if (s.y === e.y && s.m === e.m) return `${s.d}–${e.d} ${MON_SHORT[s.m - 1]} ${s.y}`;
+  if (s.y === e.y) return `${s.d} ${MON_SHORT[s.m - 1]} – ${e.d} ${MON_SHORT[e.m - 1]} ${s.y}`;
+  return `${s.d} ${MON_SHORT[s.m - 1]} ${s.y} – ${e.d} ${MON_SHORT[e.m - 1]} ${e.y}`;
+}
+
 export function monthLong(ds) {
   const { y, m } = parseIsoDate(ds);
   return `${MONTHS[m - 1]} ${y}`;
@@ -256,6 +274,47 @@ export function buildCardText(data, { showMoney = false, showName = true } = {})
       ...base,
       heading: 'Daily P&L',
       subtitle: [dayLong(data.date), plural(count, 'trade'), win && `${win} win`].filter(Boolean).join(' · '),
+      rows,
+    };
+  }
+
+  if (data.kind === 'week') {
+    const count = num(data.trade_count);
+    const win = winText(data.win_rate);
+    const row = (label, v, muted) => {
+      const shown = leadValue({ pct: v.pct, r: v.r, pnl: v.pnl_usd, denom, usePct: hasPct });
+      return {
+        label,
+        value: shown.text,
+        tone: shown.tone,
+        money: shown.kind === 'money' ? null : money(v.pnl_usd),
+        muted,
+      };
+    };
+    const days = data.days || [];
+    const maxVisible = days.length > 5 ? 4 : 5;
+    const rows = days.slice(0, maxVisible).map((d) => row(dayShort(d.date), d, false));
+    if (days.length > maxVisible) {
+      const rest = days.slice(maxVisible);
+      const restPnl = rest.reduce((sum, d) => sum + num(d.pnl_usd), 0);
+      const restPct = hasPct && rest.every((d) => hasNum(d.pct))
+        ? rest.reduce((sum, d) => sum + num(d.pct), 0)
+        : null;
+      const restR = rest.every((d) => hasNum(d.r))
+        ? rest.reduce((sum, d) => sum + num(d.r), 0)
+        : null;
+      rows.push(row(`+${plural(rest.length, 'more day')}`, {
+        pct: restPct, r: restR, pnl_usd: restPnl,
+      }, true));
+    }
+    return {
+      ...base,
+      heading: 'Weekly P&L',
+      subtitle: [
+        weekRangeLong(data.week_start, data.week_end),
+        plural(count, 'trade'),
+        win && `${win} win`,
+      ].filter(Boolean).join(' · '),
       rows,
     };
   }

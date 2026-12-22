@@ -71,10 +71,11 @@ function DayCell({ cell, denomination, action, onAction }) {
 }
 
 /**
- * onShare: optional. When given, a share icon opens it for months with real trades. The journal
- * calendar passes it; backtest and shared calendars don't, and this component stays free of app data.
+ * onShare: optional. When given, a share icon opens it for months with real trades.
+ * onShareWeek: optional. When given, active week cells with real trades become clickable to share weekly PnL.
+ * The journal calendar passes them; backtest and shared calendars don't, keeping this component free of app data.
  */
-export default function MonthDetail({ cal, header = null, onShare = null }) {
+export default function MonthDetail({ cal, header = null, onShare = null, onShareWeek = null }) {
   const today = todayString();
   const d = cal.denomination;
   const { weeks, dayMap } = useMemo(() => {
@@ -102,7 +103,8 @@ export default function MonthDetail({ cal, header = null, onShare = null }) {
     else cal.openDay?.(cell.ds, cell.row);
   };
   let hint = null;
-  if (cal.openDay) hint = 'Click a day with trades to see them.';
+  if (cal.openDay && onShareWeek) hint = 'Click a day to see trades, or click a week to share weekly PnL.';
+  else if (cal.openDay) hint = 'Click a day with trades to see them.';
   else if (cal.useOverrides) hint = 'Click any day to set or edit manual PnL.';
 
   return (
@@ -158,11 +160,47 @@ export default function MonthDetail({ cal, header = null, onShare = null }) {
                       />
                     );
                   })}
-                  <div className="cal-week" data-tone={week.weekActive ? tone(week.weekPnl) : 'none'}>
-                    <span className="cal-week__range">{weekRangeLabel(week.days)}</span>
-                    <span className="cal-week__pnl">{week.weekActive ? fmtPnlStrict(week.weekPnl, d) : '—'}</span>
-                    {week.weekTrades > 0 ? <span className="cal-week__trades">{countLabel(week.weekTrades, 'trade')}</span> : null}
-                  </div>
+                  {(() => {
+                    const weekTone = week.weekActive ? tone(week.weekPnl) : 'none';
+                    const rangeText = weekRangeLabel(week.days);
+                    const pnlText = week.weekActive ? fmtPnlStrict(week.weekPnl, d) : '—';
+                    const weekDates = week.days.filter(Boolean);
+                    const canShareWeek = Boolean(
+                      onShareWeek
+                      && weekDates.length > 0
+                      && weekDates.some((ds) => Number(dayMap[ds]?.trades) > 0),
+                    );
+                    const body = (
+                      <>
+                        {canShareWeek ? <LuShare2 className="cal-week__share" aria-hidden="true" /> : null}
+                        <span className="cal-week__range">{rangeText}</span>
+                        <span className="cal-week__pnl">{pnlText}</span>
+                        {week.weekTrades > 0 ? <span className="cal-week__trades">{countLabel(week.weekTrades, 'trade')}</span> : null}
+                      </>
+                    );
+                    if (canShareWeek) {
+                      return (
+                        <button
+                          type="button"
+                          className="cal-week cal-week--share"
+                          data-tone={weekTone}
+                          title="Share weekly PnL"
+                          aria-label={`Share weekly PnL for ${rangeText} ${label}: ${pnlText}, ${countLabel(week.weekTrades, 'trade')}`}
+                          onClick={() => onShareWeek({
+                            start: weekDates[0],
+                            end: weekDates[weekDates.length - 1],
+                          })}
+                        >
+                          {body}
+                        </button>
+                      );
+                    }
+                    return (
+                      <div className="cal-week" data-tone={weekTone}>
+                        {body}
+                      </div>
+                    );
+                  })()}
                 </Fragment>
               ))}
             </div>

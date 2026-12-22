@@ -25,7 +25,7 @@ import { fetchShareCard } from './shareCardApi';
 import { buildCardText, initialAccountId } from './shareCardText';
 import './shareCard.css';
 
-const TITLES = { position: 'Share trade', day: 'Share day', month: 'Share month' };
+const TITLES = { position: 'Share trade', day: 'Share day', week: 'Share week', month: 'Share month' };
 const LOGO_URL = '/image/logo.png';
 
 function loadImage(src) {
@@ -49,7 +49,7 @@ export default function ShareCardModal({ open, ...props }) {
   return open ? <ShareCardDialog {...props} /> : null;
 }
 
-function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId = null }) {
+function ShareCardDialog({ onClose, kind, tradeId = null, date = null, endDate = null, accountId = null }) {
   const { tradingAccounts } = useAppData();
   const uid = useId();
   const needsAccount = kind !== 'position';
@@ -68,7 +68,7 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   // The last PNG with the text and background it was drawn from (see currentRender).
   const [rendered, setRendered] = useState(null);
   const canvasRef = useRef(null);
-  const requestKey = [kind, tradeId, date, needsAccount ? selected : null].join('|');
+  const requestKey = [kind, tradeId, date, endDate, needsAccount ? selected : null].join('|');
   const data = loaded && loaded.key === requestKey ? loaded.data : null;
   const imagesRef = useRef(null);
 
@@ -100,12 +100,12 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     }
     let cancelled = false;
     setLoading(true);
-    fetchShareCard({ kind, tradeId, date, accountId: needsAccount ? selected : null })
+    fetchShareCard({ kind, tradeId, date, endDate, accountId: needsAccount ? selected : null })
       .then((d) => { if (!cancelled) setLoaded({ key: requestKey, data: d }); })
       .catch(() => { if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [kind, tradeId, date, selected, needsAccount, attempt]);
+  }, [kind, tradeId, date, endDate, selected, needsAccount, attempt, requestKey]);
 
   const text = useMemo(
     () => (data ? buildCardText(data, { showMoney, showName }) : null),
@@ -144,7 +144,10 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     needsAccount, accountId: selected, loading, loadError, drawError, hasBlob: Boolean(blob),
   });
 
-  const fileName = cardFileName(kind, data?.date || data?.month || data?.trade_date || null);
+  const weekStamp = data?.week_start && data?.week_end
+    ? `${data.week_start}_to_${data.week_end}`
+    : data?.week_start;
+  const fileName = cardFileName(kind, weekStamp || data?.date || data?.month || data?.trade_date || null);
   const file = useMemo(
     () => (blob ? new File([blob], fileName, { type: 'image/png' }) : null),
     [blob, fileName],

@@ -219,9 +219,39 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-day__add { color: var(--faint); font-size: var(--fs-2xs); }
 .cal-day__add { margin-top: auto; }
 
-.cal-week { align-items: center; justify-content: center; text-align: center; }
+.cal-week { position: relative; align-items: center; justify-content: center; text-align: center; }
+button.cal-week {
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+button.cal-week:hover { border-color: var(--line-2); background: var(--well-2); }
 .cal-week[data-tone="good"] { border-color: color-mix(in oklab, var(--good) 35%, transparent); }
 .cal-week[data-tone="bad"] { border-color: color-mix(in oklab, var(--bad) 35%, transparent); }
+button.cal-week[data-tone="good"]:hover {
+  border-color: color-mix(in oklab, var(--good) 58%, transparent);
+  background: color-mix(in oklab, var(--good) 10%, var(--well));
+}
+button.cal-week[data-tone="bad"]:hover {
+  border-color: color-mix(in oklab, var(--bad) 58%, transparent);
+  background: color-mix(in oklab, var(--bad) 10%, var(--well));
+}
+.cal-week__share {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 12px;
+  height: 12px;
+  color: var(--faint);
+  opacity: 0.6;
+  transition: color 0.15s var(--ease), opacity 0.15s var(--ease);
+}
+button.cal-week:hover .cal-week__share,
+button.cal-week:focus-visible .cal-week__share {
+  color: var(--accent);
+  opacity: 1;
+}
 .cal-week__range { color: var(--faint); font-size: var(--fs-2xs); }
 .cal-week__pnl { font-size: var(--fs-md); }
 .cal-week[data-tone="good"] .cal-week__pnl { color: var(--good); }
@@ -345,5 +375,11 @@ button.cal-day:hover { border-color: var(--line-2); background: var(--well-2); }
   .cal-week {
     min-height: 62px;
     padding: 5px;
+  }
+  .cal-week__share {
+    top: 4px;
+    right: 4px;
+    width: 10px;
+    height: 10px;
   }
 }
