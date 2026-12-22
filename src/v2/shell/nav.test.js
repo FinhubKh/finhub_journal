@@ -60,7 +60,7 @@ describe('nav items', () => {
     expect(fill).toEqual([
       'backtests/*', 'calendar', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
       'journal-book', 'log', 'overview',
-      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare',
+      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare', 'strategy-lab/replay',
     ]);
   });
 });
@@ -68,8 +68,12 @@ describe('nav items', () => {
 describe('topbarTitleForPath', () => {
   it('uses Strategy Lab subpage titles', () => {
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab')).toBe('Strategy Lab');
+    expect(topbarTitleForPath('/v2/dashboard/strategy-lab/replay')).toBe('Manual Replay');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/compare')).toBe('Equity comparison');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/auto')).toBe('Auto backtest');
+    expect(navItemForPath('/v2/dashboard/strategy-lab/replay')?.id).toBe('strategy-lab');
+    const lab = PRIMARY_NAV.find((n) => n.id === 'strategy-lab');
+    expect(lab?.children?.map((c) => c.id)).toEqual(['strategy-lab-list', 'strategy-lab-replay', 'strategy-lab-compare']);
   });
 
   it('uses Trade Terminal dropdown titles', () => {

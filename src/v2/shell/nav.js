@@ -26,7 +26,16 @@ export const PRIMARY_NAV = [
       { id: 'technical-sessions', label: 'Sessions', path: `${V2_DASHBOARD}/technical-analysis/sessions` },
     ],
   },
-  { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
+  {
+    id: 'strategy-lab',
+    label: 'Strategy Lab',
+    path: `${V2_DASHBOARD}/strategy-lab`,
+    children: [
+      { id: 'strategy-lab-list', label: 'Strategies', path: `${V2_DASHBOARD}/strategy-lab`, end: true },
+      { id: 'strategy-lab-replay', label: 'Manual Replay', path: `${V2_DASHBOARD}/strategy-lab/replay` },
+      { id: 'strategy-lab-compare', label: 'Equity Compare', path: `${V2_DASHBOARD}/strategy-lab/compare` },
+    ],
+  },
   {
     id: 'chart',
     label: 'Trade Terminal',
@@ -76,6 +85,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'accounts/:accountId', page: 'accountDetail', fill: false },
   { path: 'strategy-lab', page: 'backtests', fill: true },
   // Static segments before :backtestId so names are not treated as ids.
+  { path: 'strategy-lab/replay', page: 'manualReplay', fill: true },
   { path: 'strategy-lab/auto', page: 'autoBacktest', fill: true },
   { path: 'strategy-lab/compare', page: 'strategyCompare', fill: true },
   { path: 'strategy-lab/:backtestId', page: 'backtestDetail', fill: true },
@@ -89,6 +99,7 @@ export function navItemForPath(pathname) {
 
 /** Topbar title for the current dashboard URL (some routes use a clearer label than the nav). */
 export function topbarTitleForPath(pathname) {
+  if (pathname.includes('/strategy-lab/replay')) return 'Manual Replay';
   if (pathname.includes('/strategy-lab/compare')) return 'Equity comparison';
   if (pathname.includes('/strategy-lab/auto')) return 'Auto backtest';
   if (pathname === `${V2_DASHBOARD}/technical-analysis/atr` || pathname.startsWith(`${V2_DASHBOARD}/technical-analysis/atr/`)) {
@@ -116,6 +127,7 @@ const SHORT_TOPBAR_TITLES = {
   'Terminal Accounts': 'Accounts',
   'Copy Trader': 'Copy',
   'Equity comparison': 'Compare',
+  'Manual Replay': 'Replay',
   'Auto backtest': 'Auto',
   Leaderboard: 'Board',
 };

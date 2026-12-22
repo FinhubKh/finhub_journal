@@ -41,6 +41,7 @@ const NATIVE_PAGES = {
   technicalAnalysisSessions: { Component: lazy(() => import('./pages/technical-analysis/SessionsPage')), fill: false },
   technicalAnalysis: { Component: TechnicalAnalysisRedirect, fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
+  manualReplay: { Component: lazy(() => import('./pages/backtests/ManualReplayPage')), fill: true },
   autoBacktest: { Component: lazy(() => import('./pages/backtests/AutoBacktestPage')), fill: false },
   strategyCompare: { Component: lazy(() => import('./pages/backtests/StrategyComparePage')), fill: true },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: true },

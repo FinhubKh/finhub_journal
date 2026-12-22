@@ -1,0 +1,1451 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import {
+  LuArrowLeft,
+  LuArrowUpRight,
+  LuCalendar,
+  LuCheck,
+  LuChevronDown,
+  LuCrosshair,
+  LuEye,
+  LuEyeOff,
+  LuFastForward,
+  LuLock,
+  LuLockOpen,
+  LuMagnet,
+  LuMaximize2,
+  LuMinimize2,
+  LuMinus,
+  LuMousePointer2,
+  LuPanelRightClose,
+  LuPanelRightOpen,
+  LuPause,
+  LuPencil,
+  LuPlay,
+  LuRotateCcw,
+  LuRuler,
+  LuSave,
+  LuScissors,
+  LuSkipForward,
+  LuSquare,
+  LuStickyNote,
+  LuTrash2,
+  LuType,
+  LuX,
+} from 'react-icons/lu';
+import { createBacktest } from '../../../api/backtests';
+import { useTheme } from '../../../context/ThemeContext';
+import {
+  fromDateTimeLocalValue,
+  loadMoreReplayFutureBars,
+  loadReplayWindow,
+  toDateTimeLocalValue,
+} from '../../../lib/backtestReplay/replayCandles';
+import {
+  appendFutureBars,
+  buildReplayBacktestPayload,
+  cancelAllReplayOrders,
+  cancelReplayOrder,
+  closeAllReplayPositions,
+  closeReplayPosition,
+  computeReplayStats,
+  createReplayState,
+  cutReplayAtIndex,
+  DEFAULT_REPLAY_BALANCE,
+  getCurrentBar,
+  getReplayQuote,
+  modifyReplayPosition,
+  moveReplayToBreakeven,
+  placeReplayOrder,
+  REPLAY_SPEEDS,
+  replaySymbolSpec,
+  replayValuePerUnit,
+  stepReplayBar,
+} from '../../../lib/backtestReplay/replayEngine';
+import {
+  CHART_SYMBOLS,
+  DEFAULT_CHART_SYMBOL,
+  DEFAULT_TIMEFRAME,
+  TIMEFRAMES,
+  chartSymbol,
+} from '../../../lib/chart/markets';
+import {
+  calcRiskPosition,
+  defaultBracketPrices,
+  estimateLevelPnl,
+  snapPriceToSpec,
+} from '../../../lib/terminalRisk';
+import useChartTokens from '../../lib/useChartTokens';
+import { V2_DASHBOARD } from '../../shell/nav';
+import { Button } from '../../ui/Button';
+import Field from '../../ui/Field';
+import { IconButton } from '../../ui/IconButton';
+import Input from '../../ui/Input';
+import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
+import Modal from '../../ui/Modal';
+import Seg from '../../ui/Seg';
+import ReplayDock from './ReplayDock';
+import ReplayOrderPanel from './ReplayOrderPanel';
+import useReplayChart from './useReplayChart';
+import './manualReplay.css';
+
+const TOOL_GROUPS = [
+  { id: 'lines', label: 'Lines', icon: <LuMinus />, tools: [
+    ['segment', 'Trend line'], ['rayLine', 'Ray'], ['straightLine', 'Extended line'], ['horizontalStraightLine', 'Horizontal line'],
+    ['verticalStraightLine', 'Vertical line'], ['horizontalRayLine', 'Horizontal ray'], ['priceLine', 'Price line'],
+    ['parallelStraightLine', 'Parallel channel'], ['arrow', 'Arrow'],
+  ] },
+  { id: 'fib', label: 'Fibonacci', icon: <LuRuler />, tools: [['fibonacciLine', 'Fib retracement'], ['fibExtension', 'Fib extension']] },
+  { id: 'shapes', label: 'Shapes', icon: <LuSquare />, tools: [
+    ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'],
+  ] },
+  { id: 'brush', label: 'Brush', icon: <LuPencil />, tools: [['brush', 'Brush']] },
+  { id: 'text', label: 'Annotation', icon: <LuType />, tools: [['text', 'Text'], ['simpleAnnotation', 'Annotation'], ['simpleTag', 'Tag']] },
+  { id: 'measure', label: 'Position & measure', icon: <LuArrowUpRight />, tools: [
+    ['longPosition', 'Long position'], ['shortPosition', 'Short position'], ['priceRange', 'Price range'], ['dateRange', 'Date range'], ['measure', 'Measure'],
+  ] },
+];
+
+const CHART_TYPES = [
+  { id: 'candle_solid', label: 'Candles' },
+  { id: 'line', label: 'Line' },
+  { id: 'area', label: 'Area' },
+];
+
+const INDICATORS = ['MA', 'EMA', 'BOLL', 'RSI', 'MACD'];
+const COLORS = ['#0f9f6e', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
+const NOTE_PRESETS = ['POI', 'OB', 'FVG', 'BSL', 'SSL', 'BOS', 'CHoCH', 'EQH', 'EQL'];
+
+const JUMP_PRESETS = [
+  { id: '3d', label: '3D ago', days: 3 },
+  { id: '7d', label: '1W ago', days: 7 },
+  { id: '30d', label: '1M ago', days: 30 },
+  { id: '90d', label: '3M ago', days: 90 },
+  { id: '180d', label: '6M ago', days: 180 },
+  { id: '365d', label: '1Y ago', days: 365 },
+];
+
+const SAVE_FORM_ID = 'rp-save-form';
+
+function defaultStartTs() {
+  // Default 14 days back so users immediately have plenty of real intraday history ahead to replay
+  return Date.now() - 14 * 86_400_000;
+}
+
+function fmtReplayClock(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+export default function ManualReplayPage() {
+  const navigate = useNavigate();
+  const { isDark } = useTheme();
+  const tokens = useChartTokens();
+
+  const [symbolId, setSymbolId] = useState(DEFAULT_CHART_SYMBOL);
+  const [tfId, setTfId] = useState(DEFAULT_TIMEFRAME);
+  const [startInput, setStartInput] = useState(() => toDateTimeLocalValue(defaultStartTs()));
+  const [initialBalance, setInitialBalance] = useState(DEFAULT_REPLAY_BALANCE);
+  const [spreadEnabled, setSpreadEnabled] = useState(false);
+
+  const [replay, setReplay] = useState(() => createReplayState({
+    symbolId: DEFAULT_CHART_SYMBOL,
+    tfId: DEFAULT_TIMEFRAME,
+    initialBalance: DEFAULT_REPLAY_BALANCE,
+  }));
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMoreFuture, setHasMoreFuture] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [loadNotice, setLoadNotice] = useState('');
+
+  const [playing, setPlaying] = useState(false);
+  const [speedId, setSpeedId] = useState('1');
+  const [cutMode, setCutMode] = useState(false);
+  const [cutHover, setCutHover] = useState(null); // { x, bar, dataIndex, paneWidth }
+  const [showTradeMarkers, setShowTradeMarkers] = useState(true);
+  const [ticketOpen, setTicketOpen] = useState(true);
+  const [full, setFull] = useState(false);
+  const [openGroup, setOpenGroup] = useState(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+
+  const [draft, setDraft] = useState({
+    side: 'buy',
+    orderType: 'market',
+    riskMode: 'lots',
+    riskValue: '1',
+    fixedLots: '0.10',
+    entryInput: '',
+    slInput: '',
+    tpInput: '',
+  });
+  const [pickTarget, setPickTarget] = useState(null);
+  const [pickHover, setPickHover] = useState(null);
+
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  const containerRef = useRef(null);
+  const noteInputRef = useRef(null);
+  const loadEpochRef = useRef(0);
+  const replayRef = useRef(replay);
+  replayRef.current = replay;
+  const loadingMoreRef = useRef(false);
+
+  const chart = useReplayChart({ containerRef, symbolId, tfId, tokens, isDark });
+  const sym = chartSymbol(symbolId);
+  const currentBar = getCurrentBar(replay);
+  const quote = useMemo(() => getReplayQuote(replay), [replay]);
+  const spec = useMemo(() => replaySymbolSpec(symbolId, quote?.mid), [symbolId, quote?.mid]);
+  const stats = useMemo(() => computeReplayStats(replay), [replay]);
+
+  const patchDraft = useCallback((patch) => {
+    setDraft((cur) => ({ ...cur, ...patch }));
+  }, []);
+
+  // Load historical candle window centered at `targetStartTs`
+  const loadWindow = useCallback(async (nextSymbol, nextTf, targetStartTs, { clearDrawings = false } = {}) => {
+    const epoch = loadEpochRef.current + 1;
+    loadEpochRef.current = epoch;
+    setPlaying(false);
+    setCutMode(false);
+    setCutHover(null);
+    setPickTarget(null);
+    setPickHover(null);
+    setLoading(true);
+    setLoadError('');
+    setLoadNotice('');
+
+    try {
+      const res = await loadReplayWindow({
+        symbolId: nextSymbol,
+        tfId: nextTf,
+        startTs: targetStartTs,
+        warmupCount: 200,
+        futureCount: 650,
+      });
+      if (loadEpochRef.current !== epoch) return;
+
+      if (!res.ok || !res.bars.length) {
+        setLoadError(res.message || 'Could not load historical candles for that date.');
+        setHasMoreFuture(false);
+        setLoading(false);
+        return;
+      }
+
+      const nextState = createReplayState({
+        symbolId: nextSymbol,
+        tfId: nextTf,
+        initialBalance,
+        spreadEnabled,
+        bars: res.bars,
+        cursorIndex: res.startIndex,
+      });
+      setReplay(nextState);
+      setHasMoreFuture(Boolean(res.hasMoreFuture));
+      setLoadNotice(res.notice || '');
+      if (res.actualStartTs) {
+        setStartInput(toDateTimeLocalValue(res.actualStartTs));
+      }
+      setDraft((cur) => ({ ...cur, entryInput: '', slInput: '', tpInput: '' }));
+      chart.setVisibleBars(res.bars.slice(0, res.startIndex + 1), nextSymbol, nextTf, { clearDrawings });
+    } catch (err) {
+      if (loadEpochRef.current !== epoch) return;
+      setLoadError(err?.message || 'Failed to fetch historical market candles.');
+    } finally {
+      if (loadEpochRef.current === epoch) setLoading(false);
+    }
+  }, [chart, initialBalance, spreadEnabled]);
+
+  // Initial load once KLineChart is mounted
+  useEffect(() => {
+    if (!chart.ready) return;
+    const ts = fromDateTimeLocalValue(startInput);
+    void loadWindow(symbolId, tfId, Number.isFinite(ts) ? ts : defaultStartTs(), { clearDrawings: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart.ready]);
+
+  // Background prefetch when approaching end of buffered future bars
+  const maybePrefetchFuture = useCallback(async (curState) => {
+    if (!hasMoreFuture || loadingMoreRef.current || !curState.bars.length) return;
+    const remaining = curState.bars.length - 1 - curState.cursorIndex;
+    if (remaining > 90) return;
+
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const epoch = loadEpochRef.current;
+    try {
+      const lastTs = curState.bars[curState.bars.length - 1].timestamp;
+      const more = await loadMoreReplayFutureBars({
+        symbolId: curState.symbolId,
+        tfId: curState.tfId,
+        afterTs: lastTs,
+        count: 650,
+      });
+      if (loadEpochRef.current !== epoch) return;
+      if (more.bars.length) {
+        setReplay((prev) => appendFutureBars(prev, more.bars));
+      }
+      setHasMoreFuture(Boolean(more.hasMoreFuture));
+    } catch {
+      /* keep current buffer silently */
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [hasMoreFuture]);
+
+  // Advance `steps` bars and stream each bar cleanly onto KLineChart
+  const handleStep = useCallback((steps = 1) => {
+    const cur = replayRef.current;
+    if (!cur.bars.length || cur.cursorIndex >= cur.bars.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    const prevIdx = cur.cursorIndex;
+    const result = stepReplayBar(cur, steps);
+    if (result.advanced <= 0) {
+      setPlaying(false);
+      return;
+    }
+    for (let i = prevIdx + 1; i <= result.state.cursorIndex; i += 1) {
+      chart.appendBar(result.state.bars[i]);
+    }
+    setReplay(result.state);
+
+    for (const ev of result.events) {
+      if (ev.type === 'tp_hit') {
+        toast.success(`TP hit · +$${Math.abs(ev.pnlUsd).toFixed(2)}`);
+      } else if (ev.type === 'sl_hit') {
+        toast.error(`SL hit · -$${Math.abs(ev.pnlUsd).toFixed(2)}`);
+      } else if (ev.type === 'order_filled') {
+        toast.info(`${ev.side.toUpperCase()} order filled @ ${ev.price.toFixed(spec.digits)}`);
+      }
+    }
+
+    if (result.reachedEnd) {
+      setPlaying(false);
+    } else {
+      void maybePrefetchFuture(result.state);
+    }
+  }, [chart, maybePrefetchFuture, spec.digits]);
+
+  // Playback timer loop
+  useEffect(() => {
+    if (!playing) return undefined;
+    const speed = REPLAY_SPEEDS.find((s) => s.id === speedId) || REPLAY_SPEEDS[1];
+    const id = window.setInterval(() => {
+      handleStep(1);
+    }, speed.ms);
+    return () => window.clearInterval(id);
+  }, [playing, speedId, handleStep]);
+
+  // Sync symbol / timeframe changes
+  function handleSymbolChange(nextSym) {
+    if (nextSym === symbolId) return;
+    setSymbolId(nextSym);
+    const ts = fromDateTimeLocalValue(startInput);
+    void loadWindow(nextSym, tfId, Number.isFinite(ts) ? ts : defaultStartTs(), { clearDrawings: true });
+  }
+
+  function handleTimeframeChange(nextTf) {
+    if (nextTf === tfId) return;
+    setTfId(nextTf);
+    const anchorTs = currentBar?.timestamp || fromDateTimeLocalValue(startInput) || defaultStartTs();
+    void loadWindow(symbolId, nextTf, anchorTs, { clearDrawings: false });
+  }
+
+  function handleJumpToInput(e) {
+    e?.preventDefault();
+    const ts = fromDateTimeLocalValue(startInput);
+    if (!Number.isFinite(ts)) {
+      toast.error('Pick a valid start date and time.');
+      return;
+    }
+    void loadWindow(symbolId, tfId, ts, { clearDrawings: false });
+  }
+
+  function handleQuickPreset(daysAgo) {
+    const ts = Date.now() - daysAgo * 86_400_000;
+    setStartInput(toDateTimeLocalValue(ts));
+    void loadWindow(symbolId, tfId, ts, { clearDrawings: false });
+  }
+
+  function handleResetSession() {
+    setPlaying(false);
+    const next = createReplayState({
+      symbolId: replay.symbolId,
+      tfId: replay.tfId,
+      initialBalance,
+      spreadEnabled,
+      bars: replay.bars,
+      cursorIndex: replay.startIndex,
+    });
+    setReplay(next);
+    chart.setVisibleBars(next.bars.slice(0, next.cursorIndex + 1), next.symbolId, next.tfId);
+    toast.info('Replay reset to start point');
+  }
+
+  function handleInitialBalanceChange(val) {
+    const safe = Math.max(100, Number(val) || DEFAULT_REPLAY_BALANCE);
+    setInitialBalance(safe);
+    setReplay((cur) => {
+      if (cur.positions.length || cur.pendingOrders.length || cur.closedTrades.length) return cur;
+      return createReplayState({
+        symbolId: cur.symbolId,
+        tfId: cur.tfId,
+        initialBalance: safe,
+        spreadEnabled: cur.spreadEnabled,
+        bars: cur.bars,
+        cursorIndex: cur.cursorIndex,
+      });
+    });
+  }
+
+  function handleSpreadToggle(on) {
+    setSpreadEnabled(on);
+    setReplay((cur) => ({ ...cur, spreadEnabled: Boolean(on) }));
+  }
+
+  // Sizing calculation for Order Ticket & Chart Lines
+  const liveEntry = draft.side === 'buy' ? (quote?.ask || 0) : (quote?.bid || 0);
+  const effectiveDraftEntry = draft.orderType === 'market' ? liveEntry : (Number(draft.entryInput) || 0);
+  const draftSlNum = Number(draft.slInput) || 0;
+  const draftTpNum = Number(draft.tpInput) || 0;
+
+  const sizing = useMemo(() => calcRiskPosition({
+    equity: stats.equity,
+    riskMode: draft.riskMode,
+    riskValue: Number(draft.riskValue),
+    fixedLots: Number(draft.fixedLots),
+    side: draft.side,
+    entryPrice: effectiveDraftEntry,
+    slPrice: draftSlNum,
+    tpPrice: draftTpNum,
+    spec,
+  }), [stats.equity, draft.riskMode, draft.riskValue, draft.fixedLots, draft.side, effectiveDraftEntry, draftSlNum, draftTpNum, spec]);
+
+  // Place simulated order
+  const handlePlaceOrder = useCallback((orderPayload) => {
+    const res = placeReplayOrder(replayRef.current, orderPayload);
+    if (!res.ok) {
+      toast.error(res.error || 'Order rejected');
+      return;
+    }
+    setReplay(res.state);
+    setDraft((cur) => ({ ...cur, slInput: '', tpInput: '', ...(cur.orderType !== 'market' ? { entryInput: '' } : {}) }));
+    if (res.kind === 'position') {
+      toast.success(`${orderPayload.side.toUpperCase()} ${orderPayload.volume.toFixed(2)} ${symbolId} @ ${res.position.openPrice.toFixed(spec.digits)}`);
+    } else {
+      toast.success(`${orderPayload.side.toUpperCase()} ${orderPayload.orderType.toUpperCase()} placed @ ${res.order.triggerPrice.toFixed(spec.digits)}`);
+    }
+  }, [symbolId, spec.digits]);
+
+  const handleModifyPosition = useCallback((posId, patch) => {
+    const res = modifyReplayPosition(replayRef.current, posId, patch);
+    if (!res.ok) {
+      toast.error(res.error || 'Could not modify position');
+      return;
+    }
+    setReplay(res.state);
+  }, []);
+
+  const handleMoveToBreakeven = useCallback((posId) => {
+    const res = moveReplayToBreakeven(replayRef.current, posId);
+    if (!res.ok) {
+      toast.error(res.error || 'Position must be in profit to move to breakeven');
+      return;
+    }
+    setReplay(res.state);
+    toast.success('Stop Loss moved to breakeven');
+  }, []);
+
+  const handleClosePosition = useCallback((posId, volume) => {
+    const res = closeReplayPosition(replayRef.current, posId, { volume });
+    if (!res.ok) {
+      toast.error(res.error || 'Could not close position');
+      return;
+    }
+    setReplay(res.state);
+    const p = res.closedTrade.pnlUsd;
+    toast[p >= 0 ? 'success' : 'info'](`Closed · ${p >= 0 ? '+' : '-'}$${Math.abs(p).toFixed(2)}`);
+  }, []);
+
+  const handleCloseAll = useCallback(() => {
+    const res = closeAllReplayPositions(replayRef.current);
+    setReplay(res.state);
+    if (res.closedCount > 0) toast.info(`Closed ${res.closedCount} position${res.closedCount === 1 ? '' : 's'}`);
+  }, []);
+
+  const handleCancelOrder = useCallback((orderId) => {
+    setReplay((cur) => cancelReplayOrder(cur, orderId).state);
+  }, []);
+
+  const handleCancelAllOrders = useCallback(() => {
+    setReplay((cur) => cancelAllReplayOrders(cur).state);
+  }, []);
+
+  // Chart SL/TP pick & 1:2 bracket drop
+  const handleTogglePick = useCallback((kind) => {
+    setCutMode(false);
+    setCutHover(null);
+    setPickHover(null);
+    setPickTarget((cur) => {
+      if (cur?.kind === kind) return null;
+      chart.cancelDrawing();
+      if (kind === 'draft_sl') return { kind, label: 'Stop Loss', color: '#e5484d' };
+      if (kind === 'draft_tp') return { kind, label: 'Take Profit', color: '#22a06b' };
+      if (kind === 'draft_entry') return { kind, label: 'Trigger Price', color: '#d97706' };
+      return null;
+    });
+  }, [chart]);
+
+  const handleDropBracket = useCallback(() => {
+    if (effectiveDraftEntry <= 0) return;
+    const { topPrice, bottomPrice, span } = chart.getVisiblePriceRange();
+    const res = defaultBracketPrices({
+      side: draft.side,
+      entryPrice: effectiveDraftEntry,
+      spec,
+      fallbackDigits: spec.digits,
+      visibleSpan: span,
+      topPrice,
+      bottomPrice,
+    });
+    if (!res) return;
+    setPickTarget(null);
+    setPickHover(null);
+    patchDraft({ slInput: res.slText, tpInput: res.tpText });
+  }, [chart, draft.side, effectiveDraftEntry, spec, patchDraft]);
+
+  const handleClearBracket = useCallback(() => {
+    patchDraft({ slInput: '', tpInput: '' });
+  }, [patchDraft]);
+
+  // Chart pointer interaction for Pick SL/TP/Entry
+  function handlePickPointerMove(e) {
+    if (!pickTarget) return;
+    const pt = chart.pixelToCandlePoint(e.clientX, e.clientY);
+    if (!pt || !pt.price) {
+      setPickHover(null);
+      return;
+    }
+    const snapped = snapPriceToSpec(pt.price, spec, spec.digits);
+    const estPnl = (pickTarget.kind === 'draft_sl' || pickTarget.kind === 'draft_tp') && effectiveDraftEntry > 0 && sizing.lots > 0
+      ? estimateLevelPnl({
+        side: draft.side,
+        entryPrice: effectiveDraftEntry,
+        targetPrice: snapped.value,
+        valuePerUnit: replayValuePerUnit(symbolId, sizing.lots, snapped.value),
+      })
+      : null;
+    setPickHover({
+      y: pt.y,
+      price: snapped.value,
+      text: snapped.text,
+      estPnl,
+      paneWidth: pt.paneMain?.width || null,
+    });
+  }
+
+  function handlePickClick(e) {
+    if (!pickTarget) return;
+    const pt = chart.pixelToCandlePoint(e.clientX, e.clientY);
+    if (!pt || !pt.price) return;
+    const snapped = snapPriceToSpec(pt.price, spec, spec.digits);
+    if (pickTarget.kind === 'draft_sl') patchDraft({ slInput: snapped.text });
+    else if (pickTarget.kind === 'draft_tp') patchDraft({ tpInput: snapped.text });
+    else if (pickTarget.kind === 'draft_entry') patchDraft({ entryInput: snapped.text });
+    setPickTarget(null);
+    setPickHover(null);
+  }
+
+  // Chart pointer interaction for TradingView-style "Cut on Chart"
+  function handleCutPointerMove(e) {
+    if (!cutMode) return;
+    const pt = chart.pixelToCandlePoint(e.clientX, e.clientY);
+    if (!pt || pt.dataIndex == null || !pt.bar) {
+      setCutHover(null);
+      return;
+    }
+    setCutHover({
+      x: pt.x,
+      bar: pt.bar,
+      dataIndex: pt.dataIndex,
+    });
+  }
+
+  function handleCutClick(e) {
+    if (!cutMode) return;
+    const pt = chart.pixelToCandlePoint(e.clientX, e.clientY);
+    if (!pt || pt.dataIndex == null || !pt.bar) return;
+    const next = cutReplayAtIndex(replayRef.current, pt.dataIndex);
+    setPlaying(false);
+    setCutMode(false);
+    setCutHover(null);
+    setReplay(next);
+    setStartInput(toDateTimeLocalValue(pt.bar.timestamp));
+    chart.setVisibleBars(next.bars.slice(0, next.cursorIndex + 1), next.symbolId, next.tfId);
+    toast.success(`Replay cut at ${fmtReplayClock(pt.bar.timestamp)}`);
+  }
+
+  // Keep position, pending order, and draft lines synced on the KLineChart
+  useEffect(() => {
+    if (!chart.ready) return;
+    const lines = [];
+    const draftVpu = replayValuePerUnit(symbolId, sizing.lots, effectiveDraftEntry || quote?.mid);
+
+    if (draft.orderType !== 'market' && Number(draft.entryInput) > 0) {
+      lines.push({
+        id: 'draft_entry',
+        price: Number(draft.entryInput),
+        color: '#d97706',
+        dashed: true,
+        draggable: true,
+        clearable: true,
+        meta: {
+          kind: 'draft_entry',
+          prefix: `${draft.side.toUpperCase()} ${draft.orderType.toUpperCase()}`,
+          digits: spec.digits,
+          color: '#d97706',
+        },
+      });
+    }
+    if (draftSlNum > 0) {
+      lines.push({
+        id: 'draft_sl',
+        price: draftSlNum,
+        color: '#e5484d',
+        dashed: true,
+        draggable: true,
+        clearable: true,
+        meta: {
+          kind: 'draft_sl',
+          side: draft.side,
+          entryPrice: effectiveDraftEntry,
+          lots: sizing.lots,
+          valuePerUnit: draftVpu,
+          digits: spec.digits,
+          currencyPrefix: '$',
+          color: '#e5484d',
+        },
+      });
+    }
+    if (draftTpNum > 0) {
+      lines.push({
+        id: 'draft_tp',
+        price: draftTpNum,
+        color: '#22a06b',
+        dashed: true,
+        draggable: true,
+        clearable: true,
+        meta: {
+          kind: 'draft_tp',
+          side: draft.side,
+          entryPrice: effectiveDraftEntry,
+          slPrice: draftSlNum,
+          lots: sizing.lots,
+          valuePerUnit: draftVpu,
+          digits: spec.digits,
+          currencyPrefix: '$',
+          color: '#22a06b',
+        },
+      });
+    }
+
+    for (const pos of replay.positions) {
+      const color = pos.side === 'buy' ? '#22a06b' : '#e5484d';
+      const curClose = pos.side === 'buy' ? quote?.bid : quote?.ask;
+      const vpu = replayValuePerUnit(pos.symbol, pos.volume, curClose || pos.openPrice);
+      const floatPnl = estimateLevelPnl({
+        side: pos.side,
+        entryPrice: pos.openPrice,
+        targetPrice: curClose || pos.openPrice,
+        valuePerUnit: vpu,
+      });
+      const pnlStr = floatPnl != null ? `${floatPnl >= 0 ? '+' : '-'}$${Math.abs(floatPnl).toFixed(2)}` : '';
+      lines.push({
+        id: `pos_entry_${pos.id}`,
+        price: pos.openPrice,
+        color,
+        dashed: false,
+        draggable: false,
+        label: `${pos.side.toUpperCase()} ${pos.volume.toFixed(2)} · ${pnlStr}`,
+        meta: { kind: 'pos_entry', posId: pos.id, color, digits: spec.digits },
+      });
+      if (pos.sl > 0) {
+        lines.push({
+          id: `pos_sl_${pos.id}`,
+          price: pos.sl,
+          color: '#e5484d',
+          dashed: true,
+          draggable: true,
+          clearable: true,
+          meta: {
+            kind: 'pos_sl',
+            posId: pos.id,
+            side: pos.side,
+            entryPrice: pos.openPrice,
+            currentPrice: curClose || pos.openPrice,
+            lots: pos.volume,
+            valuePerUnit: vpu,
+            digits: spec.digits,
+            currencyPrefix: '$',
+            color: '#e5484d',
+          },
+        });
+      }
+      if (pos.tp > 0) {
+        lines.push({
+          id: `pos_tp_${pos.id}`,
+          price: pos.tp,
+          color: '#22a06b',
+          dashed: true,
+          draggable: true,
+          clearable: true,
+          meta: {
+            kind: 'pos_tp',
+            posId: pos.id,
+            side: pos.side,
+            entryPrice: pos.openPrice,
+            currentPrice: curClose || pos.openPrice,
+            lots: pos.volume,
+            valuePerUnit: vpu,
+            digits: spec.digits,
+            currencyPrefix: '$',
+            color: '#22a06b',
+          },
+        });
+      }
+    }
+
+    for (const ord of replay.pendingOrders) {
+      lines.push({
+        id: `ord_${ord.id}`,
+        price: ord.triggerPrice,
+        color: '#d97706',
+        dashed: true,
+        draggable: false,
+        clearable: true,
+        label: `${ord.side.toUpperCase()} ${ord.orderType.toUpperCase()} ${ord.volume.toFixed(2)}`,
+        meta: { kind: 'pending_order', orderId: ord.id, color: '#d97706', digits: spec.digits },
+      });
+    }
+
+    chart.syncPositionLines(lines, {
+      onDragEnd: (meta, nextPrice) => {
+        if (!Number.isFinite(nextPrice) || nextPrice <= 0) return;
+        const snapped = snapPriceToSpec(nextPrice, spec, spec.digits);
+        if (meta.kind === 'draft_sl') patchDraft({ slInput: snapped.text });
+        else if (meta.kind === 'draft_tp') patchDraft({ tpInput: snapped.text });
+        else if (meta.kind === 'draft_entry') patchDraft({ entryInput: snapped.text });
+        else if (meta.kind === 'pos_sl' && meta.posId) handleModifyPosition(meta.posId, { sl: snapped.value });
+        else if (meta.kind === 'pos_tp' && meta.posId) handleModifyPosition(meta.posId, { tp: snapped.value });
+      },
+      onClear: (meta) => {
+        if (meta.kind === 'draft_sl') patchDraft({ slInput: '' });
+        else if (meta.kind === 'draft_tp') patchDraft({ tpInput: '' });
+        else if (meta.kind === 'draft_entry') patchDraft({ entryInput: '' });
+        else if (meta.kind === 'pos_sl' && meta.posId) handleModifyPosition(meta.posId, { sl: 0 });
+        else if (meta.kind === 'pos_tp' && meta.posId) handleModifyPosition(meta.posId, { tp: 0 });
+        else if (meta.kind === 'pending_order' && meta.orderId) handleCancelOrder(meta.orderId);
+      },
+    });
+  }, [
+    chart,
+    symbolId,
+    quote,
+    spec,
+    draft,
+    draftSlNum,
+    draftTpNum,
+    effectiveDraftEntry,
+    sizing.lots,
+    replay.positions,
+    replay.pendingOrders,
+    patchDraft,
+    handleModifyPosition,
+    handleCancelOrder,
+  ]);
+
+  // Sync closed trade entry/exit markers
+  useEffect(() => {
+    if (!chart.ready) return;
+    chart.syncTradeMarkers(replay.closedTrades, showTradeMarkers);
+  }, [chart, replay.closedTrades, showTradeMarkers]);
+
+  // Global keyboard shortcuts (Space = Play/Pause, ArrowRight = Step +1, Shift+ArrowRight = Step +5, Esc = cancel modes)
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (saveOpen) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+
+      if (e.key === 'Escape') {
+        if (cutMode) {
+          setCutMode(false);
+          setCutHover(null);
+        }
+        if (pickTarget) {
+          setPickTarget(null);
+          setPickHover(null);
+        }
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setPlaying(false);
+        handleStep(e.shiftKey ? 5 : 1);
+      } else if (e.key === 'b' || e.key === 'B') {
+        patchDraft({ side: 'buy' });
+      } else if (e.key === 's' || e.key === 'S') {
+        patchDraft({ side: 'sell' });
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saveOpen, cutMode, pickTarget, handleStep, patchDraft]);
+
+  // Drawing note focus
+  useEffect(() => {
+    if (!chart.selected) {
+      setNoteOpen(false);
+      return;
+    }
+    if (chart.selected.editTick > 0) setNoteOpen(true);
+    else setNoteOpen(false);
+  }, [chart.selected?.id, chart.selected?.editTick]);
+
+  useEffect(() => {
+    if (!noteOpen) return undefined;
+    const raf = window.requestAnimationFrame(() => {
+      noteInputRef.current?.focus();
+      noteInputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [noteOpen, chart.selected?.id, chart.selected?.editTick]);
+
+  // Save session to Strategy Lab
+  function openSaveModal() {
+    setPlaying(false);
+    const defaultName = `${symbolId} ${tfId} Replay · ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+    setSaveName(defaultName);
+    setSaveError('');
+    setSaveOpen(true);
+  }
+
+  async function submitSave(e) {
+    e.preventDefault();
+    if (saving) return;
+    const clean = saveName.trim();
+    if (!clean) {
+      setSaveError('Please enter a name for this replay strategy.');
+      return;
+    }
+    if (replay.closedTrades.length === 0) {
+      setSaveError('Close at least one simulated trade before saving to Strategy Lab.');
+      return;
+    }
+    setSaving(true);
+    setSaveError('');
+    try {
+      const payload = buildReplayBacktestPayload({ name: clean, state: replay });
+      const created = await createBacktest(payload);
+      toast.success('Replay session saved to Strategy Lab');
+      setSaveOpen(false);
+      navigate(`${V2_DASHBOARD}/strategy-lab/${created.id}`);
+    } catch (err) {
+      setSaveError(err?.message || 'Could not save replay session.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const barsAdvanced = Math.max(0, replay.cursorIndex - replay.startIndex);
+  const barsRemaining = Math.max(0, replay.bars.length - 1 - replay.cursorIndex);
+  const canEditSession = replay.positions.length === 0 && replay.pendingOrders.length === 0 && replay.closedTrades.length === 0;
+  const atEnd = replay.bars.length === 0 || replay.cursorIndex >= replay.bars.length - 1;
+
+  return (
+    <div className={`rp-page${full ? ' rp-page--full' : ''}`}>
+      {/* Row 1: Market, Timeframe, Indicators, and Save CTA */}
+      <header className="rp-topbar">
+        <div className="rp-topbar__left">
+          <Button size="sm" onClick={() => navigate(`${V2_DASHBOARD}/strategy-lab`)}>
+            <LuArrowLeft aria-hidden="true" />
+            Strategy Lab
+          </Button>
+
+          <Menu
+            label="Symbol"
+            align="start"
+            className="rp-symmenu"
+            trigger={(
+              <span className="rp-drop">
+                <strong>{sym.label}</strong>
+                <LuChevronDown className="rp-drop__chev" aria-hidden="true" />
+              </span>
+            )}
+          >
+            {CHART_SYMBOLS.map((s) => (
+              <MenuItem key={s.id} onClick={() => handleSymbolChange(s.id)}>
+                <span className="rp-symitem">
+                  <strong>{s.label}</strong>
+                  <span className="rp-symitem__name">{s.name}</span>
+                  {s.id === symbolId ? <LuCheck aria-hidden="true" /> : null}
+                </span>
+              </MenuItem>
+            ))}
+          </Menu>
+
+          <Seg
+            label="Timeframe"
+            options={TIMEFRAMES.map((t) => ({ id: t.id, label: t.label }))}
+            value={tfId}
+            onChange={handleTimeframeChange}
+          />
+
+          <Seg
+            label="Chart type"
+            options={CHART_TYPES}
+            value={chart.chartType}
+            onChange={chart.setChartType}
+          />
+
+          <Menu
+            label="Indicators"
+            trigger={(
+              <span className="rp-drop">
+                Indicators{chart.indicators.length ? ` (${chart.indicators.length})` : ''}
+                <LuChevronDown className="rp-drop__chev" aria-hidden="true" />
+              </span>
+            )}
+          >
+            {INDICATORS.map((n) => (
+              <MenuCheckboxItem key={n} checked={chart.indicators.includes(n)} onChange={() => chart.toggleIndicator(n)}>
+                {n}
+              </MenuCheckboxItem>
+            ))}
+            <MenuSeparator />
+            <MenuCheckboxItem checked={chart.showVolume} onChange={chart.toggleVolume}>Volume</MenuCheckboxItem>
+            <MenuCheckboxItem checked={showTradeMarkers} onChange={setShowTradeMarkers}>Trade markers</MenuCheckboxItem>
+          </Menu>
+        </div>
+
+        <div className="rp-topbar__right">
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={replay.closedTrades.length === 0}
+            title={replay.closedTrades.length === 0 ? 'Close at least 1 simulated trade to save' : 'Save session to Strategy Lab'}
+            onClick={openSaveModal}
+          >
+            <LuSave aria-hidden="true" />
+            Save session{replay.closedTrades.length > 0 ? ` (${replay.closedTrades.length})` : ''}
+          </Button>
+
+          <IconButton
+            label={ticketOpen ? 'Hide order panel' : 'Show order panel'}
+            active={ticketOpen}
+            onClick={() => setTicketOpen((v) => !v)}
+          >
+            {ticketOpen ? <LuPanelRightClose aria-hidden="true" /> : <LuPanelRightOpen aria-hidden="true" />}
+          </IconButton>
+
+          <IconButton label={full ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => setFull((v) => !v)}>
+            {full ? <LuMinimize2 aria-hidden="true" /> : <LuMaximize2 aria-hidden="true" />}
+          </IconButton>
+        </div>
+      </header>
+
+      {/* Row 2: Replay Date/Time Travel & Playback Transport Bar */}
+      <section className="rp-controls v2-glass" aria-label="Bar replay playback controls">
+        <form className="rp-dateform" onSubmit={handleJumpToInput}>
+          <label className="rp-dateform__label" htmlFor="rp-start-datetime">
+            <LuCalendar aria-hidden="true" />
+            <span>Start time</span>
+          </label>
+          <input
+            id="rp-start-datetime"
+            type="datetime-local"
+            className="rp-dateinput"
+            value={startInput}
+            max={toDateTimeLocalValue(Date.now())}
+            onChange={(e) => setStartInput(e.target.value)}
+          />
+          <Button size="sm" type="submit" disabled={loading}>
+            {loading ? 'Loading…' : 'Jump'}
+          </Button>
+        </form>
+
+        <Menu
+          label="Quick jump presets"
+          trigger={(
+            <span className="rp-drop">
+              Presets
+              <LuChevronDown className="rp-drop__chev" aria-hidden="true" />
+            </span>
+          )}
+        >
+          {JUMP_PRESETS.map((p) => (
+            <MenuItem key={p.id} onClick={() => handleQuickPreset(p.days)}>
+              {p.label}
+            </MenuItem>
+          ))}
+        </Menu>
+
+        <button
+          type="button"
+          className={`rp-cutbtn${cutMode ? ' is-active' : ''}`}
+          aria-pressed={cutMode}
+          disabled={loading || replay.bars.length < 2}
+          onClick={() => {
+            setPlaying(false);
+            setPickTarget(null);
+            setPickHover(null);
+            chart.cancelDrawing();
+            setCutHover(null);
+            setCutMode((v) => !v);
+          }}
+          title="Click any bar on the chart to cut future candles and replay from there"
+        >
+          <LuScissors aria-hidden="true" />
+          <span>{cutMode ? 'Cancel cut' : 'Cut on chart'}</span>
+        </button>
+
+        <span className="rp-controls__sep" aria-hidden="true" />
+
+        <div className="rp-transport" role="group" aria-label="Replay transport">
+          <button
+            type="button"
+            className={`rp-playbtn${playing ? ' is-playing' : ''}`}
+            disabled={loading || atEnd}
+            onClick={() => setPlaying((p) => !p)}
+            title="Play / Pause (Space)"
+          >
+            {playing ? <LuPause aria-hidden="true" /> : <LuPlay aria-hidden="true" />}
+            <span>{playing ? 'Pause' : 'Play'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="rp-stepbtn"
+            disabled={loading || atEnd}
+            onClick={() => {
+              setPlaying(false);
+              handleStep(1);
+            }}
+            title="Next candle (Right Arrow)"
+          >
+            <LuSkipForward aria-hidden="true" />
+            <span>+1</span>
+          </button>
+
+          <button
+            type="button"
+            className="rp-stepbtn"
+            disabled={loading || atEnd}
+            onClick={() => {
+              setPlaying(false);
+              handleStep(5);
+            }}
+            title="Step forward 5 candles (Shift + Right Arrow)"
+          >
+            <LuFastForward aria-hidden="true" />
+            <span>+5</span>
+          </button>
+
+          <Seg
+            label="Replay speed"
+            options={REPLAY_SPEEDS.map((s) => ({ id: s.id, label: s.label }))}
+            value={speedId}
+            onChange={setSpeedId}
+          />
+
+          <button
+            type="button"
+            className="rp-stepbtn"
+            disabled={loading || !replay.bars.length}
+            onClick={handleResetSession}
+            title="Reset trades and jump back to start point"
+          >
+            <LuRotateCcw aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <div className="rp-clock">
+          <span className="rp-clock__ts rp-num">{fmtReplayClock(currentBar?.timestamp)}</span>
+          <span className="rp-clock__meta rp-num">
+            {loading ? 'Loading candles…' : `+${barsAdvanced} bars · ${barsRemaining} ahead${loadingMore ? ' (+loading)' : ''}`}
+          </span>
+        </div>
+      </section>
+
+      {loadError ? (
+        <div className="rp-banner rp-banner--err" role="alert">
+          <span>{loadError}</span>
+          <div className="rp-banner__acts">
+            <Button size="sm" onClick={() => handleQuickPreset(7)}>Jump to 1W ago</Button>
+            {tfId !== '15m' ? <Button size="sm" onClick={() => handleTimeframeChange('15m')}>Switch to 15m</Button> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {loadNotice && !loadError ? (
+        <div className="rp-banner rp-banner--info" role="status">
+          <span>{loadNotice}</span>
+          <button type="button" className="rp-iconbtn" aria-label="Dismiss notice" onClick={() => setLoadNotice('')}>
+            <LuX aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Main workspace: Drawing rail + Replay chart + Paper Order Ticket */}
+      <div className="rp-workspace">
+        <div className="rp-tools v2-glass" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+          <IconButton label="Cursor" active={!chart.activeTool} onClick={chart.cancelDrawing}>
+            <LuMousePointer2 aria-hidden="true" />
+          </IconButton>
+          {TOOL_GROUPS.map((g) => (
+            <IconButton
+              key={g.id}
+              label={g.label}
+              active={openGroup === g.id}
+              aria-haspopup="true"
+              aria-expanded={openGroup === g.id}
+              onClick={() => setOpenGroup((cur) => (cur === g.id ? null : g.id))}
+            >
+              {g.icon}
+            </IconButton>
+          ))}
+          <span className="rp-tools__sep" />
+          <IconButton label="Magnet mode" active={chart.magnet} onClick={() => chart.setMagnet(!chart.magnet)}>
+            <LuMagnet aria-hidden="true" />
+          </IconButton>
+          <IconButton label={chart.locked ? 'Unlock drawings' : 'Lock drawings'} active={chart.locked} onClick={() => chart.setLocked(!chart.locked)}>
+            {chart.locked ? <LuLock aria-hidden="true" /> : <LuLockOpen aria-hidden="true" />}
+          </IconButton>
+          <IconButton label={chart.hidden ? 'Show drawings' : 'Hide drawings'} active={chart.hidden} onClick={() => chart.setHidden(!chart.hidden)}>
+            {chart.hidden ? <LuEyeOff aria-hidden="true" /> : <LuEye aria-hidden="true" />}
+          </IconButton>
+          <IconButton label="Clear drawings" onClick={chart.removeAllDrawings}>
+            <LuTrash2 aria-hidden="true" />
+          </IconButton>
+
+          {openGroup ? (
+            <div className="rp-fly" role="menu" aria-label={TOOL_GROUPS.find((g) => g.id === openGroup)?.label}>
+              {TOOL_GROUPS.find((g) => g.id === openGroup)?.tools.map(([name, label]) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="menuitem"
+                  className="rp-fly__item"
+                  onClick={() => {
+                    setOpenGroup(null);
+                    setCutMode(false);
+                    setPickTarget(null);
+                    chart.startDrawing(name);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className={`rp-chartwrap v2-glass${cutMode ? ' is-cutting' : ''}${pickTarget ? ' is-picking' : ''}`}>
+          <div ref={containerRef} className="rp-chart" data-testid="replay-kline-chart" />
+
+          {loading ? (
+            <div className="rp-loading" role="status" aria-live="polite">
+              Loading historical {symbolId} {tfId} candles…
+            </div>
+          ) : null}
+
+          {/* Cut-on-chart interactive vertical slicer */}
+          {cutMode ? (
+            <>
+              <div
+                className="rp-cut-layer"
+                onPointerMove={handleCutPointerMove}
+                onPointerLeave={() => setCutHover(null)}
+                onClick={handleCutClick}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setCutMode(false);
+                  setCutHover(null);
+                }}
+              >
+                {cutHover ? (
+                  <>
+                    <div className="rp-cut-veil" style={{ left: `${cutHover.x}px` }} />
+                    <div className="rp-cut-line" style={{ left: `${cutHover.x}px` }}>
+                      <span className="rp-cut-pill rp-num">
+                        <LuScissors aria-hidden="true" />
+                        {fmtReplayClock(cutHover.bar?.timestamp)}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+              <div className="rp-hud" role="status" aria-live="polite">
+                <LuScissors aria-hidden="true" />
+                <span>Click any candle to cut future bars and start replay from there</span>
+                <button
+                  type="button"
+                  className="rp-hud__cancel"
+                  onClick={() => {
+                    setCutMode(false);
+                    setCutHover(null);
+                  }}
+                >
+                  Cancel (Esc)
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {/* Pick SL / TP / Entry on chart overlay */}
+          {pickTarget ? (
+            <>
+              <div
+                className="rp-pick-layer"
+                onPointerMove={handlePickPointerMove}
+                onPointerLeave={() => setPickHover(null)}
+                onClick={handlePickClick}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setPickTarget(null);
+                  setPickHover(null);
+                }}
+              >
+                {pickHover ? (
+                  <div
+                    className="rp-pick-line"
+                    style={{
+                      top: `${pickHover.y}px`,
+                      '--pick-color': pickTarget.color,
+                    }}
+                  >
+                    <span className="rp-pick-pill rp-num">
+                      {pickTarget.label} · {pickHover.text}
+                      {pickHover.estPnl != null ? ` (${pickHover.estPnl >= 0 ? '+' : '-'}$${Math.abs(pickHover.estPnl).toFixed(2)})` : ''}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+              <div className="rp-hud" role="status" aria-live="polite">
+                <LuCrosshair style={{ color: pickTarget.color }} aria-hidden="true" />
+                <span>Click chart to set <strong>{pickTarget.label}</strong></span>
+                <button
+                  type="button"
+                  className="rp-hud__cancel"
+                  onClick={() => {
+                    setPickTarget(null);
+                    setPickHover(null);
+                  }}
+                >
+                  Cancel (Esc)
+                </button>
+              </div>
+            </>
+          ) : null}
+
+          {/* Selected drawing toolbar */}
+          {chart.selected ? (
+            <div className="rp-stylewrap">
+              <div className="rp-style" role="group" aria-label="Selected drawing style">
+                <button
+                  type="button"
+                  className={`rp-notebtn${noteOpen || chart.selected.note?.trim() ? ' is-active' : ''}`}
+                  onClick={() => setNoteOpen((v) => !v)}
+                >
+                  <LuStickyNote aria-hidden="true" />
+                  <span>{chart.selected.note?.trim() || 'Note'}</span>
+                </button>
+                <span className="rp-style__sep" />
+                {COLORS.map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    className="rp-swatch"
+                    style={{ background: col }}
+                    aria-label={`Color ${col}`}
+                    onClick={() => chart.styleSelected({ color: col })}
+                  />
+                ))}
+                <span className="rp-style__sep" />
+                {[1, 2, 3].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className="rp-wbtn"
+                    onClick={() => chart.styleSelected({ size: n })}
+                  >
+                    {n}px
+                  </button>
+                ))}
+                <IconButton label="Delete drawing" onClick={chart.removeSelected}>
+                  <LuX aria-hidden="true" />
+                </IconButton>
+              </div>
+              {noteOpen ? (
+                <div className="rp-notepop" role="group" aria-label="Drawing note editor">
+                  <div className="rp-notepop__row">
+                    <input
+                      ref={noteInputRef}
+                      type="text"
+                      className="rp-noteinput"
+                      value={chart.selected.note || ''}
+                      maxLength={80}
+                      placeholder="Label (e.g. OB, FVG, Liquidity)"
+                      onChange={(e) => chart.setSelectedNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') {
+                          e.preventDefault();
+                          setNoteOpen(false);
+                        }
+                      }}
+                    />
+                    <button type="button" className="rp-iconbtn" aria-label="Done" onClick={() => setNoteOpen(false)}>
+                      <LuCheck aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="rp-chips">
+                    {NOTE_PRESETS.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        className={`rp-chip${chart.selected.note === tag ? ' is-active' : ''}`}
+                        onClick={() => {
+                          chart.setSelectedNote(tag);
+                          setNoteOpen(false);
+                        }}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {ticketOpen ? (
+          <ReplayOrderPanel
+            symbolId={symbolId}
+            quote={quote}
+            spec={spec}
+            stats={stats}
+            draft={draft}
+            sizing={sizing}
+            pickTarget={pickTarget}
+            initialBalance={initialBalance}
+            spreadEnabled={spreadEnabled}
+            canEditSession={canEditSession}
+            onDraftChange={patchDraft}
+            onTogglePick={handleTogglePick}
+            onDropBracket={handleDropBracket}
+            onClearBracket={handleClearBracket}
+            onPlaceOrder={handlePlaceOrder}
+            onInitialBalanceChange={handleInitialBalanceChange}
+            onSpreadToggle={handleSpreadToggle}
+            onClosePanel={() => setTicketOpen(false)}
+          />
+        ) : null}
+      </div>
+
+      {/* Bottom Replay Positions, Orders, Closed Trades & Stats Dock */}
+      <ReplayDock
+        state={replay}
+        quote={quote}
+        spec={spec}
+        stats={stats}
+        onModifyPosition={handleModifyPosition}
+        onMoveToBreakeven={handleMoveToBreakeven}
+        onClosePosition={handleClosePosition}
+        onCloseAll={handleCloseAll}
+        onCancelOrder={handleCancelOrder}
+        onCancelAllOrders={handleCancelAllOrders}
+        onOpenSave={openSaveModal}
+      />
+
+      {/* Save Replay Session into Strategy Lab */}
+      <Modal
+        open={saveOpen}
+        onClose={() => !saving && setSaveOpen(false)}
+        title="Save Replay Session to Strategy Lab"
+        footer={(
+          <>
+            <Button onClick={() => setSaveOpen(false)} disabled={saving}>Cancel</Button>
+            <Button variant="primary" type="submit" form={SAVE_FORM_ID} disabled={saving}>
+              {saving ? 'Saving…' : 'Save & Open Report'}
+            </Button>
+          </>
+        )}
+      >
+        <form id={SAVE_FORM_ID} className="rp-saveform" onSubmit={submitSave}>
+          <Field label="Strategy name">
+            <Input
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+              placeholder="e.g. XAUUSD London Sweep · Manual Replay"
+              maxLength={120}
+              data-autofocus
+            />
+          </Field>
+
+          <div className="rp-savesum">
+            <div>
+              <span>Symbol · TF</span>
+              <strong>{symbolId} · {tfId}</strong>
+            </div>
+            <div>
+              <span>Closed Trades</span>
+              <strong className="rp-num">{stats.totalTrades} ({stats.wins}W / {stats.losses}L)</strong>
+            </div>
+            <div>
+              <span>Realized P&amp;L</span>
+              <strong className="rp-num" data-tone={stats.realizedPnl >= 0 ? 'good' : 'bad'}>
+                {stats.realizedPnl >= 0 ? '+' : '-'}${Math.abs(stats.realizedPnl).toFixed(2)}
+              </strong>
+            </div>
+            <div>
+              <span>Win Rate · PF</span>
+              <strong className="rp-num">
+                {stats.winRate}% · {stats.profitFactorInfinite ? '∞' : (stats.profitFactor?.toFixed(2) ?? '—')}
+              </strong>
+            </div>
+          </div>
+
+          {replay.positions.length > 0 ? (
+            <p className="rp-savehint">
+              Note: {replay.positions.length} open position{replay.positions.length === 1 ? ' is' : 's are'} excluded — only closed trades are saved to the strategy report.
+            </p>
+          ) : null}
+
+          {saveError ? <p className="rp-ticket__warn" role="alert">{saveError}</p> : null}
+        </form>
+      </Modal>
+    </div>
+  );
+}
