@@ -1,0 +1,343 @@
+/* ── Technical Analysis — Sessions Volatility (prefix ses-) ─────── */
+
+.ses-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--solid);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.ses-live-pill__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.ses-live-pill[data-active] .ses-live-pill__dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+.ses-live-pill__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ses-live-pill__tz {
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+/* Session strip refinements */
+.ses-col__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ses-badge-live {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── 24-Hour Volatility Bar Chart ───────────────────────────────── */
+.ses-hours-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+
+.ses-hour-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  font-size: var(--fs-xs);
+}
+
+.ses-hour-readout__tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ses-hour-readout__val {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.ses-hour-readout__meta {
+  color: var(--faint);
+}
+
+.ses-bars {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 5px;
+  padding: 18px 18px 14px;
+}
+
+.ses-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease);
+}
+
+.ses-bar:hover,
+.ses-bar[data-selected] {
+  background: var(--well);
+}
+
+.ses-bar__track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 132px;
+  padding-inline: 2px;
+}
+
+.ses-bar__fill {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 18px;
+  border-radius: 5px 5px 2px 2px;
+  background: color-mix(in oklab, var(--muted) 42%, transparent);
+  transition: height 0.25s var(--ease), background-color 0.14s var(--ease);
+}
+
+.ses-bar:hover .ses-bar__fill,
+.ses-bar[data-selected] .ses-bar__fill {
+  background: color-mix(in oklab, var(--accent) 70%, var(--text));
+}
+
+.ses-bar[data-peak] .ses-bar__fill {
+  background: var(--accent);
+}
+
+.ses-bar__lbl {
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ses-bar[data-peak] .ses-bar__lbl,
+.ses-bar[data-selected] .ses-bar__lbl {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ── HOD / LOD Probability Card ─────────────────────────────────── */
+.ses-hl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.ses-hl-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ses-hl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ses-hl-dot--hod { background: var(--good); }
+.ses-hl-dot--lod { background: var(--bad); }
+
+.ses-hl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.ses-hl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ses-hl-row__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ses-hl-row__name {
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ses-hl-row__vals {
+  display: inline-flex;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.ses-hl-row__hod { color: var(--good); }
+.ses-hl-row__lod { color: var(--bad); }
+
+.ses-hl-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ses-hl-track {
+  display: block;
+  block-size: 5px;
+  border-radius: var(--r-pill);
+  background: var(--well-2);
+  overflow: hidden;
+}
+
+.ses-hl-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-pill);
+  transition: width 0.25s var(--ease);
+}
+
+.ses-hl-fill--hod { background: var(--good); }
+.ses-hl-fill--lod { background: var(--bad); }
+
+/* ── Session Breakdown Table ────────────────────────────────────── */
+.ses-table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.ses-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+
+.ses-table th {
+  padding: 0 8px 9px;
+  border-bottom: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.ses-table th:first-child {
+  padding-inline-start: 0;
+  text-align: left;
+}
+
+.ses-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ses-table tr:last-child td {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.ses-table td:first-child {
+  padding-inline-start: 0;
+  text-align: left;
+}
+
+.ses-table__name {
+  display: block;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ses-table__win {
+  display: block;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.ses-table__strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .ses-bars {
+    gap: 2px;
+    padding: 14px 10px 10px;
+  }
+
+  .ses-bar__track {
+    block-size: 104px;
+    padding-inline: 1px;
+  }
+
+  .ses-bar__lbl {
+    font-size: 8.5px;
+  }
+
+  /* Hide odd hour labels on narrow phones so the 24-hour axis stays clean */
+  .ses-bar:nth-child(even) .ses-bar__lbl {
+    opacity: 0;
+  }
+
+  .ses-bar[data-peak] .ses-bar__lbl,
+  .ses-bar[data-selected] .ses-bar__lbl {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ses-bar__fill,
+  .ses-hl-fill {
+    transition: none;
+  }
+}

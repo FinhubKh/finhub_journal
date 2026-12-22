@@ -81,9 +81,11 @@ describe('topbarTitleForPath', () => {
   it('uses Technical Analysis dropdown titles', () => {
     expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
     expect(topbarTitleForPath('/v2/dashboard/technical-analysis/atr')).toBe('ATR');
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis/sessions')).toBe('Sessions');
     expect(navItemForPath('/v2/dashboard/technical-analysis/atr')?.id).toBe('technical-analysis');
+    expect(navItemForPath('/v2/dashboard/technical-analysis/sessions')?.id).toBe('technical-analysis');
     const ta = PRIMARY_NAV.find((n) => n.id === 'technical-analysis');
-    expect(ta?.children?.map((c) => c.id)).toEqual(['technical-atr']);
+    expect(ta?.children?.map((c) => c.id)).toEqual(['technical-atr', 'technical-sessions']);
   });
 
   it('uses Trade history for the log route', () => {

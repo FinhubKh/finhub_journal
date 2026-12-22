@@ -30,6 +30,7 @@ import Kpi from '../../ui/Kpi';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import AtrDayModal from './AtrDayModal';
+import AtrExhaustionCard from './AtrExhaustionCard';
 import AtrMonthCalendar from './AtrMonthCalendar';
 import AtrSizingCard from './AtrSizingCard';
 import AtrYearCalendar from './AtrYearCalendar';
@@ -291,6 +292,14 @@ export default function TechnicalAnalysisPage() {
       ) : (
         <>
           <AverageMoveStrip moves={avgMoves} unit={unit} meta={meta} />
+
+          <AtrExhaustionCard
+            latest={latest}
+            period={period}
+            unit={unit}
+            meta={meta}
+            scopeDate={latest ? formatShortDate(latest.date) : ''}
+          />
 
           <div className="ta-kpis">
             <Kpi

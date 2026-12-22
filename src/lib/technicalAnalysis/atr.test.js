@@ -4,7 +4,10 @@ import {
   barDateInTimezone,
   buildAtrMiniMonth,
   buildAtrMonthWeeks,
+  computeAtrExhaustion,
+  computeAtrLotSize,
   computeDailyAtrSeries,
+  contractSpecForPair,
   percentileRank,
   summarizeAtrByWeekday,
   summarizeAtrPeriod,
@@ -269,5 +272,61 @@ describe('summarizeAverageMoves', () => {
 
   it('returns null for empty bars', () => {
     expect(summarizeAverageMoves([])).toBeNull();
+  });
+});
+
+describe('computeAtrExhaustion and ATR lot sizing', () => {
+  it('computes upside/downside ATR exhaustion targets and remaining daily room', () => {
+    const ex = computeAtrExhaustion({
+      date: '2026-12-22',
+      open: 2620,
+      high: 2635,
+      low: 2610,
+      close: 2628,
+      atr: 40,
+    });
+    expect(ex.usedRange).toBe(25);
+    expect(ex.remainingRoom).toBe(15);
+    expect(ex.isExhausted).toBe(false);
+    expect(ex.upsideTarget).toBe(2650);
+    expect(ex.downsideTarget).toBe(2595);
+    expect(ex.upsideRoom).toBe(22);
+    expect(ex.downsideRoom).toBe(33);
+    expect(ex.usedPct).toBeCloseTo(62.5, 6);
+
+    const stretched = computeAtrExhaustion({
+      date: '2026-12-22',
+      open: 2620,
+      high: 2670,
+      low: 2610,
+      close: 2665,
+      atr: 40,
+    });
+    expect(stretched.isExhausted).toBe(true);
+    expect(stretched.remainingRoom).toBe(0);
+    expect(stretched.excessMove).toBe(20);
+  });
+
+  it('computes exact conservative lot sizes for Gold, FX majors, USD/JPY, indices, and crypto', () => {
+    const xau = inferPairMeta('XAUUSD');
+    const eurusd = inferPairMeta('EURUSD');
+    const usdjpy = inferPairMeta('USDJPY');
+    const nas = inferPairMeta('NAS100');
+    const btc = inferPairMeta('BTCUSD');
+    const eurjpy = inferPairMeta('EURJPY');
+
+    // Gold: $100 risk / ($40 stop * 100 oz/lot) = 0.025 -> floored to 0.02 lots
+    expect(computeAtrLotSize({ riskUsd: 100, stopDistance: 40, meta: xau, price: 2650 })?.size).toBe(0.02);
+    // EUR/USD: $100 risk / (0.0050 * 100,000) = 0.20 lots
+    expect(computeAtrLotSize({ riskUsd: 100, stopDistance: 0.005, meta: eurusd, price: 1.08 })?.size).toBe(0.2);
+    // USD/JPY @ 150: $100 risk / (1.50 * (100,000 / 150)) = 0.10 lots
+    expect(computeAtrLotSize({ riskUsd: 100, stopDistance: 1.5, meta: usdjpy, price: 150 })?.size).toBe(0.1);
+    // NAS100: $100 risk / (200 pts * $1/pt) = 0.50 contracts
+    expect(computeAtrLotSize({ riskUsd: 100, stopDistance: 200, meta: nas, price: 21000 })?.size).toBe(0.5);
+    // BTC/USD: $100 risk / $2500 = 0.04 units
+    expect(computeAtrLotSize({ riskUsd: 100, stopDistance: 2500, meta: btc, price: 95000 })?.size).toBe(0.04);
+    // Non-USD cross returns null rather than guessing cross-rate
+    expect(contractSpecForPair(eurjpy, 162)).toBeNull();
+    expect(computeAtrLotSize({ riskUsd: 100, stopDistance: 1.2, meta: eurjpy, price: 162 })).toBeNull();
   });
 });

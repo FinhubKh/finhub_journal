@@ -443,6 +443,120 @@ export function atrMultiples(atr, close = null) {
   }));
 }
 
+/**
+ * Compute daily ATR exhaustion levels and remaining intraday room from the latest daily bar.
+ * Upside exhaustion = Day Low + 1× ATR; Downside exhaustion = Day High − 1× ATR.
+ */
+export function computeAtrExhaustion(latest) {
+  if (!latest || !Number.isFinite(latest.atr) || latest.atr <= 0) return null;
+  const { open, high, low, close, atr } = latest;
+  if (![open, high, low, close].every((v) => Number.isFinite(v))) return null;
+
+  const usedRange = Math.max(0, high - low);
+  const usedPct = (usedRange / atr) * 100;
+  const remainingRoom = Math.max(0, atr - usedRange);
+  const excessMove = Math.max(0, usedRange - atr);
+  const upsideTarget = low + atr;
+  const downsideTarget = high - atr;
+  const upsideRoom = Math.max(0, upsideTarget - close);
+  const downsideRoom = Math.max(0, close - downsideTarget);
+  const span = Math.max(upsideTarget - downsideTarget, 1e-9);
+  const clampPct = (v) => Math.max(0, Math.min(100, ((v - downsideTarget) / span) * 100));
+
+  return {
+    date: latest.date,
+    open,
+    high,
+    low,
+    close,
+    atr,
+    usedRange,
+    usedPct,
+    remainingRoom,
+    remainingPct: close > 0 ? (remainingRoom / close) * 100 : null,
+    excessMove,
+    excessPct: close > 0 ? (excessMove / close) * 100 : null,
+    isExhausted: usedRange >= atr,
+    upsideTarget,
+    downsideTarget,
+    upsideRoom,
+    upsideRoomPct: close > 0 ? (upsideRoom / close) * 100 : null,
+    downsideRoom,
+    downsideRoomPct: close > 0 ? (downsideRoom / close) * 100 : null,
+    lowMarkerPct: clampPct(low),
+    highMarkerPct: clampPct(high),
+    closeMarkerPct: clampPct(close),
+  };
+}
+
+const METAL_CONTRACTS = Object.freeze({
+  XAUUSD: { valuePerPointPerLot: 100, unit: 'lots', spec: '100 oz/lot', decimals: 2 },
+  XAGUSD: { valuePerPointPerLot: 5000, unit: 'lots', spec: '5,000 oz/lot', decimals: 2 },
+  XPTUSD: { valuePerPointPerLot: 100, unit: 'lots', spec: '100 oz/lot', decimals: 2 },
+  XPDUSD: { valuePerPointPerLot: 100, unit: 'lots', spec: '100 oz/lot', decimals: 2 },
+  USOIL: { valuePerPointPerLot: 1000, unit: 'lots', spec: '1,000 bbl/lot', decimals: 2 },
+  UKOIL: { valuePerPointPerLot: 1000, unit: 'lots', spec: '1,000 bbl/lot', decimals: 2 },
+});
+
+const USD_INDEX_IDS = new Set(['NAS100', 'SPX500', 'US30', 'US2000']);
+
+/**
+ * Determine exact USD value per 1.0 price move for 1 standard contract/lot.
+ * Returns null for non-USD FX crosses where an external conversion rate would be required.
+ */
+export function contractSpecForPair(meta, price = null) {
+  const id = String(meta?.id || '').toUpperCase();
+  if (!id) return null;
+
+  if (METAL_CONTRACTS[id]) return METAL_CONTRACTS[id];
+
+  if (USD_INDEX_IDS.has(id)) {
+    return { valuePerPointPerLot: 1, unit: 'cts', spec: '$1/pt', decimals: 2 };
+  }
+
+  if (meta?.group === 'Crypto' || (id.endsWith('USD') && meta?.tradesWeekends)) {
+    const decimals = Number.isFinite(price) && price >= 1000 ? 3 : 2;
+    return { valuePerPointPerLot: 1, unit: 'units', spec: '1 coin/unit', decimals };
+  }
+
+  // 6-letter Forex pairs with USD quote or USD base have exact USD pip values.
+  if (id.length === 6) {
+    const base = id.slice(0, 3);
+    const quote = id.slice(3, 6);
+    if (quote === 'USD') {
+      return { valuePerPointPerLot: 100_000, unit: 'lots', spec: '100k/lot', decimals: 2 };
+    }
+    if (base === 'USD' && Number.isFinite(price) && price > 0) {
+      return { valuePerPointPerLot: 100_000 / price, unit: 'lots', spec: '100k/lot', decimals: 2 };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Calculate conservative position size (floored to step) for a USD risk budget and price stop distance.
+ */
+export function computeAtrLotSize({ riskUsd, stopDistance, meta, price = null }) {
+  if (!Number.isFinite(riskUsd) || riskUsd <= 0 || !Number.isFinite(stopDistance) || stopDistance <= 0) {
+    return null;
+  }
+  const spec = contractSpecForPair(meta, price);
+  if (!spec || !Number.isFinite(spec.valuePerPointPerLot) || spec.valuePerPointPerLot <= 0) {
+    return null;
+  }
+  const raw = riskUsd / (stopDistance * spec.valuePerPointPerLot);
+  const factor = 10 ** spec.decimals;
+  const size = Math.floor(raw * factor) / factor;
+  return {
+    size,
+    raw,
+    unit: spec.unit,
+    spec: spec.spec,
+    decimals: spec.decimals,
+  };
+}
+
 /** Monday-start YYYY-MM-DD key for a calendar date string (pure UTC arithmetic, DST-safe). */
 function isoWeekStartKey(ds) {
   const [y, m, d] = ds.split('-').map(Number);

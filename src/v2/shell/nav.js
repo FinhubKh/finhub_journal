@@ -23,6 +23,7 @@ export const PRIMARY_NAV = [
     path: `${V2_DASHBOARD}/technical-analysis`,
     children: [
       { id: 'technical-atr', label: 'ATR', path: `${V2_DASHBOARD}/technical-analysis/atr` },
+      { id: 'technical-sessions', label: 'Sessions', path: `${V2_DASHBOARD}/technical-analysis/sessions` },
     ],
   },
   { id: 'strategy-lab', label: 'Strategy Lab', path: `${V2_DASHBOARD}/strategy-lab` },
@@ -60,6 +61,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },
   { path: 'technical-analysis/atr', page: 'technicalAnalysisAtr', fill: false },
+  { path: 'technical-analysis/sessions', page: 'technicalAnalysisSessions', fill: false },
   { path: 'technical-analysis', page: 'technicalAnalysis', fill: false },
   { path: 'chart/accounts', page: 'terminalAccounts', fill: false },
   { path: 'chart', page: 'chart', fill: true },
@@ -89,6 +91,9 @@ export function topbarTitleForPath(pathname) {
   if (pathname.includes('/strategy-lab/auto')) return 'Auto backtest';
   if (pathname === `${V2_DASHBOARD}/technical-analysis/atr` || pathname.startsWith(`${V2_DASHBOARD}/technical-analysis/atr/`)) {
     return 'ATR';
+  }
+  if (pathname === `${V2_DASHBOARD}/technical-analysis/sessions` || pathname.startsWith(`${V2_DASHBOARD}/technical-analysis/sessions/`)) {
+    return 'Sessions';
   }
   if (pathname === `${V2_DASHBOARD}/chart/accounts` || pathname.startsWith(`${V2_DASHBOARD}/chart/accounts/`)) {
     return 'Terminal Accounts';

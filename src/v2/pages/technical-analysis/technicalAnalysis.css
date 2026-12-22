@@ -561,6 +561,160 @@
   color: var(--warn);
 }
 
+/* ── Daily ATR Exhaustion Band ("Room Left Today") ──────────────── */
+.ta-exhaust {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+
+.ta-exhaust__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ta-exhaust__head-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.ta-exhaust__title {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ta-exhaust__close {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.ta-exhaust__pill {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--solid);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ta-exhaust__pill[data-exhausted] {
+  border-color: color-mix(in oklab, var(--warn) 38%, transparent);
+  background: color-mix(in oklab, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+
+.ta-exhaust__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 15px 18px 16px;
+}
+
+.ta-exhaust__cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ta-exhaust__col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ta-exhaust__col--center {
+  align-items: center;
+  text-align: center;
+}
+
+.ta-exhaust__col--end {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.ta-exhaust__lbl {
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ta-exhaust__price,
+.ta-exhaust__room {
+  color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ta-exhaust[data-exhausted] .ta-exhaust__room {
+  color: var(--warn);
+}
+
+.ta-exhaust__sub {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.ta-exhaust__gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ta-exhaust__rail {
+  position: relative;
+  block-size: 6px;
+  border-radius: var(--r-pill);
+  background: var(--well-2);
+}
+
+.ta-exhaust__band {
+  position: absolute;
+  inset-block: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--accent) 75%, transparent);
+}
+
+.ta-exhaust[data-exhausted] .ta-exhaust__band {
+  background: var(--warn);
+}
+
+.ta-exhaust__dot {
+  position: absolute;
+  inset-block-start: 50%;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--solid);
+  border-radius: 50%;
+  background: var(--text);
+  transform: translate(-50%, -50%);
+}
+
+.ta-exhaust__ticks {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
 /* ── KPI strip ──────────────────────────────────────────────────── */
 .ta-kpis {
   display: grid;
@@ -1122,7 +1276,77 @@ button.ta-day:hover {
   color: var(--faint);
 }
 
-/* Live ATR Stop & Target Reference */
+/* Live ATR Stop & Position Sizing Calculator */
+.ta-calc {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.8fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ta-calc__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ta-calc__lbl {
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ta-calc__input {
+  inline-size: 100%;
+  block-size: 34px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--solid);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  outline: none;
+}
+
+.ta-calc__input:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+.ta-calc__risk {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--well);
+  min-block-size: 34px;
+  justify-content: center;
+}
+
+.ta-calc__usd {
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.ta-calc__note {
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
 .ta-sizing {
   display: flex;
   flex-direction: column;
@@ -1182,6 +1406,16 @@ button.ta-day:hover {
 .ta-sizing__pct {
   color: var(--faint);
   font-size: var(--fs-2xs);
+}
+
+.ta-sizing__lot {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
 }
 
 /* Attribution */
@@ -1335,8 +1569,35 @@ button.ta-day:hover {
 
   .ta-board__head,
   .ta-board__foot,
-  .ta-moves__head {
+  .ta-moves__head,
+  .ta-exhaust__head {
     padding: 12px 12px;
+  }
+
+  .ta-exhaust__body {
+    padding: 12px;
+  }
+
+  .ta-exhaust__cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .ta-exhaust__col--center,
+  .ta-exhaust__col--end {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .ta-calc {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ta-calc__risk {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .ta-move {
