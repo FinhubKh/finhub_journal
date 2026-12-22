@@ -128,6 +128,8 @@ export default function TerminalAccountsPage() {
           <div className="ta-list">
             {term.terminalAccounts.map((acc) => {
               const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
+              const unlockedEntry = term.unlockedSessions?.[acc.id] || null;
+              const isUnlocked = Boolean(unlockedEntry?.token);
               const logo = resolveBrokerLogo(acc.broker, acc.server);
               const badgeMode = isCurrent && term.account?.trade_mode && term.account.trade_mode !== 'unknown'
                 ? String(term.account.trade_mode).toLowerCase()
@@ -148,8 +150,15 @@ export default function TerminalAccountsPage() {
                         {isCurrent ? (
                           <span className="ta-status-pill ta-status-pill--live">
                             <LuCheck aria-hidden="true" />
-                            Connected
+                            Active
                           </span>
+                        ) : isUnlocked ? (
+                          <span className="ta-status-pill ta-status-pill--live">
+                            <LuCheck aria-hidden="true" />
+                            Live · Instant switch
+                          </span>
+                        ) : acc.has_saved_credentials ? (
+                          <span className="ta-status-pill">Saved</span>
                         ) : null}
                       </div>
                       <div className="ta-row__sub mono">
@@ -196,7 +205,24 @@ export default function TerminalAccountsPage() {
                           Trade now
                           <LuArrowRight aria-hidden="true" />
                         </Button>
-                        <Button variant="ghost" onClick={() => void term.lock()}>
+                        <Button variant="ghost" onClick={() => void term.lockAccount(acc.id)}>
+                          <LuLock aria-hidden="true" />
+                          Lock
+                        </Button>
+                      </>
+                    ) : isUnlocked ? (
+                      <>
+                        <Button
+                          variant="primary"
+                          onClick={() => {
+                            term.switchAccount(acc.id);
+                            navigate(`${V2_DASHBOARD}/chart`);
+                          }}
+                        >
+                          Switch &amp; Trade
+                          <LuArrowRight aria-hidden="true" />
+                        </Button>
+                        <Button variant="ghost" onClick={() => void term.lockAccount(acc.id)}>
                           <LuLock aria-hidden="true" />
                           Lock
                         </Button>
@@ -204,7 +230,7 @@ export default function TerminalAccountsPage() {
                     ) : (
                       <Button variant="ghost" onClick={() => openModal('unlock', acc.id)}>
                         <LuPlug aria-hidden="true" />
-                        {term.connected ? 'Switch & Connect' : 'Connect'}
+                        {acc.has_saved_credentials ? '1-Click Reconnect' : 'Connect'}
                       </Button>
                     )}
                     <IconButton
@@ -225,7 +251,7 @@ export default function TerminalAccountsPage() {
       <p className="ta-security-note">
         <LuShieldCheck aria-hidden="true" />
         <span>
-          Master passwords are never stored in the database or browser. They are held in bridge RAM only while unlocked.
+          Multiple unlocked accounts stay live simultaneously for instant switching. Optional saved logins are AES-256 encrypted server-side and never readable by the browser.
         </span>
       </p>
 
@@ -234,9 +260,12 @@ export default function TerminalAccountsPage() {
         mode={modal.mode}
         initialAccountId={modal.accountId}
         activeSessionAccountId={term.session?.terminalAccountId || ''}
+        unlockedSessions={term.unlockedSessions}
         terminalAccounts={term.terminalAccounts}
         poolHealth={term.poolHealth}
         onClose={() => setModal((cur) => ({ ...cur, open: false }))}
+        onSwitchAccount={term.switchAccount}
+        onForgetCredentials={term.forgetCredentials}
         onAddAccount={term.addAccount}
         onRemoveAccount={term.removeAccount}
         onUnlock={async (args) => {

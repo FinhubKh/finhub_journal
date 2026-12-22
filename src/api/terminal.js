@@ -8,7 +8,7 @@
 import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken, getUserId } from './auth';
 
 const DEFAULT_TERMINAL_BASE = 'https://bridge.finhubkh.com/terminal';
-const TERMINAL_ACCOUNT_COLS = 'id,user_id,label,broker,server,login,account_type,is_default,last_connected_at,created_at';
+const TERMINAL_ACCOUNT_COLS = 'id,user_id,label,broker,server,login,account_type,is_default,has_saved_credentials,last_connected_at,created_at';
 
 export function resolveTerminalHttpBase() {
   const custom = (import.meta.env?.VITE_TERMINAL_API_URL || '').trim();
@@ -121,15 +121,52 @@ export async function deleteTerminalAccount(id) {
 
 // ── Live Session & Order Execution ──
 
-export function unlockTerminalSession({ terminalAccountId, masterPassword, login, server, acceptedDisclaimer }) {
+export function unlockTerminalSession({
+  terminalAccountId,
+  masterPassword,
+  login,
+  server,
+  acceptedDisclaimer,
+  rememberCredentials = false,
+  useSavedCredentials = false,
+}) {
   return terminalRequest('/session/unlock', {
     method: 'POST',
     body: {
       terminal_account_id: terminalAccountId,
-      master_password: masterPassword,
+      ...(masterPassword ? { master_password: masterPassword } : {}),
       login: login || undefined,
       server: server || undefined,
       accepted_disclaimer: Boolean(acceptedDisclaimer),
+      ...(rememberCredentials ? { remember_credentials: true } : {}),
+      ...(useSavedCredentials ? { use_saved_credentials: true } : {}),
+    },
+  });
+}
+
+export function keepaliveTerminalSessions(sessionTokens) {
+  const tokens = Array.isArray(sessionTokens) ? sessionTokens.filter(Boolean) : [];
+  if (!tokens.length) return Promise.resolve({ ok: true, alive: [], expired: [] });
+  return terminalRequest('/session/keepalive', {
+    method: 'POST',
+    body: { session_tokens: tokens },
+  });
+}
+
+export function forgetTerminalCredentials(terminalAccountId) {
+  if (!terminalAccountId) return Promise.resolve({ ok: true });
+  return terminalRequest(`/credentials/${encodeURIComponent(terminalAccountId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function placeTerminalCopyOrders({ masterSessionToken, masterOrder, copiers = [] }) {
+  return terminalRequest('/copy/orders', {
+    method: 'POST',
+    body: {
+      master_session_token: masterSessionToken,
+      master_order: masterOrder,
+      copiers,
     },
   });
 }

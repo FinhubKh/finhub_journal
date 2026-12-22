@@ -41,6 +41,11 @@ import useCopyTrader from './useCopyTrader';
 import useTradingTerminal from './useTradingTerminal';
 import './copyTrader.css';
 
+const SPEED_MODES = [
+  { id: 'fast', label: 'Fast parallel' },
+  { id: 'guard', label: 'Slippage guard' },
+];
+
 function fmtMoney(val, currency = 'USD') {
   const n = Number(val);
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -316,7 +321,10 @@ export default function CopyTraderPage() {
     [term.terminalAccounts],
   );
 
-  const unlockedCopierCount = Object.keys(copier.copierSessions).length;
+  const unlockedCopierCount = useMemo(() => {
+    const copierIds = new Set(copier.routes.map((r) => r.copierAccountId));
+    return [...copierIds].filter((id) => Boolean(copier.copierSessions[id]?.token)).length;
+  }, [copier.routes, copier.copierSessions]);
   const openLinksList = useMemo(() => {
     const out = [];
     for (const [masterTicket, legs] of Object.entries(copier.links)) {
@@ -386,7 +394,10 @@ export default function CopyTraderPage() {
           ) : null}
 
           {unlockedCopierCount > 0 ? (
-            <Button variant="ghost" onClick={() => void copier.lockAllCopiers().then(() => term.refreshHealth())}>
+            <Button
+              variant="ghost"
+              onClick={() => void copier.lockAllCopiers(term.session?.terminalAccountId || '').then(() => term.refreshHealth())}
+            >
               <LuLock aria-hidden="true" />
               <span>Lock Copiers</span>
             </Button>
@@ -455,12 +466,23 @@ export default function CopyTraderPage() {
             <div>
               <h2 className="cp-card__title">Copy Routes</h2>
               <p className="cp-card__sub">
-                Unlock both Master (in Trade Terminal) and Copier below to mirror entries, SL/TP updates, partial closes, and cancellations.
+                {copier.fastMode
+                  ? 'Fast parallel mode: Master & unlocked Copiers fire together with pre-warmed specs.'
+                  : 'Slippage guard mode: Copiers verify Master fill price before entering.'}
               </p>
             </div>
-            <span className="cp-card__count cp-num">
-              {copier.routes.filter((r) => r.enabled).length}/{copier.routes.length} enabled
-            </span>
+            <div className="cp-card__head-right">
+              <Seg
+                label="Copy speed mode"
+                options={SPEED_MODES}
+                value={copier.fastMode ? 'fast' : 'guard'}
+                onChange={(v) => copier.setFastMode(v === 'fast')}
+              />
+              <span className="cp-card__count cp-num">
+                {copier.routes.filter((r) => r.enabled).length}/{copier.routes.length} enabled
+                {copier.cloudSynced ? ' · Synced' : ''}
+              </span>
+            </div>
           </div>
 
           <div className="cp-routes">
@@ -468,6 +490,7 @@ export default function CopyTraderPage() {
               const masterAcc = accountsById.get(route.masterAccountId);
               const copierAcc = accountsById.get(route.copierAccountId);
               const masterLive = term.connected && term.session?.terminalAccountId === route.masterAccountId;
+              const masterUnlocked = Boolean(term.unlockedSessions?.[route.masterAccountId]?.token);
               const copierSess = copier.copierSessions[route.copierAccountId] || null;
               const copierLive = Boolean(copierSess?.token);
               const copierBusy = copier.busyCopierId === route.copierAccountId;
@@ -489,14 +512,22 @@ export default function CopyTraderPage() {
                           <span className="cp-acc__role">Master</span>
                           <strong className="cp-acc__name">{masterAcc?.label || 'Removed account'}</strong>
                           {masterLive ? (
-                            <span className="cp-pill cp-pill--live">Live</span>
+                            <span className="cp-pill cp-pill--live">Active Master</span>
+                          ) : masterUnlocked ? (
+                            <button
+                              type="button"
+                              className="cp-inline-action"
+                              onClick={() => term.switchAccount(route.masterAccountId)}
+                            >
+                              Switch to Master
+                            </button>
                           ) : (
                             <button
                               type="button"
                               className="cp-inline-action"
                               onClick={() => setUnlockTarget({ open: true, role: 'master', accountId: route.masterAccountId })}
                             >
-                              Unlock
+                              {masterAcc?.has_saved_credentials ? '1-Click Unlock' : 'Unlock'}
                             </button>
                           )}
                         </div>
@@ -690,10 +721,13 @@ export default function CopyTraderPage() {
         mode="unlock"
         initialAccountId={unlockTarget.accountId}
         activeSessionAccountId={unlockTarget.role === 'master' ? (term.session?.terminalAccountId || '') : ''}
+        unlockedSessions={unlockTarget.role === 'master' ? term.unlockedSessions : {}}
         terminalAccounts={term.terminalAccounts}
         poolHealth={term.poolHealth}
         onAddAccount={term.addAccount}
         onRemoveAccount={term.removeAccount}
+        onSwitchAccount={unlockTarget.role === 'master' ? term.switchAccount : null}
+        onForgetCredentials={term.forgetCredentials}
         onUnlock={handleUnlockFromModal}
       />
 
