@@ -75,7 +75,9 @@ describe('topbarTitleForPath', () => {
   it('uses Trade Terminal dropdown titles', () => {
     expect(topbarTitleForPath('/v2/dashboard/chart')).toBe('Trade Terminal');
     expect(topbarTitleForPath('/v2/dashboard/chart/accounts')).toBe('Terminal Accounts');
+    expect(topbarTitleForPath('/v2/dashboard/chart/copy')).toBe('Copy Trader');
     expect(navItemForPath('/v2/dashboard/chart/accounts')?.id).toBe('chart');
+    expect(navItemForPath('/v2/dashboard/chart/copy')?.id).toBe('chart');
   });
 
   it('uses Technical Analysis dropdown titles', () => {

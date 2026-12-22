@@ -48,6 +48,7 @@ const NATIVE_PAGES = {
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
   terminalAccounts: { Component: lazy(() => import('./pages/chart/TerminalAccountsPage')), fill: false },
+  terminalCopy: { Component: lazy(() => import('./pages/chart/CopyTraderPage')), fill: false },
   chart: { Component: lazy(() => import('./pages/chart/ChartPage')), fill: true },
   chartRedirect: { Component: () => <Navigate to={`${V2_DASHBOARD}/chart`} replace />, fill: true },
   compound: { Component: lazy(() => import('./pages/compound/CompoundPage')), fill: false },

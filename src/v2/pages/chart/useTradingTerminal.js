@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { getUserId } from '../../../api/auth';
 import { getPreSessionBrief } from '../../../api/coach';
@@ -17,6 +17,7 @@ import {
   resolveTerminalWsUrl,
   unlockTerminalSession,
 } from '../../../api/terminal';
+import useCopyTrader from './useCopyTrader';
 
 const SESSION_STORAGE_KEY = 'finhub:mt5_terminal_session_v1';
 
@@ -101,9 +102,17 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
   const sessionRef = useRef(null);
   const symbolRef = useRef(symbolId);
   const poolHealthRef = useRef(poolHealth);
+  const accountRef = useRef(account);
+  const specRef = useRef(spec);
+  const positionsRef = useRef(positions);
   sessionRef.current = session;
   symbolRef.current = symbolId;
   poolHealthRef.current = poolHealth;
+  accountRef.current = account;
+  specRef.current = spec;
+  positionsRef.current = positions;
+
+  const copier = useCopyTrader();
 
   const refreshHealth = useCallback(async () => {
     const h = await getTerminalHealth();
@@ -338,11 +347,12 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     setBusyAction('unlock');
     const prevSession = sessionRef.current;
     const isSwitchingAccount = Boolean(prevSession?.token && prevSession.terminalAccountId !== terminalAccountId);
+    const prevIsCopier = Boolean(prevSession?.terminalAccountId && copier.copierSessions[prevSession.terminalAccountId]);
     const slotsFree = poolHealthRef.current?.available_slots;
 
     try {
       // If pool is full and the trader is switching from their own active slot, free it first.
-      if (isSwitchingAccount && slotsFree === 0) {
+      if (isSwitchingAccount && !prevIsCopier && slotsFree === 0) {
         await lockTerminalSession(prevSession.token);
         clearLocalState();
       }
@@ -356,9 +366,11 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       });
 
       // Cleanly release previous account slot if switching while another slot was available.
-      if (isSwitchingAccount && slotsFree !== 0 && prevSession?.token) {
+      if (isSwitchingAccount && !prevIsCopier && slotsFree !== 0 && prevSession?.token) {
         void lockTerminalSession(prevSession.token);
       }
+      // If this account previously held a copier session handle, drop the superseded handle.
+      copier.dropCopierSession(terminalAccountId);
 
       const acc = res.account || res.account_info || null;
       restoredOnMountRef.current = false;
@@ -382,7 +394,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [clearLocalState, refreshHealth, refreshTerminalAccounts, setSession]);
+  }, [clearLocalState, copier, refreshHealth, refreshTerminalAccounts, setSession]);
 
   const lock = useCallback(async () => {
     const tok = sessionRef.current?.token;
@@ -407,6 +419,13 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       );
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorOpenOrder({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterAccount: accountRef.current,
+        masterSpec: specRef.current,
+        masterPayload: payload,
+        masterResult: res,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || 'Order rejected by broker');
@@ -415,17 +434,25 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const modifyPosition = useCallback(async (ticket, { sl, tp }) => {
     const tok = sessionRef.current?.token;
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`mod-${ticket}`);
     try {
+      const masterPos = positionsRef.current.find((p) => String(p.ticket) === String(ticket)) || null;
       const res = await modifyTerminalPosition(tok, ticket, { sl, tp });
       toast.success(`Updated SL/TP on #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorModifyPosition({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterTicket: ticket,
+        masterPos,
+        sl,
+        tp,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || `Could not update #${ticket}`);
@@ -433,7 +460,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const moveToBreakeven = useCallback(async (pos) => {
     if (!pos?.ticket || !pos?.price_open) return null;
@@ -448,6 +475,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`close-${ticket}`);
     try {
+      const masterPos = positionsRef.current.find((p) => String(p.ticket) === String(ticket)) || null;
       const clientOrderId = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
         : `close-${ticket}-${Date.now()}`;
@@ -455,6 +483,12 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       toast.success(volume ? `Partially closed ${volume} lots on #${ticket}` : `Closed position #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorClosePosition({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterTicket: ticket,
+        masterCloseVolume: volume ?? null,
+        masterPositionVolume: masterPos?.volume ?? null,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || `Could not close #${ticket}`);
@@ -462,7 +496,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const cancelOrder = useCallback(async (ticket) => {
     const tok = sessionRef.current?.token;
@@ -473,6 +507,10 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       toast.success(`Canceled pending order #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorCancelOrder({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterTicket: ticket,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || `Could not cancel #${ticket}`);
@@ -480,7 +518,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const closeAllPositions = useCallback(async (list) => {
     const tok = sessionRef.current?.token;
@@ -491,6 +529,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     let closed = 0;
     let failed = 0;
     let lastError = '';
+    const closedTargets = [];
     try {
       for (const pos of targets) {
         if (!pos?.ticket) continue;
@@ -500,6 +539,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
             : `close-all-${pos.ticket}-${Date.now()}`;
           await closeTerminalPosition(tok, pos.ticket, { clientOrderId });
           closed += 1;
+          closedTargets.push(pos);
         } catch (err) {
           failed += 1;
           lastError = err?.message || `Could not close #${pos.ticket}`;
@@ -514,11 +554,22 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       }
       requestWsRefresh();
       void refreshExecutions();
+      if (closedTargets.length > 0) {
+        void Promise.allSettled(
+          closedTargets.map((pos) => copier.mirrorClosePosition({
+            masterAccountId: sessionRef.current?.terminalAccountId,
+            masterTicket: pos.ticket,
+            masterCloseVolume: null,
+            masterPositionVolume: pos.volume ?? null,
+            silentToast: true,
+          })),
+        );
+      }
       return { closed, failed };
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const cancelAllOrders = useCallback(async (list) => {
     const tok = sessionRef.current?.token;
@@ -529,12 +580,14 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     let canceled = 0;
     let failed = 0;
     let lastError = '';
+    const canceledTickets = [];
     try {
       for (const ord of targets) {
         if (!ord?.ticket) continue;
         try {
           await cancelTerminalOrder(tok, ord.ticket);
           canceled += 1;
+          canceledTickets.push(ord.ticket);
         } catch (err) {
           failed += 1;
           lastError = err?.message || `Could not cancel #${ord.ticket}`;
@@ -549,11 +602,54 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       }
       requestWsRefresh();
       void refreshExecutions();
+      if (canceledTickets.length > 0) {
+        void Promise.allSettled(
+          canceledTickets.map((ticket) => copier.mirrorCancelOrder({
+            masterAccountId: sessionRef.current?.terminalAccountId,
+            masterTicket: ticket,
+            silentToast: true,
+          })),
+        );
+      }
       return { canceled, failed };
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
+
+  const copyStatus = useMemo(() => {
+    const masterId = session?.terminalAccountId;
+    if (!masterId) {
+      return {
+        activeCount: 0,
+        lockedCount: 0,
+        totalRoutes: 0,
+        paused: copier.globalPaused,
+        activeNames: [],
+        setPaused: copier.setGlobalPaused,
+      };
+    }
+    const accMap = new Map(terminalAccounts.map((a) => [a.id, a]));
+    const matching = copier.routes.filter((r) => r.enabled && r.masterAccountId === masterId);
+    const activeNames = [];
+    let lockedCount = 0;
+    for (const r of matching) {
+      const cSess = copier.copierSessions[r.copierAccountId];
+      if (cSess?.token) {
+        activeNames.push(accMap.get(r.copierAccountId)?.label || cSess.accountName || 'Copier');
+      } else {
+        lockedCount += 1;
+      }
+    }
+    return {
+      activeCount: activeNames.length,
+      lockedCount,
+      totalRoutes: matching.length,
+      paused: copier.globalPaused,
+      activeNames,
+      setPaused: copier.setGlobalPaused,
+    };
+  }, [session?.terminalAccountId, terminalAccounts, copier.routes, copier.copierSessions, copier.globalPaused, copier.setGlobalPaused]);
 
   return {
     connected: Boolean(session?.token),
@@ -570,6 +666,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     executions,
     brief,
     busyAction,
+    copyStatus,
     refreshHealth,
     refreshTerminalAccounts,
     refreshExecutions,

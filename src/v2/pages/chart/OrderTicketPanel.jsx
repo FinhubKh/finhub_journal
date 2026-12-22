@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { LuCrosshair, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
+import { LuCopy, LuCrosshair, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
 import { findNewsGuard } from '../../../lib/terminalRisk';
 import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
@@ -80,6 +80,8 @@ export default function OrderTicketPanel({
   onClearBracket,
   onPlaceOrder,
   onClosePanel,
+  copyStatus = null,
+  onOpenCopyTrader = null,
 }) {
   const { side, orderKind, fixedLots, entryInput, slInput, tpInput } = draft;
   const [pendingSubmit, setPendingSubmit] = useState(null); // { payload, summary }
@@ -476,8 +478,43 @@ export default function OrderTicketPanel({
           ) : null}
         </div>
 
-        {/* Pinned footer: Safety switch + Execute CTA */}
+        {/* Pinned footer: Copy status + Safety switch + Execute CTA */}
         <div className="kc-ticket__foot">
+          {copyStatus?.totalRoutes > 0 ? (
+            <div
+              className="kc-copy-bar"
+              data-state={copyStatus.paused ? 'paused' : copyStatus.activeCount > 0 ? 'live' : 'locked'}
+            >
+              <span className="kc-copy-bar__main">
+                <LuCopy aria-hidden="true" />
+                <span>
+                  {copyStatus.paused
+                    ? 'Copy trading paused'
+                    : copyStatus.activeCount > 0
+                      ? `Copying to ${copyStatus.activeCount} account${copyStatus.activeCount === 1 ? '' : 's'}${copyStatus.lockedCount > 0 ? ` (${copyStatus.lockedCount} locked)` : ''}`
+                      : `${copyStatus.lockedCount} copier${copyStatus.lockedCount === 1 ? '' : 's'} locked`}
+                </span>
+              </span>
+              {copyStatus.paused ? (
+                <button
+                  type="button"
+                  className="kc-ticket__link"
+                  onClick={() => copyStatus.setPaused(false)}
+                >
+                  Resume
+                </button>
+              ) : onOpenCopyTrader ? (
+                <button
+                  type="button"
+                  className="kc-ticket__link"
+                  onClick={onOpenCopyTrader}
+                >
+                  {copyStatus.activeCount > 0 ? 'Manage' : 'Unlock'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="kc-ticket__confirm">
             <span id={confirmLabelId}>Confirm before sending</span>
             <Switch
@@ -520,6 +557,18 @@ export default function OrderTicketPanel({
             <div><span>Take Profit</span><strong>{pendingSubmit.summary.tp > 0 ? fmtPrice(pendingSubmit.summary.tp, digits) : 'None'}</strong></div>
             {pendingSubmit.summary.riskUsd != null ? (
               <div><span>Est. Risk</span><strong>{fmtMoney(-pendingSubmit.summary.riskUsd, currency, true)} ({pendingSubmit.summary.riskPct}%)</strong></div>
+            ) : null}
+            {copyStatus?.totalRoutes > 0 ? (
+              <div>
+                <span>Copy Mirror</span>
+                <strong>
+                  {copyStatus.paused
+                    ? 'Paused'
+                    : copyStatus.activeCount > 0
+                      ? copyStatus.activeNames.join(', ')
+                      : `${copyStatus.lockedCount} locked (skipped)`}
+                </strong>
+              </div>
             ) : null}
           </div>
         ) : ''}

@@ -33,6 +33,7 @@ export const PRIMARY_NAV = [
     path: `${V2_DASHBOARD}/chart`,
     children: [
       { id: 'terminal-accounts', label: 'Accounts', path: `${V2_DASHBOARD}/chart/accounts` },
+      { id: 'terminal-copy', label: 'Copy Trader', path: `${V2_DASHBOARD}/chart/copy` },
       { id: 'terminal-trade', label: 'Terminal', path: `${V2_DASHBOARD}/chart`, end: true },
     ],
   },
@@ -64,6 +65,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'technical-analysis/sessions', page: 'technicalAnalysisSessions', fill: false },
   { path: 'technical-analysis', page: 'technicalAnalysis', fill: false },
   { path: 'chart/accounts', page: 'terminalAccounts', fill: false },
+  { path: 'chart/copy', page: 'terminalCopy', fill: false },
   { path: 'chart', page: 'chart', fill: true },
   // Old bookmarks / classic tab alias.
   { path: 'checklist', page: 'chartRedirect', fill: true },
@@ -98,6 +100,9 @@ export function topbarTitleForPath(pathname) {
   if (pathname === `${V2_DASHBOARD}/chart/accounts` || pathname.startsWith(`${V2_DASHBOARD}/chart/accounts/`)) {
     return 'Terminal Accounts';
   }
+  if (pathname === `${V2_DASHBOARD}/chart/copy` || pathname.startsWith(`${V2_DASHBOARD}/chart/copy/`)) {
+    return 'Copy Trader';
+  }
   return navItemForPath(pathname)?.label ?? 'Dashboard';
 }
 
@@ -109,6 +114,7 @@ const SHORT_TOPBAR_TITLES = {
   'Strategy Lab': 'Lab',
   'Trade Terminal': 'Terminal',
   'Terminal Accounts': 'Accounts',
+  'Copy Trader': 'Copy',
   'Equity comparison': 'Compare',
   'Auto backtest': 'Auto',
   Leaderboard: 'Board',

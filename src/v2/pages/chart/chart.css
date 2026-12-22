@@ -1622,3 +1622,40 @@
 @media (max-width: 600px) {
   .kc-unlock__grid { grid-template-columns: 1fr; }
 }
+
+/* ── Inline Copy Trader Indicator inside Order Ticket ─────────────── */
+.kc-copy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--well);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.kc-copy-bar[data-state="live"] {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.kc-copy-bar[data-state="locked"] {
+  background: color-mix(in oklab, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+
+.kc-copy-bar__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kc-copy-bar__main svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}

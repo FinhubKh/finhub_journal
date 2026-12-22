@@ -1268,6 +1268,8 @@ export default function ChartPage() {
             onClearBracket={handleClearBracket}
             onPlaceOrder={term.placeOrder}
             onClosePanel={() => setTicketOpen(false)}
+            copyStatus={term.copyStatus}
+            onOpenCopyTrader={() => navigate(`${V2_DASHBOARD}/chart/copy`)}
           />
         ) : null}
       </div>
