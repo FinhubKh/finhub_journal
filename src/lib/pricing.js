@@ -29,7 +29,7 @@ export const DEFAULT_PLANS = Object.freeze([
   },
   {
     key: 'pro', name: 'Pro', sortOrder: 2, currency: 'USD',
-    listCents: 2000, cents: 1499, yearlyListCents: 20000, yearlyCents: 14990,
+    listCents: 2000, cents: 999, yearlyListCents: 20000, yearlyCents: 9990,
     features: { terminal: true, ai_advisor_extras: true, priority_support: false },
     limits: { accounts: 5, ai_credits_per_day: 20, chart_layouts: 10, chart_indicators: 10, backtests: 25, trade_images: null },
   },

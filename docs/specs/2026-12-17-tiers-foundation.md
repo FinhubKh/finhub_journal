@@ -7,7 +7,7 @@ Decided with the team lead on 2026-12-17. Nothing is sold yet: this only decides
 | Key | Name | Price (list -> charged) | Accounts |
 |---|---|---|---|
 | `basic` | Basic (free) | $0 | 2 |
-| `pro` | Pro | $20 -> $14.99 | 5 |
+| `pro` | Pro | $20 -> $9.99 | 5 |
 | `ultra` | Ultra | $250 -> $199.99 | unlimited |
 
 Billing interval for Pro and Ultra is **not decided** (`billing_interval` stays null until it is).
