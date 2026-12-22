@@ -2,39 +2,41 @@
 .prc { display: flex; flex-direction: column; gap: 22px; padding-top: 8px; }
 
 .prc-head { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 4px 6px; text-align: center; }
-.prc-head__eyebrow { color: var(--accent); font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 .prc-head__title { font-size: clamp(30px, 5vw, 46px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
-.prc-head__sub { max-width: 54ch; color: var(--muted); }
+.prc-head__sub { max-width: 54ch; color: var(--muted); font-size: var(--fs-lg, 16px); }
 
 /* One panel, a column per plan, thin dividers. */
-.prc-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 6px; border-radius: 26px; }
-.prc-plan { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 26px 24px 24px; border-radius: 20px; }
+.prc-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; border-radius: 26px; }
+.prc-plan { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 32px 28px 28px; }
 .prc-plan + .prc-plan { border-left: 1px solid var(--line); }
-.prc-plan--featured { background: var(--well); border-left-color: transparent; box-shadow: 0 0 0 1px var(--accent); }
-.prc-plan--featured + .prc-plan { border-left-color: transparent; }
+.prc-plan--featured { background: var(--well); }
+.prc-plan:first-child { border-radius: 26px 0 0 26px; }
+.prc-plan:last-child { border-radius: 0 26px 26px 0; }
 
 .prc-pill {
-  position: absolute; top: -1px; left: 50%; transform: translate(-50%, -50%);
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%);
   padding: 3px 12px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent);
   font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
 }
 
 .prc-plan__name { font-size: var(--fs-xl); font-weight: 700; }
-.prc-plan__tag { min-height: 2.7em; color: var(--muted); font-size: var(--fs-md); }
+.prc-plan__tag { min-height: 2.7em; color: var(--text); opacity: 0.78; font-size: var(--fs-md); }
 
 .prc-price { display: flex; align-items: baseline; gap: 6px; margin-top: 10px; }
+.prc .num { font-family: inherit; font-variant-numeric: tabular-nums lining-nums; }
 .prc-price__now { font-size: 42px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
-.prc-price__unit { color: var(--faint); font-size: var(--fs-md); }
-.prc-price__sub { min-height: 1.4em; color: var(--faint); font-size: var(--fs-sm); }
+.prc-price__unit { color: var(--muted); font-size: var(--fs-md); }
+.prc-price__sub { min-height: 1.4em; color: var(--muted); font-size: var(--fs-sm); }
 .prc-price__list { margin-right: 6px; }
 .prc-price__save { min-height: 1.4em; color: var(--good); font-size: var(--fs-sm); font-weight: 600; }
 
 .prc-cta { justify-content: center; width: 100%; margin: 8px 0 6px; }
-.prc-cta[aria-disabled="true"] { cursor: default; opacity: 0.7; pointer-events: none; }
+.prc-cta[aria-disabled="true"] { cursor: default; pointer-events: none; }
+.prc-cta--soon-featured { border-color: var(--accent); color: var(--accent); }
 
 /* Big headline numbers. */
 .prc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; margin-top: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
-.prc-stat dt { color: var(--faint); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.prc-stat dt { color: var(--muted); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .prc-stat dd { margin-top: 2px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 
 .prc-list { display: flex; flex-direction: column; gap: 9px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); font-size: var(--fs-md); }
@@ -67,8 +69,8 @@
 @media (max-width: 860px) {
   .prc-panel { grid-template-columns: 1fr; }
   .prc-plan + .prc-plan { border-left: 0; border-top: 1px solid var(--line); }
-  .prc-plan--featured { margin: 10px 0; border-top-color: transparent; }
-  .prc-plan--featured + .prc-plan { border-top-color: transparent; }
+  .prc-plan:first-child, .prc-plan:last-child { border-radius: 0; }
+  .prc-plan--featured { margin-top: 16px; }
   .prc-plan__tag { min-height: 0; }
   .prc-price__now { font-size: 38px; }
 }

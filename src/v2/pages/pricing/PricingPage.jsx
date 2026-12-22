@@ -33,13 +33,14 @@ const FAQ = [
   },
 ];
 
-function PlanButton({ plan, current, signedIn }) {
+function PlanButton({ plan, current, signedIn, featured }) {
+  const tone = featured ? 'v2-btn--primary' : 'v2-btn--ghost';
   if (signedIn && current) {
     return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Current plan</span>;
   }
   if (!signedIn) {
     return (
-      <Link className="v2-btn v2-btn--primary v2-btn--lg prc-cta" to={`${V2_BASE}/login?mode=signup`}>
+      <Link className={`v2-btn ${tone} v2-btn--lg prc-cta`} to={`${V2_BASE}/login?mode=signup`}>
         {plan.cents === 0 ? 'Start free' : 'Get started'}
       </Link>
     );
@@ -49,12 +50,12 @@ function PlanButton({ plan, current, signedIn }) {
   }
   if (UPGRADE_CONTACT_URL) {
     return (
-      <a className="v2-btn v2-btn--primary v2-btn--lg prc-cta" href={UPGRADE_CONTACT_URL} target="_blank" rel="noreferrer">
+      <a className={`v2-btn ${tone} v2-btn--lg prc-cta`} href={UPGRADE_CONTACT_URL} target="_blank" rel="noreferrer">
         Contact us to upgrade
       </a>
     );
   }
-  return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Upgrade: coming soon</span>;
+  return <span className={`v2-btn v2-btn--ghost v2-btn--lg prc-cta${featured ? ' prc-cta--soon-featured' : ''}`} aria-disabled="true">Upgrade: coming soon</span>;
 }
 
 function Cell({ value }) {
@@ -88,7 +89,6 @@ export default function PricingPage() {
   return (
     <div className="prc">
       <header className="prc-head">
-        <p className="prc-head__eyebrow">Pricing</p>
         <h1 className="prc-head__title">Free, until you’re ready</h1>
         <p className="prc-head__sub">Journal every trade on Basic. Upgrade for more accounts, more AI analyses and the full AI Advisor.</p>
         <Seg label="Billing period" options={options} value={interval} onChange={setInterval} />
@@ -114,7 +114,7 @@ export default function PricingPage() {
               </p>
               <p className="prc-price__save">{saving || ' '}</p>
 
-              <PlanButton plan={plan} current={currentKey === plan.key} signedIn={isAuthenticated} />
+              <PlanButton plan={plan} current={currentKey === plan.key} signedIn={isAuthenticated} featured={featured} />
 
               <dl className="prc-stats">
                 {STAT_ROWS.map((row) => (
