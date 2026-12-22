@@ -8,6 +8,7 @@ import {
   percentileRank,
   summarizeAtrByWeekday,
   summarizeAtrPeriod,
+  summarizeAverageMoves,
   volatilityRegime,
 } from './atr.js';
 import {
@@ -200,5 +201,73 @@ describe('ATR calendar builders and summaries', () => {
     const mults = atrMultiples(20, 2000);
     expect(mults.map((m) => m.value)).toEqual([10, 20, 30, 40]);
     expect(mults[1].pct).toBeCloseTo(1, 6);
+  });
+});
+
+describe('summarizeAverageMoves', () => {
+  it('computes Daily, Weekly, Monthly, and Yearly average moves and excludes truncated boundary periods', () => {
+    const bars = [];
+    // Partial boundary year 2023 (only 2 days, tiny range 10) — should be excluded from yearly avg.
+    bars.push(
+      { timestamp: Date.UTC(2023, 11, 28, 12), open: 2000, high: 2005, low: 1995, close: 2000 },
+      { timestamp: Date.UTC(2023, 11, 29, 12), open: 2000, high: 2005, low: 1995, close: 2000 },
+    );
+    // Two full years: 2024 (yearly range 400: 2000..2400) and 2025 (yearly range 600: 2400..3000).
+    for (const [yr, lowBase, span] of [[2024, 2000, 400], [2025, 2400, 600]]) {
+      let dayCount = 0;
+      const dt = new Date(Date.UTC(yr, 0, 2, 12));
+      while (dt.getUTCFullYear() === yr) {
+        const dow = dt.getUTCDay();
+        if (dow !== 0 && dow !== 6) {
+          const frac = dayCount / 260;
+          const mid = lowBase + frac * (span - 40);
+          bars.push({
+            timestamp: dt.getTime(),
+            open: mid,
+            high: mid + 40,
+            low: mid,
+            close: mid + 20,
+          });
+          dayCount += 1;
+        }
+        dt.setUTCDate(dt.getUTCDate() + 1);
+      }
+    }
+    // Current partial year 2026: 1 day (Monday Jan 5, range 50).
+    bars.push({
+      timestamp: Date.UTC(2026, 0, 5, 12),
+      open: 3000,
+      high: 3050,
+      low: 3000,
+      close: 3025,
+    });
+
+    const moves = summarizeAverageMoves(bars, { timeZone: 'UTC' });
+    expect(moves).not.toBeNull();
+    // Daily avg over prior 252 days (every 2024/2025 bar has range 40).
+    expect(moves.daily.avgRange).toBeCloseTo(40, 4);
+    expect(moves.daily.currentRange).toBeCloseTo(50, 4);
+    expect(moves.daily.progressPct).toBeCloseTo(125, 4);
+
+    // Weekly avg should exceed daily range and exclude the 1-day partial 2026 week.
+    expect(moves.weekly.sampleCount).toBe(52);
+    expect(moves.weekly.avgRange).toBeGreaterThan(40);
+    expect(moves.weekly.currentRange).toBeCloseTo(50, 4);
+
+    // Monthly avg uses last 12 full months of 2025.
+    expect(moves.monthly.sampleCount).toBe(12);
+    expect(moves.monthly.avgRange).toBeGreaterThan(moves.weekly.avgRange);
+    expect(moves.monthly.currentRange).toBeCloseTo(50, 4);
+
+    // Yearly avg averages only full years 2024 and 2025 (ignoring 2-day 2023 and 1-day 2026).
+    expect(moves.yearly.sampleCount).toBe(2);
+    expect(moves.yearly.avgRange).toBeGreaterThan(450);
+    expect(moves.yearly.avgRange).toBeLessThan(550);
+    expect(moves.yearly.currentRange).toBeCloseTo(50, 4);
+    expect(moves.yearly.currentLabel).toBe('YTD');
+  });
+
+  it('returns null for empty bars', () => {
+    expect(summarizeAverageMoves([])).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import {
   ATR_REGIMES,
   computeDailyAtrSeries,
   summarizeAtrPeriod,
+  summarizeAverageMoves,
 } from '../../../lib/technicalAnalysis/atr';
 import {
   ATR_PERIODS,
@@ -32,6 +33,7 @@ import AtrDayModal from './AtrDayModal';
 import AtrMonthCalendar from './AtrMonthCalendar';
 import AtrSizingCard from './AtrSizingCard';
 import AtrYearCalendar from './AtrYearCalendar';
+import AverageMoveStrip from './AverageMoveStrip';
 import PairCombobox from './PairCombobox';
 import WeekdayVolatilityCard from './WeekdayVolatilityCard';
 import './technicalAnalysis.css';
@@ -102,6 +104,11 @@ export default function TechnicalAnalysisPage() {
   const series = useMemo(
     () => computeDailyAtrSeries(data?.bars || [], { period, timeZone: data?.timezone || 'UTC' }),
     [data?.bars, data?.timezone, period],
+  );
+
+  const avgMoves = useMemo(
+    () => summarizeAverageMoves(data?.bars || [], { timeZone: data?.timezone || 'UTC' }),
+    [data?.bars, data?.timezone],
   );
 
   useEffect(() => {
@@ -250,6 +257,7 @@ export default function TechnicalAnalysisPage() {
 
       {loading ? (
         <div className="ta-loading" aria-busy="true">
+          <Skeleton height={148} />
           <div className="ta-kpis">
             {[1, 2, 3, 4].map((n) => <Skeleton key={n} height={88} />)}
           </div>
@@ -282,6 +290,8 @@ export default function TechnicalAnalysisPage() {
         </GlassCard>
       ) : (
         <>
+          <AverageMoveStrip moves={avgMoves} unit={unit} meta={meta} />
+
           <div className="ta-kpis">
             <Kpi
               label={`Latest ATR(${period})`}

@@ -95,13 +95,12 @@ export function percentileRank(sorted, value) {
  *   - `hasWeekends`: whether the series includes Saturday/Sunday bars (e.g. crypto)
  *   - `latest`: newest daily row (or null)
  */
-export function computeDailyAtrSeries(bars, { period = 14, timeZone = 'UTC' } = {}) {
-  const p = Math.max(1, Math.min(100, Math.round(Number(period) || 14)));
-  if (!Array.isArray(bars) || bars.length === 0) {
-    return { rows: [], dayMap: {}, years: [], baselineAvg: null, hasWeekends: false, latest: null };
-  }
-
-  // Normalize, validate, sort chronologically, and deduplicate same calendar date (keep latest bar).
+/**
+ * Normalize, validate, sort chronologically, and deduplicate daily OHLC bars
+ * onto their exchange calendar dates (keeping the latest bar per date).
+ */
+function normalizeDailyBars(bars, timeZone = 'UTC') {
+  if (!Array.isArray(bars) || bars.length === 0) return [];
   const byDate = new Map();
   const sortedRaw = [...bars]
     .filter((b) => b && [b.timestamp, b.open, b.high, b.low, b.close].every((v) => Number.isFinite(Number(v))))
@@ -127,7 +126,12 @@ export function computeDailyAtrSeries(bars, { period = 14, timeZone = 'UTC' } = 
     });
   }
 
-  const daily = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function computeDailyAtrSeries(bars, { period = 14, timeZone = 'UTC' } = {}) {
+  const p = Math.max(1, Math.min(100, Math.round(Number(period) || 14)));
+  const daily = normalizeDailyBars(bars, timeZone);
   if (daily.length === 0) {
     return { rows: [], dayMap: {}, years: [], baselineAvg: null, hasWeekends: false, latest: null };
   }
@@ -437,4 +441,141 @@ export function atrMultiples(atr, close = null) {
     value: atr * mult,
     pct: Number.isFinite(close) && close > 0 ? ((atr * mult) / close) * 100 : null,
   }));
+}
+
+/** Monday-start YYYY-MM-DD key for a calendar date string (pure UTC arithmetic, DST-safe). */
+function isoWeekStartKey(ds) {
+  const [y, m, d] = ds.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const offset = mondayFirstIndex(dt.getUTCDay());
+  dt.setUTCDate(dt.getUTCDate() - offset);
+  return dateString(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+/** Aggregate daily bars into higher-timeframe OHLC buckets (week, month, or year). */
+function aggregateBarsByKey(daily, keyFn) {
+  const map = new Map();
+  for (const bar of daily) {
+    const key = keyFn(bar.date);
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, {
+        key,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+        days: 1,
+      });
+    } else {
+      if (bar.high > existing.high) existing.high = bar.high;
+      if (bar.low < existing.low) existing.low = bar.low;
+      existing.close = bar.close;
+      existing.days += 1;
+    }
+  }
+  return [...map.values()].map((b) => {
+    const range = Math.max(0, b.high - b.low);
+    return {
+      ...b,
+      range,
+      rangePct: b.close > 0 ? (range / b.close) * 100 : null,
+    };
+  });
+}
+
+function buildTimeframeMove({ id, label, currentLabel, buckets, minFullDays, maxSamples, sampleUnit }) {
+  if (!Array.isArray(buckets) || buckets.length === 0) return null;
+  const current = buckets[buckets.length - 1];
+
+  // Exclude partial boundary periods (e.g. a 2-day start or in-progress current period)
+  // whenever full periods exist so truncated windows never skew the average downward.
+  const prior = buckets.length > 1 ? buckets.slice(0, -1) : buckets;
+  const full = prior.filter((b) => b.days >= minFullDays);
+  const pool = full.length > 0 ? full : (buckets.filter((b) => b.days >= minFullDays).length > 0
+    ? buckets.filter((b) => b.days >= minFullDays)
+    : buckets);
+  const sample = maxSamples ? pool.slice(-maxSamples) : pool;
+
+  const avgRange = sample.reduce((s, b) => s + b.range, 0) / sample.length;
+  const pctList = sample.map((b) => b.rangePct).filter((v) => Number.isFinite(v));
+  const avgRangePct = pctList.length > 0
+    ? pctList.reduce((s, v) => s + v, 0) / pctList.length
+    : null;
+  const progressPct = avgRange > 0 ? (current.range / avgRange) * 100 : null;
+
+  return {
+    id,
+    label,
+    currentLabel,
+    avgRange,
+    avgRangePct,
+    currentRange: current.range,
+    currentRangePct: current.rangePct,
+    progressPct,
+    sampleCount: sample.length,
+    sampleUnit,
+  };
+}
+
+/**
+ * Compute average High–Low move across Daily, Weekly, Monthly, and Yearly timeframes
+ * from the loaded daily candle history, alongside the current period's live progress
+ * (Latest day, WTD, MTD, YTD).
+ */
+export function summarizeAverageMoves(bars, { timeZone = 'UTC' } = {}) {
+  const daily = normalizeDailyBars(bars, timeZone);
+  if (daily.length === 0) return null;
+
+  const dailyBuckets = daily.map((b) => {
+    const range = Math.max(0, b.high - b.low);
+    return {
+      key: b.date,
+      days: 1,
+      range,
+      rangePct: b.close > 0 ? (range / b.close) * 100 : null,
+    };
+  });
+  const weeklyBuckets = aggregateBarsByKey(daily, isoWeekStartKey);
+  const monthlyBuckets = aggregateBarsByKey(daily, (ds) => ds.slice(0, 7));
+  const yearlyBuckets = aggregateBarsByKey(daily, (ds) => ds.slice(0, 4));
+
+  return {
+    daily: buildTimeframeMove({
+      id: 'daily',
+      label: 'Daily',
+      currentLabel: 'Latest',
+      buckets: dailyBuckets,
+      minFullDays: 1,
+      maxSamples: 252,
+      sampleUnit: 'd',
+    }),
+    weekly: buildTimeframeMove({
+      id: 'weekly',
+      label: 'Weekly',
+      currentLabel: 'WTD',
+      buckets: weeklyBuckets,
+      minFullDays: 4,
+      maxSamples: 52,
+      sampleUnit: 'w',
+    }),
+    monthly: buildTimeframeMove({
+      id: 'monthly',
+      label: 'Monthly',
+      currentLabel: 'MTD',
+      buckets: monthlyBuckets,
+      minFullDays: 12,
+      maxSamples: 12,
+      sampleUnit: 'm',
+    }),
+    yearly: buildTimeframeMove({
+      id: 'yearly',
+      label: 'Yearly',
+      currentLabel: 'YTD',
+      buckets: yearlyBuckets,
+      minFullDays: 180,
+      maxSamples: 5,
+      sampleUnit: 'y',
+    }),
+  };
 }
