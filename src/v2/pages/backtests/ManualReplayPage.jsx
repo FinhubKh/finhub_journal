@@ -35,6 +35,7 @@ import {
   LuType,
   LuX,
 } from 'react-icons/lu';
+import { getUserId } from '../../../api/auth';
 import { createBacktest } from '../../../api/backtests';
 import { useTheme } from '../../../context/ThemeContext';
 import {
@@ -168,9 +169,14 @@ function fmtReplayClock(ts) {
   });
 }
 
+function replayStorageKey() {
+  const uid = getUserId?.();
+  return uid ? `${REPLAY_STORAGE_KEY}:${uid}` : REPLAY_STORAGE_KEY;
+}
+
 function readSavedReplaySession() {
   try {
-    return deserializeReplaySession(window.localStorage.getItem(REPLAY_STORAGE_KEY));
+    return deserializeReplaySession(window.localStorage.getItem(replayStorageKey()));
   } catch {
     return null;
   }
@@ -178,16 +184,17 @@ function readSavedReplaySession() {
 
 function writeSavedReplaySession(state) {
   try {
+    const key = replayStorageKey();
     const payload = serializeReplaySession(state);
     if (!payload) return;
     const hasActivity = payload.positions.length > 0
       || payload.pendingOrders.length > 0
       || payload.closedTrades.length > 0;
     if (!hasActivity) {
-      window.localStorage.removeItem(REPLAY_STORAGE_KEY);
+      window.localStorage.removeItem(key);
       return;
     }
-    window.localStorage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(key, JSON.stringify(payload));
   } catch {
     /* ignore storage quota / private mode */
   }
@@ -195,7 +202,7 @@ function writeSavedReplaySession(state) {
 
 function clearSavedReplaySession() {
   try {
-    window.localStorage.removeItem(REPLAY_STORAGE_KEY);
+    window.localStorage.removeItem(replayStorageKey());
   } catch {
     /* ignore */
   }
@@ -272,6 +279,20 @@ export default function ManualReplayPage() {
 
   const resetTickQueue = useCallback(() => {
     tickQueueRef.current = { targetIndex: -1, frames: [], index: 0 };
+  }, []);
+
+  /** Synchronously update replayRef AND React state so rapid rAF ticks can never overwrite user orders/edits. */
+  const commitReplay = useCallback((nextState) => {
+    replayRef.current = nextState;
+    setReplay(nextState);
+  }, []);
+
+  const updateReplay = useCallback((updater) => {
+    const next = updater(replayRef.current);
+    if (next === replayRef.current) return next;
+    replayRef.current = next;
+    setReplay(next);
+    return next;
   }, []);
 
   const chart = useReplayChart({ containerRef, symbolId, tfId, tokens, isDark });
@@ -383,7 +404,7 @@ export default function ManualReplayPage() {
         });
       }
 
-      setReplay(nextState);
+      commitReplay(nextState);
       setHasMoreFuture(Boolean(res.hasMoreFuture));
       setLoadNotice(res.notice || '');
       if (res.actualStartTs && !preserveSession) {
@@ -488,7 +509,7 @@ export default function ManualReplayPage() {
       });
       if (loadEpochRef.current !== epoch) return;
       if (more.bars.length) {
-        setReplay((prev) => appendFutureBars(prev, more.bars));
+        updateReplay((prev) => appendFutureBars(prev, more.bars));
       }
       setHasMoreFuture(Boolean(more.hasMoreFuture));
     } catch {
@@ -568,21 +589,55 @@ export default function ManualReplayPage() {
     }
     let q = tickQueueRef.current;
     if (q.targetIndex < 0 || q.index >= q.frames.length) {
-      const nextIdx = cur.cursorIndex + 1;
-      if (nextIdx >= cur.bars.length) {
-        setPlaying(false);
-        return;
-      }
       const timing = liveTickTimingForSpeed(speedIdRef.current);
       const tfMs = timeframe(cur.tfId).ms;
-      const frames = generateCandleTicks(cur.bars[nextIdx], {
-        ticksPerBar: timing.ticksPerBar,
-        digits: spec.digits,
-        subBars: subBarsRef.current,
-        tfMs,
-      });
-      q = { targetIndex: nextIdx, frames, index: 0 };
-      tickQueueRef.current = q;
+
+      // If active bar was clamped after an upward MTF switch, finish ticking that candle before opening the next one.
+      if (cur.pendingFullActiveBar) {
+        const full = cur.pendingFullActiveBar;
+        const clamped = cur.bars[cur.cursorIndex];
+        const syntheticRemaining = {
+          timestamp: full.timestamp,
+          open: clamped ? clamped.close : full.open,
+          high: Math.max(full.high, clamped ? clamped.high : full.high),
+          low: Math.min(full.low, clamped ? clamped.low : full.low),
+          close: full.close,
+          volume: full.volume,
+        };
+        const rawFrames = generateCandleTicks(syntheticRemaining, {
+          ticksPerBar: Math.max(2, Math.round(timing.ticksPerBar / 2)),
+          digits: spec.digits,
+          subBars: subBarsRef.current,
+          tfMs,
+        });
+        const frames = rawFrames.map((f) => ({
+          ...f,
+          bar: {
+            timestamp: full.timestamp,
+            open: full.open,
+            high: Math.max(clamped ? clamped.high : full.open, f.bar.high),
+            low: Math.min(clamped ? clamped.low : full.open, f.bar.low),
+            close: f.bar.close,
+            volume: Math.max(clamped ? clamped.volume : 0, f.bar.volume),
+          },
+        }));
+        q = { targetIndex: cur.cursorIndex, frames, index: 0, completingClamped: full };
+        tickQueueRef.current = q;
+      } else {
+        const nextIdx = cur.cursorIndex + 1;
+        if (nextIdx >= cur.bars.length) {
+          setPlaying(false);
+          return;
+        }
+        const frames = generateCandleTicks(cur.bars[nextIdx], {
+          ticksPerBar: timing.ticksPerBar,
+          digits: spec.digits,
+          subBars: subBarsRef.current,
+          tfMs,
+        });
+        q = { targetIndex: nextIdx, frames, index: 0, completingClamped: null };
+        tickQueueRef.current = q;
+      }
     }
 
     const frame = q.frames[q.index];
@@ -597,9 +652,15 @@ export default function ManualReplayPage() {
       isFinalTick: frame.isFinalTick,
     });
 
+    let nextState = result.state;
+    if (frame.isFinalTick && q.completingClamped) {
+      const nextBars = nextState.bars.slice();
+      nextBars[q.targetIndex] = q.completingClamped;
+      nextState = { ...nextState, bars: nextBars, pendingFullActiveBar: null };
+    }
+
     chart.appendBar(frame.bar, { follow: autoFollowRef.current });
-    replayRef.current = result.state;
-    setReplay(result.state);
+    commitReplay(nextState);
     notifyStepEvents(result.events, spec.digits);
 
     if (frame.isFinalTick) {
@@ -607,11 +668,11 @@ export default function ManualReplayPage() {
       if (result.reachedEnd) {
         setPlaying(false);
       } else {
-        void maybePrefetchFuture(result.state);
-        maybePrefetchSubCandles(result.state);
+        void maybePrefetchFuture(nextState);
+        maybePrefetchSubCandles(nextState);
       }
     }
-  }, [chart, maybePrefetchFuture, maybePrefetchSubCandles, notifyStepEvents, resetTickQueue, spec.digits]);
+  }, [chart, commitReplay, maybePrefetchFuture, maybePrefetchSubCandles, notifyStepEvents, resetTickQueue, spec.digits]);
 
   // Advance `steps` full bars (cleanly completing any mid-candle forming bar first)
   const handleStep = useCallback((steps = 1) => {
@@ -630,12 +691,14 @@ export default function ManualReplayPage() {
       if (flushed.flushed) remainSteps -= 1;
     }
 
-    let reachedEnd = cur.cursorIndex >= cur.bars.length - 1;
+    let reachedEnd = cur.cursorIndex >= cur.bars.length - 1 && !cur.pendingFullActiveBar;
     if (remainSteps > 0 && !reachedEnd) {
       const prevIdx = cur.cursorIndex;
+      const hadPendingClamped = Boolean(cur.pendingFullActiveBar);
       const result = stepReplayBar(cur, remainSteps);
       if (result.advanced > 0) {
-        const added = result.state.bars.slice(prevIdx + 1, result.state.cursorIndex + 1);
+        const fromIdx = hadPendingClamped ? prevIdx : prevIdx + 1;
+        const added = result.state.bars.slice(fromIdx, result.state.cursorIndex + 1);
         chart.appendBars(added, { follow: autoFollowRef.current });
         cur = result.state;
         allEvents.push(...result.events);
@@ -643,8 +706,7 @@ export default function ManualReplayPage() {
       }
     }
 
-    replayRef.current = cur;
-    setReplay(cur);
+    commitReplay(cur);
     notifyStepEvents(allEvents, spec.digits);
 
     if (reachedEnd) {
@@ -652,7 +714,7 @@ export default function ManualReplayPage() {
     } else {
       void maybePrefetchFuture(cur);
     }
-  }, [chart, flushFormingCandle, maybePrefetchFuture, notifyStepEvents, spec.digits]);
+  }, [chart, commitReplay, flushFormingCandle, maybePrefetchFuture, notifyStepEvents, spec.digits]);
 
   // Jump straight to next London / New York / Asian Open / Next UTC Day while simulating every bar along the way
   const handleJumpToSession = useCallback(async (sessionTarget) => {
@@ -771,7 +833,8 @@ export default function ManualReplayPage() {
   function handleTimeframeChange(nextTf) {
     if (nextTf === tfId) return;
     setTfId(nextTf);
-    const anchorTs = currentBar?.timestamp || fromDateTimeLocalValue(startInput) || defaultStartTs();
+    const cur = replayRef.current;
+    const anchorTs = cur.exactAnchorTs || currentBar?.timestamp || fromDateTimeLocalValue(startInput) || defaultStartTs();
     void loadWindow(symbolId, nextTf, anchorTs, { clearDrawings: false, preserveSession: true });
   }
 
@@ -808,15 +871,16 @@ export default function ManualReplayPage() {
       bars: replay.bars,
       cursorIndex: replay.startIndex,
     });
-    setReplay(next);
+    commitReplay(next);
     chart.setVisibleBars(next.bars.slice(0, next.cursorIndex + 1), next.symbolId, next.tfId);
     toast.info('Replay reset to start point');
   }
 
   const handleInitialBalanceChange = useCallback((val) => {
-    const safe = Math.max(100, Number(val) || DEFAULT_REPLAY_BALANCE);
+    const raw = Number(val);
+    const safe = Number.isFinite(raw) ? Math.min(10_000_000, Math.max(100, raw)) : DEFAULT_REPLAY_BALANCE;
     setInitialBalance(safe);
-    setReplay((cur) => {
+    updateReplay((cur) => {
       if (cur.positions.length || cur.pendingOrders.length || cur.closedTrades.length) return cur;
       return createReplayState({
         symbolId: cur.symbolId,
@@ -827,12 +891,12 @@ export default function ManualReplayPage() {
         cursorIndex: cur.cursorIndex,
       });
     });
-  }, []);
+  }, [updateReplay]);
 
   const handleSpreadToggle = useCallback((on) => {
     setSpreadEnabled(on);
-    setReplay((cur) => ({ ...cur, spreadEnabled: Boolean(on) }));
-  }, []);
+    updateReplay((cur) => ({ ...cur, spreadEnabled: Boolean(on) }));
+  }, [updateReplay]);
 
   const handleCloseOrderPanel = useCallback(() => setTicketOpen(false), []);
 
@@ -854,21 +918,21 @@ export default function ManualReplayPage() {
     spec,
   }), [stats.equity, draft.riskMode, draft.riskValue, draft.fixedLots, draft.side, effectiveDraftEntry, draftSlNum, draftTpNum, spec]);
 
-  // Place simulated order
+  // Place simulated order (synchronous ref commit prevents race with live rAF ticks)
   const handlePlaceOrder = useCallback((orderPayload) => {
     const res = placeReplayOrder(replayRef.current, orderPayload);
     if (!res.ok) {
       toast.error(res.error || 'Order rejected');
       return;
     }
-    setReplay(res.state);
+    commitReplay(res.state);
     setDraft((cur) => ({ ...cur, slInput: '', tpInput: '', ...(cur.orderType !== 'market' ? { entryInput: '' } : {}) }));
     if (res.kind === 'position') {
       toast.success(`${orderPayload.side.toUpperCase()} ${orderPayload.volume.toFixed(2)} ${symbolId} @ ${res.position.openPrice.toFixed(spec.digits)}`);
     } else {
       toast.success(`${orderPayload.side.toUpperCase()} ${orderPayload.orderType.toUpperCase()} placed @ ${res.order.triggerPrice.toFixed(spec.digits)}`);
     }
-  }, [symbolId, spec.digits]);
+  }, [commitReplay, symbolId, spec.digits]);
 
   const handleModifyPosition = useCallback((posId, patch) => {
     const res = modifyReplayPosition(replayRef.current, posId, patch);
@@ -876,8 +940,8 @@ export default function ManualReplayPage() {
       toast.error(res.error || 'Could not modify position');
       return;
     }
-    setReplay(res.state);
-  }, []);
+    commitReplay(res.state);
+  }, [commitReplay]);
 
   const handleMoveToBreakeven = useCallback((posId) => {
     const res = moveReplayToBreakeven(replayRef.current, posId);
@@ -885,9 +949,9 @@ export default function ManualReplayPage() {
       toast.error(res.error || 'Position must be in profit to move to breakeven');
       return;
     }
-    setReplay(res.state);
+    commitReplay(res.state);
     toast.success('Stop Loss moved to breakeven');
-  }, []);
+  }, [commitReplay]);
 
   const handleClosePosition = useCallback((posId, volume) => {
     const res = closeReplayPosition(replayRef.current, posId, { volume });
@@ -895,24 +959,24 @@ export default function ManualReplayPage() {
       toast.error(res.error || 'Could not close position');
       return;
     }
-    setReplay(res.state);
+    commitReplay(res.state);
     const p = res.closedTrade.pnlUsd;
     toast[p >= 0 ? 'success' : 'info'](`Closed · ${p >= 0 ? '+' : '-'}$${Math.abs(p).toFixed(2)}`);
-  }, []);
+  }, [commitReplay]);
 
   const handleCloseAll = useCallback(() => {
     const res = closeAllReplayPositions(replayRef.current);
-    setReplay(res.state);
+    commitReplay(res.state);
     if (res.closedCount > 0) toast.info(`Closed ${res.closedCount} position${res.closedCount === 1 ? '' : 's'}`);
-  }, []);
+  }, [commitReplay]);
 
   const handleCancelOrder = useCallback((orderId) => {
-    setReplay((cur) => cancelReplayOrder(cur, orderId).state);
-  }, []);
+    updateReplay((cur) => cancelReplayOrder(cur, orderId).state);
+  }, [updateReplay]);
 
   const handleCancelAllOrders = useCallback(() => {
-    setReplay((cur) => cancelAllReplayOrders(cur).state);
-  }, []);
+    updateReplay((cur) => cancelAllReplayOrders(cur).state);
+  }, [updateReplay]);
 
   // Chart SL/TP pick & 1:2 bracket drop
   const handleTogglePick = useCallback((kind) => {
@@ -1015,7 +1079,7 @@ export default function ManualReplayPage() {
     setCutHover(null);
     setResumedBanner('');
     clearSavedReplaySession();
-    setReplay(next);
+    commitReplay(next);
     setStartInput(toDateTimeLocalValue(pt.bar.timestamp));
     chart.setVisibleBars(next.bars.slice(0, next.cursorIndex + 1), next.symbolId, next.tfId);
     toast.success(`Replay cut at ${fmtReplayClock(pt.bar.timestamp)}`);
@@ -1237,13 +1301,19 @@ export default function ManualReplayPage() {
         if (sp) setSpeedId(sp.id);
       } else if (e.shiftKey && (e.key === 'B' || e.key === 'b')) {
         e.preventDefault();
-        if (quote && sizing.lots > 0) {
-          handlePlaceOrder({ side: 'buy', orderType: 'market', volume: sizing.lots, entryPrice: quote.ask, sl: draftSlNum, tp: draftTpNum });
+        const lots = sizing.lots > 0 ? sizing.lots : (Number(draft.fixedLots) || 0.1);
+        if (quote && lots > 0) {
+          const validSl = draftSlNum > 0 && draftSlNum < quote.ask ? draftSlNum : 0;
+          const validTp = draftTpNum > 0 && draftTpNum > quote.ask ? draftTpNum : 0;
+          handlePlaceOrder({ side: 'buy', orderType: 'market', volume: lots, entryPrice: quote.ask, sl: validSl, tp: validTp });
         }
       } else if (e.shiftKey && (e.key === 'S' || e.key === 's')) {
         e.preventDefault();
-        if (quote && sizing.lots > 0) {
-          handlePlaceOrder({ side: 'sell', orderType: 'market', volume: sizing.lots, entryPrice: quote.bid, sl: draftSlNum, tp: draftTpNum });
+        const lots = sizing.lots > 0 ? sizing.lots : (Number(draft.fixedLots) || 0.1);
+        if (quote && lots > 0) {
+          const validSl = draftSlNum > 0 && draftSlNum > quote.bid ? draftSlNum : 0;
+          const validTp = draftTpNum > 0 && draftTpNum < quote.bid ? draftTpNum : 0;
+          handlePlaceOrder({ side: 'sell', orderType: 'market', volume: lots, entryPrice: quote.bid, sl: validSl, tp: validTp });
         }
       } else if (e.shiftKey && (e.key === 'C' || e.key === 'c')) {
         e.preventDefault();
@@ -1256,7 +1326,7 @@ export default function ManualReplayPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [saveOpen, cutMode, pickTarget, handleStep, patchDraft, quote, sizing.lots, draftSlNum, draftTpNum, handlePlaceOrder, handleCloseAll]);
+  }, [saveOpen, cutMode, pickTarget, handleStep, patchDraft, quote, sizing.lots, draft.fixedLots, draftSlNum, draftTpNum, handlePlaceOrder, handleCloseAll]);
 
   // Drawing note focus
   useEffect(() => {

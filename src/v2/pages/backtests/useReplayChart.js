@@ -123,6 +123,7 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
     ro.observe(el);
     return () => {
       barSinkRef.current = null;
+      lineSigRef.current.clear();
       ro.disconnect();
       dispose(el);
       chartRef.current = null;
@@ -181,6 +182,7 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
       for (const o of chart.getOverlays()) {
         if (isUserOverlay(o)) chart.removeOverlay({ id: o.id });
       }
+      lineSigRef.current.clear();
       setSelected(null);
       setActiveTool(null);
     }

@@ -272,6 +272,8 @@ describe('replayEngine market orders, SL/TP, and conservative intrabar hits', ()
     expect(switched.tfId).toBe('1h');
     expect(switched.positions).toHaveLength(1);
     expect(switched.cursorIndex).toBe(1);
+    expect(switched.exactAnchorTs).toBe(ltfBars[1].timestamp);
+    expect(switched.pendingFullActiveBar).toEqual(htfBars[1]);
     // Clamped 10:00 1h candle reflects ONLY 10:00 + 10:15 (high 2656, low 2648, close 2655) — NO 2699/2620 leak!
     expect(switched.bars[1]).toEqual({
       timestamp: t0,
@@ -281,6 +283,22 @@ describe('replayEngine market orders, SL/TP, and conservative intrabar hits', ()
       close: 2655,
       volume: 22,
     });
+
+    // Stepping +1 on 1h finishes the clamped 10:00 bar FIRST before moving to 11:00!
+    const finished = stepReplayBar(switched, 1);
+    expect(finished.state.cursorIndex).toBe(1);
+    expect(finished.state.pendingFullActiveBar).toBeNull();
+    expect(finished.state.bars[1]).toEqual(htfBars[1]);
+
+    // Switching back down from clamped 1h to 15m using exactAnchorTs preserves 10:15 without rewinding to 10:00!
+    const backTo15m = switchReplayTimeframe(switched, {
+      nextTfId: '15m',
+      nextBars: ltfBars,
+      anchorTs: switched.exactAnchorTs,
+    });
+    expect(backTo15m.cursorIndex).toBe(1);
+    expect(backTo15m.bars[1].timestamp).toBe(ltfBars[1].timestamp);
+
     // Also verify standalone clampActiveHtfBar doesn't mutate input
     const clamped = clampActiveHtfBar(htfBars, 1, 3_600_000, revealedLtf);
     expect(htfBars[1].high).toBe(2699);

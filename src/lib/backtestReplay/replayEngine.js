@@ -289,6 +289,8 @@ export function createReplayState({
     bars: cleanBars,
     startIndex: safeCursor,
     cursorIndex: safeCursor,
+    exactAnchorTs: bar ? bar.timestamp : null,
+    pendingFullActiveBar: null,
     formingBar: null,
     formingProgress: 0,
     positions: [],
@@ -539,7 +541,33 @@ export function stepReplayBar(state, steps = 1) {
   const events = [];
   let advanced = 0;
 
-  for (let s = 0; s < count; s += 1) {
+  // If current bar was clamped during an upward MTF switch, finish it first before opening the next bar.
+  let remainingSteps = count;
+  if (cur.pendingFullActiveBar && remainingSteps > 0) {
+    const full = cur.pendingFullActiveBar;
+    const clamped = cur.bars[cur.cursorIndex];
+    const tickRes = applyReplayTick(cur, {
+      targetIndex: cur.cursorIndex,
+      bar: full,
+      prevPrice: clamped ? clamped.close : full.open,
+      tickPrice: full.close,
+      progress: 1,
+      isFinalTick: true,
+    });
+    const nextBars = tickRes.state.bars.slice();
+    nextBars[cur.cursorIndex] = full;
+    cur = {
+      ...tickRes.state,
+      bars: nextBars,
+      exactAnchorTs: full.timestamp,
+      pendingFullActiveBar: null,
+    };
+    events.push(...tickRes.events);
+    advanced += 1;
+    remainingSteps -= 1;
+  }
+
+  for (let s = 0; s < remainingSteps; s += 1) {
     if (cur.cursorIndex >= cur.bars.length - 1) break;
     const nextIdx = cur.cursorIndex + 1;
     const bar = cur.bars[nextIdx];
@@ -620,6 +648,8 @@ export function stepReplayBar(state, steps = 1) {
     cur = {
       ...cur,
       cursorIndex: nextIdx,
+      exactAnchorTs: bar.timestamp,
+      pendingFullActiveBar: null,
       formingBar: null,
       formingProgress: 0,
       balance,
@@ -756,6 +786,8 @@ export function applyReplayTick(state, {
   const nextState = {
     ...state,
     cursorIndex: nextCursor,
+    exactAnchorTs: bar.timestamp,
+    pendingFullActiveBar: isFinalTick ? null : state.pendingFullActiveBar,
     formingBar: isFinalTick ? null : bar,
     formingProgress: isFinalTick ? 0 : progress,
     balance,
@@ -971,8 +1003,22 @@ export function switchReplayTimeframe(state, { nextTfId, nextBars, anchorTs, rev
   }
 
   let barsToUse = nextBars;
+  let pendingFullActiveBar = null;
   if (nextTf.ms > prevTf.ms && Array.isArray(revealedPrevBars) && revealedPrevBars.length) {
+    const originalFull = nextBars[nextCursor];
     barsToUse = clampActiveHtfBar(nextBars, nextCursor, nextTf.ms, revealedPrevBars);
+    const clampedBar = barsToUse[nextCursor];
+    if (
+      originalFull
+      && clampedBar
+      && (
+        clampedBar.high !== originalFull.high
+        || clampedBar.low !== originalFull.low
+        || clampedBar.close !== originalFull.close
+      )
+    ) {
+      pendingFullActiveBar = originalFull;
+    }
   }
 
   const startBarTs = state.bars[state.startIndex]?.timestamp ?? targetTs;
@@ -989,6 +1035,8 @@ export function switchReplayTimeframe(state, { nextTfId, nextBars, anchorTs, rev
     bars: barsToUse,
     startIndex: nextStartIndex,
     cursorIndex: nextCursor,
+    exactAnchorTs: targetTs,
+    pendingFullActiveBar,
     formingBar: null,
     formingProgress: 0,
   };
@@ -1088,6 +1136,8 @@ export function rehydrateReplayState(saved, { bars, cursorIndex, startIndex } = 
     bars: cleanBars,
     startIndex: safeStart,
     cursorIndex: safeCursor,
+    exactAnchorTs: cleanBars[safeCursor]?.timestamp ?? null,
+    pendingFullActiveBar: null,
     formingBar: null,
     formingProgress: 0,
     positions: Array.isArray(saved.positions) ? saved.positions : [],
