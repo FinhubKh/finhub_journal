@@ -119,11 +119,10 @@
 .ov-wr__edge {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
   margin: auto 0 0;
-  padding: 10px 12px;
-  border-radius: var(--r-inner);
-  background: var(--well);
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
 }
 
 .ov-wr__edge > div { min-width: 0; }

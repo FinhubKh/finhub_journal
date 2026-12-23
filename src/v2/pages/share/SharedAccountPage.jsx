@@ -8,15 +8,13 @@ import {
   LuLayoutGrid,
   LuList,
   LuShare2,
-  LuShieldCheck,
 } from 'react-icons/lu';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import { useBacktestCalendar } from '../../../hooks/useBacktestCalendar';
 import { useSharedAccount } from '../../../hooks/useSharedAccount';
 import { accountTypeLabel, normalizePnlDenomination, pnlDenominationLabel } from '../../../lib/accounts';
 import { V2_BASE } from '../../../lib/basePath';
-import { fmtBalance, fmtPnlStrict } from '../../../lib/format';
-import { computeOverviewMetrics, formatProfitFactor } from '../../../lib/overviewMetrics';
+import { computeOverviewMetrics } from '../../../lib/overviewMetrics';
 import { breakdownFromTrades, tradeExtremesFromTrades } from '../../../lib/shareOverview';
 import { SHARE_PAGE_SIZE, riskBadgeLabel, shareDateRange } from '../../../lib/shareView';
 import Badge from '../../ui/Badge';
@@ -89,7 +87,7 @@ export default function SharedAccountPage() {
 
   useEffect(() => {
     setLogoFailed(false);
-  }, [share.account?.broker, share.account?.server]);
+  }, [share.account?.broker, share.account?.server, share.account?.name]);
 
   useEffect(() => () => {
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -125,15 +123,8 @@ export default function SharedAccountPage() {
     return (
       <div className="sh-page" aria-busy="true" aria-live="polite">
         <span className="sr-only">Loading shared account…</span>
-        <Skeleton height={184} />
-        <div className="ov-kpis">
-          <Skeleton height={92} />
-          <Skeleton height={92} />
-          <Skeleton height={92} />
-          <Skeleton height={92} />
-          <Skeleton height={92} />
-          <Skeleton height={92} />
-        </div>
+        <Skeleton height={88} />
+        <Skeleton height={96} />
         <Skeleton height={340} />
       </div>
     );
@@ -153,132 +144,111 @@ export default function SharedAccountPage() {
   const risk = riskBadgeLabel(account);
   const recent = trades.slice(0, 3);
   const hasActivity = Boolean(stats) || trades.length > 0;
-  const heroTone = m.totalPnl > 0 ? 'good' : m.totalPnl < 0 ? 'bad' : 'neutral';
   const isLive = String(account.account_type || '').toLowerCase() === 'live';
   const brokerLogoUrl = account.broker || account.server || account.name
     ? resolveBrokerLogo(account.broker || account.name, account.server)
     : '';
   const showBrokerImg = Boolean(brokerLogoUrl) && !logoFailed && !brokerLogoUrl.endsWith('/other.svg');
-  const pfText = formatProfitFactor(m.pf);
-  const returnPct = m.capitalBase > 0 ? (m.totalPnl / m.capitalBase) * 100 : null;
+
+  const metaParts = [
+    !isLive ? accountTypeLabel(account.account_type) : null,
+    pnlDenominationLabel(account.pnl_denomination),
+    account.broker && account.broker.toLowerCase() !== String(account.name || '').trim().toLowerCase()
+      ? account.broker
+      : null,
+    dateRange || null,
+  ].filter(Boolean);
 
   return (
     <div className={`sh-page sh-page--${tab}`}>
-      <header className="v2-glass sh-hero" data-tone={heroTone}>
-        <div className="sh-hero__top">
-          <div className="sh-hero__id">
-            <div className="sh-hero__broker" aria-hidden="true">
-              {showBrokerImg ? (
-                <img
-                  src={brokerLogoUrl}
-                  alt=""
-                  loading="eager"
-                  onError={() => setLogoFailed(true)}
-                />
-              ) : (
-                <LuActivity />
-              )}
-            </div>
-
-            <div className="sh-hero__info">
-              <div className="sh-hero__pills">
-                <span className="sh-pill sh-pill--verified">
-                  <LuShieldCheck aria-hidden="true" />
-                  Verified Track Record
-                </span>
-                <span className="sh-pill" data-live={isLive ? 'true' : undefined}>
-                  {isLive ? <i className="sh-live-dot" aria-hidden="true" /> : null}
-                  {accountTypeLabel(account.account_type)}
-                </span>
-                <span className="sh-pill">{pnlDenominationLabel(account.pnl_denomination)}</span>
-                {risk ? <Badge tone="good">{risk}</Badge> : null}
-              </div>
-
-              <h1 className="sh-hero__name">{account.name}</h1>
-
-              <p className="sh-hero__meta">
-                <span>Shared by <strong>{owner.display_name}</strong></span>
-                {account.broker ? <><span className="sh-dot" aria-hidden="true">·</span><span>{account.broker}</span></> : null}
-                {dateRange ? <><span className="sh-dot" aria-hidden="true">·</span><span className="num">{dateRange}</span></> : null}
-              </p>
-            </div>
+      <header className="sh-header">
+        <div className="sh-header__main">
+          <div className="sh-header__mark" aria-hidden="true">
+            {showBrokerImg ? (
+              <img
+                src={brokerLogoUrl}
+                alt=""
+                loading="eager"
+                onError={() => setLogoFailed(true)}
+              />
+            ) : (
+              <LuActivity />
+            )}
           </div>
 
-          <div className="sh-hero__spotlight">
-            {hasActivity && stats ? (
-              <div className="sh-hero__pnlbox" data-tone={heroTone}>
-                <div className="sh-hero__pnlhead">
-                  <span className="sh-hero__pnllabel">Net trade PnL</span>
-                  {returnPct != null ? (
-                    <span className="sh-hero__ret num" data-tone={heroTone}>
-                      {returnPct >= 0 ? '+' : ''}{returnPct.toFixed(1)}%
-                    </span>
-                  ) : null}
-                </div>
-                <div className="sh-hero__pnlval num" data-tone={heroTone}>
-                  {fmtPnlStrict(m.totalPnl, denomination, { group: true })}
-                </div>
-                <div className="sh-hero__pnlsub num">
-                  <span>Bal {fmtBalance(m.currentBalance, denomination, { group: true })}</span>
-                  <span className="sh-dot" aria-hidden="true">·</span>
-                  <span>{m.trades > 0 ? `${Math.round(m.wr)}% WR` : '— WR'}</span>
-                  <span className="sh-dot" aria-hidden="true">·</span>
-                  <span>PF {pfText}</span>
-                </div>
-              </div>
-            ) : null}
+          <div className="sh-header__text">
+            <div className="sh-header__title-row">
+              <h1 className="sh-header__name">{account.name}</h1>
+              {isLive ? (
+                <span className="sh-header__live">
+                  <i className="sh-live-dot" aria-hidden="true" />
+                  Live
+                </span>
+              ) : null}
+              {risk ? <Badge tone="good">{risk}</Badge> : null}
+            </div>
 
-            <button
-              type="button"
-              className={`v2-btn v2-btn--ghost sh-copy-btn${copied ? ' is-copied' : ''}`}
-              onClick={handleCopyLink}
-              aria-live="polite"
-            >
-              {copied ? <LuCheck aria-hidden="true" /> : <LuShare2 aria-hidden="true" />}
-              <span>{copied ? 'Link copied' : 'Copy link'}</span>
-            </button>
+            <p className="sh-header__meta">
+              <span>Shared by <strong>{owner.display_name}</strong></span>
+              {metaParts.map((part) => (
+                <span key={part} className="sh-header__sep">
+                  <span className="sh-dot" aria-hidden="true">·</span>
+                  <span>{part}</span>
+                </span>
+              ))}
+            </p>
           </div>
         </div>
 
-        <div className="sh-hero__bar">
-          <div className="sh-tabs" role="tablist" aria-label="Shared account views">
-            {TABS.map((t, idx) => {
-              const Icon = t.icon;
-              const selected = tab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  ref={(el) => { tabRefs.current[idx] = el; }}
-                  id={`sh-tab-${t.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  className="sh-tab"
-                  onClick={() => setTab(t.id)}
-                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                >
-                  <Icon aria-hidden="true" />
-                  <span>{t.label}</span>
-                  {t.id === 'log' && share.tradeCount > 0 ? (
-                    <span className="sh-tab__count num">{share.tradeCount.toLocaleString('en-US')}</span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          {hasActivity && stats ? (
-            <div className="sh-hero__strip num">
-              <span>{m.tradingDays} trading day{m.tradingDays === 1 ? '' : 's'}</span>
-              <span className="sh-dot" aria-hidden="true">·</span>
-              <span className="sh-tone" data-tone="good">{m.wins}W</span>
-              <span>/</span>
-              <span className="sh-tone" data-tone="bad">{m.losses}L</span>
-            </div>
-          ) : null}
-        </div>
+        <button
+          type="button"
+          className={`sh-copy-btn${copied ? ' is-copied' : ''}`}
+          onClick={handleCopyLink}
+          aria-live="polite"
+        >
+          {copied ? <LuCheck aria-hidden="true" /> : <LuShare2 aria-hidden="true" />}
+          <span>{copied ? 'Copied' : 'Copy link'}</span>
+        </button>
       </header>
+
+      <div className="sh-nav">
+        <div className="sh-tabs" role="tablist" aria-label="Shared account views">
+          {TABS.map((t, idx) => {
+            const Icon = t.icon;
+            const selected = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => { tabRefs.current[idx] = el; }}
+                id={`sh-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                className="sh-tab"
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              >
+                <Icon aria-hidden="true" />
+                <span>{t.label}</span>
+                {t.id === 'log' && share.tradeCount > 0 ? (
+                  <span className="sh-tab__count num">{share.tradeCount.toLocaleString('en-US')}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {hasActivity && stats ? (
+          <div className="sh-nav__meta num">
+            <span>{m.tradingDays} trading day{m.tradingDays === 1 ? '' : 's'}</span>
+            <span className="sh-dot" aria-hidden="true">·</span>
+            <span className="sh-tone" data-tone="good">{m.wins}W</span>
+            <span>/</span>
+            <span className="sh-tone" data-tone="bad">{m.losses}L</span>
+          </div>
+        ) : null}
+      </div>
 
       {!hasActivity ? (
         <GlassCard><p className="v2-empty">No trades on this account yet.</p></GlassCard>
