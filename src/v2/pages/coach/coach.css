@@ -422,9 +422,10 @@
   max-width: 82%;
   padding: 10px 14px;
   border-radius: 16px 16px 4px 16px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: #0f9f6e;
+  color: #ffffff;
   font-size: var(--fs-md);
+  font-weight: 500;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -843,8 +844,9 @@
 }
 .co-bubble[data-role="user"] {
   align-self: flex-end;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: #0f9f6e;
+  color: #ffffff;
+  font-weight: 500;
   white-space: pre-wrap;
   margin: 0;
 }
