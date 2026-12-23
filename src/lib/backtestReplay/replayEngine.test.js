@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendFutureBars,
+  applyReplayTick,
   buildReplayBacktestPayload,
   calcReplayPnlUsd,
   calcReplayR,
@@ -331,5 +332,58 @@ describe('replayEngine market orders, SL/TP, and conservative intrabar hits', ()
     expect(restored.balance).toBe(10200);
     expect(restored.positions).toHaveLength(1);
     expect(restored.closedTrades).toHaveLength(1);
+  });
+
+  it('simulates live intrabar ticks: triggers pending limits, fills market buys mid-candle, and hits TP on exact tick', () => {
+    const t0 = Date.UTC(2026, 5, 1, 10, 0);
+    const bars = [
+      { timestamp: t0, open: 2648, high: 2652, low: 2647, close: 2650, volume: 100 },
+      { timestamp: t0 + 900_000, open: 2650, high: 2672, low: 2638, close: 2670, volume: 300 },
+    ];
+    let state = createReplayState({ symbolId: 'XAUUSD', tfId: '15m', initialBalance: 10000, bars, cursorIndex: 0 });
+    // Place Buy Limit @ 2640 with SL 2630 and TP 2670
+    state = placeReplayOrder(state, { side: 'buy', orderType: 'limit', volume: 0.1, entryPrice: 2640, sl: 2630, tp: 2670 }).state;
+
+    // Tick 1: candle opens at 2650 and dips to 2639 -> triggers Buy Limit @ 2640 MID-CANDLE!
+    const t1 = applyReplayTick(state, {
+      targetIndex: 1,
+      bar: { timestamp: bars[1].timestamp, open: 2650, high: 2650, low: 2639, close: 2639, volume: 60 },
+      prevPrice: 2650,
+      tickPrice: 2639,
+      progress: 0.25,
+      isFinalTick: false,
+    });
+    state = t1.state;
+    expect(state.cursorIndex).toBe(0); // Candle still forming!
+    expect(state.formingBar.close).toBe(2639);
+    expect(state.pendingOrders).toHaveLength(0);
+    expect(state.positions).toHaveLength(1);
+    expect(state.positions[0].openPrice).toBe(2640);
+    expect(getReplayQuote(state).mid).toBe(2639); // Quote reflects live ticking price!
+
+    // User places a manual market Buy mid-candle right at the 2639 wick!
+    const midBuy = placeReplayOrder(state, { side: 'buy', orderType: 'market', volume: 0.1, sl: 2630, tp: 2670 });
+    expect(midBuy.ok).toBe(true);
+    expect(midBuy.position.openPrice).toBe(2639);
+    state = midBuy.state;
+
+    // Tick 2 (final): candle surges to 2670 -> hits TP @ 2670 on BOTH positions and closes the candle!
+    const t2 = applyReplayTick(state, {
+      targetIndex: 1,
+      bar: bars[1],
+      prevPrice: 2639,
+      tickPrice: 2670,
+      progress: 1,
+      isFinalTick: true,
+    });
+    state = t2.state;
+    expect(t2.closedCandle).toBe(true);
+    expect(state.cursorIndex).toBe(1);
+    expect(state.formingBar).toBeNull();
+    expect(state.positions).toHaveLength(0);
+    expect(state.closedTrades).toHaveLength(2);
+    expect(state.closedTrades[0].pnlUsd).toBe(300); // 2640 -> 2670
+    expect(state.closedTrades[1].pnlUsd).toBe(310); // 2639 -> 2670
+    expect(state.balance).toBe(10610);
   });
 });

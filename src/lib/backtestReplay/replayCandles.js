@@ -7,6 +7,7 @@
 import { parseBinanceKlines } from '../chart/candles.js';
 import { chartSymbol, timeframe } from '../chart/markets.js';
 import { chartRelayHttpBase } from '../chart/relay.js';
+import { subTimeframeCandidates } from './replayTicks.js';
 
 const BINANCE_HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
 const RELAY_MAX_COUNT = 950;
@@ -342,6 +343,67 @@ export async function loadMoreReplayFutureBars({
     bars: fresh,
     hasMoreFuture: fresh.length > 0 && lastTs + tf.ms * 3 < nowMs,
   };
+}
+
+/**
+ * Opportunistically load real lower-timeframe sub-candles covering `[fromTs, toTs]`
+ * in the background so Live Tick mode follows true historical intrabar paths when available.
+ * Never throws; returns `{ subTfId: null, bars: [] }` when unavailable.
+ */
+export async function loadSubCandlesWindow({
+  symbolId,
+  parentTfId,
+  fromTs,
+  toTs,
+  nowMs = Date.now(),
+  fetchImpl = fetch,
+} = {}) {
+  const candidates = subTimeframeCandidates(parentTfId);
+  if (!candidates.length || !Number.isFinite(fromTs) || !Number.isFinite(toTs) || toTs <= fromTs) {
+    return { subTfId: null, bars: [] };
+  }
+  const sym = chartSymbol(symbolId);
+
+  for (const subTfId of candidates) {
+    const subTf = timeframe(subTfId);
+    const cached = readCache(sym.id, subTf.id);
+    if (cached && cached.length) {
+      const slice = cached.filter((b) => b.timestamp >= fromTs && b.timestamp <= toTs);
+      if (slice.length >= 10) {
+        return { subTfId: subTf.id, bars: slice };
+      }
+    }
+
+    try {
+      let rows = [];
+      if (sym.provider === 'binance') {
+        rows = await fetchBinanceRange(
+          sym.id,
+          subTf.id,
+          { startTime: fromTs, endTime: Math.min(toTs, nowMs), limit: 900 },
+          fetchImpl,
+        );
+      } else {
+        const beforeTs = Math.min(toTs + subTf.ms * 2, nowMs);
+        rows = await fetchRelaySlice(
+          sym.id,
+          subTf.id,
+          { count: 900, beforeTs: beforeTs >= nowMs ? null : beforeTs },
+          fetchImpl,
+        );
+      }
+      if (rows.length) {
+        writeCache(sym.id, subTf.id, rows);
+        const inside = rows.filter((b) => b.timestamp >= fromTs && b.timestamp <= toTs);
+        if (inside.length >= 6) {
+          return { subTfId: subTf.id, bars: inside };
+        }
+      }
+    } catch {
+      /* try next sub-timeframe candidate */
+    }
+  }
+  return { subTfId: null, bars: [] };
 }
 
 /** Format a Unix ms timestamp into the local `YYYY-MM-DDTHH:MM` string used by `<input type="datetime-local">`. */

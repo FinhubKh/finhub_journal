@@ -201,9 +201,11 @@ function isoTimeUtc(ts) {
   return `${hh}:${mm}:${ss}`;
 }
 
-/** Current latest revealed candle, or null when no candles are loaded. */
+/** Current latest revealed candle (live forming candle if mid-candle, else closed bar). */
 export function getCurrentBar(state) {
-  if (!state || !Array.isArray(state.bars) || state.bars.length === 0) return null;
+  if (!state) return null;
+  if (state.formingBar) return state.formingBar;
+  if (!Array.isArray(state.bars) || state.bars.length === 0) return null;
   const idx = Math.max(0, Math.min(state.cursorIndex, state.bars.length - 1));
   return state.bars[idx] || null;
 }
@@ -287,6 +289,8 @@ export function createReplayState({
     bars: cleanBars,
     startIndex: safeCursor,
     cursorIndex: safeCursor,
+    formingBar: null,
+    formingProgress: 0,
     positions: [],
     pendingOrders: [],
     closedTrades: [],
@@ -616,6 +620,8 @@ export function stepReplayBar(state, steps = 1) {
     cur = {
       ...cur,
       cursorIndex: nextIdx,
+      formingBar: null,
+      formingProgress: 0,
       balance,
       positions: survivingPositions,
       pendingOrders: remainingOrders,
@@ -632,6 +638,140 @@ export function stepReplayBar(state, steps = 1) {
     events,
     advanced,
     reachedEnd: cur.cursorIndex >= cur.bars.length - 1,
+  };
+}
+
+/**
+ * Simulate one live intrabar tick as a candle breathes and forms in real time.
+ * Evaluates pending order fills & SL/TP triggers against the live tick segment [prevPrice, tickPrice],
+ * updates floating P&L & drawdown, and closes the candle on `isFinalTick`.
+ */
+export function applyReplayTick(state, {
+  targetIndex,
+  bar,
+  tickPrice,
+  prevPrice,
+  progress = 0,
+  isFinalTick = false,
+} = {}) {
+  if (!state || !bar || !Number.isFinite(Number(tickPrice))) {
+    return { state, events: [], closedCandle: false, reachedEnd: false };
+  }
+  const price = Number(tickPrice);
+  const prev = Number.isFinite(Number(prevPrice)) ? Number(prevPrice) : price;
+  const spec = replaySymbolSpec(state.symbolId, price);
+  const halfSpread = state.spreadEnabled ? spec.default_spread / 2 : 0;
+
+  const segBar = {
+    timestamp: bar.timestamp,
+    open: prev,
+    high: Math.max(prev, price),
+    low: Math.min(prev, price),
+    close: price,
+  };
+
+  let balance = state.balance;
+  let nextId = state.nextId;
+  const events = [];
+  const remainingOrders = [];
+  const openPositions = [...state.positions];
+  const newClosed = [];
+  const triggeredIds = new Set();
+
+  for (const order of state.pendingOrders) {
+    const fill = checkPendingTrigger(order, segBar, halfSpread);
+    if (fill != null) {
+      const fillPrice = round(fill, spec.digits);
+      const pos = {
+        id: nextId,
+        symbol: order.symbol,
+        side: order.side,
+        volume: order.volume,
+        openPrice: fillPrice,
+        openTime: bar.timestamp,
+        sl: order.sl,
+        tp: order.tp,
+        initialSl: order.sl,
+        note: order.note || '',
+      };
+      nextId += 1;
+      triggeredIds.add(pos.id);
+      openPositions.push(pos);
+      events.push({
+        type: 'order_filled',
+        orderId: order.id,
+        positionId: pos.id,
+        side: pos.side,
+        price: fillPrice,
+        timestamp: bar.timestamp,
+      });
+    } else {
+      remainingOrders.push(order);
+    }
+  }
+
+  const survivingPositions = [];
+  for (const pos of openPositions) {
+    const hit = checkPositionStopHit(pos, segBar, halfSpread, spec.digits, triggeredIds.has(pos.id));
+    if (hit) {
+      const closed = makeClosedTrade(pos, hit.closePrice, bar.timestamp, hit.reason);
+      balance = round(balance + closed.pnlUsd, 2);
+      newClosed.push(closed);
+      events.push({
+        type: hit.reason === 'tp' ? 'tp_hit' : 'sl_hit',
+        positionId: pos.id,
+        side: pos.side,
+        closePrice: hit.closePrice,
+        pnlUsd: closed.pnlUsd,
+        timestamp: bar.timestamp,
+      });
+    } else {
+      survivingPositions.push(pos);
+    }
+  }
+
+  const nextQuote = {
+    bid: round(price - halfSpread, spec.digits),
+    ask: round(price + halfSpread, spec.digits),
+  };
+  const floating = computeFloatingTotal(survivingPositions, nextQuote);
+  const equity = round(balance + floating, 2);
+  const dd = updateDrawdownFields(state, balance, equity);
+
+  const rawTarget = Number.isFinite(Number(targetIndex)) ? Number(targetIndex) : (state.cursorIndex + 1);
+  const nextCursor = isFinalTick
+    ? Math.max(state.cursorIndex, Math.min(rawTarget, state.bars.length - 1))
+    : state.cursorIndex;
+
+  const shouldRecordPoint = newClosed.length > 0
+    || (isFinalTick && (
+      survivingPositions.length > 0
+      || (nextCursor - state.startIndex) % 5 === 0
+      || nextCursor === state.bars.length - 1
+    ));
+  const equityCurve = shouldRecordPoint
+    ? [...state.equityCurve, { timestamp: bar.timestamp, balance, equity }]
+    : state.equityCurve;
+
+  const nextState = {
+    ...state,
+    cursorIndex: nextCursor,
+    formingBar: isFinalTick ? null : bar,
+    formingProgress: isFinalTick ? 0 : progress,
+    balance,
+    positions: survivingPositions,
+    pendingOrders: remainingOrders,
+    closedTrades: newClosed.length ? [...state.closedTrades, ...newClosed] : state.closedTrades,
+    equityCurve,
+    nextId,
+    ...dd,
+  };
+
+  return {
+    state: nextState,
+    events,
+    closedCandle: isFinalTick,
+    reachedEnd: isFinalTick && nextCursor >= state.bars.length - 1,
   };
 }
 
@@ -849,6 +989,8 @@ export function switchReplayTimeframe(state, { nextTfId, nextBars, anchorTs, rev
     bars: barsToUse,
     startIndex: nextStartIndex,
     cursorIndex: nextCursor,
+    formingBar: null,
+    formingProgress: 0,
   };
 }
 
@@ -946,6 +1088,8 @@ export function rehydrateReplayState(saved, { bars, cursorIndex, startIndex } = 
     bars: cleanBars,
     startIndex: safeStart,
     cursorIndex: safeCursor,
+    formingBar: null,
+    formingProgress: 0,
     positions: Array.isArray(saved.positions) ? saved.positions : [],
     pendingOrders: Array.isArray(saved.pendingOrders) ? saved.pendingOrders : [],
     closedTrades: Array.isArray(saved.closedTrades) ? saved.closedTrades : [],

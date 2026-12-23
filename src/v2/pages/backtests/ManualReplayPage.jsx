@@ -41,10 +41,12 @@ import {
   fromDateTimeLocalValue,
   loadMoreReplayFutureBars,
   loadReplayWindow,
+  loadSubCandlesWindow,
   toDateTimeLocalValue,
 } from '../../../lib/backtestReplay/replayCandles';
 import {
   appendFutureBars,
+  applyReplayTick,
   buildReplayBacktestPayload,
   cancelAllReplayOrders,
   cancelReplayOrder,
@@ -73,11 +75,16 @@ import {
   switchReplayTimeframe,
 } from '../../../lib/backtestReplay/replayEngine';
 import {
+  generateCandleTicks,
+  liveTickTimingForSpeed,
+} from '../../../lib/backtestReplay/replayTicks';
+import {
   CHART_SYMBOLS,
   DEFAULT_CHART_SYMBOL,
   DEFAULT_TIMEFRAME,
   TIMEFRAMES,
   chartSymbol,
+  timeframe,
 } from '../../../lib/chart/markets';
 import {
   calcRiskPosition,
@@ -133,6 +140,11 @@ const JUMP_PRESETS = [
   { id: '90d', label: '3M ago', days: 90 },
   { id: '180d', label: '6M ago', days: 180 },
   { id: '365d', label: '1Y ago', days: 365 },
+];
+
+const REPLAY_MODES = [
+  { id: 'live', label: 'Live' },
+  { id: 'bar', label: 'Bar' },
 ];
 
 const SAVE_FORM_ID = 'rp-save-form';
@@ -212,6 +224,8 @@ export default function ManualReplayPage() {
   const [loadNotice, setLoadNotice] = useState('');
 
   const [playing, setPlaying] = useState(false);
+  const [replayMode, setReplayMode] = useState('live'); // 'live' (tick-by-tick market motion) | 'bar' (whole candle)
+  const [subFeedTf, setSubFeedTf] = useState(null);
   const [speedId, setSpeedId] = useState('1');
   const [autoFollow, setAutoFollow] = useState(true);
   const [resumedBanner, setResumedBanner] = useState('');
@@ -248,8 +262,17 @@ export default function ManualReplayPage() {
   replayRef.current = replay;
   const autoFollowRef = useRef(autoFollow);
   autoFollowRef.current = autoFollow;
+  const speedIdRef = useRef(speedId);
+  speedIdRef.current = speedId;
   const loadingMoreRef = useRef(false);
+  const subLoadingRef = useRef(false);
   const persistTimerRef = useRef(null);
+  const subBarsRef = useRef([]);
+  const tickQueueRef = useRef({ targetIndex: -1, frames: [], index: 0 });
+
+  const resetTickQueue = useCallback(() => {
+    tickQueueRef.current = { targetIndex: -1, frames: [], index: 0 };
+  }, []);
 
   const chart = useReplayChart({ containerRef, symbolId, tfId, tokens, isDark });
   const sym = chartSymbol(symbolId);
@@ -295,6 +318,9 @@ export default function ManualReplayPage() {
   ) => {
     const epoch = loadEpochRef.current + 1;
     loadEpochRef.current = epoch;
+    resetTickQueue();
+    subBarsRef.current = [];
+    setSubFeedTf(null);
     setPlaying(false);
     setCutMode(false);
     setCutHover(null);
@@ -339,6 +365,7 @@ export default function ManualReplayPage() {
       } else if (preserveSession && replayRef.current.symbolId === nextSymbol) {
         const prev = replayRef.current;
         const revealedPrev = prev.bars.slice(0, prev.cursorIndex + 1);
+        if (prev.formingBar) revealedPrev.push(prev.formingBar);
         nextState = switchReplayTimeframe(prev, {
           nextTfId: nextTf,
           nextBars: res.bars,
@@ -366,13 +393,31 @@ export default function ManualReplayPage() {
         setDraft((cur) => ({ ...cur, entryInput: '', slInput: '', tpInput: '' }));
       }
       chart.setVisibleBars(nextState.bars.slice(0, nextState.cursorIndex + 1), nextSymbol, nextTf, { clearDrawings });
+
+      // Non-blocking background preloader for real lower-timeframe sub-candles (for authentic Live Tick motion)
+      const curBarNow = nextState.bars[nextState.cursorIndex];
+      const lastBarNow = nextState.bars[nextState.bars.length - 1];
+      if (curBarNow && lastBarNow && lastBarNow.timestamp > curBarNow.timestamp) {
+        const tfMs = timeframe(nextTf).ms;
+        const subToTs = Math.min(lastBarNow.timestamp + tfMs, curBarNow.timestamp + tfMs * 60);
+        void loadSubCandlesWindow({
+          symbolId: nextSymbol,
+          parentTfId: nextTf,
+          fromTs: curBarNow.timestamp,
+          toTs: subToTs,
+        }).then((subRes) => {
+          if (loadEpochRef.current !== epoch) return;
+          subBarsRef.current = subRes.bars || [];
+          setSubFeedTf(subRes.subTfId || null);
+        });
+      }
     } catch (err) {
       if (loadEpochRef.current !== epoch) return;
       setLoadError(err?.message || 'Failed to fetch historical market candles.');
     } finally {
       if (loadEpochRef.current === epoch) setLoading(false);
     }
-  }, [chart, initialBalance, spreadEnabled]);
+  }, [chart, initialBalance, spreadEnabled, resetTickQueue]);
 
   // Initial load once KLineChart is mounted — auto-resumes any in-progress localStorage session
   useEffect(() => {
@@ -454,36 +499,174 @@ export default function ManualReplayPage() {
     }
   }, [hasMoreFuture]);
 
-  // Advance `steps` bars and stream efficiently via O(1) appendBars
-  const handleStep = useCallback((steps = 1) => {
+  // Opportunistically roll real LTF sub-candles forward as the replay advances
+  const maybePrefetchSubCandles = useCallback((curState) => {
+    if (subLoadingRef.current || !curState.bars.length) return;
+    const curBarNow = curState.bars[curState.cursorIndex];
+    const lastBarNow = curState.bars[curState.bars.length - 1];
+    if (!curBarNow || !lastBarNow) return;
+    const tfMs = timeframe(curState.tfId).ms;
+    const subs = subBarsRef.current;
+    const lastSubTs = subs.length ? subs[subs.length - 1].timestamp : 0;
+    if (lastSubTs >= curBarNow.timestamp + tfMs * 10 || lastSubTs >= lastBarNow.timestamp) return;
+
+    subLoadingRef.current = true;
+    const epoch = loadEpochRef.current;
+    const fromTs = curBarNow.timestamp;
+    const toTs = Math.min(lastBarNow.timestamp + tfMs, fromTs + tfMs * 60);
+    void loadSubCandlesWindow({
+      symbolId: curState.symbolId,
+      parentTfId: curState.tfId,
+      fromTs,
+      toTs,
+    }).then((subRes) => {
+      if (loadEpochRef.current !== epoch) return;
+      if (subRes.bars?.length) {
+        subBarsRef.current = subRes.bars;
+        setSubFeedTf(subRes.subTfId || null);
+      }
+    }).finally(() => {
+      subLoadingRef.current = false;
+    });
+  }, []);
+
+  // Flush any half-formed live candle cleanly to its close (evaluating all remaining ticks in order)
+  const flushFormingCandle = useCallback((stateIn) => {
+    const q = tickQueueRef.current;
+    if (!stateIn.formingBar || q.targetIndex < 0 || q.index >= q.frames.length) {
+      resetTickQueue();
+      return { state: stateIn, events: [], flushed: false };
+    }
+    let cur = stateIn;
+    const allEvents = [];
+    let lastBar = stateIn.formingBar;
+    for (let i = q.index; i < q.frames.length; i += 1) {
+      const f = q.frames[i];
+      const r = applyReplayTick(cur, {
+        targetIndex: q.targetIndex,
+        bar: f.bar,
+        tickPrice: f.tickPrice,
+        prevPrice: f.prevPrice,
+        progress: f.progress,
+        isFinalTick: f.isFinalTick,
+      });
+      cur = r.state;
+      lastBar = f.bar;
+      if (r.events.length) allEvents.push(...r.events);
+    }
+    resetTickQueue();
+    if (lastBar) chart.appendBar(lastBar, { follow: autoFollowRef.current });
+    return { state: cur, events: allEvents, flushed: true };
+  }, [chart, resetTickQueue]);
+
+  // Advance 1 live micro-tick so the current candle breathes, wicks, and fills orders like a real market
+  const handleLiveTick = useCallback(() => {
     const cur = replayRef.current;
-    if (!cur.bars.length || cur.cursorIndex >= cur.bars.length - 1) {
+    if (!cur.bars.length) {
       setPlaying(false);
       return;
     }
-    const prevIdx = cur.cursorIndex;
-    const result = stepReplayBar(cur, steps);
-    if (result.advanced <= 0) {
-      setPlaying(false);
-      return;
+    let q = tickQueueRef.current;
+    if (q.targetIndex < 0 || q.index >= q.frames.length) {
+      const nextIdx = cur.cursorIndex + 1;
+      if (nextIdx >= cur.bars.length) {
+        setPlaying(false);
+        return;
+      }
+      const timing = liveTickTimingForSpeed(speedIdRef.current);
+      const tfMs = timeframe(cur.tfId).ms;
+      const frames = generateCandleTicks(cur.bars[nextIdx], {
+        ticksPerBar: timing.ticksPerBar,
+        digits: spec.digits,
+        subBars: subBarsRef.current,
+        tfMs,
+      });
+      q = { targetIndex: nextIdx, frames, index: 0 };
+      tickQueueRef.current = q;
     }
-    const added = result.state.bars.slice(prevIdx + 1, result.state.cursorIndex + 1);
-    chart.appendBars(added, { follow: autoFollowRef.current });
+
+    const frame = q.frames[q.index];
+    q.index += 1;
+
+    const result = applyReplayTick(cur, {
+      targetIndex: q.targetIndex,
+      bar: frame.bar,
+      tickPrice: frame.tickPrice,
+      prevPrice: frame.prevPrice,
+      progress: frame.progress,
+      isFinalTick: frame.isFinalTick,
+    });
+
+    chart.appendBar(frame.bar, { follow: autoFollowRef.current });
+    replayRef.current = result.state;
     setReplay(result.state);
     notifyStepEvents(result.events, spec.digits);
 
-    if (result.reachedEnd) {
+    if (frame.isFinalTick) {
+      resetTickQueue();
+      if (result.reachedEnd) {
+        setPlaying(false);
+      } else {
+        void maybePrefetchFuture(result.state);
+        maybePrefetchSubCandles(result.state);
+      }
+    }
+  }, [chart, maybePrefetchFuture, maybePrefetchSubCandles, notifyStepEvents, resetTickQueue, spec.digits]);
+
+  // Advance `steps` full bars (cleanly completing any mid-candle forming bar first)
+  const handleStep = useCallback((steps = 1) => {
+    let cur = replayRef.current;
+    if (!cur.bars.length) {
+      setPlaying(false);
+      return;
+    }
+    const allEvents = [];
+    let remainSteps = Math.max(1, Math.floor(steps));
+
+    if (cur.formingBar) {
+      const flushed = flushFormingCandle(cur);
+      cur = flushed.state;
+      allEvents.push(...flushed.events);
+      if (flushed.flushed) remainSteps -= 1;
+    }
+
+    let reachedEnd = cur.cursorIndex >= cur.bars.length - 1;
+    if (remainSteps > 0 && !reachedEnd) {
+      const prevIdx = cur.cursorIndex;
+      const result = stepReplayBar(cur, remainSteps);
+      if (result.advanced > 0) {
+        const added = result.state.bars.slice(prevIdx + 1, result.state.cursorIndex + 1);
+        chart.appendBars(added, { follow: autoFollowRef.current });
+        cur = result.state;
+        allEvents.push(...result.events);
+        reachedEnd = result.reachedEnd;
+      }
+    }
+
+    replayRef.current = cur;
+    setReplay(cur);
+    notifyStepEvents(allEvents, spec.digits);
+
+    if (reachedEnd) {
       setPlaying(false);
     } else {
-      void maybePrefetchFuture(result.state);
+      void maybePrefetchFuture(cur);
     }
-  }, [chart, maybePrefetchFuture, notifyStepEvents, spec.digits]);
+  }, [chart, flushFormingCandle, maybePrefetchFuture, notifyStepEvents, spec.digits]);
 
   // Jump straight to next London / New York / Asian Open / Next UTC Day while simulating every bar along the way
   const handleJumpToSession = useCallback(async (sessionTarget) => {
     setPlaying(false);
     let cur = replayRef.current;
     if (!cur.bars.length) return;
+    const allEvents = [];
+
+    if (cur.formingBar) {
+      const flushed = flushFormingCandle(cur);
+      cur = flushed.state;
+      allEvents.push(...flushed.events);
+    }
+
     let targetIdx = findNextSessionIndex(cur.bars, cur.cursorIndex, sessionTarget);
 
     if (targetIdx === -1 && hasMoreFuture) {
@@ -508,6 +691,11 @@ export default function ManualReplayPage() {
     }
 
     if (targetIdx === -1) {
+      if (allEvents.length) {
+        replayRef.current = cur;
+        setReplay(cur);
+        notifyStepEvents(allEvents, spec.digits);
+      }
       toast.info('No further matching session in loaded history');
       return;
     }
@@ -519,17 +707,22 @@ export default function ManualReplayPage() {
 
     const added = result.state.bars.slice(prevIdx + 1, result.state.cursorIndex + 1);
     chart.appendBars(added, { follow: true });
+    replayRef.current = result.state;
     setReplay(result.state);
-    notifyStepEvents(result.events, spec.digits);
+    notifyStepEvents([...allEvents, ...result.events], spec.digits);
     const meta = SESSION_JUMPS.find((j) => j.id === sessionTarget);
     toast.info(`Jumped +${result.advanced} bars → ${meta?.label || sessionTarget}`);
     void maybePrefetchFuture(result.state);
-  }, [chart, hasMoreFuture, maybePrefetchFuture, notifyStepEvents, spec.digits]);
+  }, [chart, flushFormingCandle, hasMoreFuture, maybePrefetchFuture, notifyStepEvents, spec.digits]);
 
-  // Smooth requestAnimationFrame playback loop with fixed-step accumulator (60fps, zero timer drift)
+  // Smooth requestAnimationFrame playback loop (supports Live Tick formation AND Bar-by-bar mode)
   useEffect(() => {
     if (!playing) return undefined;
-    const speed = REPLAY_SPEEDS.find((s) => s.id === speedId) || REPLAY_SPEEDS[1];
+    const useLive = replayMode === 'live';
+    const intervalMs = useLive
+      ? liveTickTimingForSpeed(speedId).tickMs
+      : (REPLAY_SPEEDS.find((s) => s.id === speedId) || REPLAY_SPEEDS[1]).ms;
+
     let rafId = 0;
     let lastTs = performance.now();
     let acc = 0;
@@ -538,16 +731,32 @@ export default function ManualReplayPage() {
       const dt = Math.min(250, Math.max(0, now - lastTs));
       lastTs = now;
       acc += dt;
-      const stepsDue = Math.floor(acc / speed.ms);
-      if (stepsDue > 0) {
-        acc -= stepsDue * speed.ms;
-        handleStep(Math.min(stepsDue, 4));
+      const due = Math.floor(acc / intervalMs);
+      if (due > 0) {
+        acc -= due * intervalMs;
+        if (useLive) {
+          const runs = Math.min(due, 3);
+          for (let r = 0; r < runs; r += 1) handleLiveTick();
+        } else {
+          handleStep(Math.min(due, 4));
+        }
       }
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [playing, speedId, handleStep]);
+  }, [playing, replayMode, speedId, handleLiveTick, handleStep]);
+
+  function handleReplayModeChange(nextMode) {
+    if (nextMode === replayMode) return;
+    if (nextMode === 'bar' && replayRef.current.formingBar) {
+      const flushed = flushFormingCandle(replayRef.current);
+      replayRef.current = flushed.state;
+      setReplay(flushed.state);
+      notifyStepEvents(flushed.events, spec.digits);
+    }
+    setReplayMode(nextMode);
+  }
 
   // Sync symbol (starts fresh session) / timeframe (NON-DESTRUCTIVE MTF switch!)
   function handleSymbolChange(nextSym) {
@@ -587,6 +796,7 @@ export default function ManualReplayPage() {
   }
 
   function handleResetSession() {
+    resetTickQueue();
     setPlaying(false);
     setResumedBanner('');
     clearSavedReplaySession();
@@ -799,6 +1009,7 @@ export default function ManualReplayPage() {
     const pt = chart.pixelToCandlePoint(e.clientX, e.clientY);
     if (!pt || pt.dataIndex == null || !pt.bar) return;
     const next = cutReplayAtIndex(replayRef.current, pt.dataIndex);
+    resetTickQueue();
     setPlaying(false);
     setCutMode(false);
     setCutHover(null);
@@ -1334,6 +1545,13 @@ export default function ManualReplayPage() {
           </Menu>
 
           <Seg
+            label="Candle motion mode"
+            options={REPLAY_MODES}
+            value={replayMode}
+            onChange={handleReplayModeChange}
+          />
+
+          <Seg
             label="Replay speed"
             options={REPLAY_SPEEDS.map((s) => ({ id: s.id, label: s.label }))}
             value={speedId}
@@ -1353,9 +1571,16 @@ export default function ManualReplayPage() {
         </div>
 
         <div className="rp-clock">
-          <span className="rp-clock__ts rp-num">{fmtReplayClock(currentBar?.timestamp)}</span>
+          <span className="rp-clock__ts rp-num">
+            {playing && replayMode === 'live' ? <span className="rp-livedot" aria-hidden="true" /> : null}
+            {fmtReplayClock(currentBar?.timestamp)}
+          </span>
           <span className="rp-clock__meta rp-num">
-            {loading ? 'Loading candles…' : `+${barsAdvanced} bars · ${barsRemaining} ahead${loadingMore ? ' (+loading)' : ''}`}
+            {loading
+              ? 'Loading candles…'
+              : replay.formingBar
+                ? `Forming ${Math.round((replay.formingProgress || 0) * 100)}%${subFeedTf ? ` · Real ${subFeedTf}` : ''} · +${barsAdvanced} bars`
+                : `${replayMode === 'live' ? (subFeedTf ? `Real ${subFeedTf} ticks` : 'Live ticks') : 'Bar mode'} · +${barsAdvanced} bars · ${barsRemaining} ahead${loadingMore ? ' (+loading)' : ''}`}
           </span>
         </div>
 
