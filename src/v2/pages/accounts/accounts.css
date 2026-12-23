@@ -12,23 +12,14 @@
 .ac-head__sub { margin-top: 4px; color: var(--muted); font-size: var(--fs-md); }
 
 /* ── Accounts table ───────────────────────────────────── */
-.ac-table-card { padding: 0; overflow: hidden; }
+.ac-table-card { padding: 0; overflow: hidden; border-radius: var(--r-card); }
 .ac-table-skel { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
 
 .ac-table__name {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   min-width: 0;
   max-width: 280px;
-}
-
-.ac-table__dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ac-color);
 }
 
 .ac-table__strong {

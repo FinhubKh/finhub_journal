@@ -7,6 +7,8 @@ import {
   TRADE_SESSION_OPTIONS,
   annotationDraft,
   annotationPayload,
+  formatPriceDelta,
+  formatTradeDuration,
   pastedImageItem,
   screenshotState,
   tradeDetailView,
@@ -115,5 +117,22 @@ describe('screenshotState', () => {
     expect(screenshotState({ count: 0, loading: false, max: 3 })).toEqual({ showUploader: true, atLimit: false });
     expect(screenshotState({ count: 0, loading: true, max: 3 })).toEqual({ showUploader: false, atLimit: false });
     expect(screenshotState({ count: 3, loading: false, max: 3 })).toEqual({ showUploader: false, atLimit: true });
+  });
+});
+
+describe('formatTradeDuration & formatPriceDelta', () => {
+  it('formats holding durations cleanly across seconds, minutes, hours and days', () => {
+    expect(formatTradeDuration('2026-12-18T08:56:00Z', '2026-12-18T08:56:45Z')).toBe('45s');
+    expect(formatTradeDuration('2026-12-18T08:56:00Z', '2026-12-18T09:04:00Z')).toBe('8m');
+    expect(formatTradeDuration('2026-12-18T08:00:00Z', '2026-12-18T10:15:00Z')).toBe('2h 15m');
+    expect(formatTradeDuration('2026-12-18T08:00:00Z', '2026-12-19T12:00:00Z')).toBe('1d 4h');
+    expect(formatTradeDuration(null, '2026-12-18T09:04:00Z')).toBeNull();
+  });
+
+  it('computes signed directional price move for BUY and SELL', () => {
+    expect(formatPriceDelta(3704.81, 3708.3, 'sell')).toEqual({ text: '-3.49', tone: 'bad' });
+    expect(formatPriceDelta(3704.81, 3708.3, 'buy')).toEqual({ text: '+3.49', tone: 'good' });
+    expect(formatPriceDelta(1.085, 1.085, 'buy')).toEqual({ text: '0.000', tone: 'neutral' });
+    expect(formatPriceDelta(null, 3708.3, 'buy')).toBeNull();
   });
 });

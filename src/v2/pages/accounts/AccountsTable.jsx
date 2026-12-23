@@ -13,7 +13,7 @@ import { toast } from 'react-toastify';
 import { listInvestorCredentialsStatus, runInvestorSyncAndWait } from '../../../api/investorSync';
 import { useAppData } from '../../../context/AppDataContext';
 import { useDialog } from '../../../context/DialogContext';
-import { accountColor, siacBadge } from '../../../lib/accountView';
+import { siacBadge } from '../../../lib/accountView';
 import { accountTypeLabel, platformShort, pnlDenominationLabel } from '../../../lib/accounts';
 import { SIAC_ENABLED } from '../../../lib/siacView';
 import { formatSyncAgo } from '../../../lib/syncStatus';
@@ -230,8 +230,7 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
               return (
                 <tr key={account.id} {...rowProps(open)}>
                   <td data-col="name">
-                    <span className="ac-table__name" style={{ '--ac-color': accountColor(account) }}>
-                      <span className="ac-table__dot" aria-hidden="true" />
+                    <span className="ac-table__name">
                       <span className="ac-table__strong">{account.name}</span>
                     </span>
                   </td>

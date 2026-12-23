@@ -234,9 +234,8 @@
   flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
-  border-radius: 0;
+  border-radius: var(--r-card);
 }
-.bt-rank.v2-glass { border-radius: 0; }
 .v2-table .bt-rank__n { color: var(--faint); font-weight: 600; }
 .v2-table .bt-strong { color: var(--text); font-weight: 600; }
 .bt-rank__sym { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }

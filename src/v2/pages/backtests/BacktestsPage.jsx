@@ -21,6 +21,7 @@ export default function BacktestsPage() {
 
   const open = (id) => navigate(`${V2_DASHBOARD}/strategy-lab/${id}`);
   const openReplay = () => navigate(`${V2_DASHBOARD}/strategy-lab/replay`);
+  const openAuto = () => navigate(`${V2_DASHBOARD}/strategy-lab/auto`);
   const openCompare = () => navigate(`${V2_DASHBOARD}/strategy-lab/compare`);
   const add = () => (list.atLimit ? setLimitOpen(true) : setCreating(true));
   const count = list.rows.length;
@@ -56,9 +57,9 @@ export default function BacktestsPage() {
             <LuPlus aria-hidden="true" />
             Add strategy
           </Button>
-          <Button disabled title="Coming soon">
+          <Button onClick={openAuto} title="Run MetaTrader 5 Strategy Tester in the cloud">
             <LuSparkles aria-hidden="true" />
-            Auto backtest · Coming soon
+            Auto backtest
           </Button>
         </div>
       </GlassCard>
@@ -88,9 +89,9 @@ export default function BacktestsPage() {
               Equity comparison
             </Button>
           ) : null}
-          <Button disabled title="Coming soon">
+          <Button onClick={openAuto} title="Run MetaTrader 5 Strategy Tester in the cloud">
             <LuSparkles aria-hidden="true" />
-            Auto backtest · Coming soon
+            Auto backtest
           </Button>
           <Button
             variant="primary"
