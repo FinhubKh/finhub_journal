@@ -163,41 +163,38 @@ export default function SharedAccountPage() {
     <div className={`sh-page sh-page--${tab}`}>
       <header className="sh-header">
         <div className="sh-header__main">
-          <div className="sh-header__mark" aria-hidden="true">
-            {showBrokerImg ? (
-              <img
-                src={brokerLogoUrl}
-                alt=""
-                loading="eager"
-                onError={() => setLogoFailed(true)}
-              />
-            ) : (
-              <LuActivity />
-            )}
-          </div>
-
-          <div className="sh-header__text">
-            <div className="sh-header__title-row">
-              <h1 className="sh-header__name">{account.name}</h1>
-              {isLive ? (
-                <span className="sh-header__live">
-                  <i className="sh-live-dot" aria-hidden="true" />
-                  Live
-                </span>
-              ) : null}
-              {risk ? <Badge tone="good">{risk}</Badge> : null}
+          <div className="sh-header__title-row">
+            <div className="sh-header__mark" aria-hidden="true">
+              {showBrokerImg ? (
+                <img
+                  src={brokerLogoUrl}
+                  alt=""
+                  loading="eager"
+                  onError={() => setLogoFailed(true)}
+                />
+              ) : (
+                <LuActivity />
+              )}
             </div>
-
-            <p className="sh-header__meta">
-              <span>Shared by <strong>{owner.display_name}</strong></span>
-              {metaParts.map((part) => (
-                <span key={part} className="sh-header__sep">
-                  <span className="sh-dot" aria-hidden="true">·</span>
-                  <span>{part}</span>
-                </span>
-              ))}
-            </p>
+            <h1 className="sh-header__name">{account.name}</h1>
+            {isLive ? (
+              <span className="sh-header__live">
+                <i className="sh-live-dot" aria-hidden="true" />
+                Live
+              </span>
+            ) : null}
+            {risk ? <Badge tone="good">{risk}</Badge> : null}
           </div>
+
+          <p className="sh-header__meta">
+            <span>Shared by <strong>{owner.display_name}</strong></span>
+            {metaParts.map((part) => (
+              <span key={part} className="sh-header__sep">
+                <span className="sh-dot" aria-hidden="true">·</span>
+                <span>{part}</span>
+              </span>
+            ))}
+          </p>
         </div>
 
         <button
