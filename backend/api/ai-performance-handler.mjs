@@ -96,19 +96,15 @@ Rules:
 - No markdown, no code fences
 - Write in the requested language (en or km)`;
 
-function userFromAccessToken(token) {
+/** Verify JWT server-side via Supabase auth API. Returns { id } or null. */
+async function verifyUser(token, deps) {
   if (!token) return null;
-  try {
-    const part = token.split('.')[1];
-    if (!part) return null;
-    const json = Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-    const payload = JSON.parse(json);
-    if (!payload?.sub) return null;
-    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
-    return { id: payload.sub };
-  } catch {
-    return null;
-  }
+  const res = await verifySupabaseUser({
+    supabaseUrl: deps.supabaseUrl,
+    anonKey: deps.anonKey,
+    accessToken: token,
+  });
+  return res.ok ? { id: res.user.id } : null;
 }
 
 function extractJsonObject(text) {
@@ -316,9 +312,7 @@ function validateScope(body) {
 
 async function prepareContext(req, deps) {
   const token = getBearerToken(req);
-  // Decode JWT locally — Supabase RLS still validates the token on data fetch.
-  // Skips an extra auth/v1/user round-trip on every AI request.
-  const user = userFromAccessToken(token);
+  const user = await verifyUser(token, deps);
   if (!user) {
     return { error: { status: 401, body: { error: 'Unauthorized' } } };
   }

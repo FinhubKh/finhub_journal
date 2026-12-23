@@ -40,6 +40,11 @@ export function decryptSecret(payload, secretHex) {
 export function timingSafeTokenEqual(a, b) {
   const bufA = Buffer.from(String(a ?? ''), 'utf8');
   const bufB = Buffer.from(String(b ?? ''), 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
+  // Pad both to the same length so the comparison is constant-time even on length mismatch
+  const len = Math.max(bufA.length, bufB.length);
+  const padA = Buffer.alloc(len);
+  const padB = Buffer.alloc(len);
+  bufA.copy(padA);
+  bufB.copy(padB);
+  return bufA.length === bufB.length && timingSafeEqual(padA, padB);
 }

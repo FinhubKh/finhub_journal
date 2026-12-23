@@ -127,6 +127,7 @@ describe('handlePerformanceStats', () => {
   it('returns a zeroed summary (not an error) when there are no trades in range', async () => {
     const token = makeAccessToken('user-1');
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) }) // verifySupabaseUser
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ id: 'acct-1', name: 'Main' }]) })
       .mockResolvedValueOnce({ ok: true, json: async () => ([]) });
     vi.stubGlobal('fetch', fetchMock);
@@ -149,6 +150,7 @@ describe('handlePerformanceChat with retrieval + persistence', () => {
   it('retrieves journal context, sends it to SEA-LION, and persists both messages', async () => {
     const token = makeAccessToken('user-1');
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) }) // verifySupabaseUser
       // fetchAccountAndTrades: account, trades
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ id: 'acct-1', name: 'Main' }]) })
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ date: '2026-07-14', result: 'loss', r_value: -1, pnl_usd: -100, session: 'london', symbol: 'XAUUSD', direction: 'buy', model: 'A' }]) })
@@ -178,18 +180,18 @@ describe('handlePerformanceChat with retrieval + persistence', () => {
     expect(result.status).toBe(200);
     expect(result.body.reply).toContain('chasing entry');
 
-    const rpcCall = fetchMock.mock.calls[3];
+    const rpcCall = fetchMock.mock.calls[4];
     expect(rpcCall[0]).toBe('https://example.supabase.co/rest/v1/rpc/match_journal_embeddings');
 
-    const sealionCall = fetchMock.mock.calls[4];
+    const sealionCall = fetchMock.mock.calls[5];
     const sealionPayload = JSON.parse(sealionCall[1].body);
     expect(sealionPayload.messages[1].content).toContain('chased entry after news spike');
 
-    const persistUserCall = fetchMock.mock.calls[5];
+    const persistUserCall = fetchMock.mock.calls[6];
     expect(persistUserCall[0]).toBe('https://example.supabase.co/rest/v1/ai_chat_messages');
     expect(JSON.parse(persistUserCall[1].body)).toMatchObject({ role: 'user', content: 'why did I lose on gold in london', account_id: 'acct-1' });
 
-    const persistAssistantCall = fetchMock.mock.calls[6];
+    const persistAssistantCall = fetchMock.mock.calls[7];
     expect(JSON.parse(persistAssistantCall[1].body)).toMatchObject({
       role: 'assistant',
       account_id: 'acct-1',
@@ -200,6 +202,7 @@ describe('handlePerformanceChat with retrieval + persistence', () => {
   it('still replies from stats alone when retrieval finds nothing', async () => {
     const token = makeAccessToken('user-1');
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) }) // verifySupabaseUser
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ id: 'acct-1', name: 'Main' }]) })
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ date: '2026-07-14', result: 'loss', r_value: -1, pnl_usd: -100 }]) })
       .mockResolvedValueOnce({ ok: false }) // embed fails
@@ -221,6 +224,7 @@ describe('handlePerformanceChat with retrieval + persistence', () => {
   it('still returns the reply even when persisting chat history fails', async () => {
     const token = makeAccessToken('user-1');
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) }) // verifySupabaseUser
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ id: 'acct-1', name: 'Main' }]) })
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ date: '2026-07-14', result: 'loss', r_value: -1, pnl_usd: -100 }]) })
       .mockResolvedValueOnce({ ok: false }) // embed fails, retrieval short-circuits
@@ -315,6 +319,7 @@ describe('handlePerformanceAnalyze retrieval + snapshot', () => {
   it('seeds retrieval from best/worst trades, returns summary, and saves a full stats_snapshot', async () => {
     const token = makeAccessToken('user-1');
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) }) // verifySupabaseUser
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ id: 'acct-1', name: 'Main' }]) })
       .mockResolvedValueOnce({ ok: true, json: async () => ([
         { date: '2026-07-14', result: 'loss', r_value: -1, pnl_usd: -100, symbol: 'XAUUSD' },
@@ -347,7 +352,7 @@ describe('handlePerformanceAnalyze retrieval + snapshot', () => {
     expect(result.status).toBe(200);
     expect(result.body.summary.trade_count).toBe(2);
 
-    const saveCall = fetchMock.mock.calls[5];
+    const saveCall = fetchMock.mock.calls[6];
     const savedBody = JSON.parse(saveCall[1].body);
     expect(savedBody.stats_snapshot.by_symbol).toBeDefined();
     expect(savedBody.stats_snapshot.sharpe).not.toBeUndefined();
@@ -360,6 +365,7 @@ describe('handlePerformanceReport retrieval + snapshot', () => {
   it('seeds retrieval from best/worst trades and saves a full stats_snapshot', async () => {
     const token = makeAccessToken('user-1');
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) }) // verifySupabaseUser
       .mockResolvedValueOnce({ ok: true, json: async () => ([{ id: 'acct-1', name: 'Main' }]) })
       .mockResolvedValueOnce({ ok: true, json: async () => ([
         { date: '2026-07-14', result: 'loss', r_value: -1, pnl_usd: -100, symbol: 'XAUUSD' },
@@ -390,14 +396,14 @@ describe('handlePerformanceReport retrieval + snapshot', () => {
     expect(result.body.summary.trade_count).toBe(2);
 
     // Confirms retrieval was actually wired in (not just present in analyze)
-    const rpcCall = fetchMock.mock.calls[3];
+    const rpcCall = fetchMock.mock.calls[4];
     expect(rpcCall[0]).toBe('https://example.supabase.co/rest/v1/rpc/match_journal_embeddings');
-    const sealionCall = fetchMock.mock.calls[4];
+    const sealionCall = fetchMock.mock.calls[5];
     const sealionPayload = JSON.parse(sealionCall[1].body);
     expect(sealionPayload.messages[1].content).toContain('chased entry');
 
     // Confirms the full-snapshot change applies to this handler too, not just analyze
-    const saveCall = fetchMock.mock.calls[5];
+    const saveCall = fetchMock.mock.calls[6];
     const savedBody = JSON.parse(saveCall[1].body);
     expect(savedBody.stats_snapshot.by_symbol).toBeDefined();
     expect(savedBody.stats_snapshot.sharpe).not.toBeUndefined();
