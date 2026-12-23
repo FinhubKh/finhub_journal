@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import {
-  LuActivity,
-  LuCalendarDays,
-  LuCheck,
-  LuFlame,
-  LuLayoutGrid,
-  LuList,
-  LuShare2,
-} from 'react-icons/lu';
+import { LuActivity, LuCheck, LuShare2 } from 'react-icons/lu';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import { useBacktestCalendar } from '../../../hooks/useBacktestCalendar';
 import { useSharedAccount } from '../../../hooks/useSharedAccount';
-import { accountTypeLabel, normalizePnlDenomination, pnlDenominationLabel } from '../../../lib/accounts';
+import { normalizePnlDenomination, pnlDenominationLabel } from '../../../lib/accounts';
 import { V2_BASE } from '../../../lib/basePath';
 import { computeOverviewMetrics } from '../../../lib/overviewMetrics';
 import { breakdownFromTrades, tradeExtremesFromTrades } from '../../../lib/shareOverview';
@@ -20,6 +12,7 @@ import { SHARE_PAGE_SIZE, riskBadgeLabel, shareDateRange } from '../../../lib/sh
 import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
+import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
 import BacktestCalendar from '../backtests/BacktestCalendar';
 import Heatmap from '../backtests/Heatmap';
@@ -36,10 +29,10 @@ import '../overview/overview.css';
 import './share.css';
 
 const TABS = [
-  { id: 'overview', label: 'Overview', icon: LuLayoutGrid },
-  { id: 'heatmap', label: 'Heatmap', icon: LuFlame },
-  { id: 'calendar', label: 'Calendar', icon: LuCalendarDays },
-  { id: 'log', label: 'Trade log', icon: LuList },
+  { id: 'overview', label: 'Overview' },
+  { id: 'heatmap', label: 'Heatmap' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'log', label: 'Trade log' },
 ];
 
 // A stable reference: a fresh `[]` each render would rebuild the guest calendar's buckets every time.
@@ -63,7 +56,6 @@ export default function SharedAccountPage() {
   const [copied, setCopied] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   const copyTimerRef = useRef(null);
-  const tabRefs = useRef([]);
 
   const denomination = normalizePnlDenomination(share.account?.pnl_denomination);
   // Read-only calendar (signed in) over the share's daily rows; guests see an empty, blurred one.
@@ -106,19 +98,6 @@ export default function SharedAccountPage() {
     }
   }, [share.data?.shareUrl]);
 
-  const handleTabKeyDown = useCallback((e, idx) => {
-    let nextIdx = null;
-    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
-    else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = TABS.length - 1;
-    if (nextIdx == null) return;
-    e.preventDefault();
-    const nextTab = TABS[nextIdx];
-    setTab(nextTab.id);
-    tabRefs.current[nextIdx]?.focus();
-  }, []);
-
   if (share.loading) {
     return (
       <div className="sh-page" aria-busy="true" aria-live="polite">
@@ -144,14 +123,12 @@ export default function SharedAccountPage() {
   const risk = riskBadgeLabel(account);
   const recent = trades.slice(0, 3);
   const hasActivity = Boolean(stats) || trades.length > 0;
-  const isLive = String(account.account_type || '').toLowerCase() === 'live';
   const brokerLogoUrl = account.broker || account.server || account.name
     ? resolveBrokerLogo(account.broker || account.name, account.server)
     : '';
   const showBrokerImg = Boolean(brokerLogoUrl) && !logoFailed && !brokerLogoUrl.endsWith('/other.svg');
 
   const metaParts = [
-    !isLive ? accountTypeLabel(account.account_type) : null,
     pnlDenominationLabel(account.pnl_denomination),
     account.broker && account.broker.toLowerCase() !== String(account.name || '').trim().toLowerCase()
       ? account.broker
@@ -177,12 +154,6 @@ export default function SharedAccountPage() {
               )}
             </div>
             <h1 className="sh-header__name">{account.name}</h1>
-            {isLive ? (
-              <span className="sh-header__live">
-                <i className="sh-live-dot" aria-hidden="true" />
-                Live
-              </span>
-            ) : null}
             {risk ? <Badge tone="good">{risk}</Badge> : null}
           </div>
 
@@ -209,48 +180,13 @@ export default function SharedAccountPage() {
       </header>
 
       <div className="sh-nav">
-        <div className="sh-tabs" role="tablist" aria-label="Shared account views">
-          {TABS.map((t, idx) => {
-            const Icon = t.icon;
-            const selected = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                ref={(el) => { tabRefs.current[idx] = el; }}
-                id={`sh-tab-${t.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                className="sh-tab"
-                onClick={() => setTab(t.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              >
-                <Icon aria-hidden="true" />
-                <span>{t.label}</span>
-                {t.id === 'log' && share.tradeCount > 0 ? (
-                  <span className="sh-tab__count num">{share.tradeCount.toLocaleString('en-US')}</span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-
-        {hasActivity && stats ? (
-          <div className="sh-nav__meta num">
-            <span>{m.tradingDays} trading day{m.tradingDays === 1 ? '' : 's'}</span>
-            <span className="sh-dot" aria-hidden="true">·</span>
-            <span className="sh-tone" data-tone="good">{m.wins}W</span>
-            <span>/</span>
-            <span className="sh-tone" data-tone="bad">{m.losses}L</span>
-          </div>
-        ) : null}
+        <Seg label="Shared account views" options={TABS} value={tab} onChange={setTab} />
       </div>
 
       {!hasActivity ? (
         <GlassCard><p className="v2-empty">No trades on this account yet.</p></GlassCard>
       ) : (
-        <div className="sh-panel" role="tabpanel" aria-labelledby={`sh-tab-${tab}`}>
+        <div className="sh-panel">
           {share.tradesCapped && tab === 'log' ? (
             <p className="v2-glass sh-note">
               Showing the latest {trades.length.toLocaleString()} of {share.tradeCount.toLocaleString()} trades in the

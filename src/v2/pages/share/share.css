@@ -84,23 +84,6 @@
   overflow-wrap: anywhere;
 }
 
-.sh-header__live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--good);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.sh-live-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--good);
-}
-
 .sh-header__meta {
   display: flex;
   flex-wrap: wrap;
@@ -159,97 +142,11 @@
   color: var(--good);
 }
 
-/* ── Flat centered underline tab bar (zero pill boxes) ── */
+/* ── Centered segmented tab switcher ──────────────────── */
 .sh-nav {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sh-tabs {
-  grid-column: 2;
   display: flex;
-  align-items: center;
-  gap: 22px;
+  justify-content: center;
   min-width: 0;
-  max-width: 100%;
-  margin-bottom: -1px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.sh-tabs::-webkit-scrollbar { display: none; }
-
-.sh-tab {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  height: 40px;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font: 600 var(--fs-md) var(--font);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.15s var(--ease), border-color 0.15s var(--ease);
-}
-
-.sh-tab svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-  opacity: 0.72;
-}
-
-.sh-tab:hover {
-  color: var(--text);
-}
-
-.sh-tab[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--text);
-}
-
-.sh-tab[aria-selected="true"] svg {
-  color: var(--accent);
-  opacity: 1;
-}
-
-/* Inset focus ring so horizontal scrolling never clips it into side brackets. */
-.v2 .sh-tabs .sh-tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: 6px;
-}
-
-.sh-tab__count {
-  color: var(--faint);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.sh-tab[aria-selected="true"] .sh-tab__count {
-  color: var(--muted);
-}
-
-.sh-nav__meta {
-  grid-column: 3;
-  justify-self: end;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 2px;
-  color: var(--faint);
-  font-size: var(--fs-xs);
-  font-weight: 600;
 }
 
 /* ── Unified single-surface KPI bar (no 6-box clutter) ── */
@@ -456,11 +353,6 @@
 
 .sh-unavailable { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 520px; }
 
-/* ── Forced colors accessibility ──────────────────────── */
-@media (forced-colors: active) {
-  .sh-tab[aria-selected="true"] { border-bottom-color: Highlight; }
-}
-
 /* ── Responsive ───────────────────────────────────────── */
 @media (max-width: 1279px) {
   .sh-page .ov-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -488,14 +380,6 @@
 
   .sh-header__main { grid-column: 1; }
   .sh-copy-btn { grid-column: 1; justify-self: center; }
-
-  .sh-nav {
-    display: flex;
-    justify-content: center;
-  }
-
-  .sh-tabs { margin-inline: auto; }
-  .sh-nav__meta { display: none; }
 }
 
 @media (max-width: 639px) {
@@ -506,8 +390,6 @@
 
   .sh-header__mark { width: 36px; height: 36px; border-radius: 10px; }
   .sh-header__name { font-size: 21px; }
-  .sh-tabs { gap: 16px; }
-  .sh-tab { height: 38px; font-size: var(--fs-sm); }
   .sh-page .ov-kpis .v2-kpi { padding: 12px 14px; }
 
   .sh-title { font-size: var(--fs-2xl); }
