@@ -33,36 +33,6 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--r-card);
-  isolation: isolate;
-}
-
-.sh-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(
-    540px 260px at 96% 0%,
-    color-mix(in oklab, var(--accent) 13%, transparent),
-    transparent 70%
-  );
-}
-
-.sh-hero[data-tone="good"]::before {
-  background: radial-gradient(
-    560px 260px at 96% 0%,
-    color-mix(in oklab, var(--good) 14%, transparent),
-    transparent 70%
-  );
-}
-
-.sh-hero[data-tone="bad"]::before {
-  background: radial-gradient(
-    560px 260px at 96% 0%,
-    color-mix(in oklab, var(--bad) 12%, transparent),
-    transparent 70%
-  );
 }
 
 .sh-hero__top {
@@ -554,7 +524,7 @@
 .sh-gated { position: relative; min-height: 180px; overflow: hidden; border-top: 1px solid var(--line); }
 .sh-gated--tall { min-height: 460px; max-height: 560px; border: 0; border-radius: var(--r-card); }
 .sh-gated__blur { opacity: 0.45; filter: blur(6px); pointer-events: none; user-select: none; }
-.sh-gated__fade { position: absolute; inset: 0; z-index: 1; background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--float) 85%, transparent)); pointer-events: none; }
+.sh-gated__fade { position: absolute; inset: 0; z-index: 1; background: color-mix(in oklab, var(--float) 60%, transparent); pointer-events: none; }
 .sh-gate-wrap { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; }
 
 .sh-gate {
@@ -582,7 +552,6 @@
 
 /* ── Forced colors accessibility ──────────────────────── */
 @media (forced-colors: active) {
-  .sh-hero::before { display: none; }
   .sh-tab[aria-selected="true"]::after { border-block-end-color: Highlight; }
 }
 

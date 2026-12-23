@@ -101,14 +101,11 @@ describe('equityChartConfig', () => {
     expect(ds.data).toBe(base.values);
     expect(ds.borderColor).toBe(TOKENS.accent);
     expect(ds.pointHoverBackgroundColor).toBe(TOKENS.accent);
-    expect(typeof ds.backgroundColor).toBe('function');
-    expect(ds.backgroundColor({ chart: {} })).toBe('rgba(52, 211, 153, 0.14)');
+    expect(ds.backgroundColor).toBe('rgba(52, 211, 153, 0.1)');
     expect(ds.fill).toBe(true);
   });
 
-  it('uses the bad tone for border, hover dot, and fill when ending underwater', () => {
-    const stops = [];
-    const mockGrad = { addColorStop: (pos, color) => stops.push([pos, color]) };
+  it('uses the bad tone for border, hover dot, and flat fill when ending underwater', () => {
     const cfg = equityChartConfig({
       ...base,
       values: [0, -100, -500, -1200, -1997.13],
@@ -117,18 +114,7 @@ describe('equityChartConfig', () => {
     const ds = cfg.data.datasets[0];
     expect(ds.borderColor).toBe(TOKENS.bad);
     expect(ds.pointHoverBackgroundColor).toBe(TOKENS.bad);
-    expect(ds.backgroundColor({ chart: {} })).toBe('rgba(255, 138, 122, 0.14)');
-    const grad = ds.backgroundColor({
-      chart: {
-        chartArea: { top: 0, bottom: 200 },
-        ctx: { createLinearGradient: () => mockGrad },
-      },
-    });
-    expect(grad).toBe(mockGrad);
-    expect(stops).toEqual([
-      [0, 'rgba(255, 138, 122, 0.02)'],
-      [1, 'rgba(255, 138, 122, 0.24)'],
-    ]);
+    expect(ds.backgroundColor).toBe('rgba(255, 138, 122, 0.1)');
   });
 
   it('hides points on long series and shows them on short ones', () => {

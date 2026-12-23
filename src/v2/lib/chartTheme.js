@@ -67,19 +67,7 @@ export function equityChartConfig({ labels, values, peaks, tokens, formatValue }
         data: values,
         borderColor: primaryColor,
         borderWidth: 2.25,
-        backgroundColor: (ctx) => {
-          const area = ctx?.chart?.chartArea;
-          if (!area) return withAlpha(primaryColor, 0.14);
-          const grad = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-          if (isNegative) {
-            grad.addColorStop(0, withAlpha(primaryColor, 0.02));
-            grad.addColorStop(1, withAlpha(primaryColor, 0.24));
-          } else {
-            grad.addColorStop(0, withAlpha(primaryColor, 0.24));
-            grad.addColorStop(1, withAlpha(primaryColor, 0.01));
-          }
-          return grad;
-        },
+        backgroundColor: withAlpha(primaryColor, 0.1),
         fill: true,
         tension: 0.35,
         pointRadius: labels.length <= 3 ? 4 : 0,
