@@ -11,7 +11,6 @@ import {
   LuRefreshCw,
   LuShieldCheck,
   LuSlash,
-  LuSparkles,
   LuSquare,
   LuTrash2,
   LuTriangleAlert,
@@ -33,6 +32,8 @@ import {
 } from '../../../lib/coachView';
 import Skeleton from '../../ui/Skeleton';
 import AdvisorMarkdown from './AdvisorMarkdown';
+
+const LOGO_SRC = '/image/logo.png';
 
 const PROMPT_CARDS = [
   {
@@ -150,7 +151,7 @@ function AssistantMessage({ message, isLast, busy, onRegenerate }) {
   return (
     <article className="co-msg co-msg--assistant" aria-label="AI Advisor response">
       <div className="co-msg__avatar" aria-hidden="true">
-        <LuSparkles />
+        <img src={LOGO_SRC} alt="" width={30} height={30} decoding="async" />
       </div>
       <div className="co-msg__body">
         <ToolBadges tools={message.tools} />
@@ -545,7 +546,7 @@ export default function CopilotWorkspace({
             {showEmpty ? (
               <div className="co-welcome">
                 <div className="co-welcome__badge" aria-hidden="true">
-                  <LuSparkles />
+                  <img src={LOGO_SRC} alt="" width={48} height={48} decoding="async" />
                 </div>
                 <h2 className="co-welcome__title">Ask your AI Advisor</h2>
                 <p className="co-welcome__sub">

@@ -5,7 +5,6 @@ import {
   LuCopy,
   LuPlus,
   LuSlash,
-  LuSparkles,
   LuSquare,
   LuX,
 } from 'react-icons/lu';
@@ -26,6 +25,8 @@ import {
 import GlassCard from '../../ui/GlassCard';
 import { IconButton } from '../../ui/IconButton';
 import AdvisorMarkdown from './AdvisorMarkdown';
+
+const LOGO_SRC = '/image/logo.png';
 
 const QUICK_COMMANDS = [
   {
@@ -321,7 +322,7 @@ export default function CoachChat({
       className="co-chatcard"
       title={(
         <span className="co-sidehead-title">
-          <LuSparkles aria-hidden="true" />
+          <img src={LOGO_SRC} alt="" width={20} height={20} decoding="async" className="co-sidehead-logo" aria-hidden="true" />
           <span>{thread ? periodLabel(thread) : 'AI Copilot'}</span>
         </span>
       )}
