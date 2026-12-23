@@ -170,4 +170,31 @@ describe('fetchShareCard', () => {
     expect(week.win_rate).toBe(0.6667);
     expect(week.denomination).toBe('cent');
   });
+
+  it('falls back to the earliest funded active day when deposited mid-week', () => {
+    const week = aggregateWeekCard({
+      startDate: '2026-11-09',
+      endDate: '2026-11-15',
+      startDayCard: {
+        display_name: 'Sokha',
+        account_name: 'Mentor Account',
+        denomination: 'usd',
+        balance_before: null,
+        date: '2026-11-09',
+        pnl_usd: 0,
+        r: null,
+        trade_count: 0,
+        win_rate: null,
+      },
+      dayCards: [
+        { date: '2026-11-12', balance_before: 10000, pnl_usd: 400, r: 4, trade_count: 2, win_rate: 1 },
+        { date: '2026-11-13', balance_before: 10400, pnl_usd: -100, r: -1, trade_count: 1, win_rate: 0 },
+      ],
+    });
+    expect(week.balance_before).toBe(10000);
+    expect(week.pnl_usd).toBe(300);
+    expect(week.pct).toBe(3);
+    expect(week.days[0].pct).toBe(4);
+    expect(week.days[1].pct).toBe(-1);
+  });
 });

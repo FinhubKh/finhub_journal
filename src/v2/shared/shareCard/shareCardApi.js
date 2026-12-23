@@ -35,15 +35,18 @@ function enumerateIsoDatesAfter(startIso, endIso) {
   return out;
 }
 
+function positiveBalance(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /**
  * Pure aggregator that combines per-day share card RPC responses across [startDate..endDate]
- * using the exact week-start balance_before from `startDayCard` (identical math to get_my_share_card).
+ * using the exact week-start balance_before from `startDayCard` (or the earliest funded active
+ * day when the account was first deposited mid-week).
  */
 export function aggregateWeekCard({ startDate, endDate, startDayCard, dayCards = [] }) {
-  const rawBalance = startDayCard?.balance_before;
-  const hasBalance = rawBalance != null && rawBalance !== '' && Number.isFinite(Number(rawBalance)) && Number(rawBalance) > 0;
-  const balanceBefore = hasBalance ? Number(rawBalance) : null;
-
   const byDate = new Map();
   for (const card of [startDayCard, ...dayCards]) {
     if (!card?.date) continue;
@@ -55,6 +58,10 @@ export function aggregateWeekCard({ startDate, endDate, startDayCard, dayCards =
   const active = [...byDate.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([, card]) => card);
+
+  const balanceBefore = positiveBalance(startDayCard?.balance_before)
+    ?? active.map((c) => positiveBalance(c?.balance_before)).find((b) => b != null)
+    ?? null;
 
   let pnlSum = 0;
   let tradeCount = 0;
