@@ -217,7 +217,7 @@ describe('coachView', () => {
   it('turns function error codes into plain messages', () => {
     expect(chatErrorMessage({ code: 'coach_daily_limit' })).toMatch(/40/);
     expect(chatErrorMessage({ code: 'coach_offline' })).toMatch(/offline/);
-    expect(chatErrorMessage({ code: 'message_too_long' })).toMatch(/1,000/);
+    expect(chatErrorMessage({ code: 'message_too_long' })).toMatch(/2,000/);
     expect(chatErrorMessage({ message: 'boom' })).toBe('boom');
   });
 

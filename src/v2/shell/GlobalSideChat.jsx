@@ -18,6 +18,17 @@ function SideChatContent({ wide }) {
   const [enabling, setEnabling] = useState(false);
   const [enableErr, setEnableErr] = useState('');
   const [langBusy, setLangBusy] = useState(false);
+  const autoEnabled = useRef(false);
+
+  // Seamlessly activate for brand-new users opening Cmd+J instead of showing a blocking gate.
+  useEffect(() => {
+    if (!settings || settings.saved || settings.enabled || autoEnabled.current) return;
+    autoEnabled.current = true;
+    setEnabling(true);
+    enable()
+      .catch((e) => setEnableErr(chatErrorMessage(e)))
+      .finally(() => setEnabling(false));
+  }, [settings, enable]);
 
   async function handleEnable() {
     setEnabling(true);
@@ -47,7 +58,7 @@ function SideChatContent({ wide }) {
     return (
       <GlassCard
         className="co-chatcard"
-        title="Ask your AI Advisor"
+        title="AI Copilot"
         actions={<IconButton label="Close AI Advisor chat" onClick={sideChat.closeChat}><LuX /></IconButton>}
       >
         <p className="co-error" role="alert">{error}</p>
@@ -56,11 +67,11 @@ function SideChatContent({ wide }) {
     );
   }
 
-  if (!settings) {
+  if (!settings || (!settings.saved && enabling)) {
     return (
       <GlassCard
         className="co-chatcard"
-        title="Ask your AI Advisor"
+        title="AI Copilot"
         actions={<IconButton label="Close AI Advisor chat" onClick={sideChat.closeChat}><LuX /></IconButton>}
       >
         <Skeleton height={220} />
@@ -68,21 +79,21 @@ function SideChatContent({ wide }) {
     );
   }
 
-  if (!settings.enabled) {
+  if (settings.saved && !settings.enabled) {
     return (
       <GlassCard
         className="co-chatcard"
-        title="Ask your AI Advisor"
+        title="AI Copilot"
         actions={<IconButton label="Close AI Advisor chat" onClick={sideChat.closeChat}><LuX /></IconButton>}
       >
         <div className="co-body">
           <p className="co-hint">
-            Turn on AI Advisor to chat about your trades, behavioral leaks, pre-session plans, and prop readiness from any page.
+            AI Advisor is currently paused. Resume it to ask about your trades, leaks, pre-session plans, and prop readiness from any page.
           </p>
           {enableErr ? <p className="co-error" role="alert">{enableErr}</p> : null}
           <div>
             <Button variant="primary" onClick={handleEnable} disabled={enabling}>
-              {enabling ? 'Turning on…' : 'Turn on AI Advisor'}
+              {enabling ? 'Turning on…' : 'Resume AI Advisor'}
             </Button>
           </div>
         </div>
@@ -94,7 +105,7 @@ function SideChatContent({ wide }) {
     return (
       <GlassCard
         className="co-chatcard"
-        title="Ask your AI Advisor"
+        title="AI Copilot"
         actions={<IconButton label="Close AI Advisor chat" onClick={sideChat.closeChat}><LuX /></IconButton>}
       >
         <p className="co-hint">Add a trading account first to ask your AI Advisor about your performance.</p>
@@ -107,7 +118,7 @@ function SideChatContent({ wide }) {
       fallback={(
         <GlassCard
           className="co-chatcard"
-          title="Ask your AI Advisor"
+          title="AI Copilot"
           actions={<IconButton label="Close AI Advisor chat" onClick={sideChat.closeChat}><LuX /></IconButton>}
         >
           <Skeleton height={260} />
@@ -136,11 +147,10 @@ function SideChatContent({ wide }) {
   );
 }
 
-/** Right-side native <dialog> drawer on viewports < 1024px. */
+/** Right-side native <dialog> drawer on viewports < 1024px with closedby="any" + Safari fallback. */
 function NarrowSideChatDrawer({ open, onClose, children }) {
   const dialogRef = useRef(null);
   const sheetRef = useRef(null);
-  const pressedOutside = useRef(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -154,23 +164,35 @@ function NarrowSideChatDrawer({ open, onClose, children }) {
     }
   }, [open]);
 
-  const isOutsideSheet = (e) => {
-    const sheet = sheetRef.current;
-    if (!sheet) return false;
-    const r = sheet.getBoundingClientRect();
-    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-  };
+  // Fallback light-dismiss for browsers without native dialog closedby support (e.g. Safari)
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype)) {
+      return undefined;
+    }
+    const onClick = (e) => {
+      if (e.target !== dialog) return;
+      const sheet = sheetRef.current;
+      if (!sheet) {
+        onClose();
+        return;
+      }
+      const r = sheet.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!inside) onClose();
+    };
+    dialog.addEventListener('click', onClick);
+    return () => dialog.removeEventListener('click', onClick);
+  }, [onClose]);
 
   return (
     <dialog
       ref={dialogRef}
       id="co-sidechat"
       className="co-drawer"
-      aria-label="Ask your AI Advisor"
+      aria-label="AI Copilot"
       closedby="any"
       onClose={() => { if (open) onClose(); }}
-      onPointerDown={(e) => { pressedOutside.current = isOutsideSheet(e); }}
-      onPointerUp={(e) => { if (pressedOutside.current && isOutsideSheet(e)) onClose(); }}
     >
       <div ref={sheetRef} className="co-drawer__sheet">
         {open ? children : null}

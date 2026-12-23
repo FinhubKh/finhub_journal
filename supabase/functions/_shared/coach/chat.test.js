@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { answerChat, COACH_DAILY_MESSAGE_LIMIT } from './chat.js';
+import { answerChat, COACH_DAILY_MESSAGE_LIMIT, deriveThreadTitle, streamChat } from './chat.js';
 
 const TRADES = [
   { id: 't1', date: '2026-12-10', symbol: 'XAUUSD', result: 'loss', r_value: -1, pnl_usd: -50 },
@@ -38,7 +38,7 @@ describe('answerChat', () => {
   it('rejects empty and over-long messages without touching the thread', async () => {
     const d = deps();
     expect((await answerChat({ message: '  ', language: 'en' }, d)).status).toBe(400);
-    const long = await answerChat({ message: 'x'.repeat(1001), language: 'en' }, d);
+    const long = await answerChat({ message: 'x'.repeat(2001), language: 'en' }, d);
     expect(long.body.error).toBe('message_too_long');
     expect(d.loadThread).not.toHaveBeenCalled();
     expect(d.saveUserMessage).not.toHaveBeenCalled();
@@ -130,16 +130,16 @@ describe('answerChat', () => {
     expect(d.deleteMessage).not.toHaveBeenCalled();
   });
 
-  it('asks for 600 tokens in English and 1200 in Khmer', async () => {
+  it('asks for 1200 tokens in English and 2400 in Khmer', async () => {
     const en = deps();
     await answerChat({ message: 'hi', language: 'en' }, en);
-    expect(en.llm.mock.calls[0][0].maxTokens).toBe(600);
+    expect(en.llm.mock.calls[0][0].maxTokens).toBe(1200);
     const km = deps();
     await answerChat({ message: 'hi', language: 'km' }, km);
-    expect(km.llm.mock.calls[0][0].maxTokens).toBe(1200);
+    expect(km.llm.mock.calls[0][0].maxTokens).toBe(2400);
     const unset = deps();
     await answerChat({ message: 'hi' }, unset);
-    expect(unset.llm.mock.calls[0][0].maxTokens).toBe(600);
+    expect(unset.llm.mock.calls[0][0].maxTokens).toBe(1200);
   });
 
   it('logs a reply cut off at the token limit, and still saves and returns it', async () => {
@@ -171,5 +171,36 @@ describe('answerChat', () => {
     expect(data.today_stats.overview).toMatchObject({ trades: 1, net_pnl: 120, wins: 1 });
     expect(data.pre_session_today.date).toBe('2026-12-11');
     expect(data.prop_readiness_30d.checks).toHaveLength(4);
+  });
+
+  it('streamChat executes Gemini tool calls and streams events with referenced trades', async () => {
+    const llm = vi.fn();
+    llm.supportsTools = true;
+    llm.withTools = vi.fn()
+      .mockResolvedValueOnce({
+        status: 200,
+        content: '',
+        toolCalls: [{ name: 'query_trades', args: { range: '30d', symbol: 'XAUUSD' } }],
+        parts: [{ functionCall: { name: 'query_trades', args: { range: '30d', symbol: 'XAUUSD' } } }],
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        content: 'Your XAUUSD loss was -$50.00.',
+        toolCalls: [],
+        parts: [{ text: 'Your XAUUSD loss was -$50.00.' }],
+      });
+    const events = [];
+    const d = deps({ llm });
+    const res = await streamChat(
+      { message: 'Check my gold loss', language: 'en', onEvent: (name, data) => events.push({ name, data }) },
+      d,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.reply).toBe('Your XAUUSD loss was -$50.00.');
+    expect(res.body.referencedTrades.map((t) => t.id)).toEqual(['t1']);
+    expect(events.some((e) => e.name === 'tool' && e.data.name === 'query_trades' && e.data.state === 'done')).toBe(true);
+    expect(events.some((e) => e.name === 'trades')).toBe(true);
+    expect(events.some((e) => e.name === 'delta' && e.data.text.includes('-$50.00'))).toBe(true);
+    expect(deriveThreadTitle('   Check   my   gold   leaks  ')).toBe('Check my gold leaks');
   });
 });
