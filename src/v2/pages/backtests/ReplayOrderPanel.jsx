@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { LuCrosshair, LuSlidersHorizontal, LuX } from 'react-icons/lu';
 import Input from '../../ui/Input';
 import Seg from '../../ui/Seg';
@@ -36,7 +36,7 @@ function fmtMoney(val, signed = false) {
 /**
  * Right-side Simulated Paper Broker Order Ticket for Strategy Lab Manual Replay.
  */
-export default function ReplayOrderPanel({
+const ReplayOrderPanel = memo(function ReplayOrderPanel({
   symbolId,
   quote,
   spec,
@@ -439,4 +439,6 @@ export default function ReplayOrderPanel({
       </div>
     </aside>
   );
-}
+});
+
+export default ReplayOrderPanel;

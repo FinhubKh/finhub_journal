@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearReplayCandleCache,
   findStartBarIndex,
   fromDateTimeLocalValue,
   loadMoreReplayFutureBars,
@@ -7,6 +8,10 @@ import {
   mergeCandles,
   toDateTimeLocalValue,
 } from './replayCandles.js';
+
+beforeEach(() => {
+  clearReplayCandleCache();
+});
 
 function genCandles(startTs, count, stepMs = 900_000, base = 2650) {
   return Array.from({ length: count }, (_, i) => ({
@@ -139,5 +144,49 @@ describe('replayCandles helpers', () => {
     expect(res.bars).toHaveLength(4);
     expect(res.bars[0].timestamp).toBe(afterTs + tfMs);
     expect(res.hasMoreFuture).toBe(true);
+  });
+
+  it('serves repeated window requests from the in-memory LRU candle cache with zero network calls', async () => {
+    const startTs = Date.UTC(2026, 5, 10, 12, 0);
+    const tfMs = 900_000;
+    const warmup = genCandles(startTs - 80 * tfMs, 80, tfMs, 95000);
+    const future = genCandles(startTs, 220, tfMs, 95100);
+
+    const fetchImpl = vi.fn(async (url) => {
+      const u = new URL(url);
+      const rows = u.searchParams.has('endTime') ? warmup : future;
+      return {
+        ok: true,
+        async json() {
+          return rows.map((c) => [c.timestamp, String(c.open), String(c.high), String(c.low), String(c.close), String(c.volume)]);
+        },
+      };
+    });
+
+    const first = await loadReplayWindow({
+      symbolId: 'BTCUSDT',
+      tfId: '15m',
+      startTs,
+      warmupCount: 80,
+      futureCount: 200,
+      nowMs: startTs + 30 * 86_400_000,
+      fetchImpl,
+    });
+    expect(first.ok).toBe(true);
+    expect(first.fromCache).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    const second = await loadReplayWindow({
+      symbolId: 'BTCUSDT',
+      tfId: '15m',
+      startTs: startTs + 5 * tfMs,
+      warmupCount: 80,
+      futureCount: 200,
+      nowMs: startTs + 30 * 86_400_000,
+      fetchImpl,
+    });
+    expect(second.ok).toBe(true);
+    expect(second.fromCache).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2); // Zero extra network calls!
   });
 });

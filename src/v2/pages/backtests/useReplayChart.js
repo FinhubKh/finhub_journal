@@ -25,6 +25,7 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
   const barSinkRef = useRef(null);
   const activeDragIdRef = useRef(null);
   const lineCallbacksRef = useRef({});
+  const lineSigRef = useRef(new Map());
   const liveRef = useRef({ magnet: false, locked: false, hidden: false });
 
   const [ready, setReady] = useState(false);
@@ -170,10 +171,11 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
     };
   }, []);
 
-  /** Replace the full visible candle history (on load, date jump, cut, or reset). */
+  /** Replace the full visible candle history (on load, date jump, cut, MTF switch, or reset). */
   const setVisibleBars = useCallback((bars, nextSymbolId, nextTfId, { clearDrawings = false } = {}) => {
     const chart = chartRef.current;
-    visibleBarsRef.current = Array.isArray(bars) ? bars : [];
+    // Clone once into a mutable ref buffer so subsequent bar ticks use O(1) push().
+    visibleBarsRef.current = Array.isArray(bars) ? bars.slice() : [];
     if (!chart) return;
     if (clearDrawings) {
       for (const o of chart.getOverlays()) {
@@ -193,27 +195,68 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
     if (!periodChanged && !symbolChanged) chart.resetData();
   }, [symbolId, tfId]);
 
-  /** Stream one newly revealed candle onto the chart with zero flicker. */
-  const appendBar = useCallback((bar) => {
+  /** Stream one newly revealed candle onto the chart in O(1) with zero array copies. */
+  const appendBar = useCallback((bar, { follow = false } = {}) => {
     if (!bar) return;
     const list = visibleBarsRef.current;
     if (list.length && list[list.length - 1].timestamp === bar.timestamp) {
       list[list.length - 1] = bar;
     } else {
-      visibleBarsRef.current = [...list, bar];
+      list.push(bar);
     }
     if (barSinkRef.current) {
       barSinkRef.current(bar);
+      if (follow) chartRef.current?.scrollToRealTime?.(0);
     } else if (chartRef.current) {
       chartRef.current.resetData();
     }
   }, []);
 
-  /** Render interactive draft, open position, and pending order horizontal price lines. */
+  /**
+   * Append multiple newly revealed candles efficiently:
+   * streams individually for small steps (<= 12) or batches into a single resetData for big jumps.
+   */
+  const appendBars = useCallback((newBars, { follow = false } = {}) => {
+    if (!Array.isArray(newBars) || !newBars.length) return;
+    if (newBars.length === 1) {
+      appendBar(newBars[0], { follow });
+      return;
+    }
+    const list = visibleBarsRef.current;
+    if (newBars.length <= 12 && barSinkRef.current) {
+      for (const bar of newBars) {
+        if (!bar) continue;
+        if (list.length && list[list.length - 1].timestamp === bar.timestamp) {
+          list[list.length - 1] = bar;
+        } else {
+          list.push(bar);
+        }
+        barSinkRef.current(bar);
+      }
+      if (follow) chartRef.current?.scrollToRealTime?.(0);
+      return;
+    }
+    for (const bar of newBars) {
+      if (!bar) continue;
+      if (list.length && list[list.length - 1].timestamp === bar.timestamp) {
+        list[list.length - 1] = bar;
+      } else {
+        list.push(bar);
+      }
+    }
+    chartRef.current?.resetData();
+    if (follow) chartRef.current?.scrollToRealTime?.(0);
+  }, [appendBar]);
+
+  /** Render interactive draft, open position, and pending order horizontal price lines with signature diffing. */
   const syncPositionLines = useCallback((lines = [], callbacks = null) => {
     const chart = chartRef.current;
     if (!chart) return;
     if (callbacks) lineCallbacksRef.current = callbacks;
+
+    // Fast O(1) exit on bar ticks when no active lines exist
+    if (lines.length === 0 && lineSigRef.current.size === 0) return;
+
     const existing = chart.getOverlays({ groupId: REPLAY_LINES_GROUP });
     const existingById = new Map(existing.map((o) => [o.id, o]));
     const nextIds = new Set();
@@ -234,8 +277,11 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
         draggable,
         clearable: Boolean(line.clearable),
       };
+      const sig = `${price}|${extendData.label}|${extendData.color}|${extendData.dashed ? 1 : 0}|${draggable ? 1 : 0}|${extendData.clearable ? 1 : 0}|${extendData.currentPrice ?? ''}|${extendData.entryPrice ?? ''}|${extendData.lots ?? ''}|${extendData.slPrice ?? ''}`;
 
       if (existingById.has(overlayId)) {
+        if (lineSigRef.current.get(overlayId) === sig) continue;
+        lineSigRef.current.set(overlayId, sig);
         if (activeDragIdRef.current === overlayId) {
           chart.overrideOverlay({ id: overlayId, extendData });
         } else {
@@ -248,6 +294,7 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
           });
         }
       } else {
+        lineSigRef.current.set(overlayId, sig);
         chart.createOverlay({
           name: 'terminalPriceLine',
           id: overlayId,
@@ -279,6 +326,7 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
     for (const old of existing) {
       if (!nextIds.has(old.id) && old.id !== activeDragIdRef.current) {
         chart.removeOverlay({ id: old.id });
+        lineSigRef.current.delete(old.id);
       }
     }
   }, []);
@@ -556,6 +604,7 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
     hidden,
     setVisibleBars,
     appendBar,
+    appendBars,
     syncPositionLines,
     syncTradeMarkers,
     pixelToCandlePoint,

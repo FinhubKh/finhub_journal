@@ -5,16 +5,24 @@ import {
   calcReplayPnlUsd,
   calcReplayR,
   cancelReplayOrder,
+  clampActiveHtfBar,
   closeAllReplayPositions,
   closeReplayPosition,
+  combineLiveStats,
+  computeClosedStats,
   computeReplayStats,
   createReplayState,
   cutReplayAtIndex,
+  deserializeReplaySession,
+  findNextSessionIndex,
   getReplayQuote,
   modifyReplayPosition,
   moveReplayToBreakeven,
   placeReplayOrder,
+  rehydrateReplayState,
+  serializeReplaySession,
   stepReplayBar,
+  switchReplayTimeframe,
 } from './replayEngine.js';
 
 function makeBars(closes, startTs = Date.UTC(2026, 5, 1, 8, 0), stepMs = 900_000) {
@@ -233,5 +241,95 @@ describe('replayEngine market orders, SL/TP, and conservative intrabar hits', ()
     });
     expect(payload.reportMeta.breakdown.initialDeposit).toBe(10000);
     expect(payload.reportMeta.breakdown.source).toBe('manual_replay');
+  });
+
+  it('switches timeframes without losing positions and clamps the active HTF candle to prevent future leaks', () => {
+    const t0 = Date.UTC(2026, 5, 1, 10, 0); // 10:00 UTC
+    const ltfBars = [
+      { timestamp: t0, open: 2650, high: 2654, low: 2648, close: 2652, volume: 10 },
+      { timestamp: t0 + 900_000, open: 2652, high: 2656, low: 2651, close: 2655, volume: 12 }, // 10:15 (current cursor)
+      { timestamp: t0 + 1_800_000, open: 2655, high: 2699, low: 2620, close: 2690, volume: 30 }, // 10:30 UNREVEALED
+    ];
+    let state = createReplayState({ symbolId: 'XAUUSD', tfId: '15m', initialBalance: 10000, bars: ltfBars, cursorIndex: 1 });
+    state = placeReplayOrder(state, { side: 'buy', volume: 0.1, sl: 2640, tp: 2680 }).state;
+
+    // Full 1h candle at 10:00 contains the unrevealed 10:30 spike to 2699 / drop to 2620!
+    const htfBars = [
+      { timestamp: t0 - 3_600_000, open: 2640, high: 2651, low: 2639, close: 2650, volume: 100 },
+      { timestamp: t0, open: 2650, high: 2699, low: 2620, close: 2690, volume: 52 },
+      { timestamp: t0 + 3_600_000, open: 2690, high: 2705, low: 2685, close: 2700, volume: 80 },
+    ];
+
+    const revealedLtf = state.bars.slice(0, state.cursorIndex + 1);
+    const switched = switchReplayTimeframe(state, {
+      nextTfId: '1h',
+      nextBars: htfBars,
+      anchorTs: ltfBars[1].timestamp,
+      revealedPrevBars: revealedLtf,
+    });
+
+    expect(switched.tfId).toBe('1h');
+    expect(switched.positions).toHaveLength(1);
+    expect(switched.cursorIndex).toBe(1);
+    // Clamped 10:00 1h candle reflects ONLY 10:00 + 10:15 (high 2656, low 2648, close 2655) — NO 2699/2620 leak!
+    expect(switched.bars[1]).toEqual({
+      timestamp: t0,
+      open: 2650,
+      high: 2656,
+      low: 2648,
+      close: 2655,
+      volume: 22,
+    });
+    // Also verify standalone clampActiveHtfBar doesn't mutate input
+    const clamped = clampActiveHtfBar(htfBars, 1, 3_600_000, revealedLtf);
+    expect(htfBars[1].high).toBe(2699);
+    expect(clamped[1].high).toBe(2656);
+  });
+
+  it('finds next London, New York, and Next Day session indices cleanly', () => {
+    // Hourly bars starting at 04:00 UTC on June 1 -> 04,05,06,07(London),...,13(NY),...,00(Next Day)
+    const start = Date.UTC(2026, 5, 1, 4, 0);
+    const bars = Array.from({ length: 24 }, (_, i) => ({
+      timestamp: start + i * 3_600_000,
+      open: 2650,
+      high: 2652,
+      low: 2648,
+      close: 2650,
+      volume: 100,
+    }));
+    expect(findNextSessionIndex(bars, 0, 'london')).toBe(3); // 07:00 UTC
+    expect(findNextSessionIndex(bars, 3, 'ny')).toBe(9); // 13:00 UTC
+    expect(findNextSessionIndex(bars, 9, 'next_day')).toBe(20); // 00:00 UTC June 2
+    expect(findNextSessionIndex(bars, 23, 'london')).toBe(-1);
+  });
+
+  it('serializes, deserializes, and rehydrates active replay sessions and matches split stats', () => {
+    const bars = makeBars([
+      { open: 2650, high: 2651, low: 2649, close: 2650 },
+      { open: 2650, high: 2672, low: 2649, close: 2670 },
+      { open: 2670, high: 2675, low: 2665, close: 2672 },
+    ]);
+    let state = createReplayState({ symbolId: 'XAUUSD', tfId: '15m', initialBalance: 10000, bars, cursorIndex: 0 });
+    state = placeReplayOrder(state, { side: 'buy', volume: 0.1, sl: 2640, tp: 2670 }).state;
+    state = stepReplayBar(state, 1).state;
+    state = placeReplayOrder(state, { side: 'buy', volume: 0.1 }).state;
+    state = stepReplayBar(state, 1).state;
+
+    // Split stats equal full computeReplayStats
+    const closed = computeClosedStats(state.closedTrades);
+    expect(combineLiveStats(closed, state)).toEqual(computeReplayStats(state));
+
+    // Persistence round-trip
+    const serialized = serializeReplaySession(state);
+    const parsed = deserializeReplaySession(JSON.stringify(serialized));
+    expect(parsed).not.toBeNull();
+    expect(parsed.balance).toBe(10200);
+    expect(parsed.positions).toHaveLength(1);
+    expect(parsed.closedTrades).toHaveLength(1);
+
+    const restored = rehydrateReplayState(parsed, { bars, cursorIndex: 2, startIndex: 0 });
+    expect(restored.balance).toBe(10200);
+    expect(restored.positions).toHaveLength(1);
+    expect(restored.closedTrades).toHaveLength(1);
   });
 });

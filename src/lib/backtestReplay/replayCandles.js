@@ -11,6 +11,76 @@ import { chartRelayHttpBase } from '../chart/relay.js';
 const BINANCE_HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
 const RELAY_MAX_COUNT = 950;
 const BINANCE_MAX_COUNT = 1000;
+const MAX_CACHE_KEYS = 24;
+const MAX_BARS_PER_KEY = 5000;
+
+/** Module-level LRU cache of merged historical candles keyed by `${symbolId}:${tfId}`. */
+const candleCache = new Map();
+
+export function clearReplayCandleCache() {
+  candleCache.clear();
+}
+
+function cacheKey(symbolId, tfId) {
+  return `${symbolId}:${tfId}`;
+}
+
+function readCache(symbolId, tfId) {
+  const k = cacheKey(symbolId, tfId);
+  const hit = candleCache.get(k);
+  if (!hit) return null;
+  // Refresh LRU recency
+  candleCache.delete(k);
+  candleCache.set(k, hit);
+  return hit;
+}
+
+function writeCache(symbolId, tfId, incomingBars) {
+  if (!Array.isArray(incomingBars) || !incomingBars.length) return;
+  const k = cacheKey(symbolId, tfId);
+  const prev = candleCache.get(k) || [];
+  let merged = prev.length ? mergeCandles(prev, incomingBars) : incomingBars;
+  if (merged.length > MAX_BARS_PER_KEY) {
+    merged = merged.slice(-MAX_BARS_PER_KEY);
+  }
+  candleCache.delete(k);
+  candleCache.set(k, merged);
+  if (candleCache.size > MAX_CACHE_KEYS) {
+    const oldest = candleCache.keys().next().value;
+    if (oldest !== undefined) candleCache.delete(oldest);
+  }
+}
+
+/** Check if cached candles cover a contiguous window around `startTs` with adequate warmup & future bars. */
+function sliceFromCache(cached, startTs, tfMs, warmupCount, minFutureCount, nowMs) {
+  if (!Array.isArray(cached) || cached.length < 20) return null;
+  const firstTs = cached[0].timestamp;
+  const lastTs = cached[cached.length - 1].timestamp;
+  if (startTs < firstTs || startTs > lastTs) return null;
+
+  const idx = findStartBarIndex(cached, startTs);
+  // Ensure there isn't a huge uncached hole right at `startTs`
+  const maxGap = Math.max(tfMs * 24, 5 * 86_400_000);
+  if (Math.abs(startTs - cached[idx].timestamp) > maxGap) return null;
+
+  const hasWarmup = idx >= Math.min(warmupCount, 60);
+  const aheadCount = cached.length - 1 - idx;
+  const nearNow = lastTs + tfMs * 4 >= nowMs;
+  const hasFuture = aheadCount >= Math.min(minFutureCount, 180) || nearNow;
+  if (!hasWarmup || !hasFuture) return null;
+
+  const from = Math.max(0, idx - Math.max(warmupCount, 200));
+  const bars = cached.slice(from);
+  return {
+    ok: true,
+    bars,
+    startIndex: idx - from,
+    hasMoreFuture: lastTs + tfMs * 3 < nowMs,
+    actualStartTs: bars[idx - from]?.timestamp ?? startTs,
+    fromCache: true,
+    notice: '',
+  };
+}
 
 /** Deduplicate and sort OHLC candles ascending by timestamp. */
 export function mergeCandles(...lists) {
@@ -145,13 +215,20 @@ export async function loadReplayWindow({
   tfId,
   startTs,
   warmupCount = 200,
-  futureCount = 600,
+  futureCount = 700,
   nowMs = Date.now(),
+  useCache = true,
   fetchImpl = fetch,
 } = {}) {
   const sym = chartSymbol(symbolId);
   const tf = timeframe(tfId);
   const clampedStart = Math.min(Number(startTs) || (nowMs - 7 * 86_400_000), nowMs - tf.ms * 5);
+
+  if (useCache) {
+    const cached = readCache(sym.id, tf.id);
+    const hit = sliceFromCache(cached, clampedStart, tf.ms, warmupCount, futureCount, nowMs);
+    if (hit) return hit;
+  }
 
   if (sym.provider === 'binance') {
     const [warmup, future] = await Promise.all([
@@ -169,6 +246,7 @@ export async function loadReplayWindow({
         hasMoreFuture: false,
       };
     }
+    if (useCache) writeCache(sym.id, tf.id, bars);
     const startIndex = findStartBarIndex(bars, clampedStart);
     const lastTs = bars[bars.length - 1].timestamp;
     return {
@@ -177,6 +255,7 @@ export async function loadReplayWindow({
       startIndex,
       hasMoreFuture: lastTs + tf.ms * 2 < nowMs,
       actualStartTs: bars[startIndex]?.timestamp ?? clampedStart,
+      fromCache: false,
     };
   }
 
@@ -197,6 +276,7 @@ export async function loadReplayWindow({
       hasMoreFuture: false,
     };
   }
+  if (useCache) writeCache(sym.id, tf.id, bars);
 
   // Detect if the chosen date is far earlier than the earliest bar returned by the feed.
   const firstBarTs = bars[0].timestamp;
@@ -213,6 +293,7 @@ export async function loadReplayWindow({
     startIndex,
     hasMoreFuture: lastTs + tf.ms * 3 < nowMs,
     actualStartTs: bars[startIndex]?.timestamp ?? clampedStart,
+    fromCache: false,
     notice: shiftedToEarliest
       ? `${sym.id} ${tf.label} history starts around ${new Date(firstBarTs).toLocaleDateString()} — positioned at earliest available bars.`
       : '',
@@ -226,8 +307,9 @@ export async function loadMoreReplayFutureBars({
   symbolId,
   tfId,
   afterTs,
-  count = 600,
+  count = 800,
   nowMs = Date.now(),
+  useCache = true,
   fetchImpl = fetch,
 } = {}) {
   const sym = chartSymbol(symbolId);
@@ -244,6 +326,7 @@ export async function loadMoreReplayFutureBars({
       fetchImpl,
     );
     const fresh = rows.filter((b) => b.timestamp > afterTs);
+    if (useCache && fresh.length) writeCache(sym.id, tf.id, fresh);
     const lastTs = fresh.length ? fresh[fresh.length - 1].timestamp : afterTs;
     return {
       bars: fresh,
@@ -253,6 +336,7 @@ export async function loadMoreReplayFutureBars({
 
   const rows = await fetchRelayForward(sym.id, tf.id, afterTs, count, nowMs, fetchImpl);
   const fresh = rows.filter((b) => b.timestamp > afterTs);
+  if (useCache && fresh.length) writeCache(sym.id, tf.id, fresh);
   const lastTs = fresh.length ? fresh[fresh.length - 1].timestamp : afterTs;
   return {
     bars: fresh,

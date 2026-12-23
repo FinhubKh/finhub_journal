@@ -7,6 +7,7 @@ import {
   LuCalendar,
   LuCheck,
   LuChevronDown,
+  LuClock,
   LuCrosshair,
   LuEye,
   LuEyeOff,
@@ -49,19 +50,27 @@ import {
   cancelReplayOrder,
   closeAllReplayPositions,
   closeReplayPosition,
-  computeReplayStats,
+  combineLiveStats,
+  computeClosedStats,
   createReplayState,
   cutReplayAtIndex,
   DEFAULT_REPLAY_BALANCE,
+  deserializeReplaySession,
+  findNextSessionIndex,
   getCurrentBar,
   getReplayQuote,
   modifyReplayPosition,
   moveReplayToBreakeven,
   placeReplayOrder,
+  rehydrateReplayState,
   REPLAY_SPEEDS,
+  REPLAY_STORAGE_KEY,
   replaySymbolSpec,
   replayValuePerUnit,
+  serializeReplaySession,
+  SESSION_JUMPS,
   stepReplayBar,
+  switchReplayTimeframe,
 } from '../../../lib/backtestReplay/replayEngine';
 import {
   CHART_SYMBOLS,
@@ -147,6 +156,39 @@ function fmtReplayClock(ts) {
   });
 }
 
+function readSavedReplaySession() {
+  try {
+    return deserializeReplaySession(window.localStorage.getItem(REPLAY_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedReplaySession(state) {
+  try {
+    const payload = serializeReplaySession(state);
+    if (!payload) return;
+    const hasActivity = payload.positions.length > 0
+      || payload.pendingOrders.length > 0
+      || payload.closedTrades.length > 0;
+    if (!hasActivity) {
+      window.localStorage.removeItem(REPLAY_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    /* ignore storage quota / private mode */
+  }
+}
+
+function clearSavedReplaySession() {
+  try {
+    window.localStorage.removeItem(REPLAY_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export default function ManualReplayPage() {
   const navigate = useNavigate();
   const { isDark } = useTheme();
@@ -171,6 +213,8 @@ export default function ManualReplayPage() {
 
   const [playing, setPlaying] = useState(false);
   const [speedId, setSpeedId] = useState('1');
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [resumedBanner, setResumedBanner] = useState('');
   const [cutMode, setCutMode] = useState(false);
   const [cutHover, setCutHover] = useState(null); // { x, bar, dataIndex, paneWidth }
   const [showTradeMarkers, setShowTradeMarkers] = useState(true);
@@ -202,21 +246,53 @@ export default function ManualReplayPage() {
   const loadEpochRef = useRef(0);
   const replayRef = useRef(replay);
   replayRef.current = replay;
+  const autoFollowRef = useRef(autoFollow);
+  autoFollowRef.current = autoFollow;
   const loadingMoreRef = useRef(false);
+  const persistTimerRef = useRef(null);
 
   const chart = useReplayChart({ containerRef, symbolId, tfId, tokens, isDark });
   const sym = chartSymbol(symbolId);
   const currentBar = getCurrentBar(replay);
   const quote = useMemo(() => getReplayQuote(replay), [replay]);
   const spec = useMemo(() => replaySymbolSpec(symbolId, quote?.mid), [symbolId, quote?.mid]);
-  const stats = useMemo(() => computeReplayStats(replay), [replay]);
+  // Split closed-trade stats (recomputed only on trade close) from O(openPositions) live equity.
+  const closedStats = useMemo(() => computeClosedStats(replay.closedTrades), [replay.closedTrades]);
+  const stats = useMemo(() => combineLiveStats(closedStats, replay), [closedStats, replay]);
 
   const patchDraft = useCallback((patch) => {
     setDraft((cur) => ({ ...cur, ...patch }));
   }, []);
 
-  // Load historical candle window centered at `targetStartTs`
-  const loadWindow = useCallback(async (nextSymbol, nextTf, targetStartTs, { clearDrawings = false } = {}) => {
+  const notifyStepEvents = useCallback((events, digits) => {
+    if (!events || !events.length) return;
+    if (events.length <= 2) {
+      for (const ev of events) {
+        if (ev.type === 'tp_hit') toast.success(`TP hit · +$${Math.abs(ev.pnlUsd).toFixed(2)}`);
+        else if (ev.type === 'sl_hit') toast.error(`SL hit · -$${Math.abs(ev.pnlUsd).toFixed(2)}`);
+        else if (ev.type === 'order_filled') toast.info(`${ev.side.toUpperCase()} filled @ ${ev.price.toFixed(digits)}`);
+      }
+      return;
+    }
+    const fills = events.filter((e) => e.type === 'order_filled').length;
+    const tps = events.filter((e) => e.type === 'tp_hit');
+    const sls = events.filter((e) => e.type === 'sl_hit');
+    const net = [...tps, ...sls].reduce((sum, e) => sum + (Number(e.pnlUsd) || 0), 0);
+    const parts = [];
+    if (fills) parts.push(`${fills} filled`);
+    if (tps.length) parts.push(`${tps.length} TP`);
+    if (sls.length) parts.push(`${sls.length} SL`);
+    const pnlPart = (tps.length || sls.length) ? ` · ${net >= 0 ? '+' : '-'}$${Math.abs(net).toFixed(2)}` : '';
+    toast[net >= 0 ? 'success' : 'info'](`${parts.join(', ')}${pnlPart}`);
+  }, []);
+
+  // Load historical candle window centered at `targetStartTs` (supports fresh load, MTF preserve, or saved-session resume)
+  const loadWindow = useCallback(async (
+    nextSymbol,
+    nextTf,
+    targetStartTs,
+    { clearDrawings = false, preserveSession = false, savedSession = null } = {},
+  ) => {
     const epoch = loadEpochRef.current + 1;
     loadEpochRef.current = epoch;
     setPlaying(false);
@@ -234,7 +310,7 @@ export default function ManualReplayPage() {
         tfId: nextTf,
         startTs: targetStartTs,
         warmupCount: 200,
-        futureCount: 650,
+        futureCount: 700,
       });
       if (loadEpochRef.current !== epoch) return;
 
@@ -245,22 +321,51 @@ export default function ManualReplayPage() {
         return;
       }
 
-      const nextState = createReplayState({
-        symbolId: nextSymbol,
-        tfId: nextTf,
-        initialBalance,
-        spreadEnabled,
-        bars: res.bars,
-        cursorIndex: res.startIndex,
-      });
+      let nextState;
+      if (savedSession) {
+        let startIdx = res.startIndex;
+        if (Number.isFinite(Number(savedSession.startTs))) {
+          for (let i = 0; i < res.bars.length; i += 1) {
+            if (res.bars[i].timestamp <= savedSession.startTs) startIdx = i;
+            else break;
+          }
+          startIdx = Math.min(startIdx, res.startIndex);
+        }
+        nextState = rehydrateReplayState(savedSession, {
+          bars: res.bars,
+          cursorIndex: res.startIndex,
+          startIndex: startIdx,
+        });
+      } else if (preserveSession && replayRef.current.symbolId === nextSymbol) {
+        const prev = replayRef.current;
+        const revealedPrev = prev.bars.slice(0, prev.cursorIndex + 1);
+        nextState = switchReplayTimeframe(prev, {
+          nextTfId: nextTf,
+          nextBars: res.bars,
+          anchorTs: targetStartTs,
+          revealedPrevBars: revealedPrev,
+        });
+      } else {
+        nextState = createReplayState({
+          symbolId: nextSymbol,
+          tfId: nextTf,
+          initialBalance,
+          spreadEnabled,
+          bars: res.bars,
+          cursorIndex: res.startIndex,
+        });
+      }
+
       setReplay(nextState);
       setHasMoreFuture(Boolean(res.hasMoreFuture));
       setLoadNotice(res.notice || '');
-      if (res.actualStartTs) {
+      if (res.actualStartTs && !preserveSession) {
         setStartInput(toDateTimeLocalValue(res.actualStartTs));
       }
-      setDraft((cur) => ({ ...cur, entryInput: '', slInput: '', tpInput: '' }));
-      chart.setVisibleBars(res.bars.slice(0, res.startIndex + 1), nextSymbol, nextTf, { clearDrawings });
+      if (!preserveSession && !savedSession) {
+        setDraft((cur) => ({ ...cur, entryInput: '', slInput: '', tpInput: '' }));
+      }
+      chart.setVisibleBars(nextState.bars.slice(0, nextState.cursorIndex + 1), nextSymbol, nextTf, { clearDrawings });
     } catch (err) {
       if (loadEpochRef.current !== epoch) return;
       setLoadError(err?.message || 'Failed to fetch historical market candles.');
@@ -269,19 +374,61 @@ export default function ManualReplayPage() {
     }
   }, [chart, initialBalance, spreadEnabled]);
 
-  // Initial load once KLineChart is mounted
+  // Initial load once KLineChart is mounted — auto-resumes any in-progress localStorage session
   useEffect(() => {
     if (!chart.ready) return;
+    const saved = readSavedReplaySession();
+    if (saved) {
+      setSymbolId(saved.symbolId);
+      setTfId(saved.tfId);
+      setInitialBalance(saved.initialBalance);
+      setSpreadEnabled(Boolean(saved.spreadEnabled));
+      setStartInput(toDateTimeLocalValue(saved.cursorTs));
+      const pnl = Number(saved.balance) - Number(saved.initialBalance);
+      const count = Array.isArray(saved.closedTrades) ? saved.closedTrades.length : 0;
+      const openCount = Array.isArray(saved.positions) ? saved.positions.length : 0;
+      setResumedBanner(
+        `Resumed ${saved.symbolId} ${saved.tfId} session · ${count} closed, ${openCount} open · ${pnl >= 0 ? '+' : '-'}$${Math.abs(pnl).toFixed(2)}`,
+      );
+      void loadWindow(saved.symbolId, saved.tfId, saved.cursorTs, { savedSession: saved });
+      return;
+    }
     const ts = fromDateTimeLocalValue(startInput);
     void loadWindow(symbolId, tfId, Number.isFinite(ts) ? ts : defaultStartTs(), { clearDrawings: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart.ready]);
 
-  // Background prefetch when approaching end of buffered future bars
+  // Debounced auto-save to localStorage + immediate flush on tab hide / unload
+  useEffect(() => {
+    if (!replay.bars.length) return undefined;
+    window.clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = window.setTimeout(() => {
+      writeSavedReplaySession(replay);
+    }, 450);
+    return () => window.clearTimeout(persistTimerRef.current);
+  }, [replay.cursorIndex, replay.positions, replay.pendingOrders, replay.closedTrades, replay.balance, replay.tfId, replay.symbolId, replay.bars.length]);
+
+  useEffect(() => {
+    const flush = () => writeSavedReplaySession(replayRef.current);
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        setPlaying(false);
+        flush();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, []);
+
+  // Background prefetch earlier (< 200 bars ahead) fetching 800 bars so 10x/20x never stalls
   const maybePrefetchFuture = useCallback(async (curState) => {
     if (!hasMoreFuture || loadingMoreRef.current || !curState.bars.length) return;
     const remaining = curState.bars.length - 1 - curState.cursorIndex;
-    if (remaining > 90) return;
+    if (remaining > 200) return;
 
     loadingMoreRef.current = true;
     setLoadingMore(true);
@@ -292,7 +439,7 @@ export default function ManualReplayPage() {
         symbolId: curState.symbolId,
         tfId: curState.tfId,
         afterTs: lastTs,
-        count: 650,
+        count: 800,
       });
       if (loadEpochRef.current !== epoch) return;
       if (more.bars.length) {
@@ -307,7 +454,7 @@ export default function ManualReplayPage() {
     }
   }, [hasMoreFuture]);
 
-  // Advance `steps` bars and stream each bar cleanly onto KLineChart
+  // Advance `steps` bars and stream efficiently via O(1) appendBars
   const handleStep = useCallback((steps = 1) => {
     const cur = replayRef.current;
     if (!cur.bars.length || cur.cursorIndex >= cur.bars.length - 1) {
@@ -320,41 +467,93 @@ export default function ManualReplayPage() {
       setPlaying(false);
       return;
     }
-    for (let i = prevIdx + 1; i <= result.state.cursorIndex; i += 1) {
-      chart.appendBar(result.state.bars[i]);
-    }
+    const added = result.state.bars.slice(prevIdx + 1, result.state.cursorIndex + 1);
+    chart.appendBars(added, { follow: autoFollowRef.current });
     setReplay(result.state);
-
-    for (const ev of result.events) {
-      if (ev.type === 'tp_hit') {
-        toast.success(`TP hit · +$${Math.abs(ev.pnlUsd).toFixed(2)}`);
-      } else if (ev.type === 'sl_hit') {
-        toast.error(`SL hit · -$${Math.abs(ev.pnlUsd).toFixed(2)}`);
-      } else if (ev.type === 'order_filled') {
-        toast.info(`${ev.side.toUpperCase()} order filled @ ${ev.price.toFixed(spec.digits)}`);
-      }
-    }
+    notifyStepEvents(result.events, spec.digits);
 
     if (result.reachedEnd) {
       setPlaying(false);
     } else {
       void maybePrefetchFuture(result.state);
     }
-  }, [chart, maybePrefetchFuture, spec.digits]);
+  }, [chart, maybePrefetchFuture, notifyStepEvents, spec.digits]);
 
-  // Playback timer loop
+  // Jump straight to next London / New York / Asian Open / Next UTC Day while simulating every bar along the way
+  const handleJumpToSession = useCallback(async (sessionTarget) => {
+    setPlaying(false);
+    let cur = replayRef.current;
+    if (!cur.bars.length) return;
+    let targetIdx = findNextSessionIndex(cur.bars, cur.cursorIndex, sessionTarget);
+
+    if (targetIdx === -1 && hasMoreFuture) {
+      setLoadingMore(true);
+      try {
+        const lastTs = cur.bars[cur.bars.length - 1].timestamp;
+        const more = await loadMoreReplayFutureBars({
+          symbolId: cur.symbolId,
+          tfId: cur.tfId,
+          afterTs: lastTs,
+          count: 800,
+        });
+        if (more.bars.length) {
+          cur = appendFutureBars(cur, more.bars);
+          setReplay(cur);
+          setHasMoreFuture(Boolean(more.hasMoreFuture));
+          targetIdx = findNextSessionIndex(cur.bars, cur.cursorIndex, sessionTarget);
+        }
+      } finally {
+        setLoadingMore(false);
+      }
+    }
+
+    if (targetIdx === -1) {
+      toast.info('No further matching session in loaded history');
+      return;
+    }
+
+    const steps = targetIdx - cur.cursorIndex;
+    const prevIdx = cur.cursorIndex;
+    const result = stepReplayBar(cur, steps);
+    if (result.advanced <= 0) return;
+
+    const added = result.state.bars.slice(prevIdx + 1, result.state.cursorIndex + 1);
+    chart.appendBars(added, { follow: true });
+    setReplay(result.state);
+    notifyStepEvents(result.events, spec.digits);
+    const meta = SESSION_JUMPS.find((j) => j.id === sessionTarget);
+    toast.info(`Jumped +${result.advanced} bars → ${meta?.label || sessionTarget}`);
+    void maybePrefetchFuture(result.state);
+  }, [chart, hasMoreFuture, maybePrefetchFuture, notifyStepEvents, spec.digits]);
+
+  // Smooth requestAnimationFrame playback loop with fixed-step accumulator (60fps, zero timer drift)
   useEffect(() => {
     if (!playing) return undefined;
     const speed = REPLAY_SPEEDS.find((s) => s.id === speedId) || REPLAY_SPEEDS[1];
-    const id = window.setInterval(() => {
-      handleStep(1);
-    }, speed.ms);
-    return () => window.clearInterval(id);
+    let rafId = 0;
+    let lastTs = performance.now();
+    let acc = 0;
+
+    const tick = (now) => {
+      const dt = Math.min(250, Math.max(0, now - lastTs));
+      lastTs = now;
+      acc += dt;
+      const stepsDue = Math.floor(acc / speed.ms);
+      if (stepsDue > 0) {
+        acc -= stepsDue * speed.ms;
+        handleStep(Math.min(stepsDue, 4));
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
   }, [playing, speedId, handleStep]);
 
-  // Sync symbol / timeframe changes
+  // Sync symbol (starts fresh session) / timeframe (NON-DESTRUCTIVE MTF switch!)
   function handleSymbolChange(nextSym) {
     if (nextSym === symbolId) return;
+    setResumedBanner('');
+    clearSavedReplaySession();
     setSymbolId(nextSym);
     const ts = fromDateTimeLocalValue(startInput);
     void loadWindow(nextSym, tfId, Number.isFinite(ts) ? ts : defaultStartTs(), { clearDrawings: true });
@@ -364,7 +563,7 @@ export default function ManualReplayPage() {
     if (nextTf === tfId) return;
     setTfId(nextTf);
     const anchorTs = currentBar?.timestamp || fromDateTimeLocalValue(startInput) || defaultStartTs();
-    void loadWindow(symbolId, nextTf, anchorTs, { clearDrawings: false });
+    void loadWindow(symbolId, nextTf, anchorTs, { clearDrawings: false, preserveSession: true });
   }
 
   function handleJumpToInput(e) {
@@ -374,17 +573,23 @@ export default function ManualReplayPage() {
       toast.error('Pick a valid start date and time.');
       return;
     }
+    setResumedBanner('');
+    clearSavedReplaySession();
     void loadWindow(symbolId, tfId, ts, { clearDrawings: false });
   }
 
   function handleQuickPreset(daysAgo) {
     const ts = Date.now() - daysAgo * 86_400_000;
     setStartInput(toDateTimeLocalValue(ts));
+    setResumedBanner('');
+    clearSavedReplaySession();
     void loadWindow(symbolId, tfId, ts, { clearDrawings: false });
   }
 
   function handleResetSession() {
     setPlaying(false);
+    setResumedBanner('');
+    clearSavedReplaySession();
     const next = createReplayState({
       symbolId: replay.symbolId,
       tfId: replay.tfId,
@@ -398,7 +603,7 @@ export default function ManualReplayPage() {
     toast.info('Replay reset to start point');
   }
 
-  function handleInitialBalanceChange(val) {
+  const handleInitialBalanceChange = useCallback((val) => {
     const safe = Math.max(100, Number(val) || DEFAULT_REPLAY_BALANCE);
     setInitialBalance(safe);
     setReplay((cur) => {
@@ -412,12 +617,14 @@ export default function ManualReplayPage() {
         cursorIndex: cur.cursorIndex,
       });
     });
-  }
+  }, []);
 
-  function handleSpreadToggle(on) {
+  const handleSpreadToggle = useCallback((on) => {
     setSpreadEnabled(on);
     setReplay((cur) => ({ ...cur, spreadEnabled: Boolean(on) }));
-  }
+  }, []);
+
+  const handleCloseOrderPanel = useCallback(() => setTicketOpen(false), []);
 
   // Sizing calculation for Order Ticket & Chart Lines
   const liveEntry = draft.side === 'buy' ? (quote?.ask || 0) : (quote?.bid || 0);
@@ -595,6 +802,8 @@ export default function ManualReplayPage() {
     setPlaying(false);
     setCutMode(false);
     setCutHover(null);
+    setResumedBanner('');
+    clearSavedReplaySession();
     setReplay(next);
     setStartInput(toDateTimeLocalValue(pt.bar.timestamp));
     chart.setVisibleBars(next.bars.slice(0, next.cursorIndex + 1), next.symbolId, next.tfId);
@@ -786,7 +995,7 @@ export default function ManualReplayPage() {
     chart.syncTradeMarkers(replay.closedTrades, showTradeMarkers);
   }, [chart, replay.closedTrades, showTradeMarkers]);
 
-  // Global keyboard shortcuts (Space = Play/Pause, ArrowRight = Step +1, Shift+ArrowRight = Step +5, Esc = cancel modes)
+  // Global keyboard shortcuts (Space, ArrowRight, Shift+ArrowRight, 1-6 speed, B/S side, Shift+B/S/C instant execution, Esc)
   useEffect(() => {
     function onKeyDown(e) {
       if (saveOpen) return;
@@ -812,6 +1021,22 @@ export default function ManualReplayPage() {
         e.preventDefault();
         setPlaying(false);
         handleStep(e.shiftKey ? 5 : 1);
+      } else if (e.key >= '1' && e.key <= String(REPLAY_SPEEDS.length)) {
+        const sp = REPLAY_SPEEDS[Number(e.key) - 1];
+        if (sp) setSpeedId(sp.id);
+      } else if (e.shiftKey && (e.key === 'B' || e.key === 'b')) {
+        e.preventDefault();
+        if (quote && sizing.lots > 0) {
+          handlePlaceOrder({ side: 'buy', orderType: 'market', volume: sizing.lots, entryPrice: quote.ask, sl: draftSlNum, tp: draftTpNum });
+        }
+      } else if (e.shiftKey && (e.key === 'S' || e.key === 's')) {
+        e.preventDefault();
+        if (quote && sizing.lots > 0) {
+          handlePlaceOrder({ side: 'sell', orderType: 'market', volume: sizing.lots, entryPrice: quote.bid, sl: draftSlNum, tp: draftTpNum });
+        }
+      } else if (e.shiftKey && (e.key === 'C' || e.key === 'c')) {
+        e.preventDefault();
+        handleCloseAll();
       } else if (e.key === 'b' || e.key === 'B') {
         patchDraft({ side: 'buy' });
       } else if (e.key === 's' || e.key === 'S') {
@@ -820,7 +1045,7 @@ export default function ManualReplayPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [saveOpen, cutMode, pickTarget, handleStep, patchDraft]);
+  }, [saveOpen, cutMode, pickTarget, handleStep, patchDraft, quote, sizing.lots, draftSlNum, draftTpNum, handlePlaceOrder, handleCloseAll]);
 
   // Drawing note focus
   useEffect(() => {
@@ -842,13 +1067,13 @@ export default function ManualReplayPage() {
   }, [noteOpen, chart.selected?.id, chart.selected?.editTick]);
 
   // Save session to Strategy Lab
-  function openSaveModal() {
+  const openSaveModal = useCallback(() => {
     setPlaying(false);
     const defaultName = `${symbolId} ${tfId} Replay · ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
     setSaveName(defaultName);
     setSaveError('');
     setSaveOpen(true);
-  }
+  }, [symbolId, tfId]);
 
   async function submitSave(e) {
     e.preventDefault();
@@ -867,6 +1092,7 @@ export default function ManualReplayPage() {
     try {
       const payload = buildReplayBacktestPayload({ name: clean, state: replay });
       const created = await createBacktest(payload);
+      clearSavedReplaySession();
       toast.success('Replay session saved to Strategy Lab');
       setSaveOpen(false);
       navigate(`${V2_DASHBOARD}/strategy-lab/${created.id}`);
@@ -879,6 +1105,8 @@ export default function ManualReplayPage() {
 
   const barsAdvanced = Math.max(0, replay.cursorIndex - replay.startIndex);
   const barsRemaining = Math.max(0, replay.bars.length - 1 - replay.cursorIndex);
+  const totalReplaySpan = Math.max(1, barsAdvanced + barsRemaining);
+  const progressPct = Math.min(100, Math.round((barsAdvanced / totalReplaySpan) * 100));
   const canEditSession = replay.positions.length === 0 && replay.pendingOrders.length === 0 && replay.closedTrades.length === 0;
   const atEnd = replay.bars.length === 0 || replay.cursorIndex >= replay.bars.length - 1;
 
@@ -945,6 +1173,7 @@ export default function ManualReplayPage() {
             <MenuSeparator />
             <MenuCheckboxItem checked={chart.showVolume} onChange={chart.toggleVolume}>Volume</MenuCheckboxItem>
             <MenuCheckboxItem checked={showTradeMarkers} onChange={setShowTradeMarkers}>Trade markers</MenuCheckboxItem>
+            <MenuCheckboxItem checked={autoFollow} onChange={setAutoFollow}>Follow latest candle</MenuCheckboxItem>
           </Menu>
         </div>
 
@@ -1071,6 +1300,39 @@ export default function ManualReplayPage() {
             <span>+5</span>
           </button>
 
+          <button
+            type="button"
+            className="rp-stepbtn"
+            disabled={loading || atEnd}
+            onClick={() => {
+              setPlaying(false);
+              handleStep(25);
+            }}
+            title="Fast-forward 25 candles"
+          >
+            <span>+25</span>
+          </button>
+
+          <Menu
+            label="Jump to trading session"
+            trigger={(
+              <span className="rp-drop">
+                <LuClock className="rp-drop__icon" aria-hidden="true" />
+                Session
+                <LuChevronDown className="rp-drop__chev" aria-hidden="true" />
+              </span>
+            )}
+          >
+            {SESSION_JUMPS.map((j) => (
+              <MenuItem key={j.id} onClick={() => void handleJumpToSession(j.id)}>
+                <span className="rp-symitem">
+                  <strong>{j.label}</strong>
+                  <span className="rp-symitem__name">{j.hint}</span>
+                </span>
+              </MenuItem>
+            ))}
+          </Menu>
+
           <Seg
             label="Replay speed"
             options={REPLAY_SPEEDS.map((s) => ({ id: s.id, label: s.label }))}
@@ -1096,7 +1358,23 @@ export default function ManualReplayPage() {
             {loading ? 'Loading candles…' : `+${barsAdvanced} bars · ${barsRemaining} ahead${loadingMore ? ' (+loading)' : ''}`}
           </span>
         </div>
+
+        <div className="rp-progress" role="progressbar" aria-label="Replay progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct}>
+          <span className="rp-progress__fill" style={{ width: `${progressPct}%` }} />
+        </div>
       </section>
+
+      {resumedBanner ? (
+        <div className="rp-banner rp-banner--info" role="status">
+          <span>{resumedBanner}</span>
+          <div className="rp-banner__acts">
+            <Button size="sm" onClick={handleResetSession}>Start fresh</Button>
+            <button type="button" className="rp-iconbtn" aria-label="Dismiss resumed notice" onClick={() => setResumedBanner('')}>
+              <LuX aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {loadError ? (
         <div className="rp-banner rp-banner--err" role="alert">
@@ -1369,7 +1647,7 @@ export default function ManualReplayPage() {
             onPlaceOrder={handlePlaceOrder}
             onInitialBalanceChange={handleInitialBalanceChange}
             onSpreadToggle={handleSpreadToggle}
-            onClosePanel={() => setTicketOpen(false)}
+            onClosePanel={handleCloseOrderPanel}
           />
         ) : null}
       </div>

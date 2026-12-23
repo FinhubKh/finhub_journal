@@ -14,7 +14,17 @@ export const REPLAY_SPEEDS = Object.freeze([
   { id: '2', label: '2×', ms: 500 },
   { id: '5', label: '5×', ms: 200 },
   { id: '10', label: '10×', ms: 100 },
+  { id: '20', label: '20×', ms: 50 },
 ]);
+
+export const SESSION_JUMPS = Object.freeze([
+  { id: 'london', label: 'London Open', hint: '07:00 UTC', utcHour: 7 },
+  { id: 'ny', label: 'New York Open', hint: '13:00 UTC', utcHour: 13 },
+  { id: 'asia', label: 'Asian Open', hint: '00:00 UTC', utcHour: 0 },
+  { id: 'next_day', label: 'Next UTC Day', hint: '00:00 UTC', utcHour: null },
+]);
+
+export const REPLAY_STORAGE_KEY = 'finhub:v2:manual-replay-session:v1';
 
 function round(n, digits = 2) {
   const x = Number(n);
@@ -764,15 +774,194 @@ export function appendFutureBars(state, extraBars) {
   };
 }
 
-/** Compute comprehensive live replay statistics. */
-export function computeReplayStats(state) {
-  const quote = getReplayQuote(state);
-  const floatingPnl = computeFloatingTotal(state.positions, quote);
-  const equity = round(state.balance + floatingPnl, 2);
-  const realizedPnl = round(state.balance - state.initialBalance, 2);
-  const netPnl = round(equity - state.initialBalance, 2);
-  const returnPct = state.initialBalance > 0 ? round((netPnl / state.initialBalance) * 100, 2) : 0;
+/**
+ * Clamp the active higher-timeframe bar using only already-revealed lower-timeframe bars
+ * so switching UP in timeframe (e.g. 15m -> 1h) never leaks unrevealed future wicks or closes.
+ */
+export function clampActiveHtfBar(htfBars, cursorIndex, nextTfMs, revealedLtfBars) {
+  if (!Array.isArray(htfBars) || !htfBars.length) return htfBars;
+  const idx = Math.max(0, Math.min(cursorIndex, htfBars.length - 1));
+  const active = htfBars[idx];
+  if (!active || !Array.isArray(revealedLtfBars) || !revealedLtfBars.length) return htfBars;
 
+  const bucketStart = active.timestamp;
+  const bucketEnd = bucketStart + nextTfMs;
+  const inside = revealedLtfBars.filter((b) => b.timestamp >= bucketStart && b.timestamp < bucketEnd);
+  if (!inside.length) return htfBars;
+
+  let high = inside[0].high;
+  let low = inside[0].low;
+  let volume = 0;
+  for (const b of inside) {
+    if (b.high > high) high = b.high;
+    if (b.low < low) low = b.low;
+    volume += Number(b.volume) || 0;
+  }
+  const clamped = {
+    timestamp: active.timestamp,
+    open: inside[0].open,
+    high,
+    low,
+    close: inside[inside.length - 1].close,
+    volume,
+  };
+  const copy = htfBars.slice();
+  copy[idx] = clamped;
+  return copy;
+}
+
+/**
+ * Switch chart timeframe mid-session WITHOUT losing open positions, pending orders,
+ * closed trade history, balance, or equity curve. Clamps the active HTF candle when
+ * switching up in timeframe so zero future price action leaks.
+ */
+export function switchReplayTimeframe(state, { nextTfId, nextBars, anchorTs, revealedPrevBars = null } = {}) {
+  const prevTf = timeframe(state.tfId);
+  const nextTf = timeframe(nextTfId);
+  if (!Array.isArray(nextBars) || nextBars.length === 0) return state;
+
+  const targetTs = Number.isFinite(Number(anchorTs))
+    ? Number(anchorTs)
+    : (getCurrentBar(state)?.timestamp ?? nextBars[0].timestamp);
+
+  let nextCursor = 0;
+  for (let i = 0; i < nextBars.length; i += 1) {
+    if (nextBars[i].timestamp <= targetTs) nextCursor = i;
+    else break;
+  }
+
+  let barsToUse = nextBars;
+  if (nextTf.ms > prevTf.ms && Array.isArray(revealedPrevBars) && revealedPrevBars.length) {
+    barsToUse = clampActiveHtfBar(nextBars, nextCursor, nextTf.ms, revealedPrevBars);
+  }
+
+  const startBarTs = state.bars[state.startIndex]?.timestamp ?? targetTs;
+  let nextStartIndex = 0;
+  for (let i = 0; i < barsToUse.length; i += 1) {
+    if (barsToUse[i].timestamp <= startBarTs) nextStartIndex = i;
+    else break;
+  }
+  nextStartIndex = Math.min(nextStartIndex, nextCursor);
+
+  return {
+    ...state,
+    tfId: nextTf.id,
+    bars: barsToUse,
+    startIndex: nextStartIndex,
+    cursorIndex: nextCursor,
+  };
+}
+
+/**
+ * Find the next bar index after `cursorIndex` that enters a target UTC trading session
+ * ('london' = 07:00, 'ny' = 13:00, 'asia' = 00:00, 'next_day' = next UTC day), or -1 if none ahead.
+ */
+export function findNextSessionIndex(bars, cursorIndex, target = 'london') {
+  if (!Array.isArray(bars) || cursorIndex < 0 || cursorIndex >= bars.length - 1) return -1;
+  const curBar = bars[cursorIndex];
+  const curDate = new Date(curBar.timestamp);
+  const curDayKey = `${curDate.getUTCFullYear()}-${curDate.getUTCMonth()}-${curDate.getUTCDate()}`;
+
+  if (target === 'next_day' || target === 'asia') {
+    for (let i = cursorIndex + 1; i < bars.length; i += 1) {
+      const d = new Date(bars[i].timestamp);
+      const dayKey = `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
+      if (dayKey !== curDayKey) return i;
+    }
+    return -1;
+  }
+
+  const targetHour = target === 'ny' ? 13 : 7;
+  let prevHour = curDate.getUTCHours();
+  let prevDayKey = curDayKey;
+
+  for (let i = cursorIndex + 1; i < bars.length; i += 1) {
+    const d = new Date(bars[i].timestamp);
+    const h = d.getUTCHours();
+    const dayKey = `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
+    const crossedToday = dayKey === prevDayKey && prevHour < targetHour && h >= targetHour;
+    const newDayAtOrAfter = dayKey !== prevDayKey && h >= targetHour;
+    if (crossedToday || newDayAtOrAfter) return i;
+    prevHour = h;
+    prevDayKey = dayKey;
+  }
+  return -1;
+}
+
+/** Serialize active Manual Replay session compactly (without raw OHLC bars) for localStorage. */
+export function serializeReplaySession(state) {
+  const curBar = getCurrentBar(state);
+  const startBar = state?.bars?.[state.startIndex] || curBar;
+  if (!state || !curBar) return null;
+  const curve = Array.isArray(state.equityCurve) ? state.equityCurve : [];
+  const compactCurve = curve.length > 250 ? curve.slice(-250) : curve;
+  return {
+    version: 1,
+    savedAt: Date.now(),
+    symbolId: state.symbolId,
+    tfId: state.tfId,
+    startTs: startBar?.timestamp ?? curBar.timestamp,
+    cursorTs: curBar.timestamp,
+    initialBalance: state.initialBalance,
+    balance: state.balance,
+    spreadEnabled: Boolean(state.spreadEnabled),
+    positions: state.positions || [],
+    pendingOrders: state.pendingOrders || [],
+    closedTrades: state.closedTrades || [],
+    equityCurve: compactCurve,
+    peakEquity: state.peakEquity,
+    maxDrawdownUsd: state.maxDrawdownUsd,
+    maxDrawdownPct: state.maxDrawdownPct,
+    nextId: state.nextId || 1,
+  };
+}
+
+/** Parse and validate a serialized Manual Replay session from localStorage (or return null). */
+export function deserializeReplaySession(raw) {
+  try {
+    const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!obj || obj.version !== 1) return null;
+    if (!obj.symbolId || !obj.tfId || !Number.isFinite(Number(obj.cursorTs))) return null;
+    const hasActivity = (Array.isArray(obj.positions) && obj.positions.length > 0)
+      || (Array.isArray(obj.pendingOrders) && obj.pendingOrders.length > 0)
+      || (Array.isArray(obj.closedTrades) && obj.closedTrades.length > 0);
+    if (!hasActivity) return null;
+    return obj;
+  } catch {
+    return null;
+  }
+}
+
+/** Rehydrate a saved session payload onto a freshly loaded candle window. */
+export function rehydrateReplayState(saved, { bars, cursorIndex, startIndex } = {}) {
+  const cleanBars = Array.isArray(bars) ? bars : [];
+  const safeCursor = cleanBars.length ? Math.max(0, Math.min(cursorIndex ?? 0, cleanBars.length - 1)) : 0;
+  const safeStart = cleanBars.length ? Math.max(0, Math.min(startIndex ?? safeCursor, safeCursor)) : 0;
+  return {
+    symbolId: chartSymbol(saved.symbolId).id,
+    tfId: timeframe(saved.tfId).id,
+    initialBalance: Math.max(100, Number(saved.initialBalance) || DEFAULT_REPLAY_BALANCE),
+    balance: Number(saved.balance) || DEFAULT_REPLAY_BALANCE,
+    spreadEnabled: Boolean(saved.spreadEnabled),
+    bars: cleanBars,
+    startIndex: safeStart,
+    cursorIndex: safeCursor,
+    positions: Array.isArray(saved.positions) ? saved.positions : [],
+    pendingOrders: Array.isArray(saved.pendingOrders) ? saved.pendingOrders : [],
+    closedTrades: Array.isArray(saved.closedTrades) ? saved.closedTrades : [],
+    equityCurve: Array.isArray(saved.equityCurve) ? saved.equityCurve : [],
+    peakEquity: Number(saved.peakEquity) || Number(saved.initialBalance) || DEFAULT_REPLAY_BALANCE,
+    maxDrawdownUsd: Number(saved.maxDrawdownUsd) || 0,
+    maxDrawdownPct: Number(saved.maxDrawdownPct) || 0,
+    nextId: Number(saved.nextId) || 1,
+  };
+}
+
+/**
+ * Compute trade-history-only statistics (O(closedTrades)).
+ * Memoize on `state.closedTrades` so 10×/20× playback never rescans closed trades on every bar.
+ */
+export function computeClosedStats(closedTrades = []) {
   let wins = 0;
   let losses = 0;
   let beCount = 0;
@@ -791,7 +980,7 @@ export function computeReplayStats(state) {
   let rSum = 0;
   let rCount = 0;
 
-  for (const t of state.closedTrades) {
+  for (const t of closedTrades) {
     const p = Number(t.pnlUsd) || 0;
     if (p > 0) {
       wins += 1;
@@ -827,26 +1016,15 @@ export function computeReplayStats(state) {
     }
   }
 
-  const totalTrades = state.closedTrades.length;
+  const totalTrades = closedTrades.length;
   const winRate = totalTrades > 0 ? round((wins / totalTrades) * 100, 1) : 0;
   const profitFactorInfinite = grossLoss === 0 && grossWin > 0;
   const profitFactor = grossLoss > 0 ? round(grossWin / grossLoss, 2) : null;
   const avgWin = wins > 0 ? round(grossWin / wins, 2) : 0;
   const avgLoss = losses > 0 ? round(-grossLoss / losses, 2) : 0;
-  const expectancy = totalTrades > 0 ? round(realizedPnl / totalTrades, 2) : 0;
   const avgR = rCount > 0 ? round(rSum / rCount, 2) : null;
-  const recoveryFactor = state.maxDrawdownUsd > 0 && realizedPnl > 0
-    ? round(realizedPnl / state.maxDrawdownUsd, 2)
-    : 0;
 
   return {
-    initialBalance: state.initialBalance,
-    balance: state.balance,
-    floatingPnl,
-    equity,
-    realizedPnl,
-    netPnl,
-    returnPct,
     totalTrades,
     wins,
     losses,
@@ -858,11 +1036,7 @@ export function computeReplayStats(state) {
     profitFactorInfinite,
     avgWin,
     avgLoss,
-    expectancy,
     avgR,
-    maxDrawdownUsd: state.maxDrawdownUsd,
-    maxDrawdownPct: state.maxDrawdownPct,
-    recoveryFactor,
     bestTrade: round(bestTrade, 2),
     worstTrade: round(worstTrade, 2),
     maxConsWins,
@@ -872,6 +1046,40 @@ export function computeReplayStats(state) {
     shortCount,
     shortWr: shortCount > 0 ? Math.round((shortWins / shortCount) * 100) : 0,
   };
+}
+
+/** Combine memoized `closedStats` with O(openPositions) live mark-to-market equity. */
+export function combineLiveStats(closedStats, state) {
+  const quote = getReplayQuote(state);
+  const floatingPnl = computeFloatingTotal(state.positions, quote);
+  const equity = round(state.balance + floatingPnl, 2);
+  const realizedPnl = round(state.balance - state.initialBalance, 2);
+  const netPnl = round(equity - state.initialBalance, 2);
+  const returnPct = state.initialBalance > 0 ? round((netPnl / state.initialBalance) * 100, 2) : 0;
+  const expectancy = closedStats.totalTrades > 0 ? round(realizedPnl / closedStats.totalTrades, 2) : 0;
+  const recoveryFactor = state.maxDrawdownUsd > 0 && realizedPnl > 0
+    ? round(realizedPnl / state.maxDrawdownUsd, 2)
+    : 0;
+
+  return {
+    ...closedStats,
+    initialBalance: state.initialBalance,
+    balance: state.balance,
+    floatingPnl,
+    equity,
+    realizedPnl,
+    netPnl,
+    returnPct,
+    expectancy,
+    maxDrawdownUsd: state.maxDrawdownUsd,
+    maxDrawdownPct: state.maxDrawdownPct,
+    recoveryFactor,
+  };
+}
+
+/** Compute comprehensive live replay statistics. */
+export function computeReplayStats(state) {
+  return combineLiveStats(computeClosedStats(state.closedTrades), state);
 }
 
 /**

@@ -1,7 +1,62 @@
-import { useId, useState } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import { LuCheck, LuPencil, LuSave, LuX } from 'react-icons/lu';
 import { positionFloatingPnl } from '../../../lib/backtestReplay/replayEngine';
 import { Button } from '../../ui/Button';
+
+/** Lightweight live equity sparkline (zero charting library overhead). */
+function EquitySparkline({ points, initialBalance }) {
+  const geom = useMemo(() => {
+    const vals = (points || []).map((p) => Number(p?.equity)).filter(Number.isFinite);
+    if (vals.length < 2) return null;
+    const minVal = Math.min(initialBalance, ...vals);
+    const maxVal = Math.max(initialBalance, ...vals);
+    const span = Math.max(1, maxVal - minVal);
+    const w = 260;
+    const h = 54;
+    const padY = 5;
+    const toY = (v) => padY + ((maxVal - v) / span) * (h - padY * 2);
+    const coords = vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * w;
+      return `${x.toFixed(1)},${toY(v).toFixed(1)}`;
+    });
+    const baseY = toY(initialBalance);
+    const lastVal = vals[vals.length - 1];
+    return {
+      w,
+      h,
+      line: coords.join(' '),
+      area: `0,${h} ${coords.join(' ')} ${w},${h}`,
+      baseY: baseY.toFixed(1),
+      positive: lastVal >= initialBalance,
+      minVal,
+      maxVal,
+    };
+  }, [points, initialBalance]);
+
+  if (!geom) {
+    return (
+      <div className="rp-spark rp-spark--empty">
+        <span>Equity curve appears as you replay trades</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rp-spark" data-tone={geom.positive ? 'good' : 'bad'}>
+      <div className="rp-spark__head">
+        <span>Live Equity Curve</span>
+        <span className="rp-num">
+          {fmtMoney(geom.minVal)} — {fmtMoney(geom.maxVal)}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${geom.w} ${geom.h}`} className="rp-spark__svg" role="img" aria-label="Replay equity curve">
+        <line x1="0" x2={geom.w} y1={geom.baseY} y2={geom.baseY} className="rp-spark__base" />
+        <polygon points={geom.area} className="rp-spark__area" />
+        <polyline points={geom.line} className="rp-spark__line" />
+      </svg>
+    </div>
+  );
+}
 
 function fmtMoney(val, signed = false) {
   const n = Number(val);
@@ -40,7 +95,7 @@ function reasonLabel(reason) {
 /**
  * Bottom Replay Dock: Open Positions, Pending Orders, Closed Trade Ledger, and Live Session Stats.
  */
-export default function ReplayDock({
+const ReplayDock = memo(function ReplayDock({
   state,
   quote,
   spec,
@@ -386,7 +441,9 @@ export default function ReplayDock({
         className="rp-dock__panel"
       >
         <div className="rp-dock__inner rp-stats">
-          <div className="rp-stats__grid">
+          <div className="rp-stats__layout">
+            <EquitySparkline points={state.equityCurve} initialBalance={state.initialBalance} />
+            <div className="rp-stats__grid">
             <div className="rp-stat">
               <span>Net P&amp;L</span>
               <strong className="rp-num" data-tone={stats.netPnl > 0 ? 'good' : stats.netPnl < 0 ? 'bad' : undefined}>
@@ -433,6 +490,7 @@ export default function ReplayDock({
                 {stats.longCount}L ({stats.longWr}%) · {stats.shortCount}S ({stats.shortWr}%)
               </strong>
             </div>
+            </div>
           </div>
           <div className="rp-stats__cta">
             <Button variant="primary" disabled={stats.totalTrades === 0} onClick={onOpenSave}>
@@ -444,4 +502,6 @@ export default function ReplayDock({
       </div>
     </section>
   );
-}
+});
+
+export default ReplayDock;
