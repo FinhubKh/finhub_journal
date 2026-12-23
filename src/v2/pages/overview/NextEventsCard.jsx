@@ -39,7 +39,7 @@ export default function NextEventsCard() {
       title="Next high-impact events"
       actions={(
         <Link className="ov-news__link" to={`${V2_DASHBOARD}/economic-calendar`}>
-          Open Econ Calendar
+          Open Economic Calendar
           <LuArrowRight aria-hidden="true" />
         </Link>
       )}
@@ -63,12 +63,12 @@ export default function NextEventsCard() {
                     <Link
                       className="ov-news__ai"
                       to={`${V2_DASHBOARD}/economic-calendar#${AI_NOTICE_ID}`}
-                      title={`AI-generated estimate (Finhub Intelligent): ${ai.text}. Not financial advice. Opens the notice on the Econ Calendar page.`}
+                      title={`AI-generated estimate (Finhub Intelligent): ${ai.text}. Not financial advice. Opens the notice on the Economic Calendar page.`}
                     >
                       {'AI est. '}
                       {ai.symbol ? <span aria-hidden="true">{`${ai.symbol} `}</span> : null}
                       {ai.compact}
-                      <span className="sr-only">{`: ${ai.aria} (AI-generated estimate; opens the AI notice on the Econ Calendar page)`}</span>
+                      <span className="sr-only">{`: ${ai.aria} (AI-generated estimate; opens the AI notice on the Economic Calendar page)`}</span>
                     </Link>
                   </>
                 ) : null}

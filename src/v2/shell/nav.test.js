@@ -104,8 +104,8 @@ describe('navItemForPath', () => {
   it('matches exact item paths', () => {
     expect(navItemForPath('/v2/dashboard/log')?.id).toBe('log');
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
-    expect(navItemForPath('/v2/dashboard/economic-calendar')?.label).toBe('Econ Calendar');
-    expect(topbarTitleForPath('/v2/dashboard/economic-calendar')).toBe('Econ Calendar');
+    expect(navItemForPath('/v2/dashboard/economic-calendar')?.label).toBe('Economic Calendar');
+    expect(topbarTitleForPath('/v2/dashboard/economic-calendar')).toBe('Economic Calendar');
     expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
     expect(navItemForPath('/v2/dashboard/technical-analysis')?.id).toBe('technical-analysis');
     expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
