@@ -123,6 +123,28 @@ describe('drawShareCard', () => {
     expect(q.y + q.h).toBeLessThanOrEqual(CARD_H - 72);
   });
 
+  it('draws broker name and logo top-right when showBroker is on, and omits when off', () => {
+    const brokerLogo = { width: 64, height: 64 };
+    const ctxOn = fakeContext(scaledMeasure);
+    drawShareCard(ctxOn, buildCardText({ ...DAY, broker: 'ST Markets' }, { showBroker: true }), {
+      ...VIOLET,
+      images: { brokerLogo },
+    });
+    const label = ctxOn.texts.find((t) => t.s === 'ST Markets');
+    expect(label).toBeTruthy();
+    expect(label.align).toBe('right');
+    expect(label.x).toBe(CARD_W - 72);
+    expect(ctxOn.images.map((i) => i.img)).toContain(brokerLogo);
+
+    const ctxOff = fakeContext(scaledMeasure);
+    drawShareCard(ctxOff, buildCardText({ ...DAY, broker: 'ST Markets' }, { showBroker: false }), {
+      ...VIOLET,
+      images: { brokerLogo },
+    });
+    expect(ctxOff.texts.some((t) => t.s === 'ST Markets')).toBe(false);
+    expect(ctxOff.images).toHaveLength(0);
+  });
+
   it('keeps the month heatmap above the footer', () => {
     const ctx = fakeContext();
     const fills = [];

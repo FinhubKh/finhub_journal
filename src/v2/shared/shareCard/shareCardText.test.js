@@ -147,6 +147,13 @@ describe('buildCardText', () => {
     expect(t.name).toBe(null);
   });
 
+  it('shows or hides the broker cleanly and ignores "Other / not listed"', () => {
+    expect(buildCardText({ ...MONTH, broker: 'ST Markets' }).broker).toBe('ST Markets');
+    expect(buildCardText({ ...MONTH, broker: 'ST Markets' }, { showBroker: false }).broker).toBe(null);
+    expect(buildCardText({ ...MONTH, broker: 'Other / not listed' }).broker).toBe(null);
+    expect(buildCardText({ ...MONTH, broker: '   ' }).broker).toBe(null);
+  });
+
   it('leaves out position fields a manual trade lacks', () => {
     const t = buildCardText({
       ...POSITION, symbol: null, direction: null, open_time: null, close_time: null,

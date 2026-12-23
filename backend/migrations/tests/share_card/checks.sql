@@ -372,5 +372,7 @@ begin
   assert (d_nov11->>'pnl_usd')::numeric = 400 and (d_nov11->>'pct')::numeric = 4, d_nov11::text;
   assert (m_dec->>'balance_before')::numeric = 9903.13, m_dec::text;
   assert (m_dec->>'pnl_usd')::numeric = 990.31 and (m_dec->>'pct')::numeric = 10, m_dec::text;
-  raise notice 'ok 18: opening funding month and same-day deposit fallback';
+  assert m_nov->>'broker' = 'ST Markets' and d_nov11->>'broker' = 'ST Markets', m_nov::text;
+  assert (public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000001', '2026-11-17')->'broker') = 'null'::jsonb;
+  raise notice 'ok 18: opening funding month, same-day deposit fallback, and broker field';
 end $$;

@@ -25,6 +25,7 @@ create table public.trading_accounts (
   id uuid primary key,
   user_id uuid not null,
   name text not null,
+  broker text,
   starting_balance numeric,
   is_default boolean not null default false,
   pnl_denomination text not null default 'usd'

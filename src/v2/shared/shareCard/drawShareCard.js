@@ -39,6 +39,7 @@ const rowMoneyFont = (px) => `400 ${px}px ${MONO}`;
 
 const F = {
   brand: `700 44px ${SANS}`,
+  broker: `600 34px ${SANS}`,
   heading: `700 72px ${SANS}`,
   tag: `700 36px ${SANS}`,
   subtitle: `500 36px ${SANS}`,
@@ -216,6 +217,25 @@ export function drawShareCard(ctx, t, { background, images = {} } = {}) {
 
   if (images.logo) ctx.drawImage(images.logo, PAD, PAD, 64, 64);
   drawText(ctx, 'FinHubKH', PAD + 84, PAD + 48, F.brand, C.text);
+
+  if (t.broker) {
+    const logoSize = images.brokerLogo ? 48 : 0;
+    const logoGap = images.brokerLogo ? 14 : 0;
+    const maxBrokerW = Math.max(120, CONTENT_W - 360 - logoSize - logoGap);
+    const label = fit(ctx, t.broker, F.broker, maxBrokerW);
+    ctx.font = F.broker;
+    const textW = ctx.measureText(label).width;
+    drawText(ctx, label, CARD_W - PAD, PAD + 44, F.broker, C.soft, 'right');
+    if (images.brokerLogo) {
+      const lx = CARD_W - PAD - textW - logoGap - logoSize;
+      const ly = PAD + 8;
+      ctx.save();
+      roundRect(ctx, lx, ly, logoSize, logoSize, 12);
+      if (ctx.clip) ctx.clip();
+      ctx.drawImage(images.brokerLogo, lx, ly, logoSize, logoSize);
+      ctx.restore();
+    }
+  }
 
   let y = 300;
   const heading = fit(ctx, t.heading, F.heading, CARD_W - PAD * 2 - 240);

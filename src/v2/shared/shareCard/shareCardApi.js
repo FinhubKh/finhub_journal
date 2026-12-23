@@ -101,6 +101,7 @@ export function aggregateWeekCard({ startDate, endDate, startDayCard, dayCards =
     kind: 'week',
     display_name: startDayCard?.display_name ?? null,
     account_name: startDayCard?.account_name ?? null,
+    broker: startDayCard?.broker ?? null,
     denomination: startDayCard?.denomination === 'cent' ? 'cent' : 'usd',
     balance_before: balanceBefore,
     week_start: startDate,

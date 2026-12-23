@@ -167,8 +167,8 @@ insert into public.trades (id, user_id, account_id, account, date, result, pnl_u
 
 -- "MidMonthFund": MT5-synced style account with starting_balance = null and initial deposit mid-month.
 -- Deposited +10000 on Nov 11, withdrew -1000 on Nov 20; trades +400 (Nov 11), +503.13 (Nov 17), +990.31 (Dec 5).
-insert into public.trading_accounts (id, user_id, name, starting_balance, is_default, pnl_denomination) values
-  ('a1000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-0000000000a1', 'MidMonthFund', null, false, 'usd');
+insert into public.trading_accounts (id, user_id, name, broker, starting_balance, is_default, pnl_denomination) values
+  ('a1000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-0000000000a1', 'MidMonthFund', 'ST Markets', null, false, 'usd');
 
 insert into public.account_cashflows (user_id, account_id, amount, occurred_at, date) values
   ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000010', 10000, '2026-11-11 08:00Z', '2026-11-11'),

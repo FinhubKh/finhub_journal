@@ -203,12 +203,18 @@ export function preferredAccountForTrades(trades, accounts) {
   return best ? best.id : null;
 }
 
+function cleanBroker(v) {
+  const s = String(v || '').trim();
+  if (!s || /^other\b/i.test(s)) return null;
+  return s;
+}
+
 /**
- * options: { showMoney = false, showName = true }.
+ * options: { showMoney = false, showName = true, showBroker = true }.
  * Returns { kind, heading, side, subtitle, big: { text, tone }, bigSub, money, stats: [{ label, value }],
- *           rows: [{ label, value, tone, money, muted }], heat, name, site, note }.
+ *           rows: [{ label, value, tone, money, muted }], heat, broker, name, site, note }.
  */
-export function buildCardText(data, { showMoney = false, showName = true } = {}) {
+export function buildCardText(data, { showMoney = false, showName = true, showBroker = true } = {}) {
   const denom = data.denomination || 'usd';
   const hasPct = hasNum(data.pct);
   const hasR = hasNum(data.r);
@@ -225,6 +231,7 @@ export function buildCardText(data, { showMoney = false, showName = true } = {})
     stats: [],
     rows: [],
     heat: null,
+    broker: showBroker ? cleanBroker(data.broker) : null,
     name: showName && data.display_name ? data.display_name : null,
     site: SITE_LABEL,
     note: hasPct ? null : NO_BALANCE_NOTE,
