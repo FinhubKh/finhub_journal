@@ -15,7 +15,7 @@ export const PRIMARY_NAV = [
   { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
   { id: 'coach', label: 'AI Advisor', path: `${V2_DASHBOARD}/coach` },
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
-  { id: 'news', label: 'News', path: `${V2_DASHBOARD}/economic-calendar` },
+  { id: 'news', label: 'Econ Calendar', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   {
     id: 'technical-analysis',
@@ -121,6 +121,7 @@ export function topbarTitleForPath(pathname) {
 const SHORT_TOPBAR_TITLES = {
   'Trade history': 'Log',
   'Journal Book': 'Journal',
+  'Econ Calendar': 'Econ',
   'Technical Analysis': 'Technical',
   'Strategy Lab': 'Lab',
   'Trade Terminal': 'Terminal',
