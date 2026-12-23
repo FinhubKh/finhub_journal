@@ -8,6 +8,7 @@ import { detectBehavioralLeaks } from './leaks.js';
 import { buildPlaybookAudit, buildPreSessionBrief } from './playbook.js';
 import { buildAgentChatSystemPrompt, buildChatPrompt, tokenBudget } from './prompts.js';
 import { parseQuestion } from './question.js';
+import { isClearlyOffTopic, offTopicRefusal } from './scope.js';
 import { buildPerformanceSummary } from './stats.js';
 import { ADVISOR_TOOL_DECLARATIONS, createToolExecutor, toolStatusLabel } from './tools.js';
 import { stripFences } from './validate.js';
@@ -243,6 +244,14 @@ async function runSingleShotTurn({ text, language, threadDebrief, history, onEve
 async function finishTurn({ text, language, threadDebrief, accountName, history, onEvent }, deps) {
   if ((await deps.countUserMessagesToday()) > COACH_DAILY_MESSAGE_LIMIT) {
     return { status: 429, body: { error: 'coach_daily_limit' } };
+  }
+
+  // Fast server-side scope guard: refuse obvious off-topic trivia/coding/lifestyle prompts with zero LLM spend.
+  if (isClearlyOffTopic(text)) {
+    const refusal = offTopicRefusal(text, language);
+    onEvent?.('delta', { text: refusal });
+    await deps.saveAssistantMessage(refusal);
+    return { status: 200, body: { reply: refusal } };
   }
 
   const useAgent = Boolean(deps.llm?.supportsTools && typeof deps.llm?.withTools === 'function');

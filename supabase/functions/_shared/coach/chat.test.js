@@ -203,4 +203,15 @@ describe('answerChat', () => {
     expect(events.some((e) => e.name === 'delta' && e.data.text.includes('-$50.00'))).toBe(true);
     expect(deriveThreadTitle('   Check   my   gold   leaks  ')).toBe('Check my gold leaks');
   });
+
+  it('immediately refuses obvious off-topic questions without calling the LLM', async () => {
+    const d = deps();
+    const res = await answerChat({ message: 'who is elon musk?', language: 'en' }, d);
+    expect(res.status).toBe(200);
+    expect(res.body.reply).toContain('FinHubKH');
+    expect(res.body.reply.toLowerCase()).not.toContain('tesla');
+    expect(d.llm).not.toHaveBeenCalled();
+    expect(d.loadTrades).not.toHaveBeenCalled();
+    expect(d.saveAssistantMessage).toHaveBeenCalledWith(res.body.reply);
+  });
 });
