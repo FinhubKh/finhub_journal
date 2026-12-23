@@ -9,7 +9,7 @@ import StatGrid from '../../ui/StatGrid';
 export default function RiskCard({ m, denomination, sharpeHint = 'Annualised, daily' }) {
   let maxDdValue = '—';
   if (m.maxDdPercent > 0) maxDdValue = `${m.maxDdPercent}%`;
-  else if (m.maxDd > 0) maxDdValue = fmtPnlStrict(-m.maxDd, denomination);
+  else if (m.maxDd > 0) maxDdValue = fmtPnlStrict(-m.maxDd, denomination, { group: true });
 
   return (
     <GlassCard title="Risk">
@@ -18,7 +18,7 @@ export default function RiskCard({ m, denomination, sharpeHint = 'Annualised, da
           {
             label: 'Max drawdown',
             value: maxDdValue,
-            hint: m.maxDdPercent > 0 && m.maxDd > 0 ? fmtPnlStrict(-m.maxDd, denomination) : undefined,
+            hint: m.maxDdPercent > 0 && m.maxDd > 0 ? fmtPnlStrict(-m.maxDd, denomination, { group: true }) : undefined,
             tone: m.maxDd > 0 ? 'bad' : 'neutral',
           },
           { label: 'Sharpe ratio', value: m.sharpe != null ? m.sharpe.toFixed(2) : '—', hint: sharpeHint },

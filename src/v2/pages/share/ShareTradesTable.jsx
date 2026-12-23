@@ -47,7 +47,7 @@ export default function ShareTradesTable({ label = 'Trades', trades = [], denomi
               <td><Badge tone={resultTone(t.result)}>{t.result}</Badge></td>
               <td className="is-num">{fmtTradeR(t, avgLoss)}</td>
               <td className="is-num">
-                <span className="sh-tone" data-tone={Number(t.pnl_usd) >= 0 ? 'good' : 'bad'}>{fmtPnlStrict(t.pnl_usd, denomination)}</span>
+                <span className="sh-tone" data-tone={Number(t.pnl_usd) >= 0 ? 'good' : 'bad'}>{fmtPnlStrict(t.pnl_usd, denomination, { group: true })}</span>
               </td>
               {showSession ? <td className="sh-cap">{t.session || '—'}</td> : null}
             </tr>

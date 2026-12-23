@@ -23,11 +23,11 @@ export default function BreakdownCard({ breakdown, denomination }) {
                   {kind === 'outcome' ? `${r.count} trades` : `${r.wr}% WR · ${r.count}t`}
                 </span>
                 <span className="ov-bd__pnl num" data-tone={r.pnl >= 0 ? 'good' : 'bad'}>
-                  {fmtPnlStrict(r.pnl, denomination)}
+                  {fmtPnlStrict(r.pnl, denomination, { group: true })}
                 </span>
               </div>
               <span className="ov-bd__bar" aria-hidden="true">
-                <span style={{ width: `${Math.round(r.share * 100)}%` }} />
+                <span data-tone={r.pnl >= 0 ? 'good' : 'bad'} style={{ width: `${Math.round(r.share * 100)}%` }} />
               </span>
             </li>
           ))}

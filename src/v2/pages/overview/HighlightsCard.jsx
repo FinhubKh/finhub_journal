@@ -13,12 +13,12 @@ export default function HighlightsCard({ m, daily, sessions, denomination }) {
         items={[
           {
             label: 'Best trade',
-            value: m.bestTrade > 0 ? fmtPnlStrict(m.bestTrade, denomination) : '—',
+            value: m.bestTrade > 0 ? fmtPnlStrict(m.bestTrade, denomination, { group: true }) : '—',
             tone: m.bestTrade > 0 ? 'good' : 'neutral',
           },
           {
             label: 'Worst trade',
-            value: m.worstTrade < 0 ? fmtPnlStrict(m.worstTrade, denomination) : '—',
+            value: m.worstTrade < 0 ? fmtPnlStrict(m.worstTrade, denomination, { group: true }) : '—',
             tone: m.worstTrade < 0 ? 'bad' : 'neutral',
           },
           { label: 'Win streak', value: m.bestStreak > 0 ? String(m.bestStreak) : '—', hint: 'Consecutive wins' },

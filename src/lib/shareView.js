@@ -1,4 +1,5 @@
 import { accountTypeLabel, normalizeRiskTrack, pnlDenominationLabel } from './accounts.js';
+import { fmtDateShort } from './format.js';
 
 export const SHARE_PAGE_SIZE = 20;
 
@@ -38,4 +39,16 @@ export function shareSubtitle(account) {
   const parts = [accountTypeLabel(account.account_type), pnlDenominationLabel(account.pnl_denomination)];
   if (account.broker) parts.push(account.broker);
   return parts.join(' · ');
+}
+
+/** Human-readable date span covered by daily PnL rows, e.g. "11 Nov 2026 – 13 Nov 2026". */
+export function shareDateRange(daily) {
+  const dates = (Array.isArray(daily) ? daily : [])
+    .map((d) => String(d?.date || '').trim())
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  if (dates.length === 0) return '';
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  return first === last ? fmtDateShort(first) : `${fmtDateShort(first)} – ${fmtDateShort(last)}`;
 }

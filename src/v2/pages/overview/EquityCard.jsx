@@ -19,8 +19,12 @@ function EquityCanvas({ series, tokens, denom, balance = false }) {
     const sym = moneySymbol(denom);
     const formatValue = (v) => {
       const n = Number(v);
-      if (balance) return n >= 0 ? `${sym}${n.toFixed(2)}` : `-${sym}${Math.abs(n).toFixed(2)}`;
-      return n >= 0 ? `+${sym}${n.toFixed(2)}` : `-${sym}${Math.abs(n).toFixed(2)}`;
+      const digits = Math.abs(n).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      if (balance) return n >= 0 ? `${sym}${digits}` : `-${sym}${digits}`;
+      return n >= 0 ? `+${sym}${digits}` : `-${sym}${digits}`;
     };
     const chart = new Chart(canvasRef.current, equityChartConfig({
       labels: series.labels,
@@ -49,7 +53,9 @@ export default function EquityCard({ daily, denomination, initialDeposit = 0 }) 
   );
   const empty = series.labels.length === 0;
   const last = empty ? null : series.dataUsd[series.dataUsd.length - 1];
-  const lastText = initialDeposit > 0 ? fmtBalance(last, denom) : fmtPnlStrict(last, denom);
+  const lastText = initialDeposit > 0
+    ? fmtBalance(last, denom, { group: true })
+    : fmtPnlStrict(last, denom, { group: true });
 
   const actions = empty ? null : (
     <>
