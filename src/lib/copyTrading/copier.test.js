@@ -98,6 +98,20 @@ describe('copy trading engine', () => {
   it('blocks market orders when adverse slippage exceeds maxSlippagePips', () => {
     const goldSpec = { digits: 2, point: 0.01 }; // pip = 0.10
     expect(pipSizeForSpec(goldSpec)).toBe(0.1);
+    // 3-digit Gold (e.g. Exness XAUUSDm, point=0.001) STILL uses $0.10 per pip, NOT $0.01!
+    const gold3d = { broker_symbol: 'XAUUSDm', digits: 3, point: 0.001 };
+    expect(pipSizeForSpec(gold3d)).toBe(0.1);
+    expect(pipSizeForSpec({ broker_symbol: 'USDJPYm', digits: 3, point: 0.001 })).toBe(0.01);
+    expect(
+      checkSlippageGuard({
+        side: 'sell',
+        orderType: 'market',
+        masterPrice: 4485.0,
+        copierQuote: { bid: 4484.853, ask: 4485.05 },
+        maxSlippagePips: 5,
+        spec: gold3d,
+      }),
+    ).toMatchObject({ blocked: false, slippagePips: 1.47 });
 
     // BUY at 2650.00, copier Ask spiked to 2650.80 -> +8.0 pips adverse > 5p max
     expect(

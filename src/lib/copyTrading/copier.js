@@ -16,7 +16,7 @@ export const DEFAULT_COPY_RULE = Object.freeze({
   maxLot: 5,
   copySlTp: true,
   invertSide: false,
-  maxSlippagePips: 5,
+  maxSlippagePips: 0,
   skipBelowMin: false,
 });
 
@@ -50,14 +50,26 @@ export function normalizedEquityBasis(account) {
   return isCentCurrency(account.currency) ? raw / 100 : raw;
 }
 
+function normSymbolUpper(spec, symbol) {
+  const raw = String(symbol || spec?.broker_symbol || spec?.requested_symbol || spec?.symbol || '').trim();
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 /**
  * Derive pip size in price units from MT5 symbol spec.
- * - 5-digit FX (0.00001 point) -> 0.0001
- * - 3-digit JPY (0.001 point)  -> 0.01
- * - 2-digit Gold/Indices (0.01)-> 0.10
- * - 0-digit / integer          -> 1
+ * - Gold/Metals (XAU*, GOLD*, XPT*, XPD*) -> 0.10 (even on 3-digit 0.001 quotes like XAUUSDm)
+ * - Silver (XAG*, SILVER*)                -> 0.01
+ * - Crypto / Indices (BTC*, US30*, NAS100)-> 1.0
+ * - 5-digit FX (0.00001 point)            -> 0.0001
+ * - 3-digit JPY (0.001 point)             -> 0.01
+ * - 2-digit / 0-digit fallback            -> 0.10 / 1
  */
-export function pipSizeForSpec(spec) {
+export function pipSizeForSpec(spec, symbol = '') {
+  const sym = normSymbolUpper(spec, symbol);
+  if (/^(XAU|GOLD|XPT|XPD)/.test(sym)) return 0.1;
+  if (/^(XAG|SILVER)/.test(sym)) return 0.01;
+  if (/^(BTC|ETH|US30|US100|NAS100|USTEC|US500|SPX|DE40|GER40|UK100|JP225|HK50)/.test(sym)) return 1;
+
   const digits = Number(spec?.digits);
   const point = num(spec?.point);
   if (Number.isFinite(digits) && point > 0) {
