@@ -5,7 +5,7 @@ import PasswordInput from '../common/PasswordInput';
 import BrokerServerFields from './BrokerServerFields';
 import CustomDropdown from '../common/CustomDropdown';
 import { PLATFORMS, platformLabel, normalizePlatform } from '../../lib/accounts';
-import { connectIntro, investorStatusView, verifyingNote } from '../../lib/investorConnect';
+import { INVESTOR_COPY, connectIntro, investorStatusView, verifyingNote } from '../../lib/investorConnect';
 import {
   btnDanger, btnGhost, btnOutline, btnPrimary, btnSm, input, label, msgError, sectionLabel, select,
 } from '../../lib/ui';
@@ -27,8 +27,8 @@ function StatusBadge({ ok, okLabel, idleLabel }) {
 }
 
 export default function InvestorSyncPanel({ account, status, onChanged, compact = false }) {
-  const c = useInvestorConnect({ account, onChanged });
-  const { form, setField, busy, msg } = c;
+  const c = useInvestorConnect({ account, status, onChanged });
+  const { form, setField, busy, msg, editingExisting } = c;
   const plat = platformLabel(form.platform);
   const view = investorStatusView(status);
 
@@ -53,40 +53,13 @@ export default function InvestorSyncPanel({ account, status, onChanged, compact 
         </div>
       ) : null}
 
-      {status ? (
-        <>
-          <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {view.serverLine}
-          </p>
-          <p
-            className={`mt-2 text-xs font-medium ${view.synced ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-400'}`}
-            title={view.syncedTitle}
-          >
-            {view.syncedText}
-          </p>
-          {view.error?.kind === 'retry' ? (
-            <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400" title={view.error.title}>
-              {view.error.text}
-            </p>
-          ) : view.error ? (
-            <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{view.error.text}</p>
-          ) : null}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button className={btnSm} type="button" disabled={busy} onClick={() => void c.syncNow()}>
-              Sync now
-            </button>
-            <button
-              className={btnDanger}
-              type="button"
-              disabled={busy}
-              onClick={() => void c.disconnect()}
-            >
-              Disconnect
-            </button>
-          </div>
-        </>
-      ) : c.formOpen ? (
+      {c.formOpen ? (
         <form className="mt-1 space-y-3" onSubmit={c.save}>
+          {editingExisting ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {INVESTOR_COPY.updateIntro}
+            </p>
+          ) : null}
           <div>
             <label className={label}>Platform</label>
             <CustomDropdown
@@ -113,40 +86,86 @@ export default function InvestorSyncPanel({ account, status, onChanged, compact 
           <div>
             <label className={label}>{plat} login</label>
             <input
+              name="login"
               className={input}
               placeholder={`${plat} login number`}
               value={form.login}
               onChange={(e) => setField('login', e.target.value)}
               inputMode="numeric"
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              disabled={busy}
+              required
             />
           </div>
           <div>
-            <label className={label}>Investor password</label>
+            <label className={label}>{editingExisting ? 'New investor password' : 'Investor password'}</label>
             <PasswordInput
-              placeholder="Investor (read-only) password"
+              name="investorPassword"
+              placeholder={editingExisting ? INVESTOR_COPY.updatePasswordPlaceholder : 'Investor (read-only) password'}
               value={form.investorPassword}
               onChange={(e) => setField('investorPassword', e.target.value)}
               autoComplete="new-password"
+              autoFocus={editingExisting}
+              disabled={busy}
             />
           </div>
           {busy ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400" role="status">
               {verifyingNote(form.platform)}
             </p>
           ) : null}
-          {msg && <p className={msgError}>{msg}</p>}
+          {msg && <p className={msgError} role="alert">{msg}</p>}
           <div className="flex flex-wrap gap-2 pt-1">
-            <button className={btnPrimary} type="submit" disabled={busy}>{busy ? 'Verifying...' : 'Connect'}</button>
+            <button className={btnPrimary} type="submit" disabled={busy}>
+              {busy ? 'Verifying...' : editingExisting ? 'Save & verify' : 'Connect'}
+            </button>
             <button className={btnGhost} type="button" onClick={busy ? c.cancelVerify : c.closeForm}>Cancel</button>
           </div>
         </form>
+      ) : status ? (
+        <>
+          <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+            {view.serverLine}
+          </p>
+          <p
+            className={`mt-2 text-xs font-medium ${view.synced ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-400'}`}
+            title={view.syncedTitle}
+          >
+            {view.syncedText}
+          </p>
+          {view.error?.kind === 'retry' ? (
+            <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400" title={view.error.title}>
+              {view.error.text}
+            </p>
+          ) : view.error ? (
+            <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{view.error.text}</p>
+          ) : null}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button className={btnSm} type="button" disabled={busy} onClick={() => void c.syncNow()}>
+              Sync now
+            </button>
+            <button className={btnOutline} type="button" disabled={busy} onClick={() => c.openForm(status)}>
+              {INVESTOR_COPY.updateCta}
+            </button>
+            <button
+              className={btnDanger}
+              type="button"
+              disabled={busy}
+              onClick={() => void c.disconnect()}
+            >
+              Disconnect
+            </button>
+          </div>
+        </>
       ) : (
         <>
           <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
             {connectIntro(account?.platform)}
           </p>
-          <button className={`${btnOutline} mt-3`} type="button" onClick={c.openForm}>
+          <button className={`${btnOutline} mt-3`} type="button" onClick={() => c.openForm(null)}>
             Connect via investor password
           </button>
         </>

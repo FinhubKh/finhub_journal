@@ -1,4 +1,5 @@
 import { SUPABASE_URL, authFetch, authHeaders, getToken } from './auth';
+import { fetchAllPages } from './pagination';
 import { responseError } from '../lib/rpcError';
 
 async function rpc(name, body = {}) {
@@ -13,29 +14,11 @@ async function rpc(name, body = {}) {
 }
 
 /** Fetch every row from a PostgREST table (pages past max_rows). */
-async function restGetAll(pathWithQuery) {
-  const pageSize = 1000;
-  const out = [];
-  let from = 0;
-
-  for (;;) {
-    const to = from + pageSize - 1;
-    const res = await authFetch(`${SUPABASE_URL}/rest/v1/${pathWithQuery}`, {
-      headers: {
-        ...authHeaders(getToken()),
-        Range: `${from}-${to}`,
-        Prefer: 'count=exact',
-      },
-    });
-    if (!res.ok) throw await responseError(res);
-    const chunk = await res.json();
-    if (!Array.isArray(chunk) || chunk.length === 0) break;
-    out.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return out;
+function restGetAll(pathWithQuery) {
+  return fetchAllPages(`${SUPABASE_URL}/rest/v1/${pathWithQuery}`, {
+    allow404: false,
+    headers: { Prefer: 'count=exact' },
+  });
 }
 
 export async function adminPlatformStats() {

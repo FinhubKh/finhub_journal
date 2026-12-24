@@ -1,5 +1,6 @@
 // src/api/investorSync.js
 import { authFetch, getToken, getUserId, SUPABASE_URL, authHeaders } from './auth';
+import { parseJsonResponse } from '../lib/rpcError';
 import { SYNC_WAIT_MS, syncPollDelayMs } from '../lib/syncPoll';
 
 function resolveApiBase() {
@@ -17,19 +18,6 @@ const VERIFY_POLL_MS = 500;
 // start). Poll long enough to surface the real broker error instead of a
 // premature "bridge busy" timeout while the UI sits on Verifying...
 const VERIFY_POLL_ATTEMPTS = 360; // ~3 minutes after the first immediate check
-
-async function parseJson(res) {
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (!res.ok) {
-    throw new Error(body?.error || `Request failed (${res.status})`);
-  }
-  return body;
-}
 
 function sleep(ms) {
   return new Promise((resolve) => {
@@ -52,7 +40,7 @@ export async function connectInvestorCredentials({ tradingAccountId, brokerServe
       investor_password: investorPassword,
     }),
   });
-  return parseJson(res);
+  return parseJsonResponse(res);
 }
 
 export async function getInvestorVerifyStatus({ jobId, tradingAccountId }) {
@@ -66,7 +54,7 @@ export async function getInvestorVerifyStatus({ jobId, tradingAccountId }) {
       Authorization: `Bearer ${getToken()}`,
     },
   });
-  return parseJson(res);
+  return parseJsonResponse(res);
 }
 
 /**
@@ -117,7 +105,7 @@ export async function triggerInvestorSync(tradingAccountId) {
     },
     body: JSON.stringify({ trading_account_id: tradingAccountId }),
   });
-  return parseJson(res);
+  return parseJsonResponse(res);
 }
 
 /**

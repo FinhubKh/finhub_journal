@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isMissingRpcError, responseError, rpcErrorMessage } from './rpcError.js';
+import { isMissingRpcError, parseJsonResponse, responseError, rpcErrorMessage } from './rpcError.js';
 
 describe('rpcErrorMessage', () => {
-  it('reads the PostgREST message, else the raw text', () => {
+  it('reads the PostgREST/API message, error, hint, or details, else the raw text', () => {
     expect(rpcErrorMessage('{"code":"42501","message":"Admin only"}')).toBe('Admin only');
+    expect(rpcErrorMessage('{"error":"Bridge offline"}')).toBe('Bridge offline');
+    expect(rpcErrorMessage('{"hint":"Check account id"}')).toBe('Check account id');
+    expect(rpcErrorMessage('{"details":"Key already exists"}')).toBe('Key already exists');
     expect(rpcErrorMessage('{"code":"42501"}')).toBe('{"code":"42501"}');
     expect(rpcErrorMessage('<html>Bad gateway</html>')).toBe('<html>Bad gateway</html>');
     expect(rpcErrorMessage('')).toBe('');
@@ -21,9 +24,40 @@ describe('responseError', () => {
     expect(reads).toBe(1);
   });
 
-  it('gives an empty message when the body cannot be read', async () => {
+  it('gives an empty message (or fallback) when the body cannot be read', async () => {
     const err = await responseError({ text: async () => { throw new Error('stream already read'); } });
     expect(err.message).toBe('');
+    const errWithFallback = await responseError(
+      { text: async () => '' },
+      'Could not load backtests.',
+    );
+    expect(errWithFallback.message).toBe('Could not load backtests.');
+  });
+});
+
+describe('parseJsonResponse', () => {
+  it('returns parsed JSON on ok responses and null on non-JSON ok bodies', async () => {
+    await expect(
+      parseJsonResponse({ ok: true, status: 200, json: async () => ({ job_id: 'j1' }) }),
+    ).resolves.toEqual({ job_id: 'j1' });
+    await expect(
+      parseJsonResponse({ ok: true, status: 204, json: async () => { throw new Error('empty'); } }),
+    ).resolves.toBeNull();
+  });
+
+  it('throws extracted error message or fallback without leaking non-JSON markup', async () => {
+    await expect(
+      parseJsonResponse({ ok: false, status: 400, json: async () => ({ error: 'Invalid login' }) }),
+    ).rejects.toThrow('Invalid login');
+    await expect(
+      parseJsonResponse({ ok: false, status: 502, json: async () => { throw new Error('html'); } }),
+    ).rejects.toThrow('Request failed (502)');
+    await expect(
+      parseJsonResponse(
+        { ok: false, status: 500, json: async () => ({}) },
+        'Could not upload EA file.',
+      ),
+    ).rejects.toThrow('Could not upload EA file.');
   });
 });
 

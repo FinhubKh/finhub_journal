@@ -1,5 +1,6 @@
 import { SUPABASE_URL, getToken, getUserId, authHeaders, authFetch } from './auth';
 import { toUsdPnl, normalizePnlDenomination } from '../lib/format';
+import { responseError } from '../lib/rpcError';
 
 /** Keep in sync with TRADE_SELECT in index.js — avoid a circular import. */
 const TRADE_SELECT = [
@@ -35,22 +36,13 @@ function parseContentRangeTotal(res) {
   return Number.isFinite(n) ? n : null;
 }
 
-async function readError(res) {
-  try {
-    const body = await res.json();
-    return body?.message || body?.hint || JSON.stringify(body);
-  } catch {
-    return res.statusText || 'Request failed';
-  }
-}
-
 export async function fetchJournalBundle(accountId) {
   const res = await authFetch(`${SUPABASE_URL}/rest/v1/rpc/get_my_journal_bundle`, {
     method: 'POST',
     headers: authHeaders(getToken()),
     body: JSON.stringify({ p_account_id: accountId || null }),
   });
-  if (!res.ok) throw new Error(await readError(res));
+  if (!res.ok) throw await responseError(res, res.statusText || 'Request failed');
   const data = await res.json();
   return data || {
     stats: null,
@@ -128,7 +120,7 @@ export async function fetchTradesPage({
   if (res.status === 416) {
     return { trades: [], total: withCount ? 0 : null, page, pageSize };
   }
-  if (!res.ok) throw new Error(await readError(res));
+  if (!res.ok) throw await responseError(res, res.statusText || 'Request failed');
   const trades = await res.json();
   // total is null without withCount: the caller keeps the count from the first page.
   const total = withCount
@@ -212,9 +204,11 @@ export async function fetchTradeExtremes(accountId, { accounts = [] } = {}) {
         headers: authHeaders(getToken()),
       }),
     ]);
-    const bestRows = bestRes.ok ? await bestRes.json() : [];
-    const worstRows = worstRes.ok ? await worstRes.json() : [];
-    if (!Array.isArray(bestRows) && !Array.isArray(worstRows)) {
+    const rawBest = bestRes.ok ? await bestRes.json() : [];
+    const rawWorst = worstRes.ok ? await worstRes.json() : [];
+    const bestRows = Array.isArray(rawBest) ? rawBest : [];
+    const worstRows = Array.isArray(rawWorst) ? rawWorst : [];
+    if (bestRows.length === 0 && worstRows.length === 0) {
       return { bestTrade: 0, worstTrade: 0 };
     }
 
@@ -232,12 +226,12 @@ export async function fetchTradeExtremes(accountId, { accounts = [] } = {}) {
     };
 
     let bestTrade = 0;
-    for (const row of bestRows || []) {
+    for (const row of bestRows) {
       const v = toView(row);
       if (v != null && v > bestTrade) bestTrade = v;
     }
     let worstTrade = 0;
-    for (const row of worstRows || []) {
+    for (const row of worstRows) {
       const v = toView(row);
       if (v != null && v < worstTrade) worstTrade = v;
     }

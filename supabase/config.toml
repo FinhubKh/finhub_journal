@@ -37,3 +37,7 @@ verify_jwt = false
 # Called by pg_cron (x-sync-secret) and by signed-in users; each route checks its own auth.
 [functions.coach]
 verify_jwt = false
+
+# Called only by auth.users AFTER INSERT trigger via pg_net (x-notify-secret header).
+[functions.notify-new-user]
+verify_jwt = false

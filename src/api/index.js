@@ -1,7 +1,8 @@
 import { SUPABASE_URL, authHeaders, getToken, getUserId, authFetch } from './auth';
+import { fetchAllPages } from './pagination';
 import { deleteAllTradeImages } from './tradeImages';
 import { limitErrorMessage } from '../lib/limits';
-import { isMissingRpcError, rpcErrorMessage } from '../lib/rpcError';
+import { isMissingRpcError, responseError, rpcErrorMessage } from '../lib/rpcError';
 
 /** Columns used across journal UI — avoid select=*. */
 export const TRADE_SELECT = [
@@ -50,8 +51,6 @@ export const TRADING_ACCOUNT_SELECT = [
   'risk_checked_at',
   'created_at',
 ].join(',');
-
-const TRADE_PAGE_SIZE = 1000;
 
 export async function insertTrade(trade) {
   const res = await authFetch(`${SUPABASE_URL}/rest/v1/trades`, {
@@ -168,30 +167,6 @@ export async function deleteTradingAccount(accountOrId) {
   if (!res.ok) throw new Error(await res.text());
 }
 
-async function fetchPaginated(urlStr, pageSize = TRADE_PAGE_SIZE) {
-  const out = [];
-  let from = 0;
-  for (;;) {
-    const to = from + pageSize - 1;
-    const res = await authFetch(urlStr, {
-      headers: {
-        ...authHeaders(getToken()),
-        Range: `${from}-${to}`,
-      },
-    });
-    if (!res.ok) {
-      if (res.status === 404) return [];
-      throw new Error(await res.text());
-    }
-    const batch = await res.json();
-    if (!Array.isArray(batch) || batch.length === 0) break;
-    out.push(...batch);
-    if (batch.length < pageSize) break;
-    from += pageSize;
-  }
-  return out;
-}
-
 /**
  * When switching Cent ↔ USD, rescale stored trade PnL so amounts keep matching
  * what MT5 shows (cent units ↔ dollar units = ×100 / ÷100).
@@ -211,14 +186,7 @@ export async function recalculateTradesForDenomination(account, oldDenom, newDen
     }),
   });
   if (!res.ok) {
-    let msg = res.statusText || 'Could not rescale trades.';
-    try {
-      const body = await res.json();
-      msg = body?.message || body?.hint || JSON.stringify(body);
-    } catch {
-      /* keep status text */
-    }
-    throw new Error(msg);
+    throw await responseError(res, res.statusText || 'Could not rescale trades.');
   }
   const count = await res.json();
   return Number(count) || 0;
@@ -246,7 +214,7 @@ export async function changeAccountCurrency(accountId, to) {
 
 export async function fetchAllTrades() {
   const uid = getUserId();
-  return fetchPaginated(
+  return fetchAllPages(
     `${SUPABASE_URL}/rest/v1/trades?select=${TRADE_SELECT}&user_id=eq.${uid}&order=date.desc,created_at.desc`,
   );
 }
@@ -255,7 +223,7 @@ export async function fetchAllTrades() {
 export async function fetchDailyPnlByYear(year) {
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
-  return fetchPaginated(
+  return fetchAllPages(
     `${SUPABASE_URL}/rest/v1/daily_pnl?select=*&user_id=eq.${getUserId()}&date=gte.${from}&date=lte.${to}&order=date.asc`,
   );
 }
