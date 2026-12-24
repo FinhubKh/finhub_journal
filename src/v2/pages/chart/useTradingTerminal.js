@@ -540,8 +540,15 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
         handledByFastCopy = res != null;
       }
 
+      const deskManagedOpenIds = !handledByFastCopy
+        ? copier.getUnlockedCopierIdsForMaster(masterAccId)
+        : [];
+      const deskSequentialCopy = deskManagedOpenIds.length > 0;
       if (!handledByFastCopy) {
-        res = await placeTerminalOrder(tok, payload);
+        res = await placeTerminalOrder(
+          tok,
+          deskSequentialCopy ? { ...payload, desk_managed_copiers: deskManagedOpenIds } : payload,
+        );
       }
 
       const sideLabel = String(payload.side || '').toUpperCase();
@@ -552,7 +559,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       requestWsRefresh();
       void refreshExecutions();
 
-      if (!handledByFastCopy) {
+      if (deskSequentialCopy) {
         void copier.mirrorOpenOrder({
           masterAccountId: masterAccId,
           masterAccount: accountRef.current,
@@ -576,8 +583,10 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`mod-${ticket}`);
     try {
+      const masterAccId = sessionRef.current?.terminalAccountId;
       const masterPos = positionsRef.current.find((p) => String(p.ticket) === String(ticket)) || null;
-      const res = await modifyTerminalPosition(tok, ticket, { sl, tp });
+      const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ticket, masterAccId);
+      const res = await modifyTerminalPosition(tok, ticket, { sl, tp, deskManagedCopiers });
       toast.success(`Updated SL/TP on #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
@@ -610,11 +619,13 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`close-${ticket}`);
     try {
+      const masterAccId = sessionRef.current?.terminalAccountId;
       const masterPos = positionsRef.current.find((p) => String(p.ticket) === String(ticket)) || null;
       const clientOrderId = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
         : `close-${ticket}-${Date.now()}`;
-      const res = await closeTerminalPosition(tok, ticket, { volume, clientOrderId });
+      const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ticket, masterAccId);
+      const res = await closeTerminalPosition(tok, ticket, { volume, clientOrderId, deskManagedCopiers });
       toast.success(volume ? `Partially closed ${volume} lots on #${ticket}` : `Closed position #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
@@ -638,7 +649,8 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`cancel-${ticket}`);
     try {
-      const res = await cancelTerminalOrder(tok, ticket);
+      const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ticket, sessionRef.current?.terminalAccountId);
+      const res = await cancelTerminalOrder(tok, ticket, { deskManagedCopiers });
       toast.success(`Canceled pending order #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
@@ -672,7 +684,8 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
           const clientOrderId = typeof crypto !== 'undefined' && crypto.randomUUID
             ? crypto.randomUUID()
             : `close-all-${pos.ticket}-${Date.now()}`;
-          await closeTerminalPosition(tok, pos.ticket, { clientOrderId });
+          const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(pos.ticket, sessionRef.current?.terminalAccountId);
+          await closeTerminalPosition(tok, pos.ticket, { clientOrderId, deskManagedCopiers });
           closed += 1;
           closedTargets.push(pos);
         } catch (err) {
@@ -720,7 +733,8 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       for (const ord of targets) {
         if (!ord?.ticket) continue;
         try {
-          await cancelTerminalOrder(tok, ord.ticket);
+          const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ord.ticket, sessionRef.current?.terminalAccountId);
+          await cancelTerminalOrder(tok, ord.ticket, { deskManagedCopiers });
           canceled += 1;
           canceledTickets.push(ord.ticket);
         } catch (err) {

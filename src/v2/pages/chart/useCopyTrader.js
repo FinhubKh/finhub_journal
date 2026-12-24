@@ -12,11 +12,13 @@ import {
 import {
   cancelTerminalOrder,
   closeTerminalPosition,
+  getCopyMirrorStatus,
   getTerminalSymbolSpec,
   lockTerminalSession,
   modifyTerminalPosition,
   placeTerminalCopyOrders,
   placeTerminalOrder,
+  syncCopyMirror,
   unlockTerminalSession,
 } from '../../../api/terminal';
 import {
@@ -101,13 +103,17 @@ export default function useCopyTrader() {
   const [activity, setActivity] = useState(() => readCopyActivity());
   const [cloudSynced, setCloudSynced] = useState(cloudHydratedOnce);
   const [busyCopierId, setBusyCopierId] = useState('');
+  const [mirrorStatus, setMirrorStatus] = useState(null);
 
   const routesRef = useRef(routes);
   const pausedRef = useRef(globalPaused);
   const fastModeRef = useRef(fastMode);
+  const mirrorStatusRef = useRef(mirrorStatus);
+  const lastDaemonEventTsRef = useRef(0);
   routesRef.current = routes;
   pausedRef.current = globalPaused;
   fastModeRef.current = fastMode;
+  mirrorStatusRef.current = mirrorStatus;
 
   // Keep multiple mounted consumers (ChartPage + CopyTraderPage + TerminalAccountsPage) in sync
   useEffect(() => {
@@ -185,6 +191,46 @@ export default function useCopyTrader() {
     );
   }, []);
 
+  const refreshCloudLinks = useCallback(async () => {
+    try {
+      const dbLinks = await listOpenCopyLinksFromDb();
+      if (dbLinks && typeof dbLinks === 'object') {
+        setLinks(dbLinks);
+        writeCopyLinks(dbLinks);
+      }
+    } catch {
+      /* ignore transient fetch failures */
+    }
+  }, []);
+
+  const refreshMirrorStatus = useCallback(async () => {
+    try {
+      const res = await getCopyMirrorStatus();
+      if (res && typeof res === 'object') {
+        setMirrorStatus(res);
+        const latestTs = Number(res.recent_events?.[0]?.ts) || 0;
+        if (latestTs > lastDaemonEventTsRef.current) {
+          lastDaemonEventTsRef.current = latestTs;
+          void refreshCloudLinks();
+        }
+      }
+      return res;
+    } catch {
+      return null;
+    }
+  }, [refreshCloudLinks]);
+
+  const nudgeMirrorSync = useCallback(async () => {
+    try {
+      await syncCopyMirror();
+      setTimeout(() => {
+        void refreshMirrorStatus();
+      }, 1200);
+    } catch {
+      /* bridge may be offline or older version */
+    }
+  }, [refreshMirrorStatus]);
+
   const saveRoute = useCallback((input) => {
     const current = readCopyRoutes();
     const editingId = input?.id || null;
@@ -215,18 +261,20 @@ export default function useCopyTrader() {
     writeCopyRoutes(next);
     toast.success(editingId ? 'Updated copy route.' : 'Added copy route.');
 
-    // Sync to Supabase asynchronously (updates local ID with DB UUID on creation)
+    // Sync to Supabase asynchronously (updates local ID with DB UUID on creation) & nudge 24/7 daemon
     void upsertCopyRouteInDb(normalized).then((saved) => {
-      if (!saved) return;
-      setCloudSynced(true);
-      const latest = readCopyRoutes();
-      const updated = latest.map((r) => (r.id === normalized.id ? saved : r));
-      setRoutes(updated);
-      writeCopyRoutes(updated);
+      if (saved) {
+        setCloudSynced(true);
+        const latest = readCopyRoutes();
+        const updated = latest.map((r) => (r.id === normalized.id ? saved : r));
+        setRoutes(updated);
+        writeCopyRoutes(updated);
+      }
+      void nudgeMirrorSync();
     });
 
     return normalized;
-  }, []);
+  }, [nudgeMirrorSync]);
 
   const toggleRoute = useCallback((routeId) => {
     const current = readCopyRoutes();
@@ -238,8 +286,10 @@ export default function useCopyTrader() {
     });
     setRoutes(next);
     writeCopyRoutes(next);
-    if (toggled) void upsertCopyRouteInDb(toggled);
-  }, []);
+    if (toggled) {
+      void upsertCopyRouteInDb(toggled).then(() => nudgeMirrorSync());
+    }
+  }, [nudgeMirrorSync]);
 
   const deleteRoute = useCallback((routeId) => {
     const current = readCopyRoutes();
@@ -247,8 +297,8 @@ export default function useCopyTrader() {
     setRoutes(next);
     writeCopyRoutes(next);
     toast.info('Removed copy route.');
-    void deleteCopyRouteInDb(routeId);
-  }, []);
+    void deleteCopyRouteInDb(routeId).then(() => nudgeMirrorSync());
+  }, [nudgeMirrorSync]);
 
   const dropCopierSession = useCallback((terminalAccountId) => {
     const pool = removeTerminalPoolSession(terminalAccountId);
@@ -291,11 +341,12 @@ export default function useCopyTrader() {
       const pool = upsertTerminalPoolSession(entry, { makeActive: false });
       setCopierSessions(pool.sessions);
       toast.success(`Copier unlocked · ${entry.accountName}`);
+      void nudgeMirrorSync();
       return entry;
     } finally {
       setBusyCopierId('');
     }
-  }, []);
+  }, [nudgeMirrorSync]);
 
   const lockCopier = useCallback(async (terminalAccountId) => {
     const entry = readTerminalSessionPool().sessions[terminalAccountId];
@@ -373,6 +424,14 @@ export default function useCopyTrader() {
     void insertCopyLinksInDb(masterTicket, newLinks);
   }, []);
 
+  const isDaemonCopierConnected = useCallback((copierAccountId) => {
+    const st = mirrorStatusRef.current;
+    if (!st?.daemon_running || !copierAccountId) return false;
+    return Array.isArray(st.copiers) && st.copiers.some(
+      (c) => String(c.account_id) === String(copierAccountId) && Boolean(c.connected),
+    );
+  }, []);
+
   /**
    * FAST SIMULTANEOUS ENTRY: fires Master + all active unlocked Copiers together.
    * Uses single-hop POST /terminal/copy/orders when supported by bridge, or automatic
@@ -401,6 +460,7 @@ export default function useCopyTrader() {
     // Prepare every copier leg synchronously (<1ms) using pre-warmed specs
     const readyLegs = [];
     const preSkipped = [];
+    let daemonDelegatedCount = 0;
 
     for (const route of activeRoutes) {
       const cSess = pool[route.copierAccountId];
@@ -418,11 +478,15 @@ export default function useCopyTrader() {
       };
 
       if (!cSess?.token) {
+        if (isDaemonCopierConnected(route.copierAccountId)) {
+          daemonDelegatedCount += 1;
+          continue;
+        }
         preSkipped.push({
           ...baseEvent,
           volume: 0,
           status: 'skipped',
-          detail: 'Copier session locked — unlock in Copy Trader',
+          detail: 'Copier session locked — unlock or save login in Copy Trader',
         });
         continue;
       }
@@ -465,13 +529,16 @@ export default function useCopyTrader() {
     }
 
     if (readyLegs.length === 0) {
-      // No unlocked copiers ready: execute Master directly, still log skipped events
+      // No browser-unlocked copiers ready: execute Master directly (24/7 VPS daemon mirrors any daemon-connected copiers)
       const masterRes = await placeTerminalOrder(masterToken, masterPayload);
       const mTicket = masterRes?.mt5_ticket ?? null;
       const events = preSkipped.map((e) => ({ ...e, masterTicket: mTicket }));
       if (events.length > 0) {
         setActivity(appendCopyActivity(events));
         showBatchToast(summarizeCopyBatch('Copied to', events));
+      }
+      if (daemonDelegatedCount > 0) {
+        setTimeout(() => { void refreshCloudLinks(); }, 1200);
       }
       return masterRes;
     }
@@ -581,10 +648,15 @@ export default function useCopyTrader() {
     }
 
     persistNewLinks(masterTicket, newLinks);
-    setActivity(appendCopyActivity(activityRows));
-    showBatchToast(summarizeCopyBatch('Copied to', activityRows));
+    if (activityRows.length > 0) {
+      setActivity(appendCopyActivity(activityRows));
+      showBatchToast(summarizeCopyBatch('Copied to', activityRows));
+    }
+    if (daemonDelegatedCount > 0) {
+      setTimeout(() => { void refreshCloudLinks(); }, 1200);
+    }
     return masterRes;
-  }, [dropCopierSession, persistNewLinks]);
+  }, [dropCopierSession, isDaemonCopierConnected, persistNewLinks, refreshCloudLinks]);
 
   /**
    * SEQUENTIAL GUARD MODE: fan out after Master fills (checks exact fill price vs slippage guard).
@@ -624,11 +696,12 @@ export default function useCopyTrader() {
         };
 
         if (!cSess?.token) {
+          if (isDaemonCopierConnected(route.copierAccountId)) return null;
           return {
             ...baseEvent,
             volume: 0,
             status: 'skipped',
-            detail: 'Copier session locked — unlock in Copy Trader',
+            detail: 'Copier session locked — unlock or save login in Copy Trader',
           };
         }
 
@@ -706,14 +779,17 @@ export default function useCopyTrader() {
       }),
     );
 
-    persistNewLinks(masterTicket, results.map((r) => r.link).filter(Boolean));
-    const cleanEntries = results.map(({ link: _ignored, ...rest }) => rest);
-    setActivity(appendCopyActivity(cleanEntries));
+    const validResults = results.filter(Boolean);
+    persistNewLinks(masterTicket, validResults.map((r) => r.link).filter(Boolean));
+    const cleanEntries = validResults.map(({ link: _ignored, ...rest }) => rest);
+    if (cleanEntries.length > 0) {
+      setActivity(appendCopyActivity(cleanEntries));
+    }
 
-    const summary = summarizeCopyBatch('Copied to', results);
+    const summary = summarizeCopyBatch('Copied to', validResults);
     showBatchToast(summary);
-    return { results, summary };
-  }, [dropCopierSession, persistNewLinks]);
+    return { results: validResults, summary };
+  }, [dropCopierSession, isDaemonCopierConnected, persistNewLinks]);
 
   /** Fan out SL/TP modifications on a Master position to all linked open Copier tickets. */
   const mirrorModifyPosition = useCallback(async ({
@@ -749,6 +825,7 @@ export default function useCopyTrader() {
         }
         const cSess = pool[leg.copierAccountId];
         if (!cSess?.token) {
+          if (isDaemonCopierConnected(leg.copierAccountId)) return null;
           return { ...baseEvent, status: 'skipped', detail: 'Copier session locked' };
         }
 
@@ -777,10 +854,13 @@ export default function useCopyTrader() {
       }),
     );
 
-    setActivity(appendCopyActivity(results));
-    showBatchToast(summarizeCopyBatch('Synced SL/TP to', results));
-    return { results };
-  }, [dropCopierSession]);
+    const validResults = results.filter(Boolean);
+    if (validResults.length > 0) {
+      setActivity(appendCopyActivity(validResults));
+      showBatchToast(summarizeCopyBatch('Synced SL/TP to', validResults));
+    }
+    return { results: validResults };
+  }, [dropCopierSession, isDaemonCopierConnected]);
 
   /** Fan out full or proportional partial close on a Master position to linked Copier tickets. */
   const mirrorClosePosition = useCallback(async ({
@@ -817,6 +897,7 @@ export default function useCopyTrader() {
         };
         const cSess = pool[leg.copierAccountId];
         if (!cSess?.token) {
+          if (isDaemonCopierConnected(leg.copierAccountId)) return null;
           return { ...baseEvent, status: 'skipped', detail: 'Copier session locked' };
         }
 
@@ -875,11 +956,14 @@ export default function useCopyTrader() {
       }
     }
 
-    setActivity(appendCopyActivity(results));
-    const summary = summarizeCopyBatch('Closed on', results);
+    const validResults = results.filter(Boolean);
+    if (validResults.length > 0) {
+      setActivity(appendCopyActivity(validResults));
+    }
+    const summary = summarizeCopyBatch('Closed on', validResults);
     if (!silentToast) showBatchToast(summary);
-    return { results, summary };
-  }, [dropCopierSession]);
+    return { results: validResults, summary };
+  }, [dropCopierSession, isDaemonCopierConnected]);
 
   /** Fan out pending order cancellation on Master to linked Copier pending tickets. */
   const mirrorCancelOrder = useCallback(async ({
@@ -913,6 +997,7 @@ export default function useCopyTrader() {
         };
         const cSess = pool[leg.copierAccountId];
         if (!cSess?.token) {
+          if (isDaemonCopierConnected(leg.copierAccountId)) return null;
           return { ...baseEvent, status: 'skipped', detail: 'Copier session locked' };
         }
         try {
@@ -936,11 +1021,43 @@ export default function useCopyTrader() {
       void markCopyLinksStatusInDb(masterTicket, [...canceledTickets], 'canceled');
     }
 
-    setActivity(appendCopyActivity(results));
-    const summary = summarizeCopyBatch('Canceled on', results);
+    const validResults = results.filter(Boolean);
+    if (validResults.length > 0) {
+      setActivity(appendCopyActivity(validResults));
+    }
+    const summary = summarizeCopyBatch('Canceled on', validResults);
     if (!silentToast) showBatchToast(summary);
-    return { results, summary };
-  }, [dropCopierSession]);
+    return { results: validResults, summary };
+  }, [dropCopierSession, isDaemonCopierConnected]);
+
+  const getUnlockedCopierIdsForMaster = useCallback((masterAccountId) => {
+    if (!masterAccountId || pausedRef.current) return [];
+    const pool = readTerminalSessionPool().sessions;
+    const ids = new Set();
+    for (const r of routesRef.current) {
+      if (r.enabled && r.masterAccountId === String(masterAccountId) && pool[r.copierAccountId]?.token) {
+        ids.add(String(r.copierAccountId));
+      }
+    }
+    return [...ids];
+  }, []);
+
+  const getUnlockedCopierIdsForTicket = useCallback((masterTicket, masterAccountId) => {
+    if (!masterTicket || pausedRef.current) return [];
+    const pool = readTerminalSessionPool().sessions;
+    const legs = (readCopyLinks()[String(masterTicket)] || []).filter(
+      (l) => !masterAccountId || l.masterAccountId === String(masterAccountId),
+    );
+    const ids = new Set();
+    for (const leg of legs) {
+      if (pool[leg.copierAccountId]?.token) ids.add(String(leg.copierAccountId));
+    }
+    return [...ids];
+  }, []);
+
+  const hasUnlockedCopierForMaster = useCallback((masterAccountId) => {
+    return getUnlockedCopierIdsForMaster(masterAccountId).length > 0;
+  }, [getUnlockedCopierIdsForMaster]);
 
   return {
     routes,
@@ -951,6 +1068,7 @@ export default function useCopyTrader() {
     links,
     activity,
     busyCopierId,
+    mirrorStatus,
     setGlobalPaused,
     setFastMode,
     saveRoute,
@@ -962,6 +1080,12 @@ export default function useCopyTrader() {
     dropCopierSession,
     clearActivity,
     removeLink,
+    refreshMirrorStatus,
+    refreshCloudLinks,
+    nudgeMirrorSync,
+    hasUnlockedCopierForMaster,
+    getUnlockedCopierIdsForMaster,
+    getUnlockedCopierIdsForTicket,
     prewarmCopierSpecs,
     executeSimultaneousOrder,
     mirrorOpenOrder,

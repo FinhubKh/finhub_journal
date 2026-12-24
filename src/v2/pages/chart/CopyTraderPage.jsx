@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LuArrowRight,
@@ -13,6 +13,7 @@ import {
   LuPlus,
   LuRefreshCw,
   LuShieldCheck,
+  LuSmartphone,
   LuTrash2,
   LuWallet,
 } from 'react-icons/lu';
@@ -321,10 +322,62 @@ export default function CopyTraderPage() {
     [term.terminalAccounts],
   );
 
+  // Poll 24/7 VPS MT5 CopyMirrorDaemon status while Copy Trader is open
+  useEffect(() => {
+    void copier.refreshMirrorStatus();
+    const id = setInterval(() => {
+      void copier.refreshMirrorStatus();
+    }, 8000);
+    return () => clearInterval(id);
+  }, [copier.refreshMirrorStatus]);
+
+  const daemonMastersById = useMemo(
+    () => new Map((copier.mirrorStatus?.watched_masters || []).map((m) => [m.account_id, m])),
+    [copier.mirrorStatus],
+  );
+  const daemonCopiersById = useMemo(
+    () => new Map((copier.mirrorStatus?.copiers || []).map((c) => [c.account_id, c])),
+    [copier.mirrorStatus],
+  );
+
+  const daemonArmedCount = useMemo(
+    () => (copier.mirrorStatus?.watched_masters || []).filter((m) => m.connected && m.armed).length,
+    [copier.mirrorStatus],
+  );
+  const daemonLiveCopierCount = useMemo(
+    () => (copier.mirrorStatus?.copiers || []).filter((c) => c.connected).length,
+    [copier.mirrorStatus],
+  );
+
   const unlockedCopierCount = useMemo(() => {
     const copierIds = new Set(copier.routes.map((r) => r.copierAccountId));
-    return [...copierIds].filter((id) => Boolean(copier.copierSessions[id]?.token)).length;
-  }, [copier.routes, copier.copierSessions]);
+    return [...copierIds].filter(
+      (id) => Boolean(copier.copierSessions[id]?.token) || Boolean(daemonCopiersById.get(id)?.connected),
+    ).length;
+  }, [copier.routes, copier.copierSessions, daemonCopiersById]);
+
+  const combinedActivity = useMemo(() => {
+    const serverEvents = (copier.mirrorStatus?.recent_events || []).map((ev, idx) => {
+      const cAcc = accountsById.get(ev.copier_account_id);
+      const st = ev.status === 'ok' ? 'copied' : ev.status === 'skipped' ? 'skipped' : 'failed';
+      return {
+        id: `srv-${ev.ts}-${ev.master_ticket || idx}-${ev.copier_account_id || ''}`,
+        timestamp: ev.ts,
+        action: ev.action || 'open',
+        symbol: ev.symbol || '—',
+        volume: Number(ev.volume) || 0,
+        status: st,
+        source: 'mt5_external',
+        copierAccountName: cAcc?.label || (ev.copier_account_id ? `Account ${String(ev.copier_account_id).slice(0, 6)}` : 'Copier'),
+        detail: ev.detail || '',
+      };
+    });
+    const localEvents = (copier.activity || []).map((a) => ({ ...a, source: a.source || 'desk' }));
+    return [...serverEvents, ...localEvents]
+      .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
+      .slice(0, 25);
+  }, [copier.activity, copier.mirrorStatus, accountsById]);
+
   const openLinksList = useMemo(() => {
     const out = [];
     for (const [masterTicket, legs] of Object.entries(copier.links)) {
@@ -338,7 +391,13 @@ export default function CopyTraderPage() {
   async function handleRefresh() {
     setRefreshing(true);
     try {
-      await Promise.all([term.refreshTerminalAccounts(), term.refreshHealth()]);
+      await Promise.all([
+        term.refreshTerminalAccounts(),
+        term.refreshHealth(),
+        copier.nudgeMirrorSync(),
+        copier.refreshMirrorStatus(),
+        copier.refreshCloudLinks(),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -346,7 +405,9 @@ export default function CopyTraderPage() {
 
   async function handleUnlockFromModal(payload) {
     if (unlockTarget.role === 'master') {
-      return term.unlock(payload);
+      const res = await term.unlock(payload);
+      void copier.nudgeMirrorSync();
+      return res;
     }
     const res = await copier.unlockCopier(payload);
     void term.refreshHealth();
@@ -355,26 +416,42 @@ export default function CopyTraderPage() {
 
   const poolOk = term.poolHealth?.ok === true;
   const poolOffline = term.poolHealth && term.poolHealth.ok === false;
+  const autoProvision = Boolean(term.poolHealth?.auto_provision || copier.mirrorStatus?.slots?.auto_provision);
+  const activeSlotCount = Number(term.poolHealth?.active_sessions ?? copier.mirrorStatus?.slots?.active_sessions ?? 0);
+  const daemonOnline = Boolean(copier.mirrorStatus?.daemon_running);
   const hasEnoughAccounts = term.terminalAccounts.length >= 2;
 
   return (
     <div className="cp-page">
       <header className="cp-toolbar">
         <div className="cp-toolbar__left">
-          <div className="cp-status" data-state={copier.globalPaused ? 'paused' : unlockedCopierCount > 0 ? 'live' : 'idle'}>
+          <div
+            className="cp-status"
+            data-state={
+              copier.globalPaused
+                ? 'paused'
+                : daemonArmedCount > 0 || unlockedCopierCount > 0
+                  ? 'live'
+                  : 'idle'
+            }
+          >
             <span className="cp-status__dot" aria-hidden="true" />
             <span className="cp-status__label">
               {copier.globalPaused
                 ? 'Paused'
-                : unlockedCopierCount > 0
-                  ? `${unlockedCopierCount} copier${unlockedCopierCount === 1 ? '' : 's'} live`
-                  : 'Desk Multi-Account Copier'}
+                : daemonArmedCount > 0
+                  ? `24/7 MT5 Sync Live · ${daemonArmedCount} master${daemonArmedCount === 1 ? '' : 's'}, ${daemonLiveCopierCount} copier${daemonLiveCopierCount === 1 ? '' : 's'}`
+                  : unlockedCopierCount > 0
+                    ? `${unlockedCopierCount} copier${unlockedCopierCount === 1 ? '' : 's'} live`
+                    : 'Multi-Account MT5 Copier'}
             </span>
           </div>
 
           {poolOk ? (
             <span className="cp-slots cp-num">
-              {term.poolHealth.available_slots}/{term.poolHealth.max_slots} bridge slots free
+              {autoProvision
+                ? `Auto-scaling · ${activeSlotCount} active`
+                : `${term.poolHealth.available_slots}/${term.poolHealth.max_slots} bridge slots free`}
             </span>
           ) : poolOffline ? (
             <span className="cp-slots cp-slots--bad">Trade bridge offline</span>
@@ -466,9 +543,11 @@ export default function CopyTraderPage() {
             <div>
               <h2 className="cp-card__title">Copy Routes</h2>
               <p className="cp-card__sub">
-                {copier.fastMode
-                  ? 'Fast parallel mode: Master & unlocked Copiers fire together with pre-warmed specs.'
-                  : 'Slippage guard mode: Copiers verify Master fill price before entering.'}
+                {daemonOnline
+                  ? '24/7 MT5 Phone & Desk Sync active — trades placed on MT5 mobile, MT5 desktop, or Finhub Desk mirror to all enabled Copiers automatically.'
+                  : copier.fastMode
+                    ? 'Fast parallel mode: Master & unlocked Copiers fire together with pre-warmed specs.'
+                    : 'Slippage guard mode: Copiers verify Master fill price before entering.'}
               </p>
             </div>
             <div className="cp-card__head-right">
@@ -489,14 +568,20 @@ export default function CopyTraderPage() {
             {copier.routes.map((route) => {
               const masterAcc = accountsById.get(route.masterAccountId);
               const copierAcc = accountsById.get(route.copierAccountId);
+              const dMaster = daemonMastersById.get(route.masterAccountId) || null;
+              const dCopier = daemonCopiersById.get(route.copierAccountId) || null;
               const masterLive = term.connected && term.session?.terminalAccountId === route.masterAccountId;
               const masterUnlocked = Boolean(term.unlockedSessions?.[route.masterAccountId]?.token);
+              const masterDaemonLive = Boolean(dMaster?.connected && dMaster?.armed);
               const copierSess = copier.copierSessions[route.copierAccountId] || null;
               const copierLive = Boolean(copierSess?.token);
+              const copierDaemonLive = Boolean(dCopier?.connected);
               const copierBusy = copier.busyCopierId === route.copierAccountId;
               const masterLogo = resolveBrokerLogo(masterAcc?.broker, masterAcc?.server);
               const copierLogo = resolveBrokerLogo(copierAcc?.broker, copierAcc?.server);
               const copierBal = copierSess ? fmtMoney(copierSess.equity || copierSess.balance, copierSess.currency) : null;
+              const phoneSyncReady = route.enabled && masterDaemonLive && copierDaemonLive;
+              const needsSavedCreds = route.enabled && (!masterAcc?.has_saved_credentials || !copierAcc?.has_saved_credentials);
 
               return (
                 <div
@@ -513,6 +598,8 @@ export default function CopyTraderPage() {
                           <strong className="cp-acc__name">{masterAcc?.label || 'Removed account'}</strong>
                           {masterLive ? (
                             <span className="cp-pill cp-pill--live">Active Master</span>
+                          ) : masterDaemonLive ? (
+                            <span className="cp-pill cp-pill--live">24/7 Watching</span>
                           ) : masterUnlocked ? (
                             <button
                               type="button"
@@ -527,12 +614,13 @@ export default function CopyTraderPage() {
                               className="cp-inline-action"
                               onClick={() => setUnlockTarget({ open: true, role: 'master', accountId: route.masterAccountId })}
                             >
-                              {masterAcc?.has_saved_credentials ? '1-Click Unlock' : 'Unlock'}
+                              {masterAcc?.has_saved_credentials ? '1-Click Unlock' : 'Save login'}
                             </button>
                           )}
                         </div>
                         <span className="cp-acc__meta cp-num">
                           {masterAcc ? `#${masterAcc.login} · ${masterAcc.server}` : 'Account missing'}
+                          {dMaster?.last_error ? ` · ${dMaster.last_error}` : ''}
                         </span>
                       </div>
                     </div>
@@ -549,18 +637,28 @@ export default function CopyTraderPage() {
                             <span className="cp-pill cp-pill--live">
                               Live{copierBal ? ` · ${copierBal}` : ''}
                             </span>
+                          ) : copierDaemonLive ? (
+                            <span className="cp-pill cp-pill--live">24/7 Ready</span>
                           ) : (
                             <span className="cp-pill cp-pill--locked">Locked</span>
                           )}
                         </div>
                         <span className="cp-acc__meta cp-num">
                           {copierAcc ? `#${copierAcc.login} · ${copierAcc.server}` : 'Account missing'}
+                          {dCopier?.last_error ? ` · ${dCopier.last_error}` : ''}
                         </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="cp-route__rules cp-num">
+                    {phoneSyncReady ? (
+                      <span className="cp-chip cp-chip--live">
+                        <LuSmartphone aria-hidden="true" /> MT5 Phone 24/7
+                      </span>
+                    ) : needsSavedCreds ? (
+                      <span className="cp-chip cp-chip--warn">Save login on both for MT5 phone sync</span>
+                    ) : null}
                     <span className="cp-chip">{lotSummaryText(route)}</span>
                     {route.maxLot > 0 ? <span className="cp-chip">Max {route.maxLot} lots</span> : null}
                     <span className="cp-chip">{route.copySlTp ? 'SL/TP synced' : 'No SL/TP'}</span>
@@ -663,13 +761,13 @@ export default function CopyTraderPage() {
             </button>
           ) : null}
         >
-          {copier.activity.length === 0 ? (
+          {combinedActivity.length === 0 ? (
             <p className="cp-empty-sm">
-              Every mirrored open, SL/TP sync, close, skip, or error is recorded here with exact lot size and slippage details.
+              Every mirrored open, SL/TP sync, close, skip, or error from MT5 mobile, desktop, or Finhub Desk appears here.
             </p>
           ) : (
             <div className="cp-activity">
-              {copier.activity.slice(0, 15).map((item) => (
+              {combinedActivity.slice(0, 15).map((item) => (
                 <div key={item.id} className="cp-act-row">
                   <div className="cp-act-row__left">
                     <div className="cp-act-row__top">
@@ -678,6 +776,9 @@ export default function CopyTraderPage() {
                       >
                         {item.status}
                       </Badge>
+                      {item.source === 'mt5_external' ? (
+                        <Badge tone="accent">MT5</Badge>
+                      ) : null}
                       <strong className="cp-act-row__sym">{item.symbol}</strong>
                       <span className="cp-act-row__act">{item.action}</span>
                       {item.volume > 0 ? <span className="cp-act-row__vol cp-num">{item.volume} lots</span> : null}
@@ -697,7 +798,7 @@ export default function CopyTraderPage() {
       <p className="cp-security">
         <LuShieldCheck aria-hidden="true" />
         <span>
-          Master and Copier passwords stay strictly in isolated MT5 worker RAM for your active session and are never stored on disk or in Supabase.
+          Saved MT5 logins are encrypted with AES-256-GCM to power 24/7 phone &amp; multi-account mirroring and can be revoked anytime from Terminal Accounts.
         </span>
       </p>
 

@@ -171,6 +171,14 @@ export function placeTerminalCopyOrders({ masterSessionToken, masterOrder, copie
   });
 }
 
+export function getCopyMirrorStatus() {
+  return terminalRequest('/copy/status', { method: 'GET' });
+}
+
+export function syncCopyMirror() {
+  return terminalRequest('/copy/sync', { method: 'POST', body: {} });
+}
+
 export function lockTerminalSession(sessionToken) {
   if (!sessionToken) return Promise.resolve({ ok: true });
   return terminalRequest('/session/lock', { method: 'POST', sessionToken }).catch(() => ({ ok: true }));
@@ -188,27 +196,37 @@ export function placeTerminalOrder(sessionToken, order) {
   });
 }
 
-export function modifyTerminalPosition(sessionToken, ticket, { sl, tp }) {
+export function modifyTerminalPosition(sessionToken, ticket, { sl, tp, deskManagedCopiers } = {}) {
   return terminalRequest(`/positions/${encodeURIComponent(ticket)}`, {
     method: 'PATCH',
     sessionToken,
-    body: { sl: sl ?? null, tp: tp ?? null },
+    body: {
+      sl: sl ?? null,
+      tp: tp ?? null,
+      ...(Array.isArray(deskManagedCopiers) ? { desk_managed_copiers: deskManagedCopiers } : {}),
+    },
   });
 }
 
-export function closeTerminalPosition(sessionToken, ticket, { volume, clientOrderId } = {}) {
+export function closeTerminalPosition(sessionToken, ticket, { volume, clientOrderId, deskManagedCopiers } = {}) {
   return terminalRequest(`/positions/${encodeURIComponent(ticket)}/close`, {
     method: 'POST',
     sessionToken,
     body: {
       ...(volume != null ? { volume } : {}),
       ...(clientOrderId ? { client_order_id: clientOrderId } : {}),
+      ...(Array.isArray(deskManagedCopiers) ? { desk_managed_copiers: deskManagedCopiers } : {}),
     },
   });
 }
 
-export function cancelTerminalOrder(sessionToken, ticket) {
-  return terminalRequest(`/orders/${encodeURIComponent(ticket)}`, {
+export function cancelTerminalOrder(sessionToken, ticket, { deskManagedCopiers } = {}) {
+  let qs = '';
+  if (Array.isArray(deskManagedCopiers)) {
+    const val = deskManagedCopiers.length > 0 ? deskManagedCopiers.join(',') : 'none';
+    qs = `?desk_managed_copiers=${encodeURIComponent(val)}`;
+  }
+  return terminalRequest(`/orders/${encodeURIComponent(ticket)}${qs}`, {
     method: 'DELETE',
     sessionToken,
   });
