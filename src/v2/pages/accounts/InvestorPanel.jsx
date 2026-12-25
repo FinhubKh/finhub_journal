@@ -1,3 +1,4 @@
+import { LuKeyRound, LuPlug, LuRefreshCw, LuShieldAlert, LuTriangleAlert, LuUnlink } from 'react-icons/lu';
 import { useInvestorConnect } from '../../../hooks/useInvestorConnect';
 import { PLATFORMS, normalizePlatform, platformLabel } from '../../../lib/accounts';
 import { INVESTOR_COPY, connectIntro, investorStatusView, verifyingNote } from '../../../lib/investorConnect';
@@ -13,9 +14,8 @@ import './investor.css';
 const FORM_ID = 'iv-form';
 
 /**
- * Investor-password sync of one account (inside the detail page's Sync panel): status with
- * Sync now / Update login / Disconnect, or the connect/update form. `status` is the credential
- * row (null when none).
+ * Investor-password sync of one account (inside the detail page's Sync card):
+ * clean settings-row status with Sync now / Update login / Disconnect, or inline form.
  */
 export default function InvestorPanel({ account, status, onChanged }) {
   const c = useInvestorConnect({ account, status, onChanged });
@@ -29,18 +29,36 @@ export default function InvestorPanel({ account, status, onChanged }) {
     body = (
       <form id={FORM_ID} className="iv-form" onSubmit={c.save} noValidate>
         {editingExisting ? <p className="af-hint">{INVESTOR_COPY.updateIntro}</p> : null}
-        <div className="iv-stack">
-          <Field label="Platform">
-            <Select
-              name="platform"
-              options={PLATFORMS}
-              value={normalizePlatform(form.platform)}
-              onChange={(e) => setField('platform', e.target.value)}
+        <div className="iv-grid">
+          <div className="iv-stack">
+            <Field label="Platform">
+              <Select
+                name="platform"
+                options={PLATFORMS}
+                value={normalizePlatform(form.platform)}
+                onChange={(e) => setField('platform', e.target.value)}
+                disabled={busy}
+              />
+            </Field>
+            <p className="af-hint">{INVESTOR_COPY.platformHint}</p>
+          </div>
+          <Field label={`${plat} login`}>
+            <Input
+              name="login"
+              placeholder={`${plat} login number`}
+              value={form.login}
+              onChange={(e) => setField('login', e.target.value)}
+              inputMode="numeric"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               disabled={busy}
+              required
             />
           </Field>
-          <p className="af-hint">{INVESTOR_COPY.platformHint}</p>
         </div>
+
         <BrokerServerFields
           platform={form.platform}
           brokerId={form.brokerId}
@@ -49,21 +67,7 @@ export default function InvestorPanel({ account, status, onChanged }) {
           disabled={busy}
           onChange={c.applyBrokerFields}
         />
-        <Field label={`${plat} login`}>
-          <Input
-            name="login"
-            placeholder={`${plat} login number`}
-            value={form.login}
-            onChange={(e) => setField('login', e.target.value)}
-            inputMode="numeric"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            disabled={busy}
-            required
-          />
-        </Field>
+
         <PasswordField
           name="investorPassword"
           label={editingExisting ? 'New investor password' : 'Investor password'}
@@ -79,35 +83,57 @@ export default function InvestorPanel({ account, status, onChanged }) {
         {msg ? <p className="af-msg" role="alert">{msg}</p> : null}
         <div className="iv-actions">
           <Button variant="primary" type="submit" disabled={busy}>{submitLabel}</Button>
-          <Button type="button" onClick={busy ? c.cancelVerify : c.closeForm}>Cancel</Button>
+          <Button type="button" variant="ghost" onClick={busy ? c.cancelVerify : c.closeForm}>Cancel</Button>
         </div>
       </form>
     );
   } else if (view) {
     body = (
-      <>
-        <p className="iv-line">{view.serverLine}</p>
-        <p className="iv-line" data-tone={view.synced ? 'synced' : 'never'} title={view.syncedTitle || undefined}>
-          {view.syncedText}
-        </p>
-        {view.error ? (
-          <p className="iv-line" data-tone={view.error.kind} title={view.error.title || undefined}>{view.error.text}</p>
-        ) : null}
-        <div className="iv-actions">
-          <Button type="button" disabled={busy} onClick={() => void c.syncNow()}>Sync now</Button>
-          <Button type="button" disabled={busy} onClick={() => c.openForm(status)}>{INVESTOR_COPY.updateCta}</Button>
-          <Button type="button" variant="danger" disabled={busy} onClick={() => void c.disconnect()}>Disconnect</Button>
+      <div className="iv-summary">
+        <div className="iv-summary__info">
+          <p className="iv-server">{view.serverLine}</p>
+          <p className="iv-line" data-tone={view.synced ? 'synced' : 'never'} title={view.syncedTitle || undefined}>
+            {view.syncedText}
+          </p>
+          {view.error ? (
+            <p className="iv-alert" data-tone={view.error.kind} title={view.error.title || undefined}>
+              {view.error.kind === 'retry'
+                ? <LuTriangleAlert aria-hidden="true" />
+                : <LuShieldAlert aria-hidden="true" />}
+              <span>{view.error.text}</span>
+            </p>
+          ) : null}
         </div>
-      </>
+
+        <div className="iv-actions">
+          <Button type="button" variant="primary" disabled={busy} onClick={() => void c.syncNow()}>
+            <LuRefreshCw className={busy ? 'ac-spin' : undefined} aria-hidden="true" />
+            <span>Sync now</span>
+          </Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => c.openForm(status)}>
+            <LuKeyRound aria-hidden="true" />
+            <span>{INVESTOR_COPY.updateCta}</span>
+          </Button>
+          <Button type="button" variant="danger" disabled={busy} onClick={() => void c.disconnect()}>
+            <LuUnlink aria-hidden="true" />
+            <span>Disconnect</span>
+          </Button>
+        </div>
+      </div>
     );
   } else {
     body = (
-      <>
-        <p className="iv-line">{connectIntro(account?.platform)}</p>
-        <div className="iv-actions">
-          <Button type="button" variant="primary" onClick={() => c.openForm(null)}>{INVESTOR_COPY.connectCta}</Button>
+      <div className="iv-summary">
+        <div className="iv-summary__info">
+          <p className="iv-line">{connectIntro(account?.platform)}</p>
         </div>
-      </>
+        <div className="iv-actions">
+          <Button type="button" variant="primary" onClick={() => c.openForm(null)}>
+            <LuPlug aria-hidden="true" />
+            <span>{INVESTOR_COPY.connectCta}</span>
+          </Button>
+        </div>
+      </div>
     );
   }
 
