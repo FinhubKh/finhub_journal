@@ -69,16 +69,14 @@
 .ac-empty__title { font-size: var(--fs-xl); font-weight: 700; }
 .ac-empty .v2-dim { max-inline-size: 420px; margin-block-end: 8px; }
 
-/* ── Account Detail Page (centered 920px executive column) ────────────── */
+/* ── Account Detail Page (full-width dashboard layout) ─────────────────── */
 .ac-detail {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   gap: 18px;
   inline-size: 100%;
-  max-inline-size: 920px;
   min-inline-size: 0;
-  margin-inline: auto;
   padding-block-end: 28px;
 }
 
