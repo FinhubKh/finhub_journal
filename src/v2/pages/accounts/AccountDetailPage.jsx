@@ -20,13 +20,11 @@ import { toast } from 'react-toastify';
 import { getAccountShareUrl } from '../../../api';
 import SiacLogo from '../../../components/common/SiacLogo';
 import { useAppData } from '../../../context/AppDataContext';
-import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import { useAccountActions } from '../../../hooks/useAccountActions';
 import { useInvestorStatus } from '../../../hooks/useInvestorStatus';
 import { platformLabel, platformShort, pnlDenominationLabel } from '../../../lib/accounts';
 import {
   REGENERATE_PROMPT,
-  accountInitial,
   accountSummary,
   publishPrompt,
   removeAccountPrompt,
@@ -128,8 +126,6 @@ export default function AccountDetailPage() {
   const isActive = activeAccountId === account.id;
   const serverName = sync.status?.broker_server || account.metaapi_server || '';
   const loginNum = sync.status?.login || account.mt_login || '';
-  const brokerLogoUrl = resolveBrokerLogo(account.broker, serverName);
-  const hasKnownBrokerLogo = Boolean(brokerLogoUrl && !brokerLogoUrl.endsWith('/other.svg'));
   const lastSyncLabel = sync.status?.last_synced_at
     ? formatSyncAgo(sync.status.last_synced_at)
     : sync.status
@@ -188,28 +184,14 @@ export default function AccountDetailPage() {
         </div>
       </nav>
 
-      {/* Open-canvas account header — zero outer box border, authentic broker mark */}
+      {/* Centered open-canvas account header — zero border, zero background, zero avatar icon */}
       <header className="ac-hero-open">
-        <div className="ac-hero-open__identity">
-          {hasKnownBrokerLogo ? (
-            <span className="ac-broker-mark">
-              <img src={brokerLogoUrl} alt="" />
-            </span>
-          ) : (
-            <span className="ac-broker-mark ac-broker-mark--initial" aria-hidden="true">
-              {accountInitial(account.name)}
-            </span>
-          )}
-          <div className="ac-hero-open__main">
-            <div className="ac-hero-open__title-row">
-              <h2 className="ac-hero-open__name">{account.name}</h2>
-              <Badge>{platformShort(account.platform)}</Badge>
-              {account.is_default ? <Badge tone="accent">Default</Badge> : null}
-            </div>
-            <p className="ac-hero-open__meta">{accountSummary(account, { platform: true })}</p>
-          </div>
+        <div className="ac-hero-open__title-row">
+          <h2 className="ac-hero-open__name">{account.name}</h2>
+          <Badge>{platformShort(account.platform)}</Badge>
+          {account.is_default ? <Badge tone="accent">Default</Badge> : null}
         </div>
-        <SyncStatusPill status={sync.status} />
+        <p className="ac-hero-open__meta">{accountSummary(account, { platform: true })}</p>
       </header>
 
       {/* Scannable 4-cell flat fact strip */}
