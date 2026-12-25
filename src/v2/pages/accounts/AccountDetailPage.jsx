@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   LuArrowLeft,
@@ -20,6 +20,7 @@ import { toast } from 'react-toastify';
 import { getAccountShareUrl } from '../../../api';
 import SiacLogo from '../../../components/common/SiacLogo';
 import { useAppData } from '../../../context/AppDataContext';
+import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import { useAccountActions } from '../../../hooks/useAccountActions';
 import { useInvestorStatus } from '../../../hooks/useInvestorStatus';
 import { platformLabel, platformShort, pnlDenominationLabel } from '../../../lib/accounts';
@@ -91,11 +92,17 @@ export default function AccountDetailPage() {
   // Set while Remove runs: the account leaves the list before we navigate away, and the page
   // should keep showing a skeleton then, not "Account not found".
   const [removing, setRemoving] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
 
   const syncHeadingId = useId();
   const sharingHeadingId = useId();
   const siacHeadingId = useId();
   const manageHeadingId = useId();
+
+  const serverName = sync.status?.broker_server || account?.metaapi_server || '';
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [account?.broker, serverName, account?.name]);
 
   const backToList = () => navigate(`${V2_DASHBOARD}/accounts`);
 
@@ -124,8 +131,11 @@ export default function AccountDetailPage() {
   const busy = actions.busyId === account.id;
   const shareUrl = getAccountShareUrl(account);
   const isActive = activeAccountId === account.id;
-  const serverName = sync.status?.broker_server || account.metaapi_server || '';
   const loginNum = sync.status?.login || account.mt_login || '';
+  const brokerLogoUrl = account.broker || serverName || account.name
+    ? resolveBrokerLogo(account.broker || account.name, serverName)
+    : '';
+  const showBrokerImg = Boolean(brokerLogoUrl) && !logoFailed && !brokerLogoUrl.endsWith('/other.svg');
   const lastSyncLabel = sync.status?.last_synced_at
     ? formatSyncAgo(sync.status.last_synced_at)
     : sync.status
@@ -184,9 +194,18 @@ export default function AccountDetailPage() {
         </div>
       </nav>
 
-      {/* Centered open-canvas account header — zero border, zero background, zero avatar icon */}
+      {/* Centered open-canvas account header — broker logo + name, zero border or background */}
       <header className="ac-hero-open">
         <div className="ac-hero-open__title-row">
+          {showBrokerImg ? (
+            <img
+              className="ac-hero-open__logo"
+              src={brokerLogoUrl}
+              alt=""
+              loading="eager"
+              onError={() => setLogoFailed(true)}
+            />
+          ) : null}
           <h2 className="ac-hero-open__name">{account.name}</h2>
           <Badge>{platformShort(account.platform)}</Badge>
           {account.is_default ? <Badge tone="accent">Default</Badge> : null}
