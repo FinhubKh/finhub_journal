@@ -4,7 +4,7 @@ import { LuChevronDown, LuPanelLeftClose } from 'react-icons/lu';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useAuth } from '../../context/AuthContext';
 import { IconButton } from '../ui/IconButton';
-import { PRIMARY_NAV, TRAILING_NAV, V2_DASHBOARD } from './nav';
+import { NAV_SECTIONS, V2_DASHBOARD } from './nav';
 import { NavIcon } from './navIcons';
 import { useCoachUnread } from './useCoachUnread';
 import './coachDot.css';
@@ -77,14 +77,19 @@ export default function Sidebar({ onFold }) {
       <div className="v2-side__brand">
         <BrandLogo size="md" to={`${V2_DASHBOARD}/overview`} />
       </div>
-      <nav className="v2-side__nav" aria-label="Main navigation">
-        {PRIMARY_NAV.map((item) => (
-          item.children?.length
-            ? <SideGroup key={item.id} item={item} />
-            : <SideLink key={item.id} item={item} dot={item.id === 'coach' && coachUnread} />
+      <nav className="v2-side__nav" aria-label="Primary">
+        {NAV_SECTIONS.map((section, idx) => (
+          <div key={section.id} className="v2-side__sec" role="group" aria-labelledby={`v2-sec-${section.id}`}>
+            {idx > 0 ? <div className="v2-side__sec-head" id={`v2-sec-${section.id}`}>{section.label}</div> : (
+              <div className="v2-side__sec-head v2-side__sec-head--first" id={`v2-sec-${section.id}`}>{section.label}</div>
+            )}
+            {section.items.map((item) => (
+              item.children?.length
+                ? <SideGroup key={item.id} item={item} />
+                : <SideLink key={item.id} item={item} dot={item.id === 'coach' && coachUnread} />
+            ))}
+          </div>
         ))}
-        <div className="v2-side__sep" role="separator" />
-        {TRAILING_NAV.map((item) => <SideLink key={item.id} item={item} />)}
       </nav>
       <div className="v2-side__foot">
         <div className="v2-user">

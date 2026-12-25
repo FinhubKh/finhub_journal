@@ -187,13 +187,13 @@
 
 .rp-playbtn {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .rp-playbtn:hover:not(:disabled) { filter: brightness(1.06); }
 .rp-playbtn.is-playing {
-  background: color-mix(in oklab, var(--warn) 88%, #000);
-  color: #ffffff;
+  background: var(--warn);
+  color: var(--on-accent);
 }
 .rp-playbtn:disabled,
 .rp-stepbtn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -419,7 +419,7 @@
   padding: 4px 9px;
   border-radius: 8px;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: var(--fs-xs);
   font-weight: 700;
   white-space: nowrap;
@@ -444,7 +444,7 @@
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--pick-color, var(--accent));
-  color: #ffffff;
+  color: var(--on-accent);
   font-size: var(--fs-2xs);
   font-weight: 700;
   white-space: nowrap;
@@ -827,7 +827,7 @@
   height: 40px;
   border: 0;
   border-radius: 10px;
-  color: #ffffff;
+  color: var(--on-accent);
   font: inherit;
   font-size: var(--fs-sm);
   font-weight: 700;

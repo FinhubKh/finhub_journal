@@ -235,8 +235,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .lg-prices__arrow { color: var(--faint); font-size: var(--fs-2xs); }

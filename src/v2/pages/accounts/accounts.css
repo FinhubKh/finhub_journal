@@ -18,8 +18,18 @@
 .ac-table__name {
   display: inline-flex;
   align-items: center;
+  gap: 10px;
   min-inline-size: 0;
   max-inline-size: 280px;
+}
+
+.ac-table__logo {
+  display: block;
+  flex-shrink: 0;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 6px;
+  object-fit: contain;
 }
 
 .ac-table__strong {

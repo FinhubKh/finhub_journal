@@ -1,0 +1,251 @@
+/* Global ⌘K Command Palette (native <dialog>, zero gradients, flat smoked-glass). */
+
+.v2-cmd {
+  margin: min(12dvh, 92px) auto auto;
+  padding: 0;
+  inline-size: min(560px, calc(100vw - 24px));
+  max-block-size: min(74dvh, 560px);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  background: var(--float);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: clip;
+}
+
+.v2-cmd[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-cmd:modal {
+  overscroll-behavior: contain;
+}
+
+.v2-cmd::backdrop {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.v2-cmd__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 16px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.v2-cmd__search-ic {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.v2-cmd__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 500 var(--fs-base) / 1.4 var(--font);
+  outline: none;
+}
+
+.v2-cmd__input::placeholder {
+  color: var(--faint);
+}
+
+.v2-cmd__input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.v2-cmd__close {
+  width: 32px;
+  height: 32px;
+}
+
+.v2-cmd__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.v2-cmd__empty {
+  margin: 0;
+  padding: 32px 16px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.v2-cmd__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-cmd__cat {
+  margin: 0;
+  padding: 4px 10px 4px;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.v2-cmd__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-block-size: 40px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text);
+  font: 500 var(--fs-md) var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s var(--ease);
+}
+
+.v2-cmd__item.is-selected {
+  background: color-mix(in oklab, var(--accent) 14%, var(--well));
+}
+
+.v2-cmd__ic {
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background: var(--well);
+  color: var(--muted);
+}
+
+.v2-cmd__ic svg {
+  width: 15px;
+  height: 15px;
+}
+
+.v2-cmd__item.is-selected .v2-cmd__ic {
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.v2-cmd__logo {
+  display: block;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.v2-cmd__text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v2-cmd__label {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-cmd__sub {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-cmd__active {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.v2-cmd__active svg,
+.v2-cmd__enter svg {
+  width: 14px;
+  height: 14px;
+}
+
+.v2-cmd__enter {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--faint);
+}
+
+.v2-cmd__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--well);
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.v2-cmd__foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-cmd__foot kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--float);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .v2-cmd {
+    margin: 10px auto auto;
+    inline-size: calc(100vw - 16px);
+    max-block-size: 80dvh;
+  }
+  .v2-cmd__input {
+    font-size: 16px;
+  }
+  .v2-cmd__foot {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .v2-cmd,
+  .v2-cmd__item.is-selected {
+    border: 1px solid CanvasText;
+  }
+}

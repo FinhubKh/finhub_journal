@@ -4,6 +4,8 @@ import {
   LuArrowRight,
   LuArrowUpRight,
   LuCheck,
+  LuChevronLeft,
+  LuChevronRight,
   LuClock,
   LuCopy,
   LuMessageSquare,
@@ -27,17 +29,41 @@ import './trade.css';
 const FORM_ID = 'tr-annotation-form';
 const SESSION_PILLS = TRADE_SESSION_OPTIONS.filter((o) => o.value);
 
+function isEditableTarget(el) {
+  if (!el || typeof el !== 'object') return false;
+  const tag = String(el.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+}
+
 /** The trade opened through TradeModalContext (Log rows). Rendered once by V2Dashboard. */
 export default function TradeDetailModal() {
-  const { trade, close } = useTradeModal();
+  const { trade, index, total, hasPrev, hasNext, goPrev, goNext, patchTrade, close } = useTradeModal();
   const { journalStats, resolveTradeAccount } = useAppData();
   const sideChat = useSideChat();
-  const detail = useTradeDetail(trade, { onDeleted: close });
+  const detail = useTradeDetail(trade, { onDeleted: close, onSaved: patchTrade });
   const [copiedTicket, setCopiedTicket] = useState(false);
 
   useEffect(() => {
     setCopiedTicket(false);
   }, [trade?.id]);
+
+  // Fast keyboard review across consecutive trades (←/↑ prev, →/↓ next) when not typing in a field.
+  useEffect(() => {
+    if (!trade || total <= 1) return undefined;
+    function onKeyDown(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (isEditableTarget(e.target)) return;
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && hasPrev) {
+        e.preventDefault();
+        goPrev();
+      } else if ((e.key === 'ArrowRight' || e.key === 'ArrowDown') && hasNext) {
+        e.preventDefault();
+        goNext();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [trade, total, hasPrev, hasNext, goPrev, goNext]);
 
   if (!trade) return null;
   const view = tradeDetailView(trade, { avgLoss: journalStats?.avgLoss, resolveTradeAccount });
@@ -60,7 +86,6 @@ export default function TradeDetailModal() {
 
   return (
     <Modal
-      key={trade.id}
       open
       onClose={close}
       title="Trade detail"
@@ -96,6 +121,37 @@ export default function TradeDetailModal() {
       )}
     >
       <div className="tr-detail" tabIndex={-1} data-autofocus>
+        {total > 1 ? (
+          <nav className="tr-nav" aria-label="Trade review navigation">
+            <span className="tr-nav__pos num">
+              Trade {index + 1} of {total}
+            </span>
+            <span className="tr-nav__hint" aria-hidden="true">← / → keys</span>
+            <div className="tr-nav__btns">
+              <button
+                type="button"
+                className="tr-nav__btn"
+                disabled={!hasPrev}
+                aria-label="Previous trade"
+                onClick={goPrev}
+              >
+                <LuChevronLeft aria-hidden="true" />
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                className="tr-nav__btn"
+                disabled={!hasNext}
+                aria-label="Next trade"
+                onClick={goNext}
+              >
+                <span>Next</span>
+                <LuChevronRight aria-hidden="true" />
+              </button>
+            </div>
+          </nav>
+        ) : null}
+
         {/* Hero trade summary */}
         <section className="tr-hero" data-tone={view.resultTone} aria-label="Trade summary">
           <div className="tr-hero__id">

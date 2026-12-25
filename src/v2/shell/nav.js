@@ -41,7 +41,7 @@ export const PRIMARY_NAV = [
     label: 'Trade Terminal',
     path: `${V2_DASHBOARD}/chart`,
     children: [
-      { id: 'terminal-accounts', label: 'Accounts', path: `${V2_DASHBOARD}/chart/accounts` },
+      { id: 'terminal-accounts', label: 'Execution Accounts', path: `${V2_DASHBOARD}/chart/accounts` },
       { id: 'terminal-copy', label: 'Copy Trader', path: `${V2_DASHBOARD}/chart/copy` },
       { id: 'terminal-trade', label: 'Terminal', path: `${V2_DASHBOARD}/chart`, end: true },
     ],
@@ -56,6 +56,45 @@ export const TRAILING_NAV = [
 ];
 
 export const ALL_NAV = [...PRIMARY_NAV, ...TRAILING_NAV];
+
+const NAV_BY_ID = new Map(ALL_NAV.map((item) => [item.id, item]));
+
+/** Grouped sections for the sidebar & mobile "More" sheet (keeps PRIMARY_NAV order intact). */
+export const NAV_SECTIONS = [
+  { id: 'journal', label: 'Journal', items: ['overview', 'log', 'journal-book', 'calendar', 'coach'] },
+  { id: 'markets', label: 'Markets', items: ['news', 'macro', 'technical-analysis'] },
+  { id: 'execution', label: 'Execution', items: ['chart', 'strategy-lab', 'compound', 'leaderboard'] },
+  { id: 'account', label: 'Workspace', items: ['accounts', 'settings'] },
+].map((sec) => ({
+  ...sec,
+  items: sec.items.map((id) => NAV_BY_ID.get(id)).filter(Boolean),
+}));
+
+/** Primary destinations pinned to the 5-slot mobile bottom bar (5th slot opens "More" sheet). */
+export const MOBILE_DOCK_IDS = ['overview', 'log', 'chart', 'calendar'];
+
+/** Flattened searchable list of every nav destination (including child subpages) for ⌘K. */
+export const ALL_DESTINATIONS = NAV_SECTIONS.flatMap((sec) => sec.items.flatMap((item) => (
+  item.children?.length
+    ? item.children.map((child) => ({
+      id: child.id,
+      iconId: child.id,
+      label: child.label,
+      group: item.label,
+      section: sec.label,
+      path: child.path,
+      keywords: `${sec.label} ${item.label} ${child.label}`.toLowerCase(),
+    }))
+    : [{
+      id: item.id,
+      iconId: item.id,
+      label: item.label,
+      group: sec.label,
+      section: sec.label,
+      path: item.path,
+      keywords: `${sec.label} ${item.label}`.toLowerCase(),
+    }]
+)));
 
 /**
  * Routes under /v2/dashboard. `page` keys are resolved to components in V2Dashboard.jsx.

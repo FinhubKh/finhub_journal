@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { LuMessageSquare } from 'react-icons/lu';
+import { LuMessageSquare, LuSearch } from 'react-icons/lu';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppData } from '../../context/AppDataContext';
 import { useAuth } from '../../context/AuthContext';
@@ -9,7 +9,6 @@ import { SIAC_ENABLED } from '../../lib/siacView';
 import RiskPill from '../shared/RiskPill';
 import SyncButton from '../shared/SyncButton';
 import { IconButton } from '../ui/IconButton';
-import ThemeToggle from '../ui/ThemeToggle';
 import AccountMenu from './AccountMenu';
 import PlanChip from './PlanChip';
 import { useSideChat } from './SideChatContext';
@@ -19,7 +18,7 @@ const CONTROL_ITEMS = SIAC_ENABLED
   ? ':scope > .v2-top__acct .v2-menu__trigger, :scope > .hc-pill, :scope > .hc-sync .v2-btn'
   : ':scope > .v2-top__acct .v2-menu__trigger, :scope > .hc-sync .v2-btn';
 
-export default function Topbar() {
+export default function Topbar({ onOpenCommand }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -38,7 +37,6 @@ export default function Topbar() {
   function handleOpenSiac() {
     const overviewSiac = document.getElementById('v2-overview-siac');
     if (overviewSiac) {
-      // The section has tabIndex -1: focus follows the jump for keyboard and screen-reader users.
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       overviewSiac.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
       overviewSiac.focus({ preventScroll: true });
@@ -72,6 +70,19 @@ export default function Topbar() {
 
       <div className="v2-top__util">
         {isTradeTerminal ? <div id="v2-top-terminal-slot" className="v2-top__term-slot" /> : null}
+        {onOpenCommand ? (
+          <button
+            type="button"
+            className="v2-cmd-btn"
+            aria-label="Quick search and commands (⌘K)"
+            title="Quick search (⌘K)"
+            onClick={onOpenCommand}
+          >
+            <LuSearch aria-hidden="true" />
+            <span className="v2-cmd-btn__label">Search</span>
+            <kbd className="v2-cmd-btn__kbd">⌘K</kbd>
+          </button>
+        ) : null}
         {sideChat ? (
           <IconButton
             label={sideChat.open ? 'Close AI Advisor chat (⌘J)' : 'Ask AI Advisor (⌘J)'}
@@ -84,7 +95,6 @@ export default function Topbar() {
           </IconButton>
         ) : null}
         <PlanChip />
-        <ThemeToggle />
         <AccountMenu name={name} email={email} />
       </div>
     </header>

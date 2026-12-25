@@ -45,7 +45,7 @@ export default function LogPage() {
       </div>
     );
   } else {
-    body = <LogTable items={items} onOpen={open} onDelete={log.removeTrade} />;
+    body = <LogTable items={items} onOpen={(trade) => open(trade, log.rows)} onDelete={log.removeTrade} />;
   }
 
   return (

@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
-import { LuLayoutDashboard, LuLogOut, LuSettings, LuShield } from 'react-icons/lu';
+import { LuLayoutDashboard, LuLogOut, LuMoon, LuSettings, LuShield, LuSun } from 'react-icons/lu';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import {
   adminAbsoluteUrl,
   isAdminHost,
@@ -24,6 +25,8 @@ function navigateOrAssign(navigate, absoluteUrl, sameOriginPath) {
 export default function AccountMenu({ name, email, admin = false }) {
   const navigate = useNavigate();
   const { signOut, isAdmin } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const isDark = theme === 'dark';
 
   async function handleSignOut() {
     await signOut();
@@ -45,6 +48,12 @@ export default function AccountMenu({ name, email, admin = false }) {
         <div className="v2-user__mail">{email}</div>
       </div>
       <MenuSeparator />
+      <MenuItem
+        icon={isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
+        onClick={() => setTheme(isDark ? 'light' : 'dark')}
+      >
+        {isDark ? 'Light mode' : 'Dark mode'}
+      </MenuItem>
       {admin || isAdminHost() ? (
         <MenuItem icon={<LuLayoutDashboard aria-hidden="true" />} onClick={openTraderView}>
           Trader view
@@ -62,6 +71,7 @@ export default function AccountMenu({ name, email, admin = false }) {
           {isAdmin ? <LoadDemoItem /> : null}
         </>
       )}
+      <MenuSeparator />
       <MenuItem danger icon={<LuLogOut aria-hidden="true" />} onClick={handleSignOut}>
         Sign out
       </MenuItem>

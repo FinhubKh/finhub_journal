@@ -9,11 +9,8 @@
   display: flex;
   gap: 14px;
   padding: 16px;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
-  background:
-    linear-gradient(135deg, color-mix(in oklab, var(--tm-color, var(--accent)) 24%, transparent), transparent 70%),
-    var(--well);
+  background: color-mix(in oklab, var(--tm-color, var(--accent)) 10%, var(--well));
 }
 
 .tm-hero__mark { flex-shrink: 0; width: 6px; border-radius: var(--r-pill); background: var(--tm-color, var(--accent)); }
@@ -49,7 +46,6 @@
   gap: 1px;
   margin: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--line);
 }
@@ -126,7 +122,6 @@
   padding: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--well);
 }

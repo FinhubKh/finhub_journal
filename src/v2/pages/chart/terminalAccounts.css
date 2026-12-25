@@ -39,18 +39,19 @@
   height: 24px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  font-family: var(--mono);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
   font-size: 11px;
   font-weight: 600;
 }
 
 .ta-pool-pill--ok {
-  background: color-mix(in srgb, var(--good) 14%, transparent);
+  background: color-mix(in oklab, var(--good) 14%, transparent);
   color: var(--good);
 }
 
 .ta-pool-pill--bad {
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
+  background: color-mix(in oklab, var(--bad) 14%, transparent);
   color: var(--bad);
 }
 
@@ -71,8 +72,8 @@
   gap: 16px;
   padding: 16px 18px;
   border-radius: var(--r-card);
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
-  background: color-mix(in srgb, var(--accent) 6%, var(--glass));
+  border-color: color-mix(in oklab, var(--accent) 34%, var(--line));
+  background: color-mix(in oklab, var(--accent) 6%, var(--glass));
 }
 
 .ta-live__id {
@@ -163,7 +164,7 @@
 }
 
 .ta-status-pill--live {
-  background: color-mix(in srgb, var(--good) 16%, transparent);
+  background: color-mix(in oklab, var(--good) 16%, transparent);
   color: var(--good);
 }
 
@@ -205,8 +206,8 @@
 }
 
 .ta-row.is-current {
-  background: color-mix(in srgb, var(--accent) 7%, var(--well));
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in oklab, var(--accent) 7%, var(--well));
+  border-color: color-mix(in oklab, var(--accent) 28%, var(--line));
 }
 
 .ta-row__main {

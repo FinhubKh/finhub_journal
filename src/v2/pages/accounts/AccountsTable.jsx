@@ -22,6 +22,7 @@ import {
   SYNC_COPY, SYNC_DISMISSED, connectInvestorMessage, syncModalDelayMs, syncResultMessage,
 } from '../../../lib/syncNow';
 import SyncProgressModal from '../../shared/SyncProgressModal';
+import BrokerLogo from '../../shared/BrokerLogo';
 import Badge from '../../ui/Badge';
 import { IconButton } from '../../ui/IconButton';
 import Table from '../../ui/Table';
@@ -223,7 +224,8 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
               const open = () => onOpen(account.id);
               const siac = SIAC_ENABLED ? siacBadge(account) : null;
               const busy = busyId === account.id || syncingId === account.id;
-              const hasCreds = statusById.has(account.id);
+              const status = statusById.get(account.id) || null;
+              const hasCreds = Boolean(status);
               const syncLabel = hasCreds
                 ? `Sync ${account.name} now`
                 : `Connect investor password for ${account.name}`;
@@ -231,6 +233,13 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
                 <tr key={account.id} {...rowProps(open)}>
                   <td data-col="name">
                     <span className="ac-table__name">
+                      <BrokerLogo
+                        broker={account.broker}
+                        name={account.name}
+                        server={status?.broker_server || account.metaapi_server}
+                        size={22}
+                        className="ac-table__logo"
+                      />
                       <span className="ac-table__strong">{account.name}</span>
                     </span>
                   </td>
@@ -238,7 +247,7 @@ export default function AccountsTable({ accounts, busyId, refreshKey = 0, onOpen
                   <td data-col="type">{accountTypeLabel(account.account_type)}</td>
                   <td data-col="denom">{pnlDenominationLabel(account.pnl_denomination)}</td>
                   <td data-col="sync">
-                    <SyncCell status={statusById.get(account.id) || null} loading={syncLoading} />
+                    <SyncCell status={status} loading={syncLoading} />
                   </td>
                   {SIAC_ENABLED ? (
                     <td data-col="siac">{siac ? <Badge tone={siac.tone}>{siac.label}</Badge> : '—'}</td>

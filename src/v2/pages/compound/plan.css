@@ -164,7 +164,6 @@
   flex-direction: column;
   gap: 4px;
   padding: 12px 14px;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--well);
   color: var(--muted);
@@ -186,8 +185,7 @@
   gap: 2px;
   min-width: 120px;
   padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--line-2);
+  border-left: 3px solid var(--line-2);
   border-radius: var(--r-inner);
   background: var(--well);
   color: var(--muted);
@@ -213,7 +211,7 @@
   border-top: 1px solid var(--line);
 }
 
-.pv-preview div { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-inner); background: var(--well); }
+.pv-preview div { padding: 12px 14px; border-radius: var(--r-inner); background: var(--well); }
 .pv-preview dt { color: var(--faint); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .pv-preview dd { margin: 4px 0 0; color: var(--text); font-size: var(--fs-lg); font-weight: 600; }
 .pv-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-xs); }

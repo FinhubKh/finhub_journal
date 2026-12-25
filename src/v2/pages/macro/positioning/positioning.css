@@ -17,7 +17,7 @@
   position: relative;
   height: 10px;
   border-radius: var(--r-pill);
-  background: linear-gradient(90deg, var(--well-2) 0 20%, var(--well) 20% 40%, var(--well-2) 40% 60%, var(--well) 60% 80%, var(--well-2) 80% 100%);
+  background: var(--well-2);
   outline: 1px solid var(--line);
 }
 .pos-gauge__mark { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
