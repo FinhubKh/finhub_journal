@@ -2,8 +2,8 @@
  * A stored webhook event becomes database changes here. Only `payment.completed` grants a plan, and only after
  * CutLuy itself says the payment is paid, in USD, for our amount and order. Other events only move the status the
  * popup shows; a paid payment never moves back. Failures retry with backoff (or CutLuy's Retry-After) through the
- * sweep, up to MAX_ATTEMPTS
- * (with the one-hour cap, about a day of retries), then give up with an error log.
+ * sweep, up to MAX_ATTEMPTS (with the one-hour cap, about a day of retries), then give up with an error log. A
+ * completed payment that cannot be applied (mismatch, or given up) is marked in review_reason for a person.
  */
 import { sameAmount } from './cutluy.js';
 
@@ -12,8 +12,17 @@ export const MAX_ATTEMPTS = 30;
 export const LEASE_SECONDS = 120;
 export const SWEEP_LIMIT = 20;
 export const RECONCILE_LIMIT = 10;
-export const RECONCILE_MIN_AGE_MS = 2 * 60_000;
-export const RECONCILE_MAX_AGE_MS = 24 * 3600_000;
+export const RECONCILE_GAP_SECONDS = 60;
+export const SWEEP_BUDGET_MS = 20_000;
+
+const OPEN_STATUSES = Object.freeze(['pending', 'scanned']);
+const NEEDS_REVIEW = 'billing: paid at CutLuy but not applied; review and refund by hand';
+
+/** Log first, so the line is there even if the write fails (the caller then retries). */
+async function flagForReview({ db, log }, payment, cutluyId, reason, details) {
+  log.error(NEEDS_REVIEW, { payment: payment.id, cutluy: cutluyId, reason, ...details });
+  await db.markForReview(payment.id, reason);
+}
 
 /** The CutLuy payment id in a webhook body (its exact shape is confirmed at rollout; GET confirms the rest). */
 export function eventPaymentId(body) {
@@ -35,6 +44,11 @@ export async function processEvent(evt, deps) {
       if (!payment) return { done: false, error: 'unknown_payment' };
       if (payment.applied_at) return { done: true };
       const remote = await cutluy.getPayment(evt.cutluy_id);
+      if (remote?.status === 'expired' || remote?.status === 'failed') {
+        await db.setStatus(evt.cutluy_id, remote.status, OPEN_STATUSES);
+        log.warn(`billing: completed event but CutLuy says ${remote.status}`, { payment: payment.id });
+        return { done: true, error: `remote_${remote.status}` };
+      }
       if (remote?.status !== 'paid') return { done: false, error: `not_paid_yet:${remote?.status ?? 'unknown'}` };
       // CutLuy documents reference_id on create only. Without it, the GET by our stored cutluy_id is the match,
       // backed by the user in our metadata when that comes back.
@@ -42,8 +56,8 @@ export async function processEvent(evt, deps) {
       const userId = remote.metadata?.user_id;
       const sameOrder = hasReference ? remote.reference_id === payment.id : userId == null || userId === payment.user_id;
       if (remote.currency !== 'USD' || !sameAmount(remote.amount, payment.amount_cents) || !sameOrder) {
-        log.error('billing: paid payment does not match the order', {
-          payment: payment.id, cutluy: evt.cutluy_id, amount: remote.amount, currency: remote.currency, reference: remote.reference_id ?? null,
+        await flagForReview(deps, payment, evt.cutluy_id, 'mismatch', {
+          amount: remote.amount, currency: remote.currency, reference: remote.reference_id ?? null,
         });
         return { done: true, error: 'mismatch' };
       }
@@ -60,10 +74,10 @@ export async function processEvent(evt, deps) {
       await db.setStatus(evt.cutluy_id, 'scanned', ['pending']);
       return { done: true };
     case 'payment.expired':
-      await db.setStatus(evt.cutluy_id, 'expired', ['pending', 'scanned']);
+      await db.setStatus(evt.cutluy_id, 'expired', OPEN_STATUSES);
       return { done: true };
     case 'payment.failed':
-      await db.setStatus(evt.cutluy_id, 'failed', ['pending', 'scanned']);
+      await db.setStatus(evt.cutluy_id, 'failed', OPEN_STATUSES);
       return { done: true };
     default:
       return { done: true };
@@ -84,6 +98,10 @@ export async function runEvent(row, deps) {
     await deps.db.finishEvent(row.id, { processed_at: now.toISOString(), attempts, last_error: outcome.error ?? null });
   } else if (attempts >= MAX_ATTEMPTS) {
     deps.log.error('billing: gave up on a webhook event', { event: row.id, cutluy: row.cutluy_id, type: row.event, error: outcome.error });
+    if (row.event === 'payment.completed') {
+      const payment = await deps.db.findPaymentByCutluyId(row.cutluy_id);
+      if (payment && !payment.applied_at) await flagForReview(deps, payment, row.cutluy_id, 'gave_up', { error: outcome.error });
+    }
     await deps.db.finishEvent(row.id, { processed_at: now.toISOString(), attempts, last_error: `gave_up: ${outcome.error}` });
   } else {
     const next = new Date(now.getTime() + backoffSeconds(attempts, outcome.retryAfter) * 1000).toISOString();
@@ -93,41 +111,29 @@ export async function runEvent(row, deps) {
 }
 
 /**
- * A webhook that never arrives must not leave a paid QR without its plan: ask CutLuy about open payments between
- * RECONCILE_MIN_AGE_MS and RECONCILE_MAX_AGE_MS old. A paid one gets a `payment.completed` event, due at once and
- * stored once like a delivery, so the next sweep applies it through processEvent with all its checks. Every payment
- * checked and still open gets a new updated_at, so the least recently checked come first and none is starved.
+ * A webhook that never arrives must not leave a paid QR without its plan: ask CutLuy about the payments the database
+ * hands out (open ones, and recently closed ones). A paid one gets a `payment.completed` event, due at once and
+ * stored once like a delivery, so the next sweep applies it through processEvent with all its checks. Claiming
+ * touches updated_at, so the least recently checked come first.
  */
-async function reconcile(deps) {
+async function reconcile(deps, overBudget) {
   const { db, cutluy, log } = deps;
-  const nowMs = deps.now().getTime();
-  const rows = await db.listUnsettled(
-    new Date(nowMs - RECONCILE_MAX_AGE_MS).toISOString(),
-    new Date(nowMs - RECONCILE_MIN_AGE_MS).toISOString(),
-    RECONCILE_LIMIT,
-  );
+  const rows = await db.claimOpenPayments(RECONCILE_LIMIT, RECONCILE_GAP_SECONDS);
   let reconciled = 0;
   for (const payment of rows) {
-    let closed = false;
+    if (overBudget()) return { reconciled, budget_hit: true };
     try {
       const status = (await cutluy.getPayment(payment.cutluy_id))?.status;
       if (status === 'paid') {
         const queued = await db.queueEvent({ cutluy_id: payment.cutluy_id, event: 'payment.completed', body: { source: 'reconcile' } });
         if (queued) reconciled += 1;
-      } else if (status === 'expired' || status === 'failed') {
-        await db.setStatus(payment.cutluy_id, status, ['pending', 'scanned']);
+      } else if ((status === 'expired' || status === 'failed') && OPEN_STATUSES.includes(payment.status)) {
+        await db.setStatus(payment.cutluy_id, status, OPEN_STATUSES);
         reconciled += 1;
-        closed = true;
       }
     } catch (err) {
       if (err?.status === 429) return { reconciled, stopped: true };
       log.warn('billing: could not reconcile a payment', { payment: payment.id, code: String(err?.code || err?.message || err) });
-    }
-    if (closed) continue;
-    try {
-      await db.touchPayment(payment.cutluy_id);
-    } catch (err) {
-      log.warn('billing: could not mark a payment as checked', { payment: payment.id, code: String(err?.code || err?.message || err) });
     }
   }
   return { reconciled };
@@ -135,15 +141,20 @@ async function reconcile(deps) {
 
 /**
  * The cron job: claim due events (each leased for LEASE_SECONDS) and run them one by one, then reconcile. A
- * Retry-After from CutLuy ends the run (`stopped: true`); the rows not reached are picked up again after their lease.
+ * Retry-After from CutLuy ends the run (`stopped: true`), and nothing new starts after SWEEP_BUDGET_MS
+ * (`budget_hit: true`). Events claimed but not reached are picked up again after their lease.
  */
 export async function sweep(deps, limit = SWEEP_LIMIT) {
+  const startedAt = deps.now().getTime();
+  const overBudget = () => deps.now().getTime() - startedAt >= SWEEP_BUDGET_MS;
   const rows = await deps.db.claimDueEvents(limit, LEASE_SECONDS);
   let done = 0;
   for (const row of rows) {
+    if (overBudget()) return { claimed: rows.length, done, reconciled: 0, budget_hit: true };
     const outcome = await runEvent(row, deps);
     if (outcome.done) done += 1;
     if (outcome.retryAfter) return { claimed: rows.length, done, reconciled: 0, stopped: true };
   }
-  return { claimed: rows.length, done, ...(await reconcile(deps)) };
+  if (overBudget()) return { claimed: rows.length, done, reconciled: 0, budget_hit: true };
+  return { claimed: rows.length, done, ...(await reconcile(deps, overBudget)) };
 }

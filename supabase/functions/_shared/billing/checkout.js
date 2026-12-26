@@ -37,6 +37,15 @@ export function publicPayment(row) {
   };
 }
 
+/** Best effort: the user still gets the mapped CutLuy error when this write fails. */
+async function markFailed(deps, id) {
+  try {
+    await deps.db.updatePayment(id, { status: 'failed' });
+  } catch (err) {
+    deps.log.warn('billing: could not mark the payment failed', { payment: id, code: String(err?.code || err?.message || err) });
+  }
+}
+
 export async function handleCheckout(req, deps) {
   if (!deps.enabled) return { status: 503, body: { error: 'billing_off' } };
   const user = await deps.getUser(req);
@@ -86,7 +95,7 @@ export async function handleCheckout(req, deps) {
       metadata: { user_id: user.id, plan, interval },
     });
   } catch (err) {
-    await deps.db.updatePayment(id, { status: 'failed' });
+    await markFailed(deps, id);
     const failure = checkoutFailure(err);
     const details = { status: err?.status ?? 0, code: err?.code ?? 'unknown' };
     let message = 'billing: CutLuy refused a payment';
@@ -98,7 +107,7 @@ export async function handleCheckout(req, deps) {
 
   // A 2xx without these leaves nothing to show the user or to match a webhook against.
   if (typeof created?.id !== 'string' || !created.id || typeof created.qr_string !== 'string' || !created.qr_string) {
-    await deps.db.updatePayment(id, { status: 'failed' });
+    await markFailed(deps, id);
     deps.log.error('billing: CutLuy reply had no payment id or QR');
     return { status: 502, body: { error: 'provider_unreachable' } };
   }

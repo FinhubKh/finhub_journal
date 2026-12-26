@@ -4,6 +4,7 @@
  * background (`background`, handed to EdgeRuntime.waitUntil by index.ts; the sweep retries anything it misses).
  * The event name is the first known one of the signed body's `event`, its `type`, then the X-CutLuy-Event header
  * (which is not signed, so it comes last).
+ * A signed body we cannot use is logged and answered 200: redelivering the same bytes would not help.
  */
 import { EVENT_TYPES, eventPaymentId } from './events.js';
 import { verifySignature } from './signature.js';
@@ -25,7 +26,8 @@ export async function handleWebhook(req, deps) {
   try {
     body = JSON.parse(raw);
   } catch {
-    return { status: 400, body: { error: 'bad_json' } };
+    deps.log.error('billing: webhook body is not JSON');
+    return { status: 200, body: { ok: false, ignored: true } };
   }
   const event = [body?.event, body?.type, req.headers.get('X-CutLuy-Event')].find((name) => EVENT_TYPES.includes(name));
   if (!event) return { status: 200, body: { ok: true, ignored: true } };
@@ -33,7 +35,7 @@ export async function handleWebhook(req, deps) {
   const cutluyId = eventPaymentId(body);
   if (!cutluyId) {
     deps.log.error('billing: webhook without a payment id', { event });
-    return { status: 400, body: { error: 'no_payment_id' } };
+    return { status: 200, body: { ok: false, ignored: true } };
   }
 
   const row = await deps.saveEvent({ cutluy_id: cutluyId, event, body });

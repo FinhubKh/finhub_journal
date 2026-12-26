@@ -11,7 +11,7 @@ function makeDeps(over = {}) {
     now: () => new Date('2026-12-26T10:00:00Z'),
     nowSeconds: () => 1_800_000_000,
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    db: { claimDueEvents: vi.fn(async () => []), listUnsettled: vi.fn(async () => []) },
+    db: { claimDueEvents: vi.fn(async () => []), claimOpenPayments: vi.fn(async () => []) },
     ...over,
   };
 }

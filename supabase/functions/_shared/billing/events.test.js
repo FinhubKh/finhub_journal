@@ -16,8 +16,8 @@ function makeDeps(over = {}) {
       setStatus: vi.fn(async () => {}),
       finishEvent: vi.fn(async () => {}),
       claimDueEvents: vi.fn(async () => []),
-      listUnsettled: vi.fn(async () => []),
-      touchPayment: vi.fn(async () => {}),
+      claimOpenPayments: vi.fn(async () => []),
+      markForReview: vi.fn(async () => {}),
       queueEvent: vi.fn(async (evt) => ({ id: 99, attempts: 0, ...evt })),
     },
     ...over,
@@ -67,6 +67,15 @@ describe('processEvent: payment.completed', () => {
     expect(deps.db.applyPayment).not.toHaveBeenCalled();
   });
 
+  it.each([['expired'], ['failed']])('closes the event when CutLuy says %s', async (status) => {
+    const deps = makeDeps();
+    deps.cutluy.getPayment.mockResolvedValue({ status, amount: '14.99', currency: 'USD' });
+    expect(await processEvent(completed, deps)).toEqual({ done: true, error: `remote_${status}` });
+    expect(deps.db.setStatus).toHaveBeenCalledWith('PU1', status, ['pending', 'scanned']);
+    expect(deps.log.warn).toHaveBeenCalledWith(`billing: completed event but CutLuy says ${status}`, { payment: 'order-1' });
+    expect(deps.db.applyPayment).not.toHaveBeenCalled();
+  });
+
   it.each([
     [{ status: 'paid', amount: '1.00', currency: 'USD', reference_id: 'order-1' }],
     [{ status: 'paid', amount: '14.99', currency: 'KHR', reference_id: 'order-1' }],
@@ -76,7 +85,11 @@ describe('processEvent: payment.completed', () => {
     deps.cutluy.getPayment.mockResolvedValue(remote);
     expect(await processEvent(completed, deps)).toEqual({ done: true, error: 'mismatch' });
     expect(deps.db.applyPayment).not.toHaveBeenCalled();
-    expect(deps.log.error).toHaveBeenCalled();
+    expect(deps.db.markForReview).toHaveBeenCalledWith('order-1', 'mismatch');
+    expect(deps.log.error).toHaveBeenCalledWith(
+      'billing: paid at CutLuy but not applied; review and refund by hand',
+      expect.objectContaining({ payment: 'order-1', reason: 'mismatch' }),
+    );
   });
 
   const paid = { status: 'paid', amount: '14.99', currency: 'USD' };
@@ -160,6 +173,43 @@ describe('runEvent', () => {
   });
 });
 
+describe('runEvent: failures', () => {
+  const lastAttempt = { ...completed, attempts: MAX_ATTEMPTS - 1 };
+
+  it('marks the order for review when a completed event gives up', async () => {
+    const deps = makeDeps();
+    deps.cutluy.getPayment.mockResolvedValue({ status: 'pending' });
+    await runEvent(lastAttempt, deps);
+    expect(deps.db.markForReview).toHaveBeenCalledWith('order-1', 'gave_up');
+    expect(deps.log.error).toHaveBeenCalledWith(
+      'billing: paid at CutLuy but not applied; review and refund by hand',
+      { payment: 'order-1', cutluy: 'PU1', reason: 'gave_up', error: 'not_paid_yet:pending' },
+    );
+  });
+
+  it('marks nothing when another kind of event gives up', async () => {
+    const deps = makeDeps();
+    deps.db.setStatus.mockRejectedValue(new Error('db down'));
+    await runEvent({ ...lastAttempt, event: 'payment.scanned' }, deps);
+    expect(deps.db.markForReview).not.toHaveBeenCalled();
+  });
+
+  it('leaves the event unprocessed, with backoff, when applying the plan fails', async () => {
+    const deps = makeDeps();
+    deps.db.applyPayment.mockRejectedValue(new Error('db down'));
+    expect((await runEvent(completed, deps)).done).toBe(false);
+    expect(deps.db.finishEvent).toHaveBeenCalledWith(7, {
+      attempts: 1, last_error: 'db down', next_attempt_at: new Date(NOW.getTime() + 60_000).toISOString(),
+    });
+  });
+
+  it('lets a failure to record the outcome reach the caller', async () => {
+    const deps = makeDeps();
+    deps.db.finishEvent.mockRejectedValue(new Error('db down'));
+    await expect(runEvent(completed, deps)).rejects.toThrow('db down');
+  });
+});
+
 describe('retry budget', () => {
   it('keeps retrying for about a day before giving up', async () => {
     expect(MAX_ATTEMPTS).toBe(30);
@@ -180,7 +230,7 @@ describe('sweep', () => {
     ]);
     deps.cutluy.getPayment.mockRejectedValue(new CutluyError(429, 'rate_limited', '', 20));
     expect(await sweep(deps)).toEqual({ claimed: 3, done: 1, reconciled: 0, stopped: true });
-    expect(deps.db.listUnsettled).not.toHaveBeenCalled();
+    expect(deps.db.claimOpenPayments).not.toHaveBeenCalled();
     expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(1);
     expect(deps.db.finishEvent.mock.calls.map(([id]) => id)).toEqual([6, 7]);
   });
@@ -194,10 +244,11 @@ describe('sweep', () => {
 });
 
 describe('sweep: reconciling payments with no webhook', () => {
-  const unsettled = (...ids) => ids.map((id) => ({ id: `order-${id}`, cutluy_id: id }));
-  const withRemote = (statuses) => {
+  const withRemote = (statuses, local = {}) => {
     const deps = makeDeps();
-    deps.db.listUnsettled.mockResolvedValue(unsettled(...Object.keys(statuses)));
+    deps.db.claimOpenPayments.mockResolvedValue(
+      Object.keys(statuses).map((id) => ({ id: `order-${id}`, cutluy_id: id, status: local[id] ?? 'pending' })),
+    );
     deps.cutluy.getPayment.mockImplementation(async (id) => {
       if (statuses[id] instanceof Error) throw statuses[id];
       return { status: statuses[id] };
@@ -205,10 +256,10 @@ describe('sweep: reconciling payments with no webhook', () => {
     return deps;
   };
 
-  it('looks at payments between 24 hours and 2 minutes old, ten at most', async () => {
+  it('claims ten open payments not checked in the last minute', async () => {
     const deps = makeDeps();
     await sweep(deps);
-    expect(deps.db.listUnsettled).toHaveBeenCalledWith('2026-12-25T10:00:00.000Z', '2026-12-26T09:58:00.000Z', 10);
+    expect(deps.db.claimOpenPayments).toHaveBeenCalledWith(10, 60);
   });
 
   it('queues a completed event for a paid one, without applying it in this sweep', async () => {
@@ -218,6 +269,18 @@ describe('sweep: reconciling payments with no webhook', () => {
     expect(deps.db.applyPayment).not.toHaveBeenCalled();
   });
 
+  it.each([['expired'], ['failed']])('queues a paid one even when our row says %s', async (status) => {
+    const deps = withRemote({ PU1: 'paid' }, { PU1: status });
+    expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 1 });
+    expect(deps.db.queueEvent).toHaveBeenCalled();
+  });
+
+  it('writes nothing for a closed row that CutLuy also calls closed', async () => {
+    const deps = withRemote({ PU1: 'expired', PU2: 'failed' }, { PU1: 'expired', PU2: 'expired' });
+    expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 0 });
+    expect(deps.db.setStatus).not.toHaveBeenCalled();
+  });
+
   it('does not count an event that is already stored', async () => {
     const deps = withRemote({ PU1: 'paid' });
     deps.db.queueEvent.mockResolvedValue(null);
@@ -225,7 +288,7 @@ describe('sweep: reconciling payments with no webhook', () => {
   });
 
   it('closes expired and failed ones, and leaves open ones alone', async () => {
-    const deps = withRemote({ PU1: 'expired', PU2: 'failed', PU3: 'pending', PU4: 'scanned' });
+    const deps = withRemote({ PU1: 'expired', PU2: 'failed', PU3: 'pending', PU4: 'scanned' }, { PU2: 'scanned' });
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 2 });
     expect(deps.db.setStatus.mock.calls).toEqual([
       ['PU1', 'expired', ['pending', 'scanned']],
@@ -240,23 +303,44 @@ describe('sweep: reconciling payments with no webhook', () => {
     expect(deps.log.warn).toHaveBeenCalledWith('billing: could not reconcile a payment', { payment: 'order-PU1', code: 'network' });
   });
 
-  it('marks every still-open payment it checked, so the next run takes others first', async () => {
-    const deps = withRemote({ PU1: 'pending', PU2: 'scanned', PU3: 'paid', PU4: new CutluyError(404, 'not_found'), PU5: 'expired' });
-    await sweep(deps);
-    expect(deps.db.touchPayment.mock.calls).toEqual([['PU1'], ['PU2'], ['PU3'], ['PU4']]);
-  });
-
-  it('carries on when marking a payment fails', async () => {
-    const deps = withRemote({ PU1: 'pending', PU2: 'paid' });
-    deps.db.touchPayment.mockRejectedValueOnce(new Error('db down'));
+  it('warns and carries on when queueing fails', async () => {
+    const deps = withRemote({ PU1: 'paid', PU2: 'paid' });
+    deps.db.queueEvent.mockRejectedValueOnce(new Error('db down'));
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 1 });
-    expect(deps.log.warn).toHaveBeenCalledWith('billing: could not mark a payment as checked', { payment: 'order-PU1', code: 'db down' });
+    expect(deps.log.warn).toHaveBeenCalledWith('billing: could not reconcile a payment', { payment: 'order-PU1', code: 'db down' });
   });
 
   it('stops on a 429', async () => {
     const deps = withRemote({ PU1: new CutluyError(429, 'rate_limited', '', 20), PU2: 'paid' });
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 0, stopped: true });
     expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(1);
-    expect(deps.db.touchPayment).not.toHaveBeenCalled();
+  });
+});
+
+describe('sweep: time budget', () => {
+  // Every CutLuy call takes `seconds` on the injected clock.
+  const slow = (seconds) => {
+    let ms = NOW.getTime();
+    const deps = makeDeps({ now: () => new Date(ms) });
+    deps.cutluy.getPayment.mockImplementation(async () => {
+      ms += seconds * 1000;
+      return { status: 'pending' };
+    });
+    return deps;
+  };
+
+  it('starts no more events after 20 seconds, and no reconcile', async () => {
+    const deps = slow(10);
+    deps.db.claimDueEvents.mockResolvedValue([completed, { ...completed, id: 8 }, { ...completed, id: 9 }]);
+    expect(await sweep(deps)).toEqual({ claimed: 3, done: 0, reconciled: 0, budget_hit: true });
+    expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(2);
+    expect(deps.db.claimOpenPayments).not.toHaveBeenCalled();
+  });
+
+  it('starts no more reconciles after 20 seconds', async () => {
+    const deps = slow(12);
+    deps.db.claimOpenPayments.mockResolvedValue(['PU1', 'PU2', 'PU3'].map((id) => ({ id: `order-${id}`, cutluy_id: id, status: 'pending' })));
+    expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 0, budget_hit: true });
+    expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(2);
   });
 });

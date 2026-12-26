@@ -32,6 +32,8 @@ export const sameAmount = (apiAmount, cents) => Math.abs(Number(apiAmount) * 100
 export function createCutluyClient({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = fetch, timeoutMs = 10000 }) {
   async function request(method, path, body) {
     if (!apiKey) throw new CutluyError(0, 'not_configured', 'CUTLUY_API_KEY is not set');
+    // The key goes in a header: never over plain HTTP.
+    if (!String(baseUrl).startsWith('https://')) throw new CutluyError(0, 'not_configured', 'CUTLUY_BASE_URL must start with https://');
     let res;
     try {
       res = await fetchImpl(`${baseUrl}${path}`, {

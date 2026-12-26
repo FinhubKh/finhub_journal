@@ -91,12 +91,32 @@ describe('handleWebhook', () => {
     expect(deps.saveEvent).not.toHaveBeenCalled();
   });
 
-  it('refuses a signed body without a payment id', async () => {
-    const out = await handleWebhook(request({ data: {} }), makeDeps());
-    expect(out).toEqual({ status: 400, body: { error: 'no_payment_id' } });
+  it('answers 200 to a signed body without a payment id, and logs it', async () => {
+    const deps = makeDeps();
+    const out = await handleWebhook(request({ event: 'payment.completed', data: {} }), deps);
+    expect(out).toEqual({ status: 200, body: { ok: false, ignored: true } });
+    expect(deps.log.error).toHaveBeenCalledWith('billing: webhook without a payment id', { event: 'payment.completed' });
   });
 
-  it('lets a database failure surface (500) so CutLuy retries', async () => {
+  it.each([['payment.completed'], ['payment.scanned'], ['payment.expired'], ['payment.failed']])(
+    'takes %s from the signed body alone',
+    async (name) => {
+      const deps = makeDeps();
+      const body = { event: name, data: { id: 'PU1' } };
+      await handleWebhook(request(body, { event: '' }), deps);
+      expect(deps.saveEvent).toHaveBeenCalledWith({ cutluy_id: 'PU1', event: name, body });
+    },
+  );
+
+  it('answers 200 to a signed body that is not JSON, so it is not redelivered', async () => {
+    const deps = makeDeps();
+    const out = await handleWebhook(request('not json'), deps);
+    expect(out).toEqual({ status: 200, body: { ok: false, ignored: true } });
+    expect(deps.log.error).toHaveBeenCalledWith('billing: webhook body is not JSON');
+    expect(deps.saveEvent).not.toHaveBeenCalled();
+  });
+
+  it('rejects when the event cannot be stored', async () => {
     const deps = makeDeps({ saveEvent: vi.fn(async () => { throw new Error('db down'); }) });
     await expect(handleWebhook(request({ data: { id: 'PU1' } }), deps)).rejects.toThrow('db down');
   });

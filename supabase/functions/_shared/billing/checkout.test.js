@@ -136,6 +136,17 @@ describe('handleCheckout', () => {
     expect(deps.db.insertPayment).toHaveBeenCalledWith(expect.objectContaining({ credit_cents: 920, amount_cents: 19079, credit_from_plan: 'pro' }));
   });
 
+  it.each([
+    ['CutLuy refuses', (deps) => deps.cutluy.createPayment.mockRejectedValue(new CutluyError(402, 'quota_exceeded')), { status: 503, body: { error: 'payments_paused' } }],
+    ['the reply is unusable', (deps) => deps.cutluy.createPayment.mockResolvedValue({}), { status: 502, body: { error: 'provider_unreachable' } }],
+  ])('still answers the mapped error when %s and marking the row failed fails', async (_name, arrange, expected) => {
+    const deps = makeDeps();
+    arrange(deps);
+    deps.db.updatePayment.mockRejectedValue(new Error('db down'));
+    expect(await handleCheckout(req({ plan: 'pro', interval: 'month' }), deps)).toEqual(expected);
+    expect(deps.log.warn).toHaveBeenCalledWith('billing: could not mark the payment failed', { payment: 'order-1', code: 'db down' });
+  });
+
   it('honours Retry-After on 429 without retrying', async () => {
     const deps = makeDeps();
     deps.cutluy.createPayment.mockRejectedValue(new CutluyError(429, 'rate_limited', '', 12));

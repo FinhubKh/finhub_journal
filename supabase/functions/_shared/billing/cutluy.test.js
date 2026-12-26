@@ -72,6 +72,13 @@ describe('createCutluyClient', () => {
     expect(err.status).toBe(0);
   });
 
+  it.each([['http://cutluy.com'], ['cutluy.com'], ['']])('refuses to send the key to %j', async (baseUrl) => {
+    const fetchImpl = vi.fn();
+    const err = await createCutluyClient({ apiKey: 'k', baseUrl, fetchImpl }).getPayment('PU1').catch((e) => e);
+    expect(err.code).toBe('not_configured');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('refuses to call without a key', async () => {
     const fetchImpl = vi.fn();
     const err = await createCutluyClient({ apiKey: '', fetchImpl }).getPayment('PU1').catch((e) => e);
