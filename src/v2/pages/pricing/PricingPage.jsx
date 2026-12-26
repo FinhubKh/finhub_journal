@@ -7,8 +7,10 @@ import { useEntitlements } from '../../../context/EntitlementsContext';
 import { V2_BASE } from '../../../lib/basePath';
 import {
   COMPARISON_ROWS, DEFAULT_INTERVAL, DEFAULT_PLANS, INTERVALS, PLAN_TAGLINES, STAT_ROWS,
-  UPGRADE_CONTACT_URL, comparisonCell, highlightLines, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
+  comparisonCell, highlightLines, planPricing, plansFromRows, statValue, yearlySavingsLabel, yearlySavingsPct,
 } from '../../../lib/pricing';
+import { planAction } from '../../../lib/billingView';
+import CheckoutModal from './CheckoutModal';
 import Seg from '../../ui/Seg';
 import './pricing.css';
 
@@ -29,33 +31,28 @@ const FAQ = [
   },
   {
     q: 'How do I pay?',
-    a: 'Online checkout is coming soon. Until then, upgrades are arranged with the team directly.',
+    a: 'With KHQR: scan the code with ABA or any Cambodian bank app. A plan lasts one month or one year. To renew, pay again; paying early adds the time on top. When you upgrade, the unused time on your current plan comes off the price.',
   },
 ];
 
-function PlanButton({ plan, current, signedIn, featured }) {
+function PlanButton({ action, plan, featured, onBuy }) {
   const tone = featured ? 'v2-btn--primary' : 'v2-btn--ghost';
-  if (signedIn && current) {
-    return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Current plan</span>;
+  switch (action) {
+    case 'signup':
+      return (
+        <Link className={`v2-btn ${tone} v2-btn--lg prc-cta`} to={`${V2_BASE}/login?mode=signup`}>
+          {plan.cents === 0 ? 'Start free' : 'Get started'}
+        </Link>
+      );
+    case 'current':
+      return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Current plan</span>;
+    case 'included':
+      return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Included</span>;
+    case 'renew':
+      return <button type="button" className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" onClick={onBuy}>Renew {plan.name}</button>;
+    default:
+      return <button type="button" className={`v2-btn ${tone} v2-btn--lg prc-cta`} onClick={onBuy}>Upgrade to {plan.name}</button>;
   }
-  if (!signedIn) {
-    return (
-      <Link className={`v2-btn ${tone} v2-btn--lg prc-cta`} to={`${V2_BASE}/login?mode=signup`}>
-        {plan.cents === 0 ? 'Start free' : 'Get started'}
-      </Link>
-    );
-  }
-  if (plan.cents === 0) {
-    return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Included</span>;
-  }
-  if (UPGRADE_CONTACT_URL) {
-    return (
-      <a className={`v2-btn ${tone} v2-btn--lg prc-cta`} href={UPGRADE_CONTACT_URL} target="_blank" rel="noreferrer">
-        Contact us to upgrade
-      </a>
-    );
-  }
-  return <span className={`v2-btn v2-btn--ghost v2-btn--lg prc-cta${featured ? ' prc-cta--soon-featured' : ''}`} aria-disabled="true">Upgrade: coming soon</span>;
 }
 
 function Cell({ value }) {
@@ -71,6 +68,7 @@ export default function PricingPage() {
   const [plans, setPlans] = useState(DEFAULT_PLANS);
   const [interval, setInterval] = useState(DEFAULT_INTERVAL);
   const [showAll, setShowAll] = useState(false);
+  const [checkout, setCheckout] = useState(null);
   const tableId = useId();
 
   useEffect(() => {
@@ -83,7 +81,7 @@ export default function PricingPage() {
 
   const savings = yearlySavingsPct(plans);
   const options = INTERVALS.map((o) => (o.id === 'year' && savings > 0 ? { ...o, label: `Yearly · save ${savings}%` } : o));
-  const currentKey = isAuthenticated && entitlements.managed ? entitlements.planKey : null;
+  const currentKey = isAuthenticated ? (entitlements.managed ? entitlements.planKey : 'basic') : null;
   const yearly = interval === 'year';
 
   return (
@@ -114,7 +112,12 @@ export default function PricingPage() {
               </p>
               <p className="prc-price__save">{saving || ' '}</p>
 
-              <PlanButton plan={plan} current={currentKey === plan.key} signedIn={isAuthenticated} featured={featured} />
+              <PlanButton
+                action={planAction({ signedIn: isAuthenticated, plan, currentKey, plans, periodEnd: entitlements.periodEnd })}
+                plan={plan}
+                featured={featured}
+                onBuy={() => setCheckout({ plan, interval })}
+              />
 
               <dl className="prc-stats">
                 {STAT_ROWS.map((row) => (
@@ -177,6 +180,8 @@ export default function PricingPage() {
           ))}
         </dl>
       </section>
+
+      {checkout ? <CheckoutModal plan={checkout.plan} interval={checkout.interval} onClose={() => setCheckout(null)} /> : null}
     </div>
   );
 }

@@ -32,7 +32,6 @@
 
 .prc-cta { justify-content: center; width: 100%; margin: 8px 0 6px; }
 .prc-cta[aria-disabled="true"] { cursor: default; pointer-events: none; }
-.prc-cta--soon-featured { border-color: var(--accent); color: var(--accent); }
 
 /* Big headline numbers. */
 .prc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; margin-top: 10px; padding-top: 18px; border-top: 1px solid var(--line); }

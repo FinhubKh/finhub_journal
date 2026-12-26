@@ -11,9 +11,6 @@ export const INTERVALS = Object.freeze([
 
 export const DEFAULT_INTERVAL = 'year';
 
-/** Where "Contact us to upgrade" goes. Empty until the team gives a link: the button then reads "Coming soon". */
-export const UPGRADE_CONTACT_URL = '';
-
 export const PLAN_TAGLINES = Object.freeze({
   basic: 'For traders just getting started',
   pro: 'For active traders who want an edge',
