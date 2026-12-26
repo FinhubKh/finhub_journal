@@ -38,6 +38,10 @@ verify_jwt = false
 [functions.coach]
 verify_jwt = false
 
+# Called by CutLuy (signed webhook), pg_cron (x-sync-secret) and signed-in users; each route checks its own auth.
+[functions.billing]
+verify_jwt = false
+
 # Called only by auth.users AFTER INSERT trigger via pg_net (x-notify-secret header).
 [functions.notify-new-user]
 verify_jwt = false

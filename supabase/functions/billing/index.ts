@@ -3,7 +3,7 @@
 // Logic: ../_shared/billing/*.js (unit tested in Vitest). This file wires Supabase and CutLuy in.
 //   POST /billing/checkout  user JWT: start (or reuse) a payment for a plan
 //   POST /billing/webhook   CutLuy (X-CutLuy-Signature): store the event, answer 200, process in the background
-//   POST /billing/sweep     pg_cron, x-sync-secret = BILLING_SYNC_SECRET: retry unprocessed events
+//   POST /billing/sweep     pg_cron, x-sync-secret = BILLING_SYNC_SECRET: retry unprocessed events, reconcile open payments
 // Deploy with --no-verify-jwt: CutLuy's webhook carries no Supabase JWT; each route does its own auth.
 // ============================================================
 // deno-lint-ignore-file no-explicit-any
@@ -26,6 +26,16 @@ function must(res: { data: any; error: { message: string } | null }): any {
 }
 
 const nowIso = () => new Date().toISOString();
+
+/** One row per (cutluy_id, event); returns null when it is already stored. */
+async function storeEvent({ cutluy_id, event, body }: any, nextAttemptAt: string) {
+  const rows = must(
+    await db.from('payment_events')
+      .upsert({ cutluy_id, event, body, next_attempt_at: nextAttemptAt }, { onConflict: 'cutluy_id,event', ignoreDuplicates: true })
+      .select(EVENT_COLUMNS),
+  ) ?? [];
+  return rows[0] ?? null;
+}
 
 const deps: any = {
   enabled: Deno.env.get('BILLING_ENABLED') === 'true',
@@ -93,17 +103,18 @@ const deps: any = {
       }
       return claimed;
     },
+    listUnsettled: async (fromIso: string, toIso: string, limit: number) =>
+      must(
+        await db.from('payments').select('id,cutluy_id')
+          .in('status', ['pending', 'scanned']).not('cutluy_id', 'is', null)
+          .gte('created_at', fromIso).lte('created_at', toIso)
+          .order('created_at', { ascending: true }).limit(limit),
+      ) ?? [],
+    // Due at once (no lease): the next sweep applies it.
+    queueEvent: (evt: any) => storeEvent(evt, nowIso()),
   },
   // Stored with a lease, so the sweep leaves it to the background job unless that job dies.
-  saveEvent: async ({ cutluy_id, event, body }: any) => {
-    const lease = new Date(Date.now() + LEASE_SECONDS * 1000).toISOString();
-    const rows = must(
-      await db.from('payment_events')
-        .upsert({ cutluy_id, event, body, next_attempt_at: lease }, { onConflict: 'cutluy_id,event', ignoreDuplicates: true })
-        .select(EVENT_COLUMNS),
-    ) ?? [];
-    return rows[0] ?? null;
-  },
+  saveEvent: (evt: any) => storeEvent(evt, new Date(Date.now() + LEASE_SECONDS * 1000).toISOString()),
 };
 deps.runEvent = (row: any) => runEvent(row, deps);
 

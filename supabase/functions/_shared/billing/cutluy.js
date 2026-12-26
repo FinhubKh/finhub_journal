@@ -26,8 +26,8 @@ export function parseRetryAfter(value, nowMs = Date.now()) {
 
 export const toAmount = (cents) => Number((cents / 100).toFixed(2));
 
-export const sameAmount = (apiAmount, cents) =>
-  Number.isFinite(Number(apiAmount)) && Math.round(Number(apiAmount) * 100) === cents;
+/** Exact to the cent; the tolerance only absorbs floating-point error. */
+export const sameAmount = (apiAmount, cents) => Math.abs(Number(apiAmount) * 100 - cents) < 1e-6;
 
 export function createCutluyClient({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl = fetch, timeoutMs = 10000 }) {
   async function request(method, path, body) {

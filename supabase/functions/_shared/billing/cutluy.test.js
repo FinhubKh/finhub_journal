@@ -13,6 +13,9 @@ describe('helpers', () => {
     expect(sameAmount(14.99, 1499)).toBe(true);
     expect(sameAmount('14.98', 1499)).toBe(false);
     expect(sameAmount('abc', 1499)).toBe(false);
+    expect(sameAmount('14.994', 1499)).toBe(false);
+    expect(sameAmount(14.9949, 1499)).toBe(false);
+    expect(sameAmount('1999.99', 199999)).toBe(true);
   });
   it('reads Retry-After as seconds or a date', () => {
     expect(parseRetryAfter('7')).toBe(7);

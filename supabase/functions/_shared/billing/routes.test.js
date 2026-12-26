@@ -11,7 +11,7 @@ function makeDeps(over = {}) {
     now: () => new Date('2026-12-26T10:00:00Z'),
     nowSeconds: () => 1_800_000_000,
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    db: { claimDueEvents: vi.fn(async () => []) },
+    db: { claimDueEvents: vi.fn(async () => []), listUnsettled: vi.fn(async () => []) },
     ...over,
   };
 }
@@ -27,7 +27,7 @@ describe('handleBillingRequest', () => {
     expect((await handleBillingRequest(post('sweep'), deps)).status).toBe(401);
     expect((await handleBillingRequest(post('sweep', { 'x-sync-secret': 'wrong-secret' }), deps)).status).toBe(401);
     const ok = await handleBillingRequest(post('sweep', { 'x-sync-secret': 'sync-secret' }), deps);
-    expect(ok).toEqual({ status: 200, body: { claimed: 0, done: 0 } });
+    expect(ok).toEqual({ status: 200, body: { claimed: 0, done: 0, reconciled: 0 } });
   });
 
   it('answers 404 and 405', async () => {

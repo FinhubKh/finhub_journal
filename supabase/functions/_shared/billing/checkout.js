@@ -88,7 +88,11 @@ export async function handleCheckout(req, deps) {
   } catch (err) {
     await deps.db.updatePayment(id, { status: 'failed' });
     const failure = checkoutFailure(err);
-    deps.log[failure.level]('billing: CutLuy refused a payment', { status: err?.status ?? 0, code: err?.code ?? 'unknown' });
+    const details = { status: err?.status ?? 0, code: err?.code ?? 'unknown' };
+    let message = 'billing: CutLuy refused a payment';
+    if (details.status === 402) message = 'billing: CutLuy quota used up';
+    else if (failure.level === 'error') message = 'billing: CutLuy configuration problem (key or account)';
+    deps.log[failure.level](message, details);
     return { status: failure.status, body: failure.body };
   }
 

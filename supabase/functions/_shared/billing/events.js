@@ -11,6 +11,9 @@ export const EVENT_TYPES = Object.freeze(['payment.completed', 'payment.scanned'
 export const MAX_ATTEMPTS = 30;
 export const LEASE_SECONDS = 120;
 export const SWEEP_LIMIT = 20;
+export const RECONCILE_LIMIT = 10;
+export const RECONCILE_MIN_AGE_MS = 2 * 60_000;
+export const RECONCILE_MAX_AGE_MS = 24 * 3600_000;
 
 /** The CutLuy payment id in a webhook body (its exact shape is confirmed at rollout; GET confirms the rest). */
 export function eventPaymentId(body) {
@@ -33,10 +36,10 @@ export async function processEvent(evt, deps) {
       if (payment.applied_at) return { done: true };
       const remote = await cutluy.getPayment(evt.cutluy_id);
       if (remote?.status !== 'paid') return { done: false, error: `not_paid_yet:${remote?.status ?? 'unknown'}` };
-      const sameOrder = !remote.reference_id || remote.reference_id === payment.id;
+      const sameOrder = remote.reference_id === payment.id;
       if (remote.currency !== 'USD' || !sameAmount(remote.amount, payment.amount_cents) || !sameOrder) {
         log.error('billing: paid payment does not match the order', {
-          payment: payment.id, cutluy: evt.cutluy_id, amount: remote.amount, currency: remote.currency,
+          payment: payment.id, cutluy: evt.cutluy_id, amount: remote.amount, currency: remote.currency, reference: remote.reference_id ?? null,
         });
         return { done: true, error: 'mismatch' };
       }
@@ -85,8 +88,40 @@ export async function runEvent(row, deps) {
 }
 
 /**
- * The cron job: claim due events (each leased for LEASE_SECONDS) and run them one by one. A Retry-After from CutLuy
- * ends the run (`stopped: true`); the rows not reached are picked up again after their lease.
+ * A webhook that never arrives must not leave a paid QR without its plan: ask CutLuy about open payments between
+ * RECONCILE_MIN_AGE_MS and RECONCILE_MAX_AGE_MS old. A paid one gets a `payment.completed` event, due at once and
+ * stored once like a delivery, so the next sweep applies it through processEvent with all its checks.
+ */
+async function reconcile(deps) {
+  const { db, cutluy, log } = deps;
+  const nowMs = deps.now().getTime();
+  const rows = await db.listUnsettled(
+    new Date(nowMs - RECONCILE_MAX_AGE_MS).toISOString(),
+    new Date(nowMs - RECONCILE_MIN_AGE_MS).toISOString(),
+    RECONCILE_LIMIT,
+  );
+  let reconciled = 0;
+  for (const payment of rows) {
+    try {
+      const status = (await cutluy.getPayment(payment.cutluy_id))?.status;
+      if (status === 'paid') {
+        const queued = await db.queueEvent({ cutluy_id: payment.cutluy_id, event: 'payment.completed', body: { source: 'reconcile' } });
+        if (queued) reconciled += 1;
+      } else if (status === 'expired' || status === 'failed') {
+        await db.setStatus(payment.cutluy_id, status, ['pending', 'scanned']);
+        reconciled += 1;
+      }
+    } catch (err) {
+      if (err?.status === 429) return { reconciled, stopped: true };
+      log.warn('billing: could not reconcile a payment', { payment: payment.id, code: String(err?.code || err?.message || err) });
+    }
+  }
+  return { reconciled };
+}
+
+/**
+ * The cron job: claim due events (each leased for LEASE_SECONDS) and run them one by one, then reconcile. A
+ * Retry-After from CutLuy ends the run (`stopped: true`); the rows not reached are picked up again after their lease.
  */
 export async function sweep(deps, limit = SWEEP_LIMIT) {
   const rows = await deps.db.claimDueEvents(limit, LEASE_SECONDS);
@@ -94,7 +129,7 @@ export async function sweep(deps, limit = SWEEP_LIMIT) {
   for (const row of rows) {
     const outcome = await runEvent(row, deps);
     if (outcome.done) done += 1;
-    if (outcome.retryAfter) return { claimed: rows.length, done, stopped: true };
+    if (outcome.retryAfter) return { claimed: rows.length, done, reconciled: 0, stopped: true };
   }
-  return { claimed: rows.length, done };
+  return { claimed: rows.length, done, ...(await reconcile(deps)) };
 }

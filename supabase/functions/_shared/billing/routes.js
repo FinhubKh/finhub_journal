@@ -2,7 +2,7 @@
  * Billing Edge Function routes:
  * - POST /billing/checkout  user JWT: start (or reuse) a KHQR payment for a plan
  * - POST /billing/webhook   CutLuy, signed: store the event, answer, process in the background
- * - POST /billing/sweep     pg_cron, x-sync-secret = BILLING_SYNC_SECRET: retry events not yet processed
+ * - POST /billing/sweep     pg_cron, x-sync-secret = BILLING_SYNC_SECRET: retry unprocessed events, reconcile open payments
  */
 import { secretMatches } from '../markets/secret.js';
 import { handleCheckout } from './checkout.js';

@@ -101,7 +101,7 @@ describe('handleCheckout', () => {
     const out = await handleCheckout(req({ plan: 'pro', interval: 'month' }), deps);
     expect(out).toEqual({ status: 503, body: { error: 'payments_paused' } });
     expect(deps.db.updatePayment).toHaveBeenCalledWith('order-1', { status: 'failed' });
-    expect(deps.log.error).toHaveBeenCalledWith('billing: CutLuy refused a payment', { status: 402, code: 'quota_exceeded' });
+    expect(deps.log.error).toHaveBeenCalledWith('billing: CutLuy quota used up', { status: 402, code: 'quota_exceeded' });
   });
 
   it.each([
@@ -116,6 +116,24 @@ describe('handleCheckout', () => {
     expect(out).toEqual({ status: 502, body: { error: 'provider_unreachable' } });
     expect(deps.db.updatePayment.mock.calls).toEqual([['order-1', { status: 'failed' }]]);
     expect(deps.log.error).toHaveBeenCalledWith('billing: CutLuy reply had no payment id or QR');
+  });
+
+  it.each([
+    [401, 'unauthorized'],
+    [403, 'account_suspended'],
+    [0, 'not_configured'],
+  ])('logs %s %s as a configuration problem', async (status, code) => {
+    const deps = makeDeps();
+    deps.cutluy.createPayment.mockRejectedValue(new CutluyError(status, code));
+    await handleCheckout(req({ plan: 'pro', interval: 'month' }), deps);
+    expect(deps.log.error).toHaveBeenCalledWith('billing: CutLuy configuration problem (key or account)', { status, code });
+  });
+
+  it('records which plan the upgrade credit came from', async () => {
+    const deps = makeDeps();
+    deps.db.quote.mockResolvedValue({ ok: true, price_cents: 19999, credit_cents: 920, amount_cents: 19079, current_plan: 'pro' });
+    await handleCheckout(req({ plan: 'ultra', interval: 'month' }), deps);
+    expect(deps.db.insertPayment).toHaveBeenCalledWith(expect.objectContaining({ credit_cents: 920, amount_cents: 19079, credit_from_plan: 'pro' }));
   });
 
   it('honours Retry-After on 429 without retrying', async () => {
