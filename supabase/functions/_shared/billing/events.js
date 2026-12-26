@@ -36,13 +36,18 @@ export async function processEvent(evt, deps) {
       if (payment.applied_at) return { done: true };
       const remote = await cutluy.getPayment(evt.cutluy_id);
       if (remote?.status !== 'paid') return { done: false, error: `not_paid_yet:${remote?.status ?? 'unknown'}` };
-      const sameOrder = remote.reference_id === payment.id;
+      // CutLuy documents reference_id on create only. Without it, the GET by our stored cutluy_id is the match,
+      // backed by the user in our metadata when that comes back.
+      const hasReference = remote.reference_id != null;
+      const userId = remote.metadata?.user_id;
+      const sameOrder = hasReference ? remote.reference_id === payment.id : userId == null || userId === payment.user_id;
       if (remote.currency !== 'USD' || !sameAmount(remote.amount, payment.amount_cents) || !sameOrder) {
         log.error('billing: paid payment does not match the order', {
           payment: payment.id, cutluy: evt.cutluy_id, amount: remote.amount, currency: remote.currency, reference: remote.reference_id ?? null,
         });
         return { done: true, error: 'mismatch' };
       }
+      if (!hasReference) log.info('billing: CutLuy reply had no reference_id; matched by payment id', { payment: payment.id });
       const periodEnd = await db.applyPayment(payment.id);
       if (periodEnd === null) {
         log.error('billing: paid but not applied (a lower plan, or an upgrade credit already used); review and refund by hand', { payment: payment.id });
@@ -90,7 +95,8 @@ export async function runEvent(row, deps) {
 /**
  * A webhook that never arrives must not leave a paid QR without its plan: ask CutLuy about open payments between
  * RECONCILE_MIN_AGE_MS and RECONCILE_MAX_AGE_MS old. A paid one gets a `payment.completed` event, due at once and
- * stored once like a delivery, so the next sweep applies it through processEvent with all its checks.
+ * stored once like a delivery, so the next sweep applies it through processEvent with all its checks. Every payment
+ * checked and still open gets a new updated_at, so the least recently checked come first and none is starved.
  */
 async function reconcile(deps) {
   const { db, cutluy, log } = deps;
@@ -102,6 +108,7 @@ async function reconcile(deps) {
   );
   let reconciled = 0;
   for (const payment of rows) {
+    let closed = false;
     try {
       const status = (await cutluy.getPayment(payment.cutluy_id))?.status;
       if (status === 'paid') {
@@ -110,10 +117,17 @@ async function reconcile(deps) {
       } else if (status === 'expired' || status === 'failed') {
         await db.setStatus(payment.cutluy_id, status, ['pending', 'scanned']);
         reconciled += 1;
+        closed = true;
       }
     } catch (err) {
       if (err?.status === 429) return { reconciled, stopped: true };
       log.warn('billing: could not reconcile a payment', { payment: payment.id, code: String(err?.code || err?.message || err) });
+    }
+    if (closed) continue;
+    try {
+      await db.touchPayment(payment.cutluy_id);
+    } catch (err) {
+      log.warn('billing: could not mark a payment as checked', { payment: payment.id, code: String(err?.code || err?.message || err) });
     }
   }
   return { reconciled };

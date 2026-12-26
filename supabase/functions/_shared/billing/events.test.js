@@ -3,7 +3,7 @@ import { CutluyError } from './cutluy.js';
 import { MAX_ATTEMPTS, backoffSeconds, eventPaymentId, processEvent, runEvent, sweep } from './events.js';
 
 const NOW = new Date('2026-12-26T10:00:00Z');
-const PAYMENT = { id: 'order-1', plan_key: 'pro', amount_cents: 1499, applied_at: null };
+const PAYMENT = { id: 'order-1', user_id: 'user-1', plan_key: 'pro', amount_cents: 1499, applied_at: null };
 
 function makeDeps(over = {}) {
   return {
@@ -17,6 +17,7 @@ function makeDeps(over = {}) {
       finishEvent: vi.fn(async () => {}),
       claimDueEvents: vi.fn(async () => []),
       listUnsettled: vi.fn(async () => []),
+      touchPayment: vi.fn(async () => {}),
       queueEvent: vi.fn(async (evt) => ({ id: 99, attempts: 0, ...evt })),
     },
     ...over,
@@ -78,12 +79,30 @@ describe('processEvent: payment.completed', () => {
     expect(deps.log.error).toHaveBeenCalled();
   });
 
-  it.each([[undefined], [''], ['order-9']])('requires our order id as reference_id, got %j', async (reference) => {
+  const paid = { status: 'paid', amount: '14.99', currency: 'USD' };
+
+  it.each([
+    ['no metadata', {}],
+    ['the same user in metadata', { metadata: { user_id: 'user-1' } }],
+  ])('applies a reply without reference_id and %s', async (_name, extra) => {
     const deps = makeDeps();
-    deps.cutluy.getPayment.mockResolvedValue({ status: 'paid', amount: '14.99', currency: 'USD', reference_id: reference });
+    deps.cutluy.getPayment.mockResolvedValue({ ...paid, ...extra });
+    expect(await processEvent(completed, deps)).toEqual({ done: true });
+    expect(deps.db.applyPayment).toHaveBeenCalledWith('order-1');
+    expect(deps.log.info).toHaveBeenCalledWith('billing: CutLuy reply had no reference_id; matched by payment id', { payment: 'order-1' });
+  });
+
+  it.each([
+    ['no reference_id and another user in metadata', { metadata: { user_id: 'user-2' } }],
+    ['a wrong reference_id', { reference_id: 'order-9', metadata: { user_id: 'user-1' } }],
+    ['an empty reference_id', { reference_id: '' }],
+  ])('refuses %s', async (_name, extra) => {
+    const deps = makeDeps();
+    deps.cutluy.getPayment.mockResolvedValue({ ...paid, ...extra });
     expect(await processEvent(completed, deps)).toEqual({ done: true, error: 'mismatch' });
     expect(deps.db.applyPayment).not.toHaveBeenCalled();
     expect(deps.log.error).toHaveBeenCalled();
+    expect(deps.log.info).not.toHaveBeenCalled();
   });
 
   it('retries when the payment row is not stored yet', async () => {
@@ -221,9 +240,23 @@ describe('sweep: reconciling payments with no webhook', () => {
     expect(deps.log.warn).toHaveBeenCalledWith('billing: could not reconcile a payment', { payment: 'order-PU1', code: 'network' });
   });
 
+  it('marks every still-open payment it checked, so the next run takes others first', async () => {
+    const deps = withRemote({ PU1: 'pending', PU2: 'scanned', PU3: 'paid', PU4: new CutluyError(404, 'not_found'), PU5: 'expired' });
+    await sweep(deps);
+    expect(deps.db.touchPayment.mock.calls).toEqual([['PU1'], ['PU2'], ['PU3'], ['PU4']]);
+  });
+
+  it('carries on when marking a payment fails', async () => {
+    const deps = withRemote({ PU1: 'pending', PU2: 'paid' });
+    deps.db.touchPayment.mockRejectedValueOnce(new Error('db down'));
+    expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 1 });
+    expect(deps.log.warn).toHaveBeenCalledWith('billing: could not mark a payment as checked', { payment: 'order-PU1', code: 'db down' });
+  });
+
   it('stops on a 429', async () => {
     const deps = withRemote({ PU1: new CutluyError(429, 'rate_limited', '', 20), PU2: 'paid' });
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 0, stopped: true });
     expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(1);
+    expect(deps.db.touchPayment).not.toHaveBeenCalled();
   });
 });

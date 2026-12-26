@@ -108,8 +108,11 @@ const deps: any = {
         await db.from('payments').select('id,cutluy_id')
           .in('status', ['pending', 'scanned']).not('cutluy_id', 'is', null)
           .gte('created_at', fromIso).lte('created_at', toIso)
-          .order('created_at', { ascending: true }).limit(limit),
+          .order('updated_at', { ascending: true }).limit(limit),
       ) ?? [],
+    touchPayment: async (cutluyId: string) => {
+      must(await db.from('payments').update({ updated_at: nowIso() }).eq('cutluy_id', cutluyId).in('status', ['pending', 'scanned']));
+    },
     // Due at once (no lease): the next sweep applies it.
     queueEvent: (evt: any) => storeEvent(evt, nowIso()),
   },
