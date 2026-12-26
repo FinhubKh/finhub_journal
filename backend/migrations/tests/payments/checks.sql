@@ -395,6 +395,21 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'u2', false);
 select pg_temp.expect((select count(*) from public.payments) = 2, 'user sees only their own payments');
+select pg_temp.expect((select count(*) = 1 from public.payments
+  where id = 'aaaaaaaa-0000-0000-0000-000000000005' and plan_key = 'pro' and interval = 'year' and price_cents = 30000
+    and credit_cents = 0 and amount_cents = 30000 and status = 'paid' and period_end is not null and review_reason is null
+    and created_at is not null), 'user reads the web app columns of their own payment');
+select pg_temp.expect((select count(*) = 0 from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'user cannot see another user''s payment');
+do $$ begin
+  begin perform cutluy_id from public.payments; raise exception 'FAIL: user read cutluy_id';
+  exception when insufficient_privilege then raise notice 'ok: user cannot read cutluy_id'; end;
+  begin perform qr_string from public.payments; raise exception 'FAIL: user read qr_string';
+  exception when insufficient_privilege then raise notice 'ok: user cannot read qr_string'; end;
+  begin perform user_id from public.payments; raise exception 'FAIL: user read user_id';
+  exception when insufficient_privilege then raise notice 'ok: user cannot read user_id'; end;
+  begin perform * from public.payments; raise exception 'FAIL: user read every column';
+  exception when insufficient_privilege then raise notice 'ok: user cannot select *'; end;
+end $$;
 do $$ begin
   begin perform public.billing_quote('00000000-0000-0000-0000-000000000002', 'pro', 'month'); raise exception 'FAIL: user called billing_quote';
   exception when insufficient_privilege then raise notice 'ok: billing_quote not callable'; end;

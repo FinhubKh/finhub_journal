@@ -55,7 +55,10 @@ Constraints (named, added re-runnably): `payments_amount_is_price_minus_credit` 
 (`(credit = 0) = (credit_from_plan is null)`), `payments_currency_usd`, `payments_review_reason_check` (dropped and added on every run, so the list of reasons
 can grow).
 
-RLS: users read their own rows (the popup polls this); only the service role writes. Indexes on
+RLS: users read their own rows (the popup polls this), and only the columns the web app shows: `authenticated` has
+a column-level `select` on `id, plan_key, interval, price_cents, credit_cents, amount_cents, status, period_end,
+review_reason, created_at` (`src/api/billing.js` `PAYMENT_COLUMNS`), not `user_id`, `cutluy_id`, `qr_string`,
+`checkout_url` or the rest. Only the service role writes. Indexes on
 `(user_id, created_at desc)` and, for `claim_open_payments`, a partial index `payments_open_claim_idx` on
 `(updated_at) where applied_at is null and review_reason is null and cutluy_id is not null`.
 

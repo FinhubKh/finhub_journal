@@ -91,7 +91,10 @@ alter table public.payments enable row level security;
 drop policy if exists "Users read own payments" on public.payments;
 create policy "Users read own payments" on public.payments for select using (auth.uid() = user_id);
 revoke all on public.payments from anon, authenticated;
-grant select on public.payments to authenticated;
+-- Users read only the columns the web app shows (src/api/billing.js PAYMENT_COLUMNS), not CutLuy ids or QR data.
+revoke select on public.payments from authenticated;
+grant select (id, plan_key, interval, price_cents, credit_cents, amount_cents, status, period_end, review_reason, created_at)
+  on public.payments to authenticated;
 grant all on public.payments to service_role;
 
 -- ── One row per webhook delivery; a repeat delivery is a no-op ─────────────
