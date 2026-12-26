@@ -2,6 +2,7 @@
 --   • billing-sweep  every minute: call the billing function's /sweep, which retries webhook events the
 --     background job did not finish (CutLuy 429, timeouts, a dead worker) and reconciles payments whose webhook
 --     never arrived, by asking CutLuy (claim_payment_events, claim_open_payments).
+--     Reconcile uses payments.updated_at as "last checked": claim_open_payments sets it and takes the oldest first.
 -- Prerequisites:
 --   1. Migration 2026-12-26_payments.sql applied.
 --   2. Edge secrets: BILLING_SYNC_SECRET (plus CUTLUY_API_KEY, CUTLUY_WEBHOOK_SECRET, BILLING_ENABLED).

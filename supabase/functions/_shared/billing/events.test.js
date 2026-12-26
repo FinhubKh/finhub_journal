@@ -73,7 +73,10 @@ describe('processEvent: payment.completed', () => {
     deps.cutluy.getPayment.mockResolvedValue({ status, amount: '14.99', currency: 'USD' });
     expect(await processEvent(completed, deps)).toEqual({ done: true, error: `remote_${status}` });
     expect(deps.db.setStatus).toHaveBeenCalledWith('PU1', status, ['pending', 'scanned']);
-    expect(deps.log.warn).toHaveBeenCalledWith(`billing: completed event but CutLuy says ${status}`, { payment: 'order-1' });
+    expect(deps.log.error).toHaveBeenCalledWith(
+      `billing: completed event but CutLuy says ${status}`, { payment: 'order-1', cutluy: 'PU1', reason: 'mismatch' },
+    );
+    expect(deps.db.markForReview).toHaveBeenCalledWith('order-1', 'mismatch');
     expect(deps.db.applyPayment).not.toHaveBeenCalled();
   });
 
@@ -248,6 +251,20 @@ describe('sweep', () => {
     expect(deps.db.finishEvent.mock.calls.map(([id]) => id)).toEqual([6, 7]);
   });
 
+  it.each([
+    ['recording the outcome', (deps) => deps.db.finishEvent.mockRejectedValueOnce(new Error('db down'))],
+    ['the gave-up lookup', (deps) => deps.db.findPaymentByCutluyId.mockRejectedValue(new Error('db down'))],
+  ])('carries on with the next event when %s fails', async (_name, arrange) => {
+    const deps = makeDeps();
+    arrange(deps);
+    deps.db.claimDueEvents.mockResolvedValue([
+      { ...completed, attempts: MAX_ATTEMPTS - 1 }, { ...completed, id: 8, event: 'payment.scanned' },
+    ]);
+    expect(await sweep(deps)).toEqual({ claimed: 2, done: 1, reconciled: 0 });
+    expect(deps.log.warn).toHaveBeenCalledWith('billing: could not run a webhook event', { event: 7, error: 'db down' });
+    expect(deps.db.finishEvent).toHaveBeenCalledWith(8, expect.objectContaining({ processed_at: NOW.toISOString() }));
+  });
+
   it('runs every claimed event', async () => {
     const deps = makeDeps();
     deps.db.claimDueEvents.mockResolvedValue([completed, { ...completed, id: 8, event: 'payment.scanned' }]);
@@ -350,18 +367,30 @@ describe('sweep: time budget', () => {
     return deps;
   };
 
-  it('starts no more events after 20 seconds, and no reconcile', async () => {
-    const deps = slow(10);
-    deps.db.claimDueEvents.mockResolvedValue([completed, { ...completed, id: 8 }, { ...completed, id: 9 }]);
+  const events = (n) => Array.from({ length: n }, (_, i) => ({ ...completed, id: i + 1 }));
+  const open = (n) => Array.from({ length: n }, (_, i) => ({ id: `order-${i}`, cutluy_id: `PU${i}`, status: 'pending' }));
+
+  it('starts no more events after 15 seconds', async () => {
+    const deps = slow(8);
+    deps.db.claimDueEvents.mockResolvedValue(events(3));
     expect(await sweep(deps)).toEqual({ claimed: 3, done: 0, reconciled: 0, budget_hit: true });
     expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(2);
-    expect(deps.db.claimOpenPayments).not.toHaveBeenCalled();
+    expect(deps.db.claimOpenPayments).toHaveBeenCalled();
   });
 
-  it('starts no more reconciles after 20 seconds', async () => {
-    const deps = slow(12);
-    deps.db.claimOpenPayments.mockResolvedValue(['PU1', 'PU2', 'PU3'].map((id) => ({ id: `order-${id}`, cutluy_id: id, status: 'pending' })));
+  it('still gives reconcile 5 seconds after slow events overran', async () => {
+    const deps = slow(11);
+    deps.db.claimDueEvents.mockResolvedValue(events(3));
+    deps.db.claimOpenPayments.mockResolvedValue(open(3));
+    expect(await sweep(deps)).toEqual({ claimed: 3, done: 0, reconciled: 0, budget_hit: true });
+    // Two events (22 s), then one reconcile before its 5 seconds are used up.
+    expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives reconcile the rest of the 20 seconds when events are quick', async () => {
+    const deps = slow(6);
+    deps.db.claimOpenPayments.mockResolvedValue(open(6));
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 0, budget_hit: true });
-    expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(2);
+    expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(4);
   });
 });

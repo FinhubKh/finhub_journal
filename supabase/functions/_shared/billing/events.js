@@ -14,6 +14,8 @@ export const SWEEP_LIMIT = 20;
 export const RECONCILE_LIMIT = 10;
 export const RECONCILE_GAP_SECONDS = 60;
 export const SWEEP_BUDGET_MS = 20_000;
+export const EVENT_BUDGET_MS = 15_000;
+export const RECONCILE_RESERVE_MS = SWEEP_BUDGET_MS - EVENT_BUDGET_MS;
 
 const OPEN_STATUSES = Object.freeze(['pending', 'scanned']);
 const PAID_NOT_APPLIED = 'billing: paid at CutLuy but not applied; review and refund by hand';
@@ -47,7 +49,8 @@ export async function processEvent(evt, deps) {
       const remote = await cutluy.getPayment(evt.cutluy_id);
       if (remote?.status === 'expired' || remote?.status === 'failed') {
         await db.setStatus(evt.cutluy_id, remote.status, OPEN_STATUSES);
-        log.warn(`billing: completed event but CutLuy says ${remote.status}`, { payment: payment.id });
+        // A signed "completed" that CutLuy denies is an anomaly: a person has to look.
+        await flagForReview(deps, `billing: completed event but CutLuy says ${remote.status}`, payment, evt.cutluy_id, 'mismatch');
         return { done: true, error: `remote_${remote.status}` };
       }
       if (remote?.status !== 'paid') return { done: false, error: `not_paid_yet:${remote?.status ?? 'unknown'}` };
@@ -152,20 +155,30 @@ async function reconcile(deps, overBudget) {
 
 /**
  * The cron job: claim due events (each leased for LEASE_SECONDS) and run them one by one, then reconcile. A
- * Retry-After from CutLuy ends the run (`stopped: true`), and nothing new starts after SWEEP_BUDGET_MS
- * (`budget_hit: true`). Events claimed but not reached are picked up again after their lease.
+ * Retry-After from CutLuy ends the run (`stopped: true`). No new event starts after EVENT_BUDGET_MS, and reconcile
+ * has the rest of SWEEP_BUDGET_MS, never less than RECONCILE_RESERVE_MS (`budget_hit: true` when either ran out).
+ * One row failing does not stop the others; a claimed event not finished is picked up again after its lease.
  */
 export async function sweep(deps, limit = SWEEP_LIMIT) {
-  const startedAt = deps.now().getTime();
-  const overBudget = () => deps.now().getTime() - startedAt >= SWEEP_BUDGET_MS;
+  const nowMs = () => deps.now().getTime();
+  const startedAt = nowMs();
   const rows = await deps.db.claimDueEvents(limit, LEASE_SECONDS);
   let done = 0;
+  let budget = {};
   for (const row of rows) {
-    if (overBudget()) return { claimed: rows.length, done, reconciled: 0, budget_hit: true };
-    const outcome = await runEvent(row, deps);
-    if (outcome.done) done += 1;
-    if (outcome.retryAfter) return { claimed: rows.length, done, reconciled: 0, stopped: true };
+    if (nowMs() - startedAt >= EVENT_BUDGET_MS) {
+      budget = { budget_hit: true };
+      break;
+    }
+    try {
+      const outcome = await runEvent(row, deps);
+      if (outcome.done) done += 1;
+      if (outcome.retryAfter) return { claimed: rows.length, done, reconciled: 0, stopped: true };
+    } catch (err) {
+      deps.log.warn('billing: could not run a webhook event', { event: row.id, error: String(err?.message || err) });
+    }
   }
-  if (overBudget()) return { claimed: rows.length, done, reconciled: 0, budget_hit: true };
-  return { claimed: rows.length, done, ...(await reconcile(deps, overBudget)) };
+  const deadline = Math.max(startedAt + SWEEP_BUDGET_MS, nowMs() + RECONCILE_RESERVE_MS);
+  const reconciled = await reconcile(deps, () => nowMs() >= deadline);
+  return { claimed: rows.length, done, ...budget, ...reconciled };
 }

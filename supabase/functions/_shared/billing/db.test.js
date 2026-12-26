@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createBillingDb } from './db.js';
+import { PAYMENT_COLUMNS, createBillingDb } from './db.js';
 
 const NOW = new Date('2026-12-26T10:00:00Z');
 
@@ -32,6 +32,13 @@ const make = (reply) => {
 };
 
 describe('createBillingDb', () => {
+  it('never reuses a QR that is under review, and reads the reason', async () => {
+    const { client, db } = make();
+    await db.findReusable('user-1', 'pro', 'month', 1499, NOW.toISOString());
+    expect(client.queries[0]).toContainEqual(['is', 'review_reason', null]);
+    expect(PAYMENT_COLUMNS.split(',')).toContain('review_reason');
+  });
+
   it('claims due events through the database function', async () => {
     const { client, db } = make({ data: [{ id: 1 }], error: null });
     expect(await db.claimDueEvents(20, 120)).toEqual([{ id: 1 }]);

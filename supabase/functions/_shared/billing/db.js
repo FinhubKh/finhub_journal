@@ -5,7 +5,7 @@
 import { LEASE_SECONDS } from './events.js';
 
 export const PAYMENT_COLUMNS =
-  'id,user_id,plan_key,interval,price_cents,credit_cents,amount_cents,cutluy_id,status,qr_string,checkout_url,period_start,period_end,paid_at,applied_at,created_at';
+  'id,user_id,plan_key,interval,price_cents,credit_cents,amount_cents,cutluy_id,status,qr_string,checkout_url,period_start,period_end,paid_at,applied_at,review_reason,created_at';
 export const EVENT_COLUMNS = 'id,cutluy_id,event,attempts';
 
 function must(res) {
@@ -34,7 +34,7 @@ export function createBillingDb(client, now = () => new Date()) {
       must(
         await payments().select(PAYMENT_COLUMNS)
           .eq('user_id', userId).eq('plan_key', plan).eq('interval', interval).eq('amount_cents', amountCents)
-          .in('status', ['pending', 'scanned']).not('cutluy_id', 'is', null).gte('created_at', sinceIso)
+          .in('status', ['pending', 'scanned']).not('cutluy_id', 'is', null).is('review_reason', null).gte('created_at', sinceIso)
           .order('created_at', { ascending: false }).limit(1).maybeSingle(),
       ),
     countRecent: async (userId, sinceIso) => {
