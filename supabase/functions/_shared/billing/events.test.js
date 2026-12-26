@@ -131,7 +131,30 @@ describe('runEvent', () => {
   });
 });
 
+describe('retry budget', () => {
+  it('keeps retrying for about a day before giving up', async () => {
+    expect(MAX_ATTEMPTS).toBe(30);
+    const deps = makeDeps();
+    deps.db.findPaymentByCutluyId.mockResolvedValue(null);
+    await runEvent({ ...completed, attempts: 9 }, deps);
+    expect(deps.db.finishEvent).toHaveBeenCalledWith(7, {
+      attempts: 10, last_error: 'unknown_payment', next_attempt_at: new Date(NOW.getTime() + 3600_000).toISOString(),
+    });
+  });
+});
+
 describe('sweep', () => {
+  it('stops at a CutLuy 429 and leaves the rest to their lease', async () => {
+    const deps = makeDeps();
+    deps.db.claimDueEvents.mockResolvedValue([
+      { ...completed, id: 6, event: 'payment.scanned' }, completed, { ...completed, id: 8 },
+    ]);
+    deps.cutluy.getPayment.mockRejectedValue(new CutluyError(429, 'rate_limited', '', 20));
+    expect(await sweep(deps)).toEqual({ claimed: 3, done: 1, stopped: true });
+    expect(deps.cutluy.getPayment).toHaveBeenCalledTimes(1);
+    expect(deps.db.finishEvent.mock.calls.map(([id]) => id)).toEqual([6, 7]);
+  });
+
   it('runs every claimed event', async () => {
     const deps = makeDeps();
     deps.db.claimDueEvents.mockResolvedValue([completed, { ...completed, id: 8, event: 'payment.scanned' }]);

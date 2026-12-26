@@ -2,12 +2,13 @@
  * A stored webhook event becomes database changes here. Only `payment.completed` grants a plan, and only after
  * CutLuy itself says the payment is paid, in USD, for our amount and order. Other events only move the status the
  * popup shows; a paid payment never moves back. Failures retry with backoff (or CutLuy's Retry-After) through the
- * sweep, up to MAX_ATTEMPTS.
+ * sweep, up to MAX_ATTEMPTS
+ * (with the one-hour cap, about a day of retries), then give up with an error log.
  */
 import { sameAmount } from './cutluy.js';
 
 export const EVENT_TYPES = Object.freeze(['payment.completed', 'payment.scanned', 'payment.expired', 'payment.failed']);
-export const MAX_ATTEMPTS = 10;
+export const MAX_ATTEMPTS = 30;
 export const LEASE_SECONDS = 120;
 export const SWEEP_LIMIT = 20;
 
@@ -83,12 +84,17 @@ export async function runEvent(row, deps) {
   return outcome;
 }
 
-/** The cron job: claim due events (each leased for LEASE_SECONDS) and run them one by one. */
+/**
+ * The cron job: claim due events (each leased for LEASE_SECONDS) and run them one by one. A Retry-After from CutLuy
+ * ends the run (`stopped: true`); the rows not reached are picked up again after their lease.
+ */
 export async function sweep(deps, limit = SWEEP_LIMIT) {
   const rows = await deps.db.claimDueEvents(limit, LEASE_SECONDS);
   let done = 0;
   for (const row of rows) {
-    if ((await runEvent(row, deps)).done) done += 1;
+    const outcome = await runEvent(row, deps);
+    if (outcome.done) done += 1;
+    if (outcome.retryAfter) return { claimed: rows.length, done, stopped: true };
   }
   return { claimed: rows.length, done };
 }

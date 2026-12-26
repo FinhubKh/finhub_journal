@@ -104,6 +104,20 @@ describe('handleCheckout', () => {
     expect(deps.log.error).toHaveBeenCalledWith('billing: CutLuy refused a payment', { status: 402, code: 'quota_exceeded' });
   });
 
+  it.each([
+    ['a non-JSON reply', null],
+    ['no id', { qr_string: '000201' }],
+    ['no QR', { id: 'PU1' }],
+    ['a numeric id', { id: 5, qr_string: '000201' }],
+  ])('marks the payment failed on a 2xx with %s', async (_name, reply) => {
+    const deps = makeDeps();
+    deps.cutluy.createPayment.mockResolvedValue(reply);
+    const out = await handleCheckout(req({ plan: 'pro', interval: 'month' }), deps);
+    expect(out).toEqual({ status: 502, body: { error: 'provider_unreachable' } });
+    expect(deps.db.updatePayment.mock.calls).toEqual([['order-1', { status: 'failed' }]]);
+    expect(deps.log.error).toHaveBeenCalledWith('billing: CutLuy reply had no payment id or QR');
+  });
+
   it('honours Retry-After on 429 without retrying', async () => {
     const deps = makeDeps();
     deps.cutluy.createPayment.mockRejectedValue(new CutluyError(429, 'rate_limited', '', 12));

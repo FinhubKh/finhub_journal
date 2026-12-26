@@ -92,6 +92,13 @@ export async function handleCheckout(req, deps) {
     return { status: failure.status, body: failure.body };
   }
 
+  // A 2xx without these leaves nothing to show the user or to match a webhook against.
+  if (typeof created?.id !== 'string' || !created.id || typeof created.qr_string !== 'string' || !created.qr_string) {
+    await deps.db.updatePayment(id, { status: 'failed' });
+    deps.log.error('billing: CutLuy reply had no payment id or QR');
+    return { status: 502, body: { error: 'provider_unreachable' } };
+  }
+
   const saved = await deps.db.updatePayment(id, {
     cutluy_id: created.id,
     qr_string: created.qr_string,

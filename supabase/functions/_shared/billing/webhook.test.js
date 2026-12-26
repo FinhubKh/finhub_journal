@@ -69,6 +69,13 @@ describe('handleWebhook', () => {
     expect(deps.saveEvent).not.toHaveBeenCalled();
   });
 
+  it('trusts the event named in the signed body over the unsigned header', async () => {
+    const deps = makeDeps();
+    const body = { event: 'payment.scanned', data: { id: 'PU1' } };
+    await handleWebhook(request(body, { event: 'payment.completed' }), deps);
+    expect(deps.saveEvent).toHaveBeenCalledWith({ cutluy_id: 'PU1', event: 'payment.scanned', body });
+  });
+
   it('refuses a signed body without a payment id', async () => {
     const out = await handleWebhook(request({ data: {} }), makeDeps());
     expect(out).toEqual({ status: 400, body: { error: 'no_payment_id' } });
