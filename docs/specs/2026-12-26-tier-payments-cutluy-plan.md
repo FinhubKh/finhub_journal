@@ -32,7 +32,7 @@ migration is dated the day it is written, `2026-12-26_payments.sql`.
 
 | File | Job |
 |---|---|
-| `backend/migrations/2026-12-26_payments.sql` | Tables `payments`, `payment_events`; functions `billing_quote`, `apply_payment` |
+| `backend/migrations/2026-12-26_payments.sql` | Tables `payments`, `payment_events`; functions `billing_quote`, `apply_payment`, `claim_payment_events`, `claim_open_payments` |
 | `backend/migrations/tests/payments/{run.sh,stubs.sql,checks.sql}` | Throwaway-Postgres checks for the migration |
 | `supabase/functions/_shared/billing/signature.js` | Parse and verify `X-CutLuy-Signature` |
 | `supabase/functions/_shared/billing/cutluy.js` | CutLuy API client, errors, `Retry-After`, amount helpers |
@@ -420,6 +420,10 @@ begin
     raise exception 'FAIL: unknown review_reason stored';
   exception when check_violation then raise notice 'ok: review_reason is one of the known ones'; end;
 end $$;
+-- The Edge Function's reasons are accepted.
+insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents, status, review_reason)
+values (:'u11', 'pro', 'month', 999, 999, 'paid', 'mismatch'), (:'u11', 'pro', 'month', 999, 999, 'paid', 'gave_up');
+select pg_temp.expect((select count(*) = 2 from public.payments where user_id = :'u11' and review_reason in ('mismatch', 'gave_up')), 'mismatch and gave_up are review reasons');
 
 -- Paid is final.
 do $$ begin
@@ -445,6 +449,45 @@ do $$ begin
   exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: unknown payment refused'; end;
 end $$;
 
+-- The sweep's event queue: due rows oldest first, leased so a second claim skips them; attempts untouched.
+insert into public.payment_events (cutluy_id, event, next_attempt_at, processed_at, attempts) values
+  ('e1', 'payment.completed', now() - interval '10 minutes', null, 2),
+  ('e2', 'payment.completed', now() - interval '5 minutes', null, 0),
+  ('e3', 'payment.completed', now() - interval '20 minutes', now(), 1),
+  ('e4', 'payment.completed', now() + interval '1 hour', null, 0);
+select pg_temp.expect((select array_agg(cutluy_id) = '{e1}' from public.claim_payment_events(1, 120)), 'claim takes the oldest due event first');
+select pg_temp.expect((select array_agg(cutluy_id) = '{e2}' from public.claim_payment_events(10, 120)), 'a claimed event is not claimed again; processed and future ones never');
+select pg_temp.expect((select count(*) = 0 from public.claim_payment_events(10, 120)), 'nothing left to claim');
+select pg_temp.expect((select bool_and(pg_temp.near(next_attempt_at, now() + interval '120 seconds', 5)) and sum(attempts) = 2
+  from public.payment_events where cutluy_id in ('e1', 'e2')), 'claim leases for p_lease_seconds and leaves attempts alone');
+select pg_temp.expect((select pg_temp.near(next_attempt_at, now() + interval '1 hour') from public.payment_events where cutluy_id = 'e4')
+  and (select next_attempt_at < now() - interval '19 minutes' from public.payment_events where cutluy_id = 'e3'), 'unclaimed events are untouched');
+
+-- The sweep's payment queue: open QRs 2 minutes to 24 hours old, expired/failed under an hour, least recently checked first.
+insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents, cutluy_id, status, created_at, updated_at, applied_at, review_reason) values
+  (:'u11', 'pro', 'month', 999, 999, 'o1',  'pending', now() - interval '10 minutes', now() - interval '10 minutes', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o2',  'scanned', now() - interval '1 hour', now() - interval '5 minutes', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o3',  'pending', now() - interval '1 minute', now() - interval '1 minute', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o4',  'pending', now() - interval '25 hours', now() - interval '25 hours', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o5',  'expired', now() - interval '30 minutes', now() - interval '30 minutes', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o6',  'expired', now() - interval '2 hours', now() - interval '2 hours', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o7',  'failed', now() - interval '20 minutes', now() - interval '20 minutes', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o8',  'pending', now() - interval '10 minutes', now() - interval '10 minutes', null, 'mismatch'),
+  (:'u11', 'pro', 'month', 999, 999, 'o9',  'pending', now() - interval '10 minutes', now() - interval '10 seconds', null, null),
+  (:'u11', 'pro', 'month', 999, 999, null,  'pending', now() - interval '10 minutes', now() - interval '10 minutes', null, null),
+  (:'u11', 'pro', 'month', 999, 999, 'o11', 'pending', now() - interval '10 minutes', now() - interval '10 minutes', now(), null),
+  (:'u11', 'pro', 'month', 999, 999, 'o12', 'paid', now() - interval '10 minutes', now() - interval '10 minutes', null, null);
+select pg_temp.expect((select array_agg(cutluy_id) = '{o5}' from public.claim_open_payments(1, 60)), 'claim takes the least recently checked payment first');
+select pg_temp.expect((select array_agg(cutluy_id order by cutluy_id) = '{o1,o2,o7}' from public.claim_open_payments(100, 60)),
+  'open 2m-24h, expired/failed under 1h; not too new, too old, under review, recently checked, without a CutLuy id, applied or paid');
+select pg_temp.expect((select count(*) = 0 from public.claim_open_payments(100, 60)), 'a claimed payment waits p_min_gap_seconds');
+select pg_temp.expect((select count(*) = 4 and bool_and(pg_temp.near(updated_at, now(), 5))
+  from public.payments where cutluy_id in ('o1', 'o2', 'o5', 'o7')), 'claim marks updated_at');
+select pg_temp.expect((select count(*) = 8 and bool_and(updated_at < now() - interval '5 seconds')
+  from public.payments where user_id = :'u11' and created_at < now() - interval '30 seconds'
+   and cutluy_id is distinct from 'o1' and cutluy_id is distinct from 'o2'
+   and cutluy_id is distinct from 'o5' and cutluy_id is distinct from 'o7'), 'unclaimed payments are untouched');
+
 -- Events: one row per (payment, event).
 insert into public.payment_events (cutluy_id, event, body) values ('c1', 'payment.completed', '{}');
 insert into public.payment_events (cutluy_id, event, body) values ('c1', 'payment.completed', '{}') on conflict (cutluy_id, event) do nothing;
@@ -463,6 +506,10 @@ do $$ begin
   exception when insufficient_privilege then raise notice 'ok: _billing_unused_cents not callable'; end;
   begin perform public.apply_payment('aaaaaaaa-0000-0000-0000-000000000006'); raise exception 'FAIL: user called apply_payment';
   exception when insufficient_privilege then raise notice 'ok: apply_payment not callable'; end;
+  begin perform public.claim_payment_events(10, 120); raise exception 'FAIL: user called claim_payment_events';
+  exception when insufficient_privilege then raise notice 'ok: claim_payment_events not callable'; end;
+  begin perform public.claim_open_payments(10, 60); raise exception 'FAIL: user called claim_open_payments';
+  exception when insufficient_privilege then raise notice 'ok: claim_open_payments not callable'; end;
   begin insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents) values ('00000000-0000-0000-0000-000000000002', 'ultra', 'year', 1, 1); raise exception 'FAIL: user inserted a payment';
   exception when insufficient_privilege then raise notice 'ok: user cannot write payments'; end;
   begin update public.payments set qr_string = 'x' where user_id = '00000000-0000-0000-0000-000000000002'; raise exception 'FAIL: user updated a payment';
@@ -487,6 +534,10 @@ do $$ begin
   exception when insufficient_privilege then raise notice 'ok: anon sees no payments'; end;
   begin perform nextval('public.payment_events_id_seq'); raise exception 'FAIL: anon used the payment_events sequence';
   exception when insufficient_privilege then raise notice 'ok: anon cannot use the payment_events sequence'; end;
+  begin perform public.claim_payment_events(10, 120); raise exception 'FAIL: anon called claim_payment_events';
+  exception when insufficient_privilege then raise notice 'ok: anon cannot call claim_payment_events'; end;
+  begin perform public.claim_open_payments(10, 60); raise exception 'FAIL: anon called claim_open_payments';
+  exception when insufficient_privilege then raise notice 'ok: anon cannot call claim_open_payments'; end;
 end $$;
 reset role;
 
@@ -514,7 +565,8 @@ set local lock_timeout = '5s';
 -- ── One row per QR we create ───────────────────────────────────────────────
 -- id is our order id: CutLuy's reference_id and idempotency_key. amount = price - credit (what the QR asks for).
 -- period_start/period_end: what this payment bought (never rewritten). ended_at/ended_by: a plan switch cut it short.
--- review_reason: paid but not applied (no period); review/refund by hand.
+-- review_reason: paid but not applied (no period); review/refund by hand. lower_plan, stale_credit, no_end_date are
+-- set by apply_payment; mismatch and gave_up by the Edge Function (CutLuy said paid, but we could not apply it).
 create table if not exists public.payments (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null references auth.users on delete cascade,
@@ -565,11 +617,11 @@ begin
   if not exists (select 1 from pg_constraint where conname = 'payments_currency_usd') then
     alter table public.payments add constraint payments_currency_usd check (currency = 'USD');
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'payments_review_reason_check') then
-    alter table public.payments add constraint payments_review_reason_check
-      check (review_reason is null or review_reason in ('lower_plan', 'stale_credit', 'no_end_date'));
-  end if;
 end $$;
+-- Dropped and added every run, so a new reason only needs a new list here.
+alter table public.payments drop constraint if exists payments_review_reason_check;
+alter table public.payments add constraint payments_review_reason_check
+  check (review_reason is null or review_reason in ('lower_plan', 'stale_credit', 'no_end_date', 'mismatch', 'gave_up'));
 
 -- Paid is final: once a payment is paid its status never changes again.
 create or replace function public._payments_paid_is_final()
@@ -616,6 +668,67 @@ revoke all on public.payment_events from anon, authenticated;
 grant all on public.payment_events to service_role;
 revoke all on sequence public.payment_events_id_seq from anon, authenticated;
 grant usage, select on sequence public.payment_events_id_seq to service_role;
+
+-- ── The sweep's work queues (Edge Function, service role) ──────────────────
+-- Due webhook events, oldest first. Claiming leases them (next_attempt_at moves p_lease_seconds ahead) so a
+-- concurrent sweep skips them; attempts is left to the caller, which counts it when it records the outcome.
+create or replace function public.claim_payment_events(p_limit int, p_lease_seconds int)
+returns setof public.payment_events
+language sql
+volatile
+security definer
+set search_path = public
+as $$
+  with due as (
+    select id
+      from public.payment_events
+     where processed_at is null
+       and next_attempt_at <= now()
+     order by next_attempt_at, id
+     limit p_limit
+     for update skip locked
+  )
+  update public.payment_events e
+     set next_attempt_at = now() + make_interval(secs => p_lease_seconds)
+    from due
+   where e.id = due.id
+  returning e.*
+$$;
+revoke all on function public.claim_payment_events(int, int) from public, anon, authenticated;
+grant execute on function public.claim_payment_events(int, int) to service_role;
+
+-- Payments to re-check with CutLuy, least recently checked first: open QRs from 2 minutes to 24 hours old, and
+-- expired/failed ones under an hour old (a late payment), not applied, not under review, not checked in the last
+-- p_min_gap_seconds. Claiming sets updated_at = now(), which is also the "last checked" mark.
+create or replace function public.claim_open_payments(p_limit int, p_min_gap_seconds int)
+returns setof public.payments
+language sql
+volatile
+security definer
+set search_path = public
+as $$
+  with due as (
+    select id
+      from public.payments
+     where cutluy_id is not null
+       and applied_at is null
+       and review_reason is null
+       and updated_at <= now() - make_interval(secs => p_min_gap_seconds)
+       and ((status in ('pending', 'scanned')
+             and created_at between now() - interval '24 hours' and now() - interval '2 minutes')
+         or (status in ('expired', 'failed') and created_at > now() - interval '1 hour'))
+     order by updated_at, id
+     limit p_limit
+     for update skip locked
+  )
+  update public.payments p
+     set updated_at = now()
+    from due
+   where p.id = due.id
+  returning p.*
+$$;
+revoke all on function public.claim_open_payments(int, int) from public, anon, authenticated;
+grant execute on function public.claim_open_payments(int, int) to service_role;
 
 -- ── Unused value of a user's paid periods of one plan (internal) ───────────
 -- For each running paid period of p_plan: amount_cents x the unused share of its length, summed, rounded down.

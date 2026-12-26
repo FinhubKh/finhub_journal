@@ -44,7 +44,7 @@ Non-2xx deliveries are retried with backoff up to 8 times. Errors are `{ error, 
 | `period_start`, `period_end timestamptz` | What this payment bought; set when applied and never rewritten |
 | `bonus_seconds bigint` | Extra time added to this period from old-plan value beyond the credit (see `apply_payment`); 0 by default |
 | `ended_at timestamptz`, `ended_by uuid` | Set when a plan switch cuts the period short: when, and which payment (`payments.id`) did it |
-| `review_reason text` | Why a paid payment bought no period: `lower_plan`, `stale_credit` or `no_end_date` (null otherwise) |
+| `review_reason text` | Why a paid payment bought no period, for review by hand (null otherwise): `lower_plan`, `stale_credit`, `no_end_date` (set by `apply_payment`); `mismatch`, `gave_up` (set by the Edge Function: CutLuy said paid but it could not be applied) |
 | `paid_at`, `applied_at`, `created_at`, `updated_at` | |
 
 A period **runs until `coalesce(ended_at, period_end)`** (its effective end). Everything that asks whether a period
@@ -52,7 +52,8 @@ is still running, or what it is still worth, uses the effective end; ended perio
 
 Constraints (named, added re-runnably): `payments_amount_is_price_minus_credit` (`amount = price − credit`),
 `payments_amount_floor` (`amount ≥ least(price, 100)`), `payments_credit_has_plan`
-(`(credit = 0) = (credit_from_plan is null)`), `payments_currency_usd`, `payments_review_reason_check`.
+(`(credit = 0) = (credit_from_plan is null)`), `payments_currency_usd`, `payments_review_reason_check` (dropped and added on every run, so the list of reasons
+can grow).
 
 RLS: users read their own rows (the popup polls this); only the service role writes. Index on
 `(user_id, created_at desc)`.
@@ -70,6 +71,17 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
 
 ### Functions (service role only)
 
+- **`claim_payment_events(p_limit int, p_lease_seconds int)`** → `setof payment_events`: the sweep's event queue. Rows
+  with `processed_at is null` and `next_attempt_at <= now()`, ordered by `next_attempt_at, id`, at most `p_limit`,
+  `for update skip locked`; each claimed row is leased (`next_attempt_at = now() + p_lease_seconds`) so a second
+  claim or a concurrent sweep skips it. `attempts` is not changed (the Edge Function counts it when it records the
+  outcome).
+- **`claim_open_payments(p_limit int, p_min_gap_seconds int)`** → `setof payments`: payments to re-check with CutLuy.
+  `cutluy_id` set, `applied_at` and `review_reason` null, `updated_at <= now() − p_min_gap_seconds`, and either
+  `pending`/`scanned` created between 24 hours and 2 minutes ago, or `expired`/`failed` created under an hour ago
+  (a late payment). Ordered by `updated_at, id` (least recently checked first), at most `p_limit`,
+  `for update skip locked`; claiming sets `updated_at = now()`, which is the "last checked" mark (no trigger
+  touches `updated_at`).
 - **`_billing_unused_cents(p_user, p_plan)`** (internal) → what the user's running paid periods of `p_plan` are still
   worth: for each `paid`, applied payment of that plan whose effective end is after `now()`,
   `amount_cents × (effective end − greatest(period_start, now())) / (period_end − period_start)`, summed and rounded
@@ -200,7 +212,8 @@ Webhook URL to register in CutLuy: `https://eetscgfsqppcwlrzfiqh.supabase.co/fun
   downgrade, $1 floor, plans under $1, bonus over the cap), `apply_payment` (extend running plan, lapsed plan starts
   today, upgrade starts today, twice = once, bonus time for a renewal paid after the quote and for value over the cap,
   ended periods keep what they bought and give no credit, review reasons incl. `no_end_date`), constraints and
-  paid-is-final, RLS and grants (own rows only, no writes, no functions, no sequence).
+  paid-is-final, the sweep's claim queues (`claim_payment_events`, `claim_open_payments`: which rows, order, lease),
+  RLS and grants (own rows only, no writes, no functions, no sequence).
 - Web: `billingView` helpers (labels, renew window, status text).
 - End to end: there is no CutLuy sandbox, so the first real test is the owner buying Pro monthly ($9.99) on the
   live site, checked in `payments`, `payment_events` and `subscriptions`.

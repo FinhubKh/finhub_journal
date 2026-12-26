@@ -9,7 +9,8 @@ set local lock_timeout = '5s';
 -- ── One row per QR we create ───────────────────────────────────────────────
 -- id is our order id: CutLuy's reference_id and idempotency_key. amount = price - credit (what the QR asks for).
 -- period_start/period_end: what this payment bought (never rewritten). ended_at/ended_by: a plan switch cut it short.
--- review_reason: paid but not applied (no period); review/refund by hand.
+-- review_reason: paid but not applied (no period); review/refund by hand. lower_plan, stale_credit, no_end_date are
+-- set by apply_payment; mismatch and gave_up by the Edge Function (CutLuy said paid, but we could not apply it).
 create table if not exists public.payments (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null references auth.users on delete cascade,
@@ -60,11 +61,11 @@ begin
   if not exists (select 1 from pg_constraint where conname = 'payments_currency_usd') then
     alter table public.payments add constraint payments_currency_usd check (currency = 'USD');
   end if;
-  if not exists (select 1 from pg_constraint where conname = 'payments_review_reason_check') then
-    alter table public.payments add constraint payments_review_reason_check
-      check (review_reason is null or review_reason in ('lower_plan', 'stale_credit', 'no_end_date'));
-  end if;
 end $$;
+-- Dropped and added every run, so a new reason only needs a new list here.
+alter table public.payments drop constraint if exists payments_review_reason_check;
+alter table public.payments add constraint payments_review_reason_check
+  check (review_reason is null or review_reason in ('lower_plan', 'stale_credit', 'no_end_date', 'mismatch', 'gave_up'));
 
 -- Paid is final: once a payment is paid its status never changes again.
 create or replace function public._payments_paid_is_final()
@@ -111,6 +112,67 @@ revoke all on public.payment_events from anon, authenticated;
 grant all on public.payment_events to service_role;
 revoke all on sequence public.payment_events_id_seq from anon, authenticated;
 grant usage, select on sequence public.payment_events_id_seq to service_role;
+
+-- ── The sweep's work queues (Edge Function, service role) ──────────────────
+-- Due webhook events, oldest first. Claiming leases them (next_attempt_at moves p_lease_seconds ahead) so a
+-- concurrent sweep skips them; attempts is left to the caller, which counts it when it records the outcome.
+create or replace function public.claim_payment_events(p_limit int, p_lease_seconds int)
+returns setof public.payment_events
+language sql
+volatile
+security definer
+set search_path = public
+as $$
+  with due as (
+    select id
+      from public.payment_events
+     where processed_at is null
+       and next_attempt_at <= now()
+     order by next_attempt_at, id
+     limit p_limit
+     for update skip locked
+  )
+  update public.payment_events e
+     set next_attempt_at = now() + make_interval(secs => p_lease_seconds)
+    from due
+   where e.id = due.id
+  returning e.*
+$$;
+revoke all on function public.claim_payment_events(int, int) from public, anon, authenticated;
+grant execute on function public.claim_payment_events(int, int) to service_role;
+
+-- Payments to re-check with CutLuy, least recently checked first: open QRs from 2 minutes to 24 hours old, and
+-- expired/failed ones under an hour old (a late payment), not applied, not under review, not checked in the last
+-- p_min_gap_seconds. Claiming sets updated_at = now(), which is also the "last checked" mark.
+create or replace function public.claim_open_payments(p_limit int, p_min_gap_seconds int)
+returns setof public.payments
+language sql
+volatile
+security definer
+set search_path = public
+as $$
+  with due as (
+    select id
+      from public.payments
+     where cutluy_id is not null
+       and applied_at is null
+       and review_reason is null
+       and updated_at <= now() - make_interval(secs => p_min_gap_seconds)
+       and ((status in ('pending', 'scanned')
+             and created_at between now() - interval '24 hours' and now() - interval '2 minutes')
+         or (status in ('expired', 'failed') and created_at > now() - interval '1 hour'))
+     order by updated_at, id
+     limit p_limit
+     for update skip locked
+  )
+  update public.payments p
+     set updated_at = now()
+    from due
+   where p.id = due.id
+  returning p.*
+$$;
+revoke all on function public.claim_open_payments(int, int) from public, anon, authenticated;
+grant execute on function public.claim_open_payments(int, int) to service_role;
 
 -- ── Unused value of a user's paid periods of one plan (internal) ───────────
 -- For each running paid period of p_plan: amount_cents x the unused share of its length, summed, rounded down.
