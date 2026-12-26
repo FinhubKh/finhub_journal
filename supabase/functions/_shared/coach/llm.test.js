@@ -109,4 +109,62 @@ describe('createCoachLlm', () => {
     expect(res.model).toBe('gemini-3.5-flash');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('retries Gemini once without thinkingConfig on HTTP 400 invalid thinking error', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(errJson(400, 'Unknown name "thinkingLevel" in thinkingConfig'))
+      .mockResolvedValueOnce(okJson({
+        candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Recovered without thinking' }] } }],
+      }));
+    const res = await geminiChat({ apiKey: 'g-key', model: 'gemini-3.1-flash-lite', system: 's', user: 'u', fetchImpl });
+    expect(res.status).toBe(200);
+    expect(res.content).toBe('Recovered without thinking');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const secondBody = JSON.parse(fetchImpl.mock.calls[1][1].body);
+    expect(secondBody.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it('parses functionCall tool turns via llm.withTools', async () => {
+    const fetchImpl = vi.fn(async () => okJson({
+      candidates: [{
+        finishReason: 'STOP',
+        content: {
+          parts: [{ functionCall: { name: 'get_behavioral_leaks', args: { range: '30d' } } }],
+        },
+      }],
+    }));
+    const llm = createCoachLlm({ geminiApiKey: 'g-key', geminiModels: ['gemini-3.5-flash'], fetchImpl });
+    expect(llm.supportsTools).toBe(true);
+    const res = await llm.withTools({
+      system: 'sys',
+      contents: [{ role: 'user', parts: [{ text: 'leaks?' }] }],
+      tools: [{ name: 'get_behavioral_leaks', description: 'leaks' }],
+    });
+    expect(res.status).toBe(200);
+    expect(res.toolCalls).toEqual([{ name: 'get_behavioral_leaks', args: { range: '30d' } }]);
+  });
+
+  it('streams SSE chunks via llm.stream', async () => {
+    const encoder = new TextEncoder();
+    const sse = [
+      'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n',
+      'data: {"candidates":[{"content":{"parts":[{"text":"trader."}]},"finishReason":"STOP"}]}\n\n',
+    ].join('');
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: new ReadableStream({
+        start(ctrl) {
+          ctrl.enqueue(encoder.encode(sse));
+          ctrl.close();
+        },
+      }),
+    }));
+    const llm = createCoachLlm({ geminiApiKey: 'g-key', geminiModels: ['gemini-3.5-flash'], fetchImpl });
+    const chunks = [];
+    const res = await llm.stream({ system: 'sys', user: 'hi', onDelta: (c) => chunks.push(c) });
+    expect(res.status).toBe(200);
+    expect(chunks).toEqual(['Hello ', 'trader.']);
+    expect(res.content).toBe('Hello trader.');
+  });
 });

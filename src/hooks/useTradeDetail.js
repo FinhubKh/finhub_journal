@@ -9,7 +9,7 @@ import { DELETE_TRADE_PROMPT, annotationDraft, annotationPayload } from '../lib/
  * The form resets whenever `trade` changes. `onDeleted` runs right after a successful delete
  * (the modal closes there), before the trade list refreshes.
  */
-export function useTradeDetail(trade, { onDeleted } = {}) {
+export function useTradeDetail(trade, { onDeleted, onSaved } = {}) {
   const { refreshTrades } = useAppData();
   const { alert, confirm } = useDialog();
   const [session, setSession] = useState('');
@@ -32,7 +32,9 @@ export function useTradeDetail(trade, { onDeleted } = {}) {
     setSaving(true);
     setAnnMsg(null);
     try {
-      await updateTradeAnnotation(trade.id, annotationPayload({ session, rVal, notes }));
+      const payload = annotationPayload({ session, rVal, notes });
+      await updateTradeAnnotation(trade.id, payload);
+      onSaved?.(trade.id, payload);
       setAnnMsg({ text: 'Saved!', type: 'success' });
       await refreshTrades();
     } catch {

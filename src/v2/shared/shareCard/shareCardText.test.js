@@ -3,6 +3,7 @@ import {
   NO_BALANCE_NOTE,
   buildCardText,
   dayLong,
+  dayShort,
   fmtPct,
   fmtRShort,
   heatmapCells,
@@ -10,6 +11,7 @@ import {
   initialAccountId,
   preferredAccountForTrades,
   sideLabel,
+  weekRangeLong,
 } from './shareCardText.js';
 
 const POSITION = {
@@ -143,6 +145,13 @@ describe('buildCardText', () => {
     const t = buildCardText(POSITION, { showMoney: true, showName: false });
     expect(t.money).toBe('-$60.00');
     expect(t.name).toBe(null);
+  });
+
+  it('shows or hides the broker cleanly and ignores "Other / not listed"', () => {
+    expect(buildCardText({ ...MONTH, broker: 'ST Markets' }).broker).toBe('ST Markets');
+    expect(buildCardText({ ...MONTH, broker: 'ST Markets' }, { showBroker: false }).broker).toBe(null);
+    expect(buildCardText({ ...MONTH, broker: 'Other / not listed' }).broker).toBe(null);
+    expect(buildCardText({ ...MONTH, broker: '   ' }).broker).toBe(null);
   });
 
   it('leaves out position fields a manual trade lacks', () => {
@@ -390,5 +399,85 @@ describe('preferredAccountForTrades', () => {
 
   it('treats a missing P&L as zero', () => {
     expect(preferredAccountForTrades([trade('a', null), trade('b', 1)], accounts)).toBe('b');
+  });
+});
+
+describe('weekly share card text', () => {
+  it('formats week ranges and short day labels cleanly', () => {
+    expect(weekRangeLong('2026-12-07', '2026-12-13')).toBe('7–13 Dec 2026');
+    expect(weekRangeLong('2026-12-07', '2026-12-07')).toBe('7 Dec 2026');
+    expect(weekRangeLong('2026-11-29', '2026-12-05')).toBe('29 Nov – 5 Dec 2026');
+    expect(weekRangeLong('2026-12-28', '2027-01-03')).toBe('28 Dec 2026 – 3 Jan 2027');
+    expect(dayShort('2026-12-07')).toBe('Mon, 7 Dec');
+  });
+
+  it('builds a weekly card with all 5 weekdays shown chronologically', () => {
+    const week = {
+      kind: 'week',
+      display_name: 'Sokha',
+      account_name: 'Mentor Account',
+      denomination: 'usd',
+      balance_before: 10000,
+      week_start: '2026-12-07',
+      week_end: '2026-12-13',
+      pnl_usd: 773.5,
+      pct: 7.735,
+      r: 4.2,
+      trade_count: 18,
+      win_rate: 0.6667,
+      green_days: 4,
+      red_days: 1,
+      days: [
+        { date: '2026-12-07', pnl_usd: 200, pct: 2, r: 1.1, trade_count: 4 },
+        { date: '2026-12-08', pnl_usd: -50, pct: -0.5, r: -0.3, trade_count: 2 },
+        { date: '2026-12-09', pnl_usd: 150, pct: 1.5, r: 0.8, trade_count: 3 },
+        { date: '2026-12-10', pnl_usd: 300, pct: 3, r: 1.6, trade_count: 5 },
+        { date: '2026-12-11', pnl_usd: 173.5, pct: 1.735, r: 1.0, trade_count: 4 },
+      ],
+    };
+    const t = buildCardText(week, { showMoney: true });
+    expect(t.heading).toBe('Weekly P&L');
+    expect(t.subtitle).toBe('7–13 Dec 2026 · 18 trades · 67% win');
+    expect(t.big).toEqual({ text: '+7.74%', tone: 'good' });
+    expect(t.bigSub).toBe('+4.2R');
+    expect(t.money).toBe('+$773.50');
+    expect(t.rows).toHaveLength(5);
+    expect(t.rows[0]).toEqual({ label: 'Mon, 7 Dec', value: '+2.00%', tone: 'good', money: '+$200.00', muted: false });
+    expect(t.rows[1]).toEqual({ label: 'Tue, 8 Dec', value: '-0.50%', tone: 'bad', money: '-$50.00', muted: false });
+    expect(t.rows[4]).toEqual({ label: 'Fri, 11 Dec', value: '+1.74%', tone: 'good', money: '+$173.50', muted: false });
+  });
+
+  it('caps a 7-day crypto week to 4 days plus a "+N more days" summary row', () => {
+    const week = {
+      kind: 'week',
+      display_name: 'Sokha',
+      denomination: 'usd',
+      balance_before: 1000,
+      week_start: '2026-12-07',
+      week_end: '2026-12-13',
+      pnl_usd: 70,
+      pct: 7,
+      r: 3.5,
+      trade_count: 7,
+      win_rate: 1,
+      days: [
+        { date: '2026-12-07', pnl_usd: 10, pct: 1, r: 0.5 },
+        { date: '2026-12-08', pnl_usd: 10, pct: 1, r: 0.5 },
+        { date: '2026-12-09', pnl_usd: 10, pct: 1, r: 0.5 },
+        { date: '2026-12-10', pnl_usd: 10, pct: 1, r: 0.5 },
+        { date: '2026-12-11', pnl_usd: 10, pct: 1, r: 0.5 },
+        { date: '2026-12-12', pnl_usd: 10, pct: 1, r: 0.5 },
+        { date: '2026-12-13', pnl_usd: 10, pct: 1, r: 0.5 },
+      ],
+    };
+    const t = buildCardText(week, { showMoney: true });
+    expect(t.rows).toHaveLength(5);
+    expect(t.rows[4]).toEqual({
+      label: '+3 more days',
+      value: '+3.00%',
+      tone: 'good',
+      money: '+$30.00',
+      muted: true,
+    });
   });
 });

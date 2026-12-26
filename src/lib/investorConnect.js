@@ -1,5 +1,6 @@
 /** Investor-password connect / sync / disconnect panel: form, checks, status lines and copy. */
 import { normalizePlatform, platformLabel } from './accounts.js';
+import { brokerFieldsForExisting } from './brokerServer.js';
 import { AUTO_SYNC_HINT, formatSyncAgo, formatSyncExact, isAutoRetryError } from './syncStatus.js';
 
 export const EMPTY_CONNECT = Object.freeze({
@@ -13,9 +14,19 @@ export const EMPTY_CONNECT = Object.freeze({
   investorPassword: '',
 });
 
-/** A blank connect form for an account's platform. */
-export function connectFormFor(platform) {
-  return { ...EMPTY_CONNECT, platform: normalizePlatform(platform) };
+/** A connect form for an account's platform, optionally prefilled from existing credentials. */
+export function connectFormFor(platform, status = null, brokerName = '') {
+  const plat = normalizePlatform(platform);
+  if (!status || (!status.broker_server && !status.login)) {
+    return { ...EMPTY_CONNECT, platform: plat };
+  }
+  return {
+    ...EMPTY_CONNECT,
+    platform: plat,
+    ...brokerFieldsForExisting(status.broker_server, brokerName, plat),
+    login: String(status.login || '').trim(),
+    investorPassword: '',
+  };
 }
 
 export function connectFormError(form) {
@@ -64,12 +75,16 @@ export function disconnectPrompt(accountName) {
 
 export const INVESTOR_COPY = Object.freeze({
   connected: 'Investor password connected',
+  updated: 'Investor login updated',
   verifyFallback: 'Could not verify investor credentials.',
   verifyBackground: 'Login check continues in the background',
   syncFallback: 'Could not sync.',
   disconnectFallback: 'Could not disconnect.',
   platformHint: 'Choose MetaTrader 4 or 5 to match the account you are connecting.',
   connectCta: 'Connect via investor password',
+  updateCta: 'Update login',
+  updateIntro: 'Update your broker server, login, or investor password. Existing trade history is kept.',
+  updatePasswordPlaceholder: 'Enter new investor password',
 });
 
 /**

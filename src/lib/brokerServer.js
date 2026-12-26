@@ -4,6 +4,7 @@
  */
 import {
   CUSTOM_SERVER_VALUE,
+  MT5_BROKERS,
   OTHER_BROKER_ID,
   brokerDisplayName,
   resolveMt5Server,
@@ -93,6 +94,62 @@ export function serverForPlatform(current, platform) {
 /** Form update for a platform change: the platform plus whatever serverForPlatform decides. */
 export function withPlatform(form, platform) {
   return { ...form, platform, ...(serverForPlatform(form, platform) || {}) };
+}
+
+/**
+ * Reverse-lookup broker + server form fields from a saved `broker_server` string
+ * so editing existing investor credentials opens prefilled.
+ */
+export function brokerFieldsForExisting(serverName = '', brokerName = '', platform = 'mt5') {
+  const cleanServer = String(serverName || '').trim();
+  const lowerServer = cleanServer.toLowerCase();
+  const cleanBroker = String(brokerName || '').trim().toLowerCase();
+
+  let matchedBroker = null;
+  if (lowerServer) {
+    matchedBroker = MT5_BROKERS.find((b) => {
+      if (b.id === OTHER_BROKER_ID) return false;
+      const all = [...(b.servers || []), ...(b.serversMt4 || [])];
+      return all.some((s) => s.name.toLowerCase() === lowerServer);
+    }) || null;
+  }
+  if (!matchedBroker && cleanBroker) {
+    matchedBroker = MT5_BROKERS.find(
+      (b) => b.id !== OTHER_BROKER_ID
+        && (b.id === cleanBroker || b.name.toLowerCase() === cleanBroker || cleanBroker.includes(b.id) || b.name.toLowerCase().includes(cleanBroker)),
+    ) || null;
+  }
+  if (!matchedBroker && lowerServer) {
+    const normalizedServer = lowerServer.replace(/[^a-z0-9]/g, '');
+    matchedBroker = MT5_BROKERS.find((b) => {
+      if (b.id === OTHER_BROKER_ID) return false;
+      const token = b.id.replace(/[^a-z0-9]/g, '');
+      return token.length >= 2 && normalizedServer.startsWith(token);
+    }) || null;
+  }
+
+  const brokerId = matchedBroker?.id || (cleanServer ? OTHER_BROKER_ID : '');
+  if (!brokerId) {
+    return brokerFields({ brokerId: '', serverChoice: '', customServer: '' });
+  }
+
+  const options = serverSelectOptions(brokerId, platform);
+  const exactOption = lowerServer
+    ? options.find((o) => o.value !== CUSTOM_SERVER_VALUE && o.value.toLowerCase() === lowerServer)
+    : null;
+
+  if (exactOption) {
+    return brokerFields({
+      brokerId,
+      serverChoice: exactOption.value,
+      customServer: '',
+    });
+  }
+  return brokerFields({
+    brokerId,
+    serverChoice: CUSTOM_SERVER_VALUE,
+    customServer: cleanServer,
+  });
 }
 
 /** What the broker / server fields show. mode: 'all' | 'broker' | 'server'. */

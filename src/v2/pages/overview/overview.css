@@ -3,20 +3,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 12px 16px;
   padding: 4px 4px 2px;
-  text-align: center;
+  text-align: left;
 }
 
 .ov-head__main { min-width: 0; }
-.ov-head__tabs { display: flex; flex-basis: 100%; justify-content: center; margin-top: 4px; }
+.ov-head__tabs { display: flex; flex-shrink: 0; align-items: center; }
 .ov-head__name { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; }
 .ov-head__sub {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 8px;
   margin-top: 4px;
   color: var(--muted);
@@ -40,11 +39,21 @@
 .ov-total[data-tone="bad"] { color: var(--bad); }
 
 /* ── Win-rate dial ────────────────────────────────────── */
-.ov-dial { position: relative; max-width: 240px; margin: 12px auto 0; }
+.ov-wr { display: flex; flex-direction: column; }
+.ov-wr__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.ov-dial { position: relative; width: 100%; max-width: 224px; margin: 4px auto 0; }
 .ov-dial svg { display: block; width: 100%; overflow: visible; }
 .ov-dial__track,
 .ov-dial__value { fill: none; stroke-width: 10; stroke-linecap: round; }
 .ov-dial__track { stroke: var(--well-2); }
+.ov-dial__track--loss { stroke: color-mix(in oklab, var(--bad) 26%, var(--well-2)); }
 .ov-dial__value { stroke: var(--good); transition: stroke-dasharray 0.6s var(--ease); }
 
 .ov-dial__label {
@@ -54,10 +63,87 @@
   left: 0;
   font-size: var(--fs-display);
   font-weight: 700;
+  letter-spacing: -0.02em;
   text-align: center;
 }
 
-.ov-dial__note { margin-top: 10px; color: var(--faint); font-size: var(--fs-xs); text-align: center; }
+.ov-dial__note { margin: -6px 0 0; color: var(--faint); font-size: var(--fs-xs); text-align: center; }
+
+.ov-wr__split {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov-wr__bar {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--well);
+}
+
+.ov-wr__seg { display: block; height: 100%; border-radius: inherit; }
+.ov-wr__seg--good { background: var(--good); }
+.ov-wr__seg--bad { background: var(--bad); opacity: 0.82; }
+.ov-wr__seg--flat { background: var(--faint); opacity: 0.45; }
+
+.ov-wr__legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.ov-wr__legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov-wr__dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.ov-wr__dot--good { background: var(--good); }
+.ov-wr__dot--bad { background: var(--bad); }
+.ov-wr__dot--flat { background: var(--faint); }
+
+.ov-wr__edge {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: auto 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.ov-wr__edge > div { min-width: 0; }
+.ov-wr__edge dt {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ov-wr__edge dd {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-wr__edge dd[data-tone="good"] { color: var(--good); }
+.ov-wr__edge dd[data-tone="bad"] { color: var(--bad); }
 
 /* ── Breakdown list ───────────────────────────────────── */
 .ov-bd {
@@ -90,7 +176,7 @@
 
 .ov-bd__bar {
   display: block;
-  height: 4px;
+  height: 5px;
   margin-top: 6px;
   overflow: hidden;
   border-radius: var(--r-pill);
@@ -102,8 +188,11 @@
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  opacity: 0.75;
+  opacity: 0.82;
 }
+
+.ov-bd__bar > span[data-tone="good"] { background: var(--good); }
+.ov-bd__bar > span[data-tone="bad"] { background: var(--bad); }
 
 /* ── Getting started ──────────────────────────────────── */
 .ov-eyebrow {

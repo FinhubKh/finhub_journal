@@ -12,6 +12,7 @@ export function useAccountSwitcher() {
 
   return {
     tradingAccounts,
+    activeAccount,
     isPortfolio,
     title,
     subtitle,

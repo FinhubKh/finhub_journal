@@ -1,5 +1,7 @@
 import { SUPABASE_URL, authHeaders, getToken, getUserId, authFetch } from './auth';
+import { fetchAllPages } from './pagination';
 import { limitErrorMessage } from '../lib/limits';
+import { responseError } from '../lib/rpcError';
 
 /** Fallback cap; the effective per-user limit is admin-configurable (see api/limits). */
 export const MAX_BACKTESTS = 12;
@@ -43,21 +45,6 @@ const DAILY_SELECT = [
 
 const DAILY_CHUNK = 200;
 
-async function restError(res, fallback) {
-  let msg = fallback;
-  try {
-    const body = await res.json();
-    msg = body?.message || body?.hint || body?.details || JSON.stringify(body);
-  } catch {
-    try {
-      msg = (await res.text()) || fallback;
-    } catch {
-      /* keep fallback */
-    }
-  }
-  return new Error(msg);
-}
-
 // Strategy ids are UUIDs. Anything else (a mistyped URL) can't exist, and PostgREST would
 // answer with a raw "invalid input syntax for type uuid" error, so treat it as "not found".
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,7 +57,7 @@ export async function listBacktests() {
   );
   if (!res.ok) {
     if (res.status === 404) return [];
-    throw await restError(res, 'Could not load backtests.');
+    throw await responseError(res, 'Could not load backtests.');
   }
   return res.json();
 }
@@ -78,30 +65,10 @@ export async function listBacktests() {
 export async function fetchBacktestDaily(backtestId) {
   if (!UUID_RE.test(String(backtestId))) return [];
   const uid = getUserId();
-  const out = [];
-  let from = 0;
-  for (;;) {
-    const to = from + 999;
-    const res = await authFetch(
-      `${SUPABASE_URL}/rest/v1/strategy_backtest_daily?select=${DAILY_SELECT}&user_id=eq.${uid}&backtest_id=eq.${backtestId}&order=date.asc`,
-      {
-        headers: {
-          ...authHeaders(getToken()),
-          Range: `${from}-${to}`,
-        },
-      },
-    );
-    if (!res.ok) {
-      if (res.status === 404) return [];
-      throw await restError(res, 'Could not load backtest days.');
-    }
-    const batch = await res.json();
-    if (!Array.isArray(batch) || batch.length === 0) break;
-    out.push(...batch);
-    if (batch.length < 1000) break;
-    from += 1000;
-  }
-  return out;
+  return fetchAllPages(
+    `${SUPABASE_URL}/rest/v1/strategy_backtest_daily?select=${DAILY_SELECT}&user_id=eq.${uid}&backtest_id=eq.${backtestId}&order=date.asc`,
+    { errorFallback: 'Could not load backtest days.' },
+  );
 }
 
 /** Daily rows for many strategies in one paged query (`backtest_id → rows[]`). */
@@ -112,31 +79,14 @@ export async function fetchBacktestsDailyMany(backtestIds) {
 
   const uid = getUserId();
   const filter = ids.map(encodeURIComponent).join(',');
-  let from = 0;
-  for (;;) {
-    const to = from + 999;
-    const res = await authFetch(
-      `${SUPABASE_URL}/rest/v1/strategy_backtest_daily?select=${DAILY_SELECT}`
-        + `&user_id=eq.${uid}&backtest_id=in.(${filter})&order=backtest_id.asc,date.asc`,
-      {
-        headers: {
-          ...authHeaders(getToken()),
-          Range: `${from}-${to}`,
-        },
-      },
-    );
-    if (!res.ok) {
-      if (res.status === 404) return byId;
-      throw await restError(res, 'Could not load strategy equity days.');
-    }
-    const batch = await res.json();
-    if (!Array.isArray(batch) || batch.length === 0) break;
-    for (const row of batch) {
-      const id = row?.backtest_id;
-      if (id && byId[id]) byId[id].push(row);
-    }
-    if (batch.length < 1000) break;
-    from += 1000;
+  const rows = await fetchAllPages(
+    `${SUPABASE_URL}/rest/v1/strategy_backtest_daily?select=${DAILY_SELECT}`
+      + `&user_id=eq.${uid}&backtest_id=in.(${filter})&order=backtest_id.asc,date.asc`,
+    { errorFallback: 'Could not load strategy equity days.' },
+  );
+  for (const row of rows) {
+    const id = row?.backtest_id;
+    if (id && byId[id]) byId[id].push(row);
   }
   return byId;
 }
@@ -169,7 +119,7 @@ export async function createBacktest({ name, currency, reportMeta, dailyRows }) 
     body: JSON.stringify(parent),
   });
   if (!createdRes.ok) {
-    const err = await restError(createdRes, 'Could not save backtest.');
+    const err = await responseError(createdRes, 'Could not save backtest.');
     const limitMsg = limitErrorMessage(err.message);
     if (limitMsg) throw new Error(limitMsg);
     throw err;
@@ -200,7 +150,7 @@ export async function createBacktest({ name, currency, reportMeta, dailyRows }) 
           body: JSON.stringify(chunk),
         },
       );
-      if (!res.ok) throw await restError(res, 'Could not save backtest days.');
+      if (!res.ok) throw await responseError(res, 'Could not save backtest days.');
     }
   } catch (err) {
     await authFetch(
@@ -220,7 +170,7 @@ export async function fetchBacktest(backtestId) {
     `${SUPABASE_URL}/rest/v1/strategy_backtests?select=${BACKTEST_SELECT}&user_id=eq.${uid}&id=eq.${backtestId}&limit=1`,
     { headers: authHeaders(getToken()) },
   );
-  if (!res.ok) throw await restError(res, 'Could not load backtest.');
+  if (!res.ok) throw await responseError(res, 'Could not load backtest.');
   const rows = await res.json();
   return Array.isArray(rows) ? rows[0] || null : null;
 }
@@ -231,7 +181,7 @@ async function deleteBacktestDaily(backtestId) {
     `${SUPABASE_URL}/rest/v1/strategy_backtest_daily?backtest_id=eq.${backtestId}&user_id=eq.${uid}`,
     { method: 'DELETE', headers: authHeaders(getToken()) },
   );
-  if (!res.ok) throw await restError(res, 'Could not clear backtest daily rows.');
+  if (!res.ok) throw await responseError(res, 'Could not clear backtest daily rows.');
 }
 
 export async function saveBacktestUpload(backtestId, { currency, reportMeta, dailyRows, sourceHtml }) {
@@ -265,7 +215,7 @@ export async function saveBacktestUpload(backtestId, { currency, reportMeta, dai
       body: JSON.stringify(payload),
     },
   );
-  if (!updateRes.ok) throw await restError(updateRes, 'Could not update backtest.');
+  if (!updateRes.ok) throw await responseError(updateRes, 'Could not update backtest.');
 
   const rows = (dailyRows || []).map((d) => ({
     user_id: uid,
@@ -299,7 +249,7 @@ export async function deleteBacktest(id) {
     `${SUPABASE_URL}/rest/v1/strategy_backtests?id=eq.${id}&user_id=eq.${getUserId()}`,
     { method: 'DELETE', headers: authHeaders(getToken()) },
   );
-  if (!res.ok) throw await restError(res, 'Could not delete backtest.');
+  if (!res.ok) throw await responseError(res, 'Could not delete backtest.');
 }
 
 export async function setBacktestPublic(backtestId, isPublic) {
@@ -308,7 +258,7 @@ export async function setBacktestPublic(backtestId, isPublic) {
     headers: authHeaders(getToken()),
     body: JSON.stringify({ p_backtest_id: backtestId, p_is_public: isPublic }),
   });
-  if (!res.ok) throw await restError(res, 'Could not change public visibility.');
+  if (!res.ok) throw await responseError(res, 'Could not change public visibility.');
   return res.json();
 }
 
@@ -318,7 +268,7 @@ export async function regenerateBacktestShareToken(backtestId) {
     headers: authHeaders(getToken()),
     body: JSON.stringify({ p_backtest_id: backtestId }),
   });
-  if (!res.ok) throw await restError(res, 'Could not regenerate share link.');
+  if (!res.ok) throw await responseError(res, 'Could not regenerate share link.');
   return res.json();
 }
 
@@ -331,16 +281,7 @@ export async function fetchSharedBacktest(token) {
     },
     body: JSON.stringify({ p_token: token }),
   });
-  if (!res.ok) {
-    let msg = 'Could not load shared strategy.';
-    try {
-      const body = await res.json();
-      msg = body?.message || msg;
-    } catch {
-      // fallback
-    }
-    throw new Error(msg);
-  }
+  if (!res.ok) throw await responseError(res, 'Could not load shared strategy.');
   const data = await res.json();
   if (!data || !data.backtest) throw new Error('Strategy not found or no longer public.');
   return data;

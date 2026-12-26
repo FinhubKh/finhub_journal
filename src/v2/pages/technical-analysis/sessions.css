@@ -1,0 +1,572 @@
+/* ── Technical Analysis — Sessions Volatility (prefix ses-) ─────── */
+/* Clean single-border aesthetic: outer .v2-glass surfaces only; all internal
+   columns, timeline lanes, badges, and table rows stay borderless. */
+
+.ses-page {
+  --ses-track-h: 144px;
+  --ses-asia: #64748b;
+  --ses-london: var(--accent);
+  --ses-ny: var(--warn);
+}
+
+[data-theme="dark"] .ses-page {
+  --ses-asia: #8b95a7;
+}
+
+/* Borderless live session status floating quietly beside pair combobox */
+.ses-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 4px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.ses-live-pill__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.ses-live-pill[data-active] .ses-live-pill__dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent);
+}
+
+.ses-live-pill__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ses-live-pill__tz {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* ── Unified 4-Column Session Hero Panel (Zero Interior Lines) ──── */
+.ses-hero-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.ses-hero-bar__title {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ses-hero-bar__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.ses-hero-bar__meta strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.ses-hero-bar__sep {
+  opacity: 0.6;
+}
+
+.ses-page .ta-moves__grid {
+  gap: 12px;
+}
+
+/* Borderless session columns; subtle soft fill only on the most active session */
+.ses-col {
+  padding: 14px 16px;
+  border-radius: var(--r-inner);
+  transition: background-color 0.16s var(--ease);
+}
+
+.ses-col[data-top] {
+  background: var(--well);
+}
+
+.ses-col .ta-move__fill {
+  background: color-mix(in oklab, var(--muted) 42%, transparent);
+}
+
+.ses-col[data-top] .ta-move__fill,
+.ses-col[data-active] .ta-move__fill {
+  background: var(--accent);
+}
+
+.ses-col__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ses-badge-live {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ── 24-Hour Volatility Profile + Borderless Session Ribbons ────── */
+.ses-hours-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 22px 18px;
+  border-radius: var(--r-card);
+}
+
+.ses-hour-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  font-size: var(--fs-xs);
+}
+
+.ses-hour-readout__tag {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ses-hour-readout__val {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ses-hour-readout__meta {
+  color: var(--faint);
+}
+
+.ses-plot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ses-bars-stage {
+  position: relative;
+}
+
+/* Pixel-locked whisper-faint dashed average line */
+.ses-avg-layer {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 4px;
+  block-size: var(--ses-track-h);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ses-avg-line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed color-mix(in oklab, var(--text) 16%, transparent);
+}
+
+.ses-avg-tag {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 0;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--float);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  transform: translateY(-50%);
+}
+
+.ses-bars {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ses-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0 3px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease);
+}
+
+.ses-bar:hover,
+.ses-bar[data-selected] {
+  background: var(--well);
+}
+
+.ses-bar__track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: var(--ses-track-h);
+  padding-inline: 2px;
+}
+
+.ses-bar__fill {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 16px;
+  border-radius: 5px 5px 2px 2px;
+  background: color-mix(in oklab, var(--muted) 26%, transparent);
+  transition: height 0.25s var(--ease), background-color 0.14s var(--ease);
+}
+
+.ses-bar[data-above-avg] .ses-bar__fill {
+  background: color-mix(in oklab, var(--accent) 42%, transparent);
+}
+
+.ses-bar:hover .ses-bar__fill,
+.ses-bar[data-selected] .ses-bar__fill {
+  background: color-mix(in oklab, var(--accent) 78%, var(--text));
+}
+
+.ses-bar[data-peak] .ses-bar__fill {
+  background: var(--accent);
+}
+
+.ses-bar__lbl {
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.ses-bar[data-peak] .ses-bar__lbl,
+.ses-bar[data-selected] .ses-bar__lbl {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* 3-Lane Session Timeline Strip — flat floating ribbons, zero box/border clutter */
+.ses-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.ses-lane {
+  position: relative;
+  block-size: 22px;
+}
+
+.ses-lane__seg {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: 9px;
+  overflow: hidden;
+  border-radius: 7px;
+  transition: background-color 0.16s var(--ease);
+}
+
+.ses-lane[data-session="asia"] .ses-lane__seg {
+  background: color-mix(in oklab, var(--ses-asia) 13%, transparent);
+  color: var(--muted);
+}
+
+.ses-lane[data-session="london"] .ses-lane__seg {
+  background: color-mix(in oklab, var(--ses-london) 14%, transparent);
+  color: var(--accent);
+}
+
+.ses-lane[data-session="newyork"] .ses-lane__seg {
+  background: color-mix(in oklab, var(--ses-ny) 14%, transparent);
+  color: var(--warn);
+}
+
+.ses-lane[data-hit][data-session="asia"] .ses-lane__seg {
+  background: color-mix(in oklab, var(--ses-asia) 24%, transparent);
+  color: var(--text);
+}
+
+.ses-lane[data-hit][data-session="london"] .ses-lane__seg {
+  background: color-mix(in oklab, var(--ses-london) 25%, transparent);
+}
+
+.ses-lane[data-hit][data-session="newyork"] .ses-lane__seg {
+  background: color-mix(in oklab, var(--ses-ny) 25%, transparent);
+}
+
+.ses-lane__text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ses-lane__name {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.ses-lane__time {
+  overflow: hidden;
+  opacity: 0.78;
+  font-size: 10px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+/* ── HOD / LOD Probability Card (Borderless Spacing) ────────────── */
+.ses-hl-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+}
+
+.ses-hl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.ses-hl-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ses-hl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.ses-hl-dot--hod { background: var(--good); }
+.ses-hl-dot--lod { background: var(--bad); }
+
+.ses-hl-note {
+  color: var(--faint);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.ses-hl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.ses-hl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ses-hl-row__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ses-hl-row__name {
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ses-hl-row__vals {
+  display: inline-flex;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.ses-hl-row__hod { color: var(--good); }
+.ses-hl-row__lod { color: var(--bad); }
+
+.ses-hl-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ses-hl-track {
+  display: block;
+  block-size: 5px;
+  border-radius: var(--r-pill);
+  background: var(--well-2);
+  overflow: hidden;
+}
+
+.ses-hl-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--r-pill);
+  transition: width 0.25s var(--ease);
+}
+
+.ses-hl-fill--hod { background: var(--good); }
+.ses-hl-fill--lod { background: var(--bad); }
+
+/* ── Session Breakdown Table (Clean Borderless Rows) ────────────── */
+.ses-table-wrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.ses-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  font-size: var(--fs-xs);
+}
+
+.ses-table th {
+  padding: 0 10px 10px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.ses-table th:first-child {
+  text-align: left;
+}
+
+.ses-table td {
+  padding: 10px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  transition: background-color 0.14s var(--ease);
+}
+
+.ses-table td:first-child {
+  border-radius: 10px 0 0 10px;
+  text-align: left;
+}
+
+.ses-table td:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.ses-table tbody tr:hover td {
+  background: var(--well);
+}
+
+.ses-table tbody tr[data-top] td:first-child .ses-table__name {
+  color: var(--accent);
+}
+
+.ses-table__name {
+  display: block;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ses-table__win {
+  display: block;
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.ses-table__strong {
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .ses-page {
+    --ses-track-h: 112px;
+  }
+
+  .ses-col {
+    padding: 12px 13px;
+  }
+
+  .ses-hours-card {
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .ses-bars {
+    gap: 2px;
+  }
+
+  .ses-bar__track {
+    padding-inline: 1px;
+  }
+
+  .ses-bar__lbl {
+    font-size: 9px;
+  }
+
+  /* Keep even hour labels clean on narrow phones while always showing Peak/Selected */
+  .ses-bar:nth-child(even) .ses-bar__lbl {
+    opacity: 0;
+  }
+
+  .ses-bar[data-peak] .ses-bar__lbl,
+  .ses-bar[data-selected] .ses-bar__lbl {
+    opacity: 1;
+  }
+
+  .ses-lane__seg {
+    padding-inline: 6px;
+  }
+
+  .ses-lane__time {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ses-bar__fill,
+  .ses-hl-fill,
+  .ses-lane__seg,
+  .ses-col,
+  .ses-table td {
+    transition: none;
+  }
+}

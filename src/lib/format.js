@@ -97,17 +97,21 @@ export function fmtTradeR(t, avgLoss = 0) {
   return fmtR(r) || '—';
 }
 
-/** Unsigned account balance (no leading +). */
-export function fmtBalance(v, denomination = 'usd') {
+/** Unsigned account balance (no leading +). `group: true` adds thousands separators. */
+export function fmtBalance(v, denomination = 'usd', { group = false } = {}) {
   if (v == null || v === '') return '—';
   const n = Number(v);
   if (!Number.isFinite(n)) return '—';
   const displayed = toDisplayPnl(n, denomination);
   const sym = moneySymbol(denomination);
   if (displayed === 0) return `${sym}0.00`;
+  const abs = Math.abs(displayed);
+  const digits = group
+    ? abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : abs.toFixed(2);
   return displayed > 0
-    ? `${sym}${displayed.toFixed(2)}`
-    : `-${sym}${Math.abs(displayed).toFixed(2)}`;
+    ? `${sym}${digits}`
+    : `-${sym}${digits}`;
 }
 
 /** Lot size for trade tables (2 decimals, em dash when missing). */

@@ -30,10 +30,11 @@ import { SYNC_COPY, SYNC_DISMISSED, syncResultMessage } from '../lib/syncNow';
  * - The overlay closes before a "Sync failed" alert, and the sync wait stops when the panel
  *   unmounts.
  */
-export function useInvestorConnect({ account, onChanged }) {
+export function useInvestorConnect({ account, status = null, onChanged }) {
   const { alert, confirm } = useDialog();
   const { refreshTradingAccounts } = useAppData();
   const [formOpen, setFormOpen] = useState(false);
+  const [editingExisting, setEditingExisting] = useState(false);
   const [form, setForm] = useState(() => connectFormFor(account?.platform));
   const [busy, setBusy] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
@@ -42,6 +43,7 @@ export function useInvestorConnect({ account, onChanged }) {
   const [msg, setMsg] = useState(null);
   const verifyAbortRef = useRef(null);
   const syncAbortRef = useRef(null);
+  const hadVerifyFailureRef = useRef(false);
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
 
@@ -58,14 +60,25 @@ export function useInvestorConnect({ account, onChanged }) {
     setForm((f) => ({ ...f, ...pickBrokerFields(next) }));
   }, []);
 
-  function openForm() {
-    setForm(connectFormFor(account?.platform));
+  function openForm(existingStatus = status) {
+    const existing = existingStatus && typeof existingStatus === 'object' && ('broker_server' in existingStatus || 'login' in existingStatus)
+      ? existingStatus
+      : null;
+    hadVerifyFailureRef.current = false;
+    setEditingExisting(Boolean(existing));
+    setForm(connectFormFor(account?.platform, existing, account?.broker));
     setMsg(null);
     setFormOpen(true);
   }
 
   function closeForm() {
     setFormOpen(false);
+    setEditingExisting(false);
+    setMsg(null);
+    if (hadVerifyFailureRef.current) {
+      hadVerifyFailureRef.current = false;
+      void onChangedRef.current();
+    }
   }
 
   function openProgress(kind, stage = null) {
@@ -102,11 +115,14 @@ export function useInvestorConnect({ account, onChanged }) {
       await connectAndVerifyInvestorCredentials(connectCredentials(form, account.id), { signal: abort.signal });
       if (abort.signal.aborted) return;
       verified = true;
+      hadVerifyFailureRef.current = false;
+      const savedToast = editingExisting ? INVESTOR_COPY.updated : INVESTOR_COPY.connected;
       setForm(connectFormFor(platform));
       setFormOpen(false);
+      setEditingExisting(false);
       await onChanged();
 
-      // First sync after a successful Connect — keep the same progress overlay.
+      // First sync after a successful Connect / Update — keep the same progress overlay.
       setProgressKind('sync');
       setSyncStage('queued');
       const syncAbort = new AbortController();
@@ -128,17 +144,19 @@ export function useInvestorConnect({ account, onChanged }) {
         await alert({ title: SYNC_COPY.failedTitle, message: result.error || SYNC_COPY.failedFallback });
       }
     } catch (err) {
+      const savedToast = editingExisting ? INVESTOR_COPY.updated : INVESTOR_COPY.connected;
       if (isVerifyCancelled(err, abort.signal)) {
         setMsg(null);
       } else if (err?.message === SYNC_DISMISSED || syncAbortRef.current?.signal?.aborted) {
         // Overlay dismissed / unmounted during the post-connect sync — credentials stay connected.
-        if (verified) toast.success(INVESTOR_COPY.connected);
+        if (verified) toast.success(savedToast);
       } else if (verified) {
         await onChanged();
         setSyncModalOpen(false);
         await alert({ title: SYNC_COPY.failedTitle, message: err.message || INVESTOR_COPY.syncFallback });
-        toast.success(INVESTOR_COPY.connected);
+        toast.success(savedToast);
       } else {
+        hadVerifyFailureRef.current = true;
         setMsg(err.message || INVESTOR_COPY.verifyFallback);
       }
     } finally {
@@ -163,6 +181,11 @@ export function useInvestorConnect({ account, onChanged }) {
     setBusy(false);
     setMsg(null);
     setFormOpen(false);
+    setEditingExisting(false);
+    if (hadVerifyFailureRef.current) {
+      hadVerifyFailureRef.current = false;
+      void onChangedRef.current();
+    }
   }
 
   async function syncNow() {
@@ -226,6 +249,7 @@ export function useInvestorConnect({ account, onChanged }) {
     setField,
     applyBrokerFields,
     formOpen,
+    editingExisting,
     openForm,
     closeForm,
     busy,

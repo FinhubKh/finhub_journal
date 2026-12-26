@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'journal-book', 'coach', 'news', 'macro', 'strategy-lab', 'chart', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'coach', 'calendar', 'news', 'macro', 'technical-analysis', 'strategy-lab', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(12);
+    expect(ALL_NAV).toHaveLength(14);
   });
 
   it('points every item and child item at a defined dashboard route', () => {
@@ -58,9 +58,9 @@ describe('nav items', () => {
   it('marks the routes that manage their own scrolling as fill-height', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'backtests/*', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
+      'backtests/*', 'calendar', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
       'journal-book', 'log', 'overview',
-      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare',
+      'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare', 'strategy-lab/replay',
     ]);
   });
 });
@@ -68,14 +68,30 @@ describe('nav items', () => {
 describe('topbarTitleForPath', () => {
   it('uses Strategy Lab subpage titles', () => {
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab')).toBe('Strategy Lab');
+    expect(topbarTitleForPath('/v2/dashboard/strategy-lab/replay')).toBe('Manual Replay');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/compare')).toBe('Equity comparison');
     expect(topbarTitleForPath('/v2/dashboard/strategy-lab/auto')).toBe('Auto backtest');
+    expect(navItemForPath('/v2/dashboard/strategy-lab/replay')?.id).toBe('strategy-lab');
+    const lab = PRIMARY_NAV.find((n) => n.id === 'strategy-lab');
+    expect(lab?.children?.map((c) => c.id)).toEqual(['strategy-lab-list', 'strategy-lab-replay', 'strategy-lab-compare']);
   });
 
   it('uses Trade Terminal dropdown titles', () => {
     expect(topbarTitleForPath('/v2/dashboard/chart')).toBe('Trade Terminal');
     expect(topbarTitleForPath('/v2/dashboard/chart/accounts')).toBe('Terminal Accounts');
+    expect(topbarTitleForPath('/v2/dashboard/chart/copy')).toBe('Copy Trader');
     expect(navItemForPath('/v2/dashboard/chart/accounts')?.id).toBe('chart');
+    expect(navItemForPath('/v2/dashboard/chart/copy')?.id).toBe('chart');
+  });
+
+  it('uses Technical Analysis dropdown titles', () => {
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis/atr')).toBe('ATR');
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis/sessions')).toBe('Sessions');
+    expect(navItemForPath('/v2/dashboard/technical-analysis/atr')?.id).toBe('technical-analysis');
+    expect(navItemForPath('/v2/dashboard/technical-analysis/sessions')?.id).toBe('technical-analysis');
+    const ta = PRIMARY_NAV.find((n) => n.id === 'technical-analysis');
+    expect(ta?.children?.map((c) => c.id)).toEqual(['technical-atr', 'technical-sessions']);
   });
 
   it('uses Trade history for the log route', () => {
@@ -88,9 +104,15 @@ describe('navItemForPath', () => {
   it('matches exact item paths', () => {
     expect(navItemForPath('/v2/dashboard/log')?.id).toBe('log');
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.id).toBe('news');
+    expect(navItemForPath('/v2/dashboard/economic-calendar')?.label).toBe('Economic Calendar');
+    expect(topbarTitleForPath('/v2/dashboard/economic-calendar')).toBe('Economic Calendar');
     expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
+    expect(navItemForPath('/v2/dashboard/technical-analysis')?.id).toBe('technical-analysis');
+    expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
     expect(navItemForPath('/v2/dashboard/coach')?.id).toBe('coach');
     expect(topbarTitleForPath('/v2/dashboard/coach')).toBe('AI Advisor');
+    expect(navItemForPath('/v2/dashboard/calendar')?.id).toBe('calendar');
+    expect(topbarTitleForPath('/v2/dashboard/calendar')).toBe('Calendar');
   });
 
   it('matches nested paths to their parent item', () => {
@@ -110,7 +132,7 @@ describe('navItemForPath', () => {
 
 describe('legacyTabToV2Path', () => {
   it('maps plain tabs to their URL', () => {
-    expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/overview?view=calendar');
+    expect(legacyTabToV2Path('calendar')).toBe('/v2/dashboard/calendar');
     expect(legacyTabToV2Path('backtests')).toBe('/v2/dashboard/strategy-lab');
     expect(legacyTabToV2Path('macro')).toBe('/v2/dashboard/macro');
   });

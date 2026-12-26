@@ -8,7 +8,7 @@ export const COACH_SETTINGS_EVENT = 'coach:settings';
  * supabase/functions/_shared/coach/chat.js). They are repeated here, not imported, so the page does not bundle the
  * worker's prompt and stats code; coachView.test.js fails if either value drifts.
  */
-export const COACH_MAX_CHARS = 1000;
+export const COACH_MAX_CHARS = 2000;
 export const COACH_DAILY_MESSAGE_LIMIT = 40;
 export const DEFAULT_TIMEZONE = 'Asia/Phnom_Penh';
 
@@ -447,6 +447,20 @@ export function parseAdvisorBlocks(text) {
   flushPara();
   flushList();
   return blocks;
+}
+
+export function formatRelativeTime(iso) {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const diffMin = Math.max(0, Math.round((Date.now() - ms) / 60_000));
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.round(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return SHORT.format(new Date(ms));
 }
 
 /** Clean plain-text report for 1-click Copy on a debrief card. */

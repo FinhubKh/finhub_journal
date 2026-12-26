@@ -101,7 +101,15 @@ export default function OverviewPage() {
               <KpiRow m={m} denomination={denomination} />
               <div className="ov-row">
                 <EquityCard daily={daily} denomination={denomination} />
-                <WinRateCard rate={m.trades > 0 ? Math.round(m.wr) : 0} wins={m.wins} losses={m.losses} />
+                <WinRateCard
+                  rate={m.trades > 0 ? Math.round(m.wr) : 0}
+                  wins={m.wins}
+                  losses={m.losses}
+                  be={m.beCount}
+                  avgWin={Number(stats?.avgWin) || 0}
+                  avgLoss={Number(stats?.avgLoss) || 0}
+                  denomination={denomination}
+                />
               </div>
               <div className="ov-row ov-row--3">
                 <RiskCard m={m} denomination={denomination} />

@@ -624,6 +624,69 @@ describe('handleCoachRequest', () => {
       const res = await handleCoachRequest(req('playbook', { body: { accountId: A1, range: 'month' }, headers: AUTH }), d);
       expect(res).toEqual({ status: 400, body: { error: 'no_trades' } });
     });
+
+    it('GET /playbook includes savedMemo when persisted and POST persists memo', async () => {
+      const savedMemo = { headline: 'Cached audit', executive_summary: 'Persisted.', trade_more: [], stop_doing: [], top_priority_rule: 'Cap 3.', prop_verdict: 'Ready.' };
+      const savePlaybookAudit = vi.fn(async () => ({ updated_at: '2026-12-15T10:00:00Z' }));
+      const d = deps({
+        db: {
+          getPlaybookAudit: vi.fn(async () => ({ memo: savedMemo, updated_at: '2026-12-15T09:00:00Z' })),
+          savePlaybookAudit,
+        },
+        makePlaybookDeps: () => ({
+          today: '2026-12-15',
+          loadTrades: async () => sampleTrades,
+          loadHighImpactEvents: async () => [],
+          llm: vi.fn(async () => ({ status: 200, content: JSON.stringify(savedMemo), model: 'gemini-3.5-flash' })),
+        }),
+      });
+      const getRes = await handleCoachRequest(new Request(`${BASE}/playbook?accountId=${A1}&range=90d`, { headers: AUTH }), d);
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.savedMemo).toEqual(savedMemo);
+      expect(getRes.body.savedAt).toBe('2026-12-15T09:00:00Z');
+
+      const postRes = await handleCoachRequest(req('playbook', { body: { accountId: A1, range: '90d' }, headers: AUTH }), d);
+      expect(postRes.status).toBe(200);
+      expect(savePlaybookAudit).toHaveBeenCalledTimes(1);
+      expect(postRes.body.savedAt).toBe('2026-12-15T10:00:00Z');
+    });
+
+    it('supports /threads GET, PATCH, DELETE and streaming SSE POST /chat', async () => {
+      const T1 = id('71');
+      const d = deps({
+        db: {
+          listThreads: vi.fn(async () => [{ id: T1, title: 'Gold leaks' }]),
+          renameThread: vi.fn(async (_u, tid, title) => ({ id: tid, title })),
+          deleteThread: vi.fn(async () => {}),
+          createThread: vi.fn(async (_u, _a, _d, title) => ({ id: T1, title })),
+        },
+        streamChat: vi.fn(async ({ onEvent }) => {
+          onEvent('delta', { text: 'Streamed reply.' });
+          return { status: 200, body: { reply: 'Streamed reply.', toolsUsed: [], referencedTrades: [] } };
+        }),
+      });
+
+      const listRes = await handleCoachRequest(new Request(`${BASE}/threads?accountId=${A1}`, { headers: AUTH }), d);
+      expect(listRes).toEqual({ status: 200, body: { threads: [{ id: T1, title: 'Gold leaks' }] } });
+
+      const patchRes = await handleCoachRequest(req('threads', { method: 'PATCH', body: { threadId: T1, title: 'Renamed' }, headers: AUTH }), d);
+      expect(patchRes).toEqual({ status: 200, body: { thread: { id: T1, title: 'Renamed' } } });
+
+      const delRes = await handleCoachRequest(new Request(`${BASE}/threads?threadId=${T1}`, { method: 'DELETE', headers: AUTH }), d);
+      expect(delRes).toEqual({ status: 200, body: { ok: true } });
+
+      const streamRes = await handleCoachRequest(
+        req('chat', { body: { accountId: A1, message: 'Check gold', newThread: true, stream: true }, headers: AUTH }),
+        d,
+      );
+      expect(streamRes.status).toBe(200);
+      expect(streamRes.stream).toBeInstanceOf(ReadableStream);
+      const raw = await new Response(streamRes.stream).text();
+      expect(raw).toContain('event: thread');
+      expect(raw).toContain('event: delta');
+      expect(raw).toContain('Streamed reply.');
+      expect(raw).toContain('event: done');
+    });
   });
 
   it('unknown route: 404', async () => {

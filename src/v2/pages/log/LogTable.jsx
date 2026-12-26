@@ -5,7 +5,8 @@ import Table from '../../ui/Table';
 
 const COLUMNS = [
   { key: 'when', label: 'When' },
-  { key: 'trade', label: 'Trade' },
+  { key: 'symbol', label: 'Symbol' },
+  { key: 'order', label: 'Order' },
   { key: 'lot', label: 'Lot', num: true },
   { key: 'prices', label: 'Prices', num: true },
   { key: 'account', label: 'Account' },
@@ -65,15 +66,15 @@ export default function LogTable({ items, onOpen, onDelete }) {
                   <span className="lg-meta">{view.isCashflow ? 'Cashflow' : view.closedAt}</span>
                 </div>
               </td>
-              <td data-col="trade">
-                <div className="lg-stack">
-                  <span className="lg-strong lg-symbol">{view.symbol}</span>
-                  {view.isCashflow ? (
-                    <span className="lg-meta">Transfer</span>
-                  ) : (
-                    <span className="lg-side" data-tone={sideTone}>{view.side}</span>
-                  )}
-                </div>
+              <td data-col="symbol">
+                <span className="lg-strong lg-symbol">{view.symbol}</span>
+              </td>
+              <td data-col="order">
+                {view.isCashflow ? (
+                  <span className="lg-meta">Transfer</span>
+                ) : (
+                  <span className="lg-side" data-tone={sideTone}>{view.side}</span>
+                )}
               </td>
               <td className="is-num" data-col="lot">{view.lot}</td>
               <td className="is-num" data-col="prices">

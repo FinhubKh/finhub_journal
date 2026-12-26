@@ -29,7 +29,7 @@ export function corsHeadersFor(req: Request): Record<string, string> {
   const headers: Record<string, string> = {
     'Access-Control-Allow-Headers':
       'authorization, x-client-info, apikey, content-type, x-embed-secret, x-sync-secret',
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
     Vary: 'Origin',
   };
   if (isAllowedOrigin(origin)) {

@@ -1,3 +1,4 @@
+import { loadEnv } from './backend/api/load-env.mjs';
 import {
   handleMarketCandles,
   getMarketCandlesDepsFromEnv,
@@ -25,9 +26,10 @@ export function marketDevApiPlugin() {
           return;
         }
         try {
+          const env = { ...process.env, ...loadEnv() };
           const result = positioning
-            ? await handlePositioning(req, getPositioningDepsFromEnv(process.env))
-            : await handleMarketCandles(req, getMarketCandlesDepsFromEnv(process.env));
+            ? await handlePositioning(req, getPositioningDepsFromEnv(env))
+            : await handleMarketCandles(req, getMarketCandlesDepsFromEnv(env));
           sendJson(res, result.status, result.body);
         } catch (err) {
           sendJson(res, 500, { error: err.message || 'Candle request failed' });

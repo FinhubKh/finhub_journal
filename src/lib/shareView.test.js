@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SHARE_PAGE_SIZE, avgLossOf, gateHeadline, riskBadgeLabel, sharePage, shareSubtitle } from './shareView.js';
+import { SHARE_PAGE_SIZE, avgLossOf, gateHeadline, riskBadgeLabel, shareDateRange, sharePage, shareSubtitle } from './shareView.js';
 
 const trades = Array.from({ length: 45 }, (_, i) => ({ id: i }));
 
@@ -45,5 +45,13 @@ describe('shareSubtitle', () => {
   it('lists type, currency and broker', () => {
     expect(shareSubtitle({ account_type: 'live', pnl_denomination: 'cent', broker: 'Exness' })).toBe('Live · Cent account · Exness');
     expect(shareSubtitle({ account_type: 'demo', pnl_denomination: 'usd' })).toBe('Demo · Standard USD');
+  });
+});
+
+describe('shareDateRange', () => {
+  it('formats empty, single-day and multi-day ranges', () => {
+    expect(shareDateRange([])).toBe('');
+    expect(shareDateRange([{ date: '2026-11-11' }])).toBe('11 Nov 2026');
+    expect(shareDateRange([{ date: '2026-11-13' }, { date: '2026-11-11' }])).toBe('11 Nov 2026 – 13 Nov 2026');
   });
 });

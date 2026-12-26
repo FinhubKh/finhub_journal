@@ -25,6 +25,24 @@
 .hc-switch > .v2-menu__trigger:hover .hc-acct { border-color: var(--line-2); }
 .hc-switch > .v2-menu__trigger[aria-expanded="true"] .hc-acct { border-color: var(--accent); }
 
+.hc-acct__lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hc-acct__logo,
+.hc-opt__logo {
+  display: block;
+  flex-shrink: 0;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 5px;
+  object-fit: contain;
+}
+
 .hc-acct__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .hc-acct__eyebrow {

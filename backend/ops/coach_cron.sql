@@ -32,7 +32,7 @@ select cron.schedule(
     body := '{}'::jsonb,
     timeout_milliseconds := 150000
   ) as request_id
-  from generate_series(1, 1);
+  from generate_series(1, 3);
   $$
 );
 

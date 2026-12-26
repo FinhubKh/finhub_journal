@@ -1,4 +1,5 @@
 import { authFetch, getToken, getUserId, SUPABASE_URL, SUPABASE_ANON_KEY } from './auth';
+import { parseJsonResponse } from '../lib/rpcError';
 
 function resolveApiBase() {
   if (import.meta.env.VITE_AI_API_URL) {
@@ -8,19 +9,6 @@ function resolveApiBase() {
 }
 
 const API_BASE = resolveApiBase();
-
-async function parseJson(res) {
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (!res.ok) {
-    throw new Error(body?.error || `Request failed (${res.status})`);
-  }
-  return body;
-}
 
 /** Upload an EA into strategy-eas at {userId}/{backtestId}/{fileName}. */
 export async function uploadStrategyEa(backtestId, file) {
@@ -41,16 +29,7 @@ export async function uploadStrategyEa(backtestId, file) {
       body: file,
     },
   );
-  if (!res.ok) {
-    let msg = 'Could not upload EA file.';
-    try {
-      const body = await res.json();
-      msg = body?.message || body?.error || msg;
-    } catch {
-      /* keep */
-    }
-    throw new Error(msg);
-  }
+  await parseJsonResponse(res, 'Could not upload EA file.');
   return path;
 }
 
@@ -79,7 +58,7 @@ export async function queueStrategyBacktest({
       to_date: toDate,
     }),
   });
-  return parseJson(res);
+  return parseJsonResponse(res);
 }
 
 export async function getStrategyBacktestStatus({ backtestId, jobId }) {
@@ -89,7 +68,7 @@ export async function getStrategyBacktestStatus({ backtestId, jobId }) {
     method: 'GET',
     headers: { Authorization: `Bearer ${getToken()}` },
   });
-  return parseJson(res);
+  return parseJsonResponse(res);
 }
 
 export async function waitForStrategyBacktest(params, { signal, onTick } = {}) {

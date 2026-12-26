@@ -29,6 +29,14 @@ import {
   handleQueueStrategyBacktest,
   handleStrategyBacktestStatus,
 } from './strategy-backtest-handler.mjs';
+import {
+  handleMarketCandles,
+  getMarketCandlesDepsFromEnv,
+} from './market-candles-handler.mjs';
+import {
+  handlePositioning,
+  getPositioningDepsFromEnv,
+} from './positioning-handler.mjs';
 
 const env = loadEnv();
 const supabaseUrl = env.VITE_SUPABASE_URL?.replace(/\/$/, '');
@@ -67,6 +75,26 @@ const server = createServer(async (req, res) => {
 
   if (req.method === 'GET' && url.pathname === '/health') {
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (url.pathname === '/v1/market/candles') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: 'Method not allowed' });
+      return;
+    }
+    const result = await handleMarketCandles(req, getMarketCandlesDepsFromEnv({ ...process.env, ...env }));
+    sendJson(res, result.status, result.body, result.status === 200 ? { 'Cache-Control': 'private, max-age=30' } : {});
+    return;
+  }
+
+  if (url.pathname === '/v1/market/positioning') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: 'Method not allowed' });
+      return;
+    }
+    const result = await handlePositioning(req, getPositioningDepsFromEnv({ ...process.env, ...env }));
+    sendJson(res, result.status, result.body, result.status === 200 ? { 'Cache-Control': 'private, max-age=30' } : {});
     return;
   }
 

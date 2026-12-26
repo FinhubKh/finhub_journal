@@ -8,7 +8,7 @@
 import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken, getUserId } from './auth';
 
 const DEFAULT_TERMINAL_BASE = 'https://bridge.finhubkh.com/terminal';
-const TERMINAL_ACCOUNT_COLS = 'id,user_id,label,broker,server,login,account_type,is_default,last_connected_at,created_at';
+const TERMINAL_ACCOUNT_COLS = 'id,user_id,label,broker,server,login,account_type,is_default,has_saved_credentials,last_connected_at,created_at';
 
 export function resolveTerminalHttpBase() {
   const custom = (import.meta.env?.VITE_TERMINAL_API_URL || '').trim();
@@ -121,17 +121,62 @@ export async function deleteTerminalAccount(id) {
 
 // ── Live Session & Order Execution ──
 
-export function unlockTerminalSession({ terminalAccountId, masterPassword, login, server, acceptedDisclaimer }) {
+export function unlockTerminalSession({
+  terminalAccountId,
+  masterPassword,
+  login,
+  server,
+  acceptedDisclaimer,
+  rememberCredentials = false,
+  useSavedCredentials = false,
+}) {
   return terminalRequest('/session/unlock', {
     method: 'POST',
     body: {
       terminal_account_id: terminalAccountId,
-      master_password: masterPassword,
+      ...(masterPassword ? { master_password: masterPassword } : {}),
       login: login || undefined,
       server: server || undefined,
       accepted_disclaimer: Boolean(acceptedDisclaimer),
+      ...(rememberCredentials ? { remember_credentials: true } : {}),
+      ...(useSavedCredentials ? { use_saved_credentials: true } : {}),
     },
   });
+}
+
+export function keepaliveTerminalSessions(sessionTokens) {
+  const tokens = Array.isArray(sessionTokens) ? sessionTokens.filter(Boolean) : [];
+  if (!tokens.length) return Promise.resolve({ ok: true, alive: [], expired: [] });
+  return terminalRequest('/session/keepalive', {
+    method: 'POST',
+    body: { session_tokens: tokens },
+  });
+}
+
+export function forgetTerminalCredentials(terminalAccountId) {
+  if (!terminalAccountId) return Promise.resolve({ ok: true });
+  return terminalRequest(`/credentials/${encodeURIComponent(terminalAccountId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function placeTerminalCopyOrders({ masterSessionToken, masterOrder, copiers = [] }) {
+  return terminalRequest('/copy/orders', {
+    method: 'POST',
+    body: {
+      master_session_token: masterSessionToken,
+      master_order: masterOrder,
+      copiers,
+    },
+  });
+}
+
+export function getCopyMirrorStatus() {
+  return terminalRequest('/copy/status', { method: 'GET' });
+}
+
+export function syncCopyMirror() {
+  return terminalRequest('/copy/sync', { method: 'POST', body: {} });
 }
 
 export function lockTerminalSession(sessionToken) {
@@ -151,27 +196,37 @@ export function placeTerminalOrder(sessionToken, order) {
   });
 }
 
-export function modifyTerminalPosition(sessionToken, ticket, { sl, tp }) {
+export function modifyTerminalPosition(sessionToken, ticket, { sl, tp, deskManagedCopiers } = {}) {
   return terminalRequest(`/positions/${encodeURIComponent(ticket)}`, {
     method: 'PATCH',
     sessionToken,
-    body: { sl: sl ?? null, tp: tp ?? null },
+    body: {
+      sl: sl ?? null,
+      tp: tp ?? null,
+      ...(Array.isArray(deskManagedCopiers) ? { desk_managed_copiers: deskManagedCopiers } : {}),
+    },
   });
 }
 
-export function closeTerminalPosition(sessionToken, ticket, { volume, clientOrderId } = {}) {
+export function closeTerminalPosition(sessionToken, ticket, { volume, clientOrderId, deskManagedCopiers } = {}) {
   return terminalRequest(`/positions/${encodeURIComponent(ticket)}/close`, {
     method: 'POST',
     sessionToken,
     body: {
       ...(volume != null ? { volume } : {}),
       ...(clientOrderId ? { client_order_id: clientOrderId } : {}),
+      ...(Array.isArray(deskManagedCopiers) ? { desk_managed_copiers: deskManagedCopiers } : {}),
     },
   });
 }
 
-export function cancelTerminalOrder(sessionToken, ticket) {
-  return terminalRequest(`/orders/${encodeURIComponent(ticket)}`, {
+export function cancelTerminalOrder(sessionToken, ticket, { deskManagedCopiers } = {}) {
+  let qs = '';
+  if (Array.isArray(deskManagedCopiers)) {
+    const val = deskManagedCopiers.length > 0 ? deskManagedCopiers.join(',') : 'none';
+    qs = `?desk_managed_copiers=${encodeURIComponent(val)}`;
+  }
+  return terminalRequest(`/orders/${encodeURIComponent(ticket)}${qs}`, {
     method: 'DELETE',
     sessionToken,
   });

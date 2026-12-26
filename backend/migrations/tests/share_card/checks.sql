@@ -351,3 +351,28 @@ begin
   assert (d4->>'more_count')::int = 1 and (d4->>'more_r')::numeric = 1.0, d4::text;
   raise notice 'ok 17: partial R totals are null';
 end $$;
+
+-- 18. First funding month & same-day deposit fallback ("MidMonthFund"):
+--     starting_balance is null, first deposit +10000 on Nov 11, withdrawal -1000 on Nov 20.
+--     Nov month: no balance before Nov 1 -> falls back to positive Nov deposits (10000).
+--       pnl = 903.13, pct = 9.0313.
+--     Nov 11 day: no balance before Nov 11 -> falls back to same-day deposit (10000).
+--       pnl = 400, pct = 4.0.
+--     Dec month: balance before Dec 1 = 10000 - 1000 + 903.13 = 9903.13 (normal path).
+--       pnl = 990.31, pct = round(990.31 / 9903.13 * 100, 4) = 9.99997... -> 10.0000.
+do $$
+declare
+  m_nov jsonb := public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000010', '2026-11-17');
+  d_nov11 jsonb := public.get_my_share_card('day', 'a1000000-0000-0000-0000-000000000010', '2026-11-11');
+  m_dec jsonb := public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000010', '2026-12-05');
+begin
+  assert (m_nov->>'balance_before')::numeric = 10000, m_nov::text;
+  assert (m_nov->>'pnl_usd')::numeric = 903.13 and (m_nov->>'pct')::numeric = 9.0313, m_nov::text;
+  assert (d_nov11->>'balance_before')::numeric = 10000, d_nov11::text;
+  assert (d_nov11->>'pnl_usd')::numeric = 400 and (d_nov11->>'pct')::numeric = 4, d_nov11::text;
+  assert (m_dec->>'balance_before')::numeric = 9903.13, m_dec::text;
+  assert (m_dec->>'pnl_usd')::numeric = 990.31 and (m_dec->>'pct')::numeric = 10, m_dec::text;
+  assert m_nov->>'broker' = 'ST Markets' and d_nov11->>'broker' = 'ST Markets', m_nov::text;
+  assert (public.get_my_share_card('month', 'a1000000-0000-0000-0000-000000000001', '2026-11-17')->'broker') = 'null'::jsonb;
+  raise notice 'ok 18: opening funding month, same-day deposit fallback, and broker field';
+end $$;

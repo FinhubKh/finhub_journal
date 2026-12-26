@@ -20,6 +20,12 @@ function StrategyLabRedirect() {
   return <Navigate to={`${V2_DASHBOARD}/strategy-lab${rest ? `/${rest}` : ''}`} replace />;
 }
 
+/** /technical-analysis opens the default sub-tool (/technical-analysis/atr), keeping query params. */
+function TechnicalAnalysisRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`${V2_DASHBOARD}/technical-analysis/atr${search}`} replace />;
+}
+
 /** The v2 page for each DASHBOARD_ROUTES page key.
  *  fill: the page manages its own scrolling (e.g. a table that fills the height). */
 const NATIVE_PAGES = {
@@ -27,11 +33,15 @@ const NATIVE_PAGES = {
   log: { Component: lazy(() => import('./pages/log/LogPage')), fill: true },
   journalBook: { Component: lazy(() => import('./pages/journal-book/JournalBookPage')), fill: true },
   coach: { Component: lazy(() => import('./pages/coach/CoachPage')), fill: true },
-  calendarRedirect: { Component: () => <Navigate to={`${V2_DASHBOARD}/overview?view=calendar`} replace />, fill: false },
+  calendar: { Component: lazy(() => import('./pages/calendar/CalendarPage')), fill: true },
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: true },
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },
+  technicalAnalysisAtr: { Component: lazy(() => import('./pages/technical-analysis/TechnicalAnalysisPage')), fill: false },
+  technicalAnalysisSessions: { Component: lazy(() => import('./pages/technical-analysis/SessionsPage')), fill: false },
+  technicalAnalysis: { Component: TechnicalAnalysisRedirect, fill: false },
   backtests: { Component: lazy(() => import('./pages/backtests/BacktestsPage')), fill: false },
+  manualReplay: { Component: lazy(() => import('./pages/backtests/ManualReplayPage')), fill: true },
   autoBacktest: { Component: lazy(() => import('./pages/backtests/AutoBacktestPage')), fill: false },
   strategyCompare: { Component: lazy(() => import('./pages/backtests/StrategyComparePage')), fill: true },
   backtestDetail: { Component: lazy(() => import('./pages/backtests/BacktestDetailPage')), fill: true },
@@ -39,6 +49,7 @@ const NATIVE_PAGES = {
   accounts: { Component: lazy(() => import('./pages/accounts/AccountsPage')), fill: false },
   accountDetail: { Component: lazy(() => import('./pages/accounts/AccountDetailPage')), fill: false },
   terminalAccounts: { Component: lazy(() => import('./pages/chart/TerminalAccountsPage')), fill: false },
+  terminalCopy: { Component: lazy(() => import('./pages/chart/CopyTraderPage')), fill: false },
   chart: { Component: lazy(() => import('./pages/chart/ChartPage')), fill: true },
   chartRedirect: { Component: () => <Navigate to={`${V2_DASHBOARD}/chart`} replace />, fill: true },
   compound: { Component: lazy(() => import('./pages/compound/CompoundPage')), fill: false },

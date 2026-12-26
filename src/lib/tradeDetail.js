@@ -43,6 +43,45 @@ export function annotationPayload({ session, rVal, notes }) {
   };
 }
 
+/** Compact holding duration between two ISO timestamps ("45s", "8m", "2h 15m", "1d 4h"), or null. */
+export function formatTradeDuration(openTime, closeTime) {
+  if (!openTime || !closeTime) return null;
+  const start = Date.parse(openTime);
+  const end = Date.parse(closeTime);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  const totalSec = Math.round((end - start) / 1000);
+  if (totalSec < 60) return `${totalSec}s`;
+  const totalMin = Math.floor(totalSec / 60);
+  if (totalMin < 60) return `${totalMin}m`;
+  const totalHours = Math.floor(totalMin / 60);
+  const remMin = totalMin % 60;
+  if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
+/** Signed directional price move ("+3.49", "-12.50") + semantic tone, or null if prices are missing. */
+export function formatPriceDelta(entryPrice, exitPrice, direction) {
+  if (entryPrice == null || exitPrice == null || entryPrice === '' || exitPrice === '') return null;
+  const entry = Number(entryPrice);
+  const exit = Number(exitPrice);
+  if (!Number.isFinite(entry) || !Number.isFinite(exit)) return null;
+  const side = String(direction || '').toLowerCase();
+  const diff = side === 'sell' ? entry - exit : exit - entry;
+  const dec = (n) => {
+    const s = String(n);
+    const i = s.indexOf('.');
+    return i === -1 ? 0 : Math.min(s.length - i - 1, 5);
+  };
+  const digits = Math.max(dec(entryPrice), dec(exitPrice), 2);
+  const sign = diff > 0 ? '+' : diff < 0 ? '-' : '';
+  return {
+    text: `${sign}${Math.abs(diff).toFixed(digits)}`,
+    tone: diff > 0 ? 'good' : diff < 0 ? 'bad' : 'neutral',
+  };
+}
+
 /**
  * Everything the trade-detail modal shows. Builds on the Log's row model, so the detail
  * repeats the exact values and tones of the row that was clicked.
@@ -55,6 +94,7 @@ export function tradeDetailView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
     || t.exit_price != null
     || Boolean(t.open_time)
     || Boolean(t.close_time);
+  const denomination = tradePnlDenomination(t, resolveTradeAccount);
   return {
     ...row,
     isSynced,
@@ -63,11 +103,14 @@ export function tradeDetailView(t, { avgLoss = 0, resolveTradeAccount } = {}) {
     accountBadge: row.account === '—' ? null : row.account,
     sessionBadge: t.session ? row.session : null,
     dateLong: fmtDateLong(t.date),
-    pnlLabel: pnlFieldLabel(tradePnlDenomination(t, resolveTradeAccount)),
+    denominationLabel: denomination === 'cent' ? '¢' : 'USD',
+    pnlLabel: pnlFieldLabel(denomination),
     showPosition,
     positionTitle: isSynced ? 'Synced from MT4/5' : 'Position',
     journalTitle: isSynced ? 'Your journal entry' : 'Journal details',
     ticket: t.ticket ?? '—',
+    duration: formatTradeDuration(t.open_time, t.close_time),
+    priceDelta: formatPriceDelta(t.entry_price, t.exit_price, t.direction),
   };
 }
 

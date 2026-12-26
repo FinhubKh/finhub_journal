@@ -69,8 +69,8 @@ export async function generateDebrief(row, deps, now = new Date()) {
       : [];
     const stats = buildPerformanceSummary(trades, { from_date: row.period_start, to_date: row.period_end });
     const baseline = buildPerformanceSummary(baselineTrades);
-    const grade = computeGrade({ period: stats, baseline });
     const leaks = detectBehavioralLeaks(trades, highImpactEvents);
+    const grade = computeGrade({ period: stats, baseline, leaks });
     const previousFocus = await deps.loadPreviousFocus();
     const notes = row.kind === 'weekly' ? await deps.searchNotes(notesQuery(stats)) : [];
 

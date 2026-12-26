@@ -178,7 +178,7 @@
 }
 
 .lg-card .v2-table-wrap { flex: 1; }
-.lg-card .v2-table { min-width: 980px; }
+.lg-card .v2-table { min-width: 1020px; }
 .lg-card[aria-busy="true"] .v2-table { opacity: 0.6; transition: opacity 0.2s var(--ease); }
 
 .lg-card .v2-table th {
@@ -212,13 +212,13 @@
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  padding: 1px 6px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border-radius: 7px;
   background: var(--well-2);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
 }
 
 .lg-side[data-tone="good"] {
@@ -235,8 +235,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .lg-prices__arrow { color: var(--faint); font-size: var(--fs-2xs); }
@@ -375,7 +375,7 @@
     min-block-size: 36px;
   }
 
-  /* Phone table: When / Trade / Result / PnL — one row per trade, no clip. */
+  /* Phone table: When / Symbol / Order / Result / PnL — one row per trade, no clip. */
   .lg-card .v2-table-wrap { overflow-x: clip; }
   .lg-card .v2-table {
     width: 100%;
@@ -384,7 +384,7 @@
   }
   .lg-card .v2-table th,
   .lg-card .v2-table td {
-    padding: 8px 5px;
+    padding: 8px 4px;
     vertical-align: middle;
   }
   .lg-card .v2-table th:first-child,
@@ -401,10 +401,11 @@
     display: none;
   }
 
-  .lg-card .v2-table [data-col="when"] { width: 28%; }
-  .lg-card .v2-table [data-col="trade"] { width: 30%; }
-  .lg-card .v2-table [data-col="result"] { width: 18%; }
-  .lg-card .v2-table [data-col="pnl"] { width: 24%; }
+  .lg-card .v2-table [data-col="when"] { width: 24%; }
+  .lg-card .v2-table [data-col="symbol"] { width: 23%; }
+  .lg-card .v2-table [data-col="order"] { width: 15%; }
+  .lg-card .v2-table [data-col="result"] { width: 16%; }
+  .lg-card .v2-table [data-col="pnl"] { width: 22%; }
 
   .lg-date-full,
   .lg-res-full { display: none; }

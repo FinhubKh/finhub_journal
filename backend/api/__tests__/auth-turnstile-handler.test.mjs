@@ -80,6 +80,27 @@ describe('handleAuthSignup', () => {
     });
   });
 
+  it('prefers cf-connecting-ip over x-forwarded-for for Turnstile remoteip', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('signup', 'desk.finhubkh.com'))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'at', user: { id: 'u1' } }),
+      });
+
+    const result = await handleAuthSignup(
+      makeReq(
+        { email: 'a@b.com', password: 'secret123', turnstile_token: 'tok' },
+        { 'cf-connecting-ip': '203.0.113.42', 'x-forwarded-for': '172.71.10.1' },
+      ),
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
+    );
+
+    expect(result.status).toBe(200);
+    const body = fetchImpl.mock.calls[0][1].body;
+    expect(body.get('remoteip')).toBe('203.0.113.42');
+  });
+
   it('rate-limits signup attempts', async () => {
     const result = await handleAuthSignup(
       makeReq({ email: 'a@b.com', password: 'x', turnstile_token: 'tok' }),

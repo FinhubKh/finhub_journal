@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LuChartLine, LuFlaskConical, LuPlus, LuSparkles } from 'react-icons/lu';
+import { LuChartLine, LuFlaskConical, LuHistory, LuPlus, LuSparkles } from 'react-icons/lu';
 import { useBacktests } from '../../../hooks/useBacktests';
 import { V2_DASHBOARD } from '../../shell/nav';
 import { Button } from '../../ui/Button';
@@ -20,6 +20,8 @@ export default function BacktestsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const open = (id) => navigate(`${V2_DASHBOARD}/strategy-lab/${id}`);
+  const openReplay = () => navigate(`${V2_DASHBOARD}/strategy-lab/replay`);
+  const openAuto = () => navigate(`${V2_DASHBOARD}/strategy-lab/auto`);
   const openCompare = () => navigate(`${V2_DASHBOARD}/strategy-lab/compare`);
   const add = () => (list.atLimit ? setLimitOpen(true) : setCreating(true));
   const count = list.rows.length;
@@ -47,13 +49,17 @@ export default function BacktestsPage() {
         <p className="v2-dim">Create a blank strategy and upload an MT5 HTML tester report.</p>
         <ReportSteps />
         <div className="bt-empty__actions">
-          <Button variant="primary" onClick={add}>
+          <Button variant="primary" onClick={openReplay}>
+            <LuHistory aria-hidden="true" />
+            Manual Replay
+          </Button>
+          <Button onClick={add}>
             <LuPlus aria-hidden="true" />
             Add strategy
           </Button>
-          <Button disabled title="Coming soon">
+          <Button onClick={openAuto} title="Run MetaTrader 5 Strategy Tester in the cloud">
             <LuSparkles aria-hidden="true" />
-            Auto backtest · Coming soon
+            Auto backtest
           </Button>
         </div>
       </GlassCard>
@@ -73,15 +79,19 @@ export default function BacktestsPage() {
           </p>
         </div>
         <div className="bt-head__actions">
+          <Button onClick={openReplay} title="Backtest manually with bar-by-bar chart replay from any date & time">
+            <LuHistory aria-hidden="true" />
+            Manual Replay
+          </Button>
           {count > 0 ? (
             <Button onClick={openCompare} title="Compare equity curves across strategies">
               <LuChartLine aria-hidden="true" />
               Equity comparison
             </Button>
           ) : null}
-          <Button disabled title="Coming soon">
+          <Button onClick={openAuto} title="Run MetaTrader 5 Strategy Tester in the cloud">
             <LuSparkles aria-hidden="true" />
-            Auto backtest · Coming soon
+            Auto backtest
           </Button>
           <Button
             variant="primary"

@@ -164,3 +164,20 @@ insert into public.trades (id, user_id, account_id, account, date, result, pnl_u
    'a1000000-0000-0000-0000-000000000009', 'PartialR', '2026-11-04', 'win', 200, 2.0, 'GBPUSD', 'buy', '2026-11-04 10:00Z'),
   ('cccccccc-0000-0000-0000-000000000011', '00000000-0000-0000-0000-0000000000a1',
    'a1000000-0000-0000-0000-000000000009', 'PartialR', '2026-11-04', 'win', 100, 1.0, 'USDJPY', 'buy', '2026-11-04 11:00Z');
+
+-- "MidMonthFund": MT5-synced style account with starting_balance = null and initial deposit mid-month.
+-- Deposited +10000 on Nov 11, withdrew -1000 on Nov 20; trades +400 (Nov 11), +503.13 (Nov 17), +990.31 (Dec 5).
+insert into public.trading_accounts (id, user_id, name, broker, starting_balance, is_default, pnl_denomination) values
+  ('a1000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-0000000000a1', 'MidMonthFund', 'ST Markets', null, false, 'usd');
+
+insert into public.account_cashflows (user_id, account_id, amount, occurred_at, date) values
+  ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000010', 10000, '2026-11-11 08:00Z', '2026-11-11'),
+  ('00000000-0000-0000-0000-0000000000a1', 'a1000000-0000-0000-0000-000000000010', -1000, '2026-11-20 08:00Z', '2026-11-20');
+
+insert into public.trades (id, user_id, account_id, account, date, result, pnl_usd, r_value, symbol, direction, close_time) values
+  ('dddddddd-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000010', 'MidMonthFund', '2026-11-11', 'win', 400, 4.0, 'XAUUSD', 'buy', '2026-11-11 12:00Z'),
+  ('dddddddd-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000010', 'MidMonthFund', '2026-11-17', 'win', 503.13, 5.0, 'XAUUSD', 'buy', '2026-11-17 12:00Z'),
+  ('dddddddd-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1',
+   'a1000000-0000-0000-0000-000000000010', 'MidMonthFund', '2026-12-05', 'win', 990.31, 9.9, 'XAUUSD', 'buy', '2026-12-05 12:00Z');

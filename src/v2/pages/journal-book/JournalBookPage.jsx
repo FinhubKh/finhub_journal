@@ -59,7 +59,7 @@ export default function JournalBookPage() {
             trade={trade}
             view={view}
             coverUrl={coverUrl}
-            onOpen={open}
+            onOpen={(t) => open(t, book.trades)}
           />
         ))}
       </div>

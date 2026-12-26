@@ -1,7 +1,8 @@
 /** Wording for failed Supabase REST / RPC calls, shared by every `src/api` module that uses it. */
 
 /**
- * Message of a failed RPC from its raw body: PostgREST's JSON `message`, else the raw text.
+ * Message of a failed RPC/REST call from its raw body: PostgREST/API JSON
+ * `message`, `error`, `hint`, or `details`, else the raw text.
  * Empty when there is no body, so callers fall back to their own wording.
  */
 export function rpcErrorMessage(text) {
@@ -9,7 +10,10 @@ export function rpcErrorMessage(text) {
   if (!raw) return '';
   try {
     const body = JSON.parse(raw);
-    if (body && typeof body === 'object' && body.message) return String(body.message);
+    if (body && typeof body === 'object') {
+      const msg = body.message || body.error || body.hint || body.details;
+      if (msg) return String(msg);
+    }
   } catch {
     // Not JSON: the text is the message.
   }
@@ -17,9 +21,31 @@ export function rpcErrorMessage(text) {
 }
 
 /** An Error for a failed response. The body is read once, as text. */
-export async function responseError(res) {
+export async function responseError(res, fallback = '') {
   const text = await res.text().catch(() => '');
-  return new Error(rpcErrorMessage(text));
+  return new Error(rpcErrorMessage(text) || fallback);
+}
+
+/**
+ * Parse a JSON response body and throw a readable Error on non-2xx status.
+ * Unlike `responseError`, non-JSON error bodies (e.g. HTML 502 pages) fall back
+ * to `fallback` or `Request failed (<status>)` instead of surfacing raw markup.
+ */
+export async function parseJsonResponse(res, fallback) {
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    const msg =
+      (body && typeof body === 'object' && (body.error || body.message || body.hint || body.details))
+      || fallback
+      || `Request failed (${res.status})`;
+    throw new Error(String(msg));
+  }
+  return body;
 }
 
 /**

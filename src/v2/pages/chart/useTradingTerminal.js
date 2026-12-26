@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { getUserId } from '../../../api/auth';
 import { getPreSessionBrief } from '../../../api/coach';
 import {
   cancelTerminalOrder,
   closeTerminalPosition,
   createTerminalAccount,
   deleteTerminalAccount,
+  forgetTerminalCredentials,
   getTerminalHealth,
   getTerminalSymbolSpec,
+  keepaliveTerminalSessions,
   listTerminalAccounts,
   listTradeExecutions,
   lockTerminalSession,
@@ -17,69 +18,32 @@ import {
   resolveTerminalWsUrl,
   unlockTerminalSession,
 } from '../../../api/terminal';
+import {
+  COPY_STORE_EVENT,
+  patchTerminalPoolSession,
+  readTerminalSessionPool,
+  removeTerminalPoolSession,
+  removeTerminalPoolSessionsByToken,
+  setActiveTerminalAccountId,
+  upsertTerminalPoolSession,
+} from '../../../lib/copyTrading/copyStore';
+import useCopyTrader from './useCopyTrader';
 
-const SESSION_STORAGE_KEY = 'finhub:mt5_terminal_session_v1';
-
-/** Read per-tab ephemeral session handle (NEVER contains any password). */
-function readStoredSession() {
-  try {
-    const uid = getUserId();
-    if (!uid || typeof window === 'undefined' || !window.sessionStorage) return null;
-    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.token || parsed.userId !== uid) return null;
-    return {
-      token: String(parsed.token),
-      terminalAccountId: String(parsed.terminalAccountId || ''),
-      accountName: String(parsed.accountName || ''),
-      login: parsed.login || '',
-      server: String(parsed.server || ''),
-      tradeMode: String(parsed.tradeMode || 'unknown'),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSession(sess) {
-  try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return;
-    if (!sess?.token) {
-      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      return;
-    }
-    const uid = getUserId();
-    if (!uid) return;
-    window.sessionStorage.setItem(
-      SESSION_STORAGE_KEY,
-      JSON.stringify({
-        userId: uid,
-        token: sess.token,
-        terminalAccountId: sess.terminalAccountId || '',
-        accountName: sess.accountName || '',
-        login: sess.login || '',
-        server: sess.server || '',
-        tradeMode: sess.tradeMode || 'unknown',
-      }),
-    );
-  } catch {
-    /* private mode / quota */
-  }
-}
+const KEEPALIVE_INTERVAL_MS = 4 * 60 * 1000; // 4 minutes — keeps all unlocked slots alive while Desk is open
+let keepaliveEndpointMissing = false;
 
 /**
- * Live MT5 trading session + standalone MT5 Trade Account controller.
- * - Standalone terminal accounts live in public.terminal_accounts (separate from Journal accounts).
- * - Master passwords are sent once to POST /terminal/session/unlock and NEVER stored anywhere.
- * - Only the short-lived random session_token handle is kept in per-tab sessionStorage so page
- *   refreshes and in-app navigation reconnect instantly without re-entering the password.
- * - Explicit Lock or 30-min bridge idle timeout terminates the isolated MT5 trade slot.
+ * Live MT5 trading session + multi-account pool controller.
+ * - Keeps multiple unlocked MT5 accounts alive simultaneously in localStorage (opaque session_token handles ONLY).
+ * - Switching between already-unlocked accounts is 1-click instant (<50ms, zero password, zero MT5 reboot).
+ * - Runs a silent 4-minute keep-alive heartbeat across all unlocked accounts (Master + Copiers).
+ * - Pre-warms copier broker specs and executes simultaneous fast-mode copy trades.
  */
 export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }) {
   const [terminalAccounts, setTerminalAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(true);
-  const [session, setSessionState] = useState(() => readStoredSession()); // { token, terminalAccountId, accountName, login, server, tradeMode }
+  const [pool, setPool] = useState(() => readTerminalSessionPool());
+  const session = pool.activeAccountId ? (pool.sessions[pool.activeAccountId] || null) : null;
   const restoredOnMountRef = useRef(Boolean(session?.token));
   const [poolHealth, setPoolHealth] = useState(null);
   const [wsStatus, setWsStatus] = useState('idle'); // idle | connecting | live | reconnecting
@@ -92,18 +56,38 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
   const [brief, setBrief] = useState(null);
   const [busyAction, setBusyAction] = useState('');
 
-  const setSession = useCallback((next) => {
-    setSessionState(next);
-    writeStoredSession(next);
-  }, []);
-
   const wsRef = useRef(null);
   const sessionRef = useRef(null);
+  const poolRef = useRef(pool);
   const symbolRef = useRef(symbolId);
   const poolHealthRef = useRef(poolHealth);
+  const accountRef = useRef(account);
+  const specRef = useRef(spec);
+  const quoteRef = useRef(quote);
+  const positionsRef = useRef(positions);
   sessionRef.current = session;
+  poolRef.current = pool;
   symbolRef.current = symbolId;
   poolHealthRef.current = poolHealth;
+  accountRef.current = account;
+  specRef.current = spec;
+  quoteRef.current = quote;
+  positionsRef.current = positions;
+
+  const copier = useCopyTrader();
+
+  // Stay in sync when another mounted component (CopyTraderPage / TerminalAccountsPage / another tab) updates the session pool
+  useEffect(() => {
+    function syncPool() {
+      setPool(readTerminalSessionPool());
+    }
+    window.addEventListener(COPY_STORE_EVENT, syncPool);
+    window.addEventListener('storage', syncPool);
+    return () => {
+      window.removeEventListener(COPY_STORE_EVENT, syncPool);
+      window.removeEventListener('storage', syncPool);
+    };
+  }, []);
 
   const refreshHealth = useCallback(async () => {
     const h = await getTerminalHealth();
@@ -140,8 +124,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     }
   }, []);
 
-  const clearLocalState = useCallback(() => {
-    setSession(null);
+  const clearActiveView = useCallback(() => {
     setWsStatus('idle');
     setAccount(null);
     setPositions([]);
@@ -150,7 +133,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     setSpec(null);
     setExecutions([]);
     setBusyAction('');
-  }, [setSession]);
+  }, []);
 
   const requestWsRefresh = useCallback(() => {
     const ws = wsRef.current;
@@ -163,13 +146,71 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     }
   }, []);
 
-  // Load execution audit for the connected standalone terminal account
+  // Load execution audit for the currently active terminal account
   useEffect(() => {
     if (!session?.terminalAccountId) return;
     void refreshExecutions(session.terminalAccountId);
   }, [session?.terminalAccountId, refreshExecutions]);
 
-  // Optional Risk Shield news blackouts (uses default advisor account only for macro calendar feed)
+  // Pre-warm copier broker specs whenever active Master account or chart symbol changes
+  useEffect(() => {
+    if (!session?.terminalAccountId || !symbolId) return;
+    copier.prewarmCopierSpecs(session.terminalAccountId, symbolId);
+  }, [session?.terminalAccountId, symbolId, copier.routes, copier.copierSessions, copier.prewarmCopierSpecs]);
+
+  // Silent keep-alive heartbeat for ALL unlocked sessions (Master + Copiers) every 4 minutes
+  const unlockedCount = Object.keys(pool.sessions).length;
+  useEffect(() => {
+    if (unlockedCount === 0) return undefined;
+
+    async function pingAll() {
+      const entries = Object.values(readTerminalSessionPool().sessions);
+      if (entries.length === 0) return;
+      const tokens = entries.map((e) => e.token).filter(Boolean);
+      if (tokens.length === 0) return;
+
+      if (!keepaliveEndpointMissing) {
+        try {
+          const res = await keepaliveTerminalSessions(tokens);
+          if (Array.isArray(res?.expired) && res.expired.length > 0) {
+            const nextPool = removeTerminalPoolSessionsByToken(res.expired);
+            setPool(nextPool);
+            void refreshHealth();
+          }
+          return;
+        } catch (err) {
+          if (err?.status === 404 || err?.status === 405) {
+            keepaliveEndpointMissing = true;
+          } else {
+            return;
+          }
+        }
+      }
+
+      // Graceful fallback against pre-upgrade VPS: touch each slot via lightweight symbol-spec ping
+      const sym = symbolRef.current || 'XAUUSD';
+      const expired = [];
+      await Promise.allSettled(
+        entries.map(async (entry) => {
+          try {
+            await getTerminalSymbolSpec(entry.token, sym);
+          } catch (err) {
+            if (err?.status === 401) expired.push(entry.token);
+          }
+        }),
+      );
+      if (expired.length > 0) {
+        const nextPool = removeTerminalPoolSessionsByToken(expired);
+        setPool(nextPool);
+        void refreshHealth();
+      }
+    }
+
+    const timer = window.setInterval(() => { void pingAll(); }, KEEPALIVE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [unlockedCount, refreshHealth]);
+
+  // Optional Risk Shield news blackouts
   useEffect(() => {
     if (!session?.token || !newsBriefAccountId) {
       setBrief(null);
@@ -177,21 +218,19 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     }
     let cancelled = false;
     getPreSessionBrief(newsBriefAccountId)
-      .then((b) => {
-        if (!cancelled) setBrief(b);
-      })
-      .catch(() => {
-        if (!cancelled) setBrief(null);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .then((b) => { if (!cancelled) setBrief(b); })
+      .catch(() => { if (!cancelled) setBrief(null); });
+    return () => { cancelled = true; };
   }, [session?.token, newsBriefAccountId]);
 
-  // Live WebSocket snapshot stream (account, positions, orders, quote, symbol spec)
+  // Live WebSocket snapshot stream for the active terminal account
   useEffect(() => {
     const token = session?.token;
-    if (!token) return undefined;
+    const accId = session?.terminalAccountId;
+    if (!token || !accId) {
+      setWsStatus('idle');
+      return undefined;
+    }
 
     let cancelled = false;
     let reconnectTimer = null;
@@ -222,7 +261,15 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
         }
         if (msg?.type === 'snapshot') {
           restoredOnMountRef.current = false;
-          if (msg.account) setAccount(msg.account);
+          if (msg.account) {
+            setAccount(msg.account);
+            patchTerminalPoolSession(accId, {
+              balance: Number(msg.account.balance) || 0,
+              equity: Number(msg.account.equity) || Number(msg.account.balance) || 0,
+              currency: msg.account.currency || 'USD',
+              tradeMode: msg.account.trade_mode || 'unknown',
+            });
+          }
           setPositions(Array.isArray(msg.positions) ? msg.positions : []);
           setOrders(Array.isArray(msg.orders) ? msg.orders : []);
           setQuote(msg.quote || null);
@@ -235,7 +282,9 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
             toast.info(msg.message || 'MT5 trading session expired. Unlock again to continue trading.');
           }
           ws.close();
-          clearLocalState();
+          const nextPool = removeTerminalPoolSession(accId);
+          setPool(nextPool);
+          clearActiveView();
           void refreshHealth();
         }
       };
@@ -244,7 +293,9 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
         if (wsRef.current === ws) wsRef.current = null;
         if (cancelled) return;
         if (ev.code === 4401 || ev.code === 1008) {
-          clearLocalState();
+          const nextPool = removeTerminalPoolSession(accId);
+          setPool(nextPool);
+          clearActiveView();
           void refreshHealth();
           return;
         }
@@ -267,14 +318,10 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       const ws = wsRef.current;
       wsRef.current = null;
       if (ws) {
-        try {
-          ws.close();
-        } catch {
-          /* ignore */
-        }
+        try { ws.close(); } catch { /* ignore */ }
       }
     };
-  }, [session?.token, clearLocalState, refreshHealth]);
+  }, [session?.token, session?.terminalAccountId, clearActiveView, refreshHealth]);
 
   // Push symbol switch over live WebSocket + immediately fetch broker symbol spec
   useEffect(() => {
@@ -309,9 +356,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
           setQuote({ symbol: symbolId, error: err?.message || `Symbol ${symbolId} unavailable on broker` });
         }
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [session?.token, symbolId]);
 
   const addAccount = useCallback(async ({ label, broker, server, login, accountType }) => {
@@ -323,28 +368,85 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
 
   const removeAccount = useCallback(async (id) => {
     if (!id) return;
-    if (sessionRef.current?.terminalAccountId === id) {
-      const tok = sessionRef.current.token;
-      clearLocalState();
-      if (tok) await lockTerminalSession(tok);
+    const existing = readTerminalSessionPool().sessions[id];
+    if (existing) {
+      const nextPool = removeTerminalPoolSession(id);
+      setPool(nextPool);
+      if (sessionRef.current?.terminalAccountId === id) clearActiveView();
+      if (existing.token) await lockTerminalSession(existing.token);
     }
     await deleteTerminalAccount(id);
     setTerminalAccounts((prev) => prev.filter((a) => a.id !== id));
     toast.info('Removed MT5 Trade Account.');
     void refreshHealth();
-  }, [clearLocalState, refreshHealth]);
+  }, [clearActiveView, refreshHealth]);
 
-  const unlock = useCallback(async ({ terminalAccountId, masterPassword, login, server, acceptedDisclaimer }) => {
+  /**
+   * 1-click INSTANT switch to an already-unlocked account in the session pool.
+   * Zero password prompt, zero MT5 reboot, keeps previous account alive!
+   */
+  const switchAccount = useCallback((terminalAccountId) => {
+    const currentPool = readTerminalSessionPool();
+    const target = currentPool.sessions[terminalAccountId];
+    if (!target?.token) return false;
+    if (currentPool.activeAccountId === terminalAccountId) return true;
+    const nextPool = setActiveTerminalAccountId(terminalAccountId);
+    setPool(nextPool);
+    setAccount({
+      login: target.login,
+      server: target.server,
+      name: target.accountName,
+      balance: target.balance,
+      equity: target.equity,
+      currency: target.currency,
+      trade_mode: target.tradeMode,
+    });
+    setPositions([]);
+    setOrders([]);
+    setSpec(null);
+    setQuote(null);
+    toast.success(`Switched instantly to ${target.accountName || `MT5 ${target.login}`}`);
+    return true;
+  }, []);
+
+  /**
+   * Unlock a terminal account and make it the active account.
+   * Keeps previously unlocked accounts alive in their slots unless the bridge pool is completely full (0 free slots).
+   */
+  const unlock = useCallback(async ({
+    terminalAccountId,
+    masterPassword,
+    login,
+    server,
+    acceptedDisclaimer,
+    rememberCredentials = false,
+    useSavedCredentials = false,
+  }) => {
+    // Fast path: if already unlocked and not explicitly saving new credentials, switch instantly!
+    const existing = readTerminalSessionPool().sessions[terminalAccountId];
+    if (existing?.token && !rememberCredentials && !masterPassword) {
+      switchAccount(terminalAccountId);
+      return { session_token: existing.token, account_name: existing.accountName };
+    }
+
     setBusyAction('unlock');
+    const currentPool = readTerminalSessionPool();
     const prevSession = sessionRef.current;
     const isSwitchingAccount = Boolean(prevSession?.token && prevSession.terminalAccountId !== terminalAccountId);
     const slotsFree = poolHealthRef.current?.available_slots;
 
     try {
-      // If pool is full and the trader is switching from their own active slot, free it first.
-      if (isSwitchingAccount && slotsFree === 0) {
-        await lockTerminalSession(prevSession.token);
-        clearLocalState();
+      // Only free an old slot if ALL bridge slots are currently full (0 free) so multi-account stays instant!
+      if (isSwitchingAccount && !existing && slotsFree === 0 && prevSession?.token) {
+        const isPrevCopierTarget = copier.routes.some(
+          (r) => r.enabled && r.copierAccountId === prevSession.terminalAccountId,
+        );
+        if (!isPrevCopierTarget) {
+          await lockTerminalSession(prevSession.token);
+          const trimmed = removeTerminalPoolSession(prevSession.terminalAccountId);
+          setPool(trimmed);
+          clearActiveView();
+        }
       }
 
       const res = await unlockTerminalSession({
@@ -353,28 +455,33 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
         login,
         server,
         acceptedDisclaimer,
+        rememberCredentials,
+        useSavedCredentials,
       });
-
-      // Cleanly release previous account slot if switching while another slot was available.
-      if (isSwitchingAccount && slotsFree !== 0 && prevSession?.token) {
-        void lockTerminalSession(prevSession.token);
-      }
 
       const acc = res.account || res.account_info || null;
       restoredOnMountRef.current = false;
-      setSession({
+      const entry = {
         token: res.session_token,
-        terminalAccountId,
+        terminalAccountId: String(terminalAccountId),
         accountName: res.account_name || acc?.name || `MT5 ${acc?.login || login}`,
         login: acc?.login || login,
         server: acc?.server || server,
         tradeMode: acc?.trade_mode || 'unknown',
-      });
+        balance: Number(acc?.balance) || 0,
+        equity: Number(acc?.equity) || Number(acc?.balance) || 0,
+        currency: acc?.currency || 'USD',
+        unlockedAt: Date.now(),
+      };
+      const nextPool = upsertTerminalPoolSession(entry, { makeActive: true });
+      setPool(nextPool);
       if (acc) setAccount(acc);
       setPositions([]);
       setOrders([]);
+
+      const keptAlive = Object.keys(currentPool.sessions).filter((id) => id !== terminalAccountId).length;
       toast.success(
-        `${isSwitchingAccount ? 'Switched to' : 'MT5 Terminal unlocked ·'} ${res.account_name || acc?.server || server} (${String(acc?.trade_mode || 'mt5').toUpperCase()})`,
+        `${isSwitchingAccount ? 'Connected ·' : 'MT5 Terminal unlocked ·'} ${entry.accountName}${keptAlive > 0 ? ` (${keptAlive + 1} live)` : ''}`,
       );
       void refreshHealth();
       void refreshTerminalAccounts();
@@ -382,31 +489,85 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [clearLocalState, refreshHealth, refreshTerminalAccounts, setSession]);
+  }, [clearActiveView, copier.routes, refreshHealth, refreshTerminalAccounts, switchAccount]);
 
-  const lock = useCallback(async () => {
-    const tok = sessionRef.current?.token;
-    clearLocalState();
-    if (tok) {
-      await lockTerminalSession(tok);
-      toast.info('MT5 Trading Terminal locked and session memory wiped.');
+  const lockAccount = useCallback(async (terminalAccountId) => {
+    const targetId = terminalAccountId || sessionRef.current?.terminalAccountId;
+    if (!targetId) return;
+    const entry = readTerminalSessionPool().sessions[targetId];
+    const wasActive = sessionRef.current?.terminalAccountId === targetId;
+    const nextPool = removeTerminalPoolSession(targetId);
+    setPool(nextPool);
+    if (wasActive) clearActiveView();
+    if (entry?.token) {
+      await lockTerminalSession(entry.token);
+      toast.info(`Locked ${entry.accountName || 'MT5 session'} and wiped session memory.`);
       void refreshHealth();
     }
-  }, [clearLocalState, refreshHealth]);
+  }, [clearActiveView, refreshHealth]);
+
+  const lock = useCallback(async () => {
+    await lockAccount(sessionRef.current?.terminalAccountId);
+  }, [lockAccount]);
+
+  const forgetCredentials = useCallback(async (terminalAccountId) => {
+    if (!terminalAccountId) return;
+    await forgetTerminalCredentials(terminalAccountId);
+    setTerminalAccounts((prev) => prev.map((a) => (
+      a.id === terminalAccountId ? { ...a, has_saved_credentials: false } : a
+    )));
+    toast.info('Removed saved encrypted login for this account.');
+  }, []);
 
   const placeOrder = useCallback(async (payload) => {
     const tok = sessionRef.current?.token;
+    const masterAccId = sessionRef.current?.terminalAccountId;
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction('order');
     try {
-      const res = await placeTerminalOrder(tok, payload);
+      // Fast Mode: fire Master + all active unlocked Copiers simultaneously (<200ms)
+      let res = null;
+      let handledByFastCopy = false;
+      if (copier.fastMode && !copier.globalPaused && masterAccId) {
+        res = await copier.executeSimultaneousOrder({
+          masterToken: tok,
+          masterAccountId: masterAccId,
+          masterAccount: accountRef.current,
+          masterSpec: specRef.current,
+          masterQuote: quoteRef.current,
+          masterPayload: payload,
+        });
+        handledByFastCopy = res != null;
+      }
+
+      const deskManagedOpenIds = !handledByFastCopy
+        ? copier.getUnlockedCopierIdsForMaster(masterAccId)
+        : [];
+      const deskSequentialCopy = deskManagedOpenIds.length > 0;
+      if (!handledByFastCopy) {
+        res = await placeTerminalOrder(
+          tok,
+          deskSequentialCopy ? { ...payload, desk_managed_copiers: deskManagedOpenIds } : payload,
+        );
+      }
+
       const sideLabel = String(payload.side || '').toUpperCase();
       const typeLabel = String(payload.order_type || 'market').toUpperCase();
       toast.success(
-        `${sideLabel} ${res.volume || payload.volume} ${res.broker_symbol || payload.symbol} (${typeLabel}) filled${res.price ? ` @ ${res.price}` : ''}`,
+        `${sideLabel} ${res.volume || payload.volume} ${res.broker_symbol || payload.symbol} (${typeLabel}) filled${res.filled_price || res.price ? ` @ ${res.filled_price || res.price}` : ''}`,
       );
       requestWsRefresh();
       void refreshExecutions();
+
+      if (deskSequentialCopy) {
+        void copier.mirrorOpenOrder({
+          masterAccountId: masterAccId,
+          masterAccount: accountRef.current,
+          masterSpec: specRef.current,
+          masterPayload: payload,
+          masterResult: res,
+        });
+      }
       return res;
     } catch (err) {
       toast.error(err?.message || 'Order rejected by broker');
@@ -415,17 +576,27 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const modifyPosition = useCallback(async (ticket, { sl, tp }) => {
     const tok = sessionRef.current?.token;
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`mod-${ticket}`);
     try {
-      const res = await modifyTerminalPosition(tok, ticket, { sl, tp });
+      const masterAccId = sessionRef.current?.terminalAccountId;
+      const masterPos = positionsRef.current.find((p) => String(p.ticket) === String(ticket)) || null;
+      const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ticket, masterAccId);
+      const res = await modifyTerminalPosition(tok, ticket, { sl, tp, deskManagedCopiers });
       toast.success(`Updated SL/TP on #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorModifyPosition({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterTicket: ticket,
+        masterPos,
+        sl,
+        tp,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || `Could not update #${ticket}`);
@@ -433,7 +604,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const moveToBreakeven = useCallback(async (pos) => {
     if (!pos?.ticket || !pos?.price_open) return null;
@@ -448,13 +619,22 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`close-${ticket}`);
     try {
+      const masterAccId = sessionRef.current?.terminalAccountId;
+      const masterPos = positionsRef.current.find((p) => String(p.ticket) === String(ticket)) || null;
       const clientOrderId = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
         : `close-${ticket}-${Date.now()}`;
-      const res = await closeTerminalPosition(tok, ticket, { volume, clientOrderId });
+      const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ticket, masterAccId);
+      const res = await closeTerminalPosition(tok, ticket, { volume, clientOrderId, deskManagedCopiers });
       toast.success(volume ? `Partially closed ${volume} lots on #${ticket}` : `Closed position #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorClosePosition({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterTicket: ticket,
+        masterCloseVolume: volume ?? null,
+        masterPositionVolume: masterPos?.volume ?? null,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || `Could not close #${ticket}`);
@@ -462,17 +642,22 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const cancelOrder = useCallback(async (ticket) => {
     const tok = sessionRef.current?.token;
     if (!tok) throw new Error('Trading terminal is locked');
     setBusyAction(`cancel-${ticket}`);
     try {
-      const res = await cancelTerminalOrder(tok, ticket);
+      const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ticket, sessionRef.current?.terminalAccountId);
+      const res = await cancelTerminalOrder(tok, ticket, { deskManagedCopiers });
       toast.success(`Canceled pending order #${ticket}`);
       requestWsRefresh();
       void refreshExecutions();
+      void copier.mirrorCancelOrder({
+        masterAccountId: sessionRef.current?.terminalAccountId,
+        masterTicket: ticket,
+      });
       return res;
     } catch (err) {
       toast.error(err?.message || `Could not cancel #${ticket}`);
@@ -480,7 +665,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const closeAllPositions = useCallback(async (list) => {
     const tok = sessionRef.current?.token;
@@ -491,6 +676,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     let closed = 0;
     let failed = 0;
     let lastError = '';
+    const closedTargets = [];
     try {
       for (const pos of targets) {
         if (!pos?.ticket) continue;
@@ -498,8 +684,10 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
           const clientOrderId = typeof crypto !== 'undefined' && crypto.randomUUID
             ? crypto.randomUUID()
             : `close-all-${pos.ticket}-${Date.now()}`;
-          await closeTerminalPosition(tok, pos.ticket, { clientOrderId });
+          const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(pos.ticket, sessionRef.current?.terminalAccountId);
+          await closeTerminalPosition(tok, pos.ticket, { clientOrderId, deskManagedCopiers });
           closed += 1;
+          closedTargets.push(pos);
         } catch (err) {
           failed += 1;
           lastError = err?.message || `Could not close #${pos.ticket}`;
@@ -514,11 +702,22 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       }
       requestWsRefresh();
       void refreshExecutions();
+      if (closedTargets.length > 0) {
+        void Promise.allSettled(
+          closedTargets.map((pos) => copier.mirrorClosePosition({
+            masterAccountId: sessionRef.current?.terminalAccountId,
+            masterTicket: pos.ticket,
+            masterCloseVolume: null,
+            masterPositionVolume: pos.volume ?? null,
+            silentToast: true,
+          })),
+        );
+      }
       return { closed, failed };
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
 
   const cancelAllOrders = useCallback(async (list) => {
     const tok = sessionRef.current?.token;
@@ -529,12 +728,15 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     let canceled = 0;
     let failed = 0;
     let lastError = '';
+    const canceledTickets = [];
     try {
       for (const ord of targets) {
         if (!ord?.ticket) continue;
         try {
-          await cancelTerminalOrder(tok, ord.ticket);
+          const deskManagedCopiers = copier.getUnlockedCopierIdsForTicket(ord.ticket, sessionRef.current?.terminalAccountId);
+          await cancelTerminalOrder(tok, ord.ticket, { deskManagedCopiers });
           canceled += 1;
+          canceledTickets.push(ord.ticket);
         } catch (err) {
           failed += 1;
           lastError = err?.message || `Could not cancel #${ord.ticket}`;
@@ -549,15 +751,61 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
       }
       requestWsRefresh();
       void refreshExecutions();
+      if (canceledTickets.length > 0) {
+        void Promise.allSettled(
+          canceledTickets.map((ticket) => copier.mirrorCancelOrder({
+            masterAccountId: sessionRef.current?.terminalAccountId,
+            masterTicket: ticket,
+            silentToast: true,
+          })),
+        );
+      }
       return { canceled, failed };
     } finally {
       setBusyAction('');
     }
-  }, [requestWsRefresh, refreshExecutions]);
+  }, [copier, requestWsRefresh, refreshExecutions]);
+
+  const copyStatus = useMemo(() => {
+    const masterId = session?.terminalAccountId;
+    if (!masterId) {
+      return {
+        activeCount: 0,
+        lockedCount: 0,
+        totalRoutes: 0,
+        paused: copier.globalPaused,
+        fastMode: copier.fastMode,
+        activeNames: [],
+        setPaused: copier.setGlobalPaused,
+      };
+    }
+    const accMap = new Map(terminalAccounts.map((a) => [a.id, a]));
+    const matching = copier.routes.filter((r) => r.enabled && r.masterAccountId === masterId);
+    const activeNames = [];
+    let lockedCount = 0;
+    for (const r of matching) {
+      const cSess = pool.sessions[r.copierAccountId];
+      if (cSess?.token) {
+        activeNames.push(accMap.get(r.copierAccountId)?.label || cSess.accountName || 'Copier');
+      } else {
+        lockedCount += 1;
+      }
+    }
+    return {
+      activeCount: activeNames.length,
+      lockedCount,
+      totalRoutes: matching.length,
+      paused: copier.globalPaused,
+      fastMode: copier.fastMode,
+      activeNames,
+      setPaused: copier.setGlobalPaused,
+    };
+  }, [session?.terminalAccountId, terminalAccounts, copier.routes, pool.sessions, copier.globalPaused, copier.fastMode, copier.setGlobalPaused]);
 
   return {
     connected: Boolean(session?.token),
     session,
+    unlockedSessions: pool.sessions,
     terminalAccounts,
     accountsLoading,
     poolHealth,
@@ -570,13 +818,17 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
     executions,
     brief,
     busyAction,
+    copyStatus,
     refreshHealth,
     refreshTerminalAccounts,
     refreshExecutions,
     addAccount,
     removeAccount,
+    switchAccount,
     unlock,
     lock,
+    lockAccount,
+    forgetCredentials,
     placeOrder,
     modifyPosition,
     moveToBreakeven,

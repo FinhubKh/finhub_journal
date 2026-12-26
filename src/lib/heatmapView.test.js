@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fmtPnlStrict } from './format.js';
-import { compactPnl, heatCellLabel, heatTone, heatmapYears } from './heatmapView.js';
+import { compactPnl, heatCellLabel, heatLevel, heatTone, heatmapSummary, heatmapYears } from './heatmapView.js';
 
 const DAILY = [
   { date: '2023-12-05', pnl: 40, trades: 2, wins: 1 },
@@ -57,5 +57,33 @@ describe('heatCellLabel', () => {
       .toBe(`Jan 2024: ${fmtPnlStrict(100, 'usd')} · 4 trades`);
     expect(heatCellLabel({ label: 'Feb', pnl: 0, trades: 0, hasActivity: false }, 2024, 'usd'))
       .toBe('Feb 2024: no trades');
+  });
+});
+
+describe('heatLevel & heatmapSummary', () => {
+  it('scales PnL magnitude into 0..4 intensity buckets', () => {
+    expect(heatLevel(0, 100)).toBe(0);
+    expect(heatLevel(10, 100)).toBe(1);
+    expect(heatLevel(35, 100)).toBe(2);
+    expect(heatLevel(-65, 100)).toBe(3);
+    expect(heatLevel(-100, 100)).toBe(4);
+  });
+
+  it('summarises active, green, red, best and worst months across years', () => {
+    const years = heatmapYears(DAILY);
+    expect(years[0].months[0].level).toBe(4); // Jan 2024 (+100) is peak magnitude
+    expect(years[0].months[1].level).toBe(0); // Feb 2024 inactive
+    const s = heatmapSummary(years);
+    expect(s).toMatchObject({
+      activeMonths: 4,
+      greenMonths: 2,
+      redMonths: 1,
+      flatMonths: 1,
+      totalPnl: 65,
+      totalTrades: 9,
+      bestMonth: { year: 2024, month: 1, label: 'Jan', pnl: 100, trades: 4 },
+      worstMonth: { year: 2024, month: 3, label: 'Mar', pnl: -75, trades: 2 },
+    });
+    expect(s.avgMonthPnl).toBeCloseTo(16.25);
   });
 });

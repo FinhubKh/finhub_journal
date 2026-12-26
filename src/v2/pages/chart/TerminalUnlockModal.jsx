@@ -35,10 +35,13 @@ export default function TerminalUnlockModal({
   mode = 'unlock', // 'unlock' | 'add'
   initialAccountId = '',
   activeSessionAccountId = '',
+  unlockedSessions = {},
   terminalAccounts = [],
   poolHealth = null,
   onAddAccount,
   onRemoveAccount,
+  onSwitchAccount = null,
+  onForgetCredentials = null,
   onUnlock,
 }) {
   const [view, setView] = useState('unlock'); // 'unlock' | 'add'
@@ -52,9 +55,11 @@ export default function TerminalUnlockModal({
   const [customServer, setCustomServer] = useState('');
   const [newLogin, setNewLogin] = useState('');
 
-  // Session-only RAM unlock fields (never saved)
+  // Session unlock & opt-in encrypted remember-login fields
   const [masterPassword, setMasterPassword] = useState('');
-  const [accepted, setAccepted] = useState(false);
+  const [rememberCredentials, setRememberCredentials] = useState(true);
+  const [forceManualPassword, setForceManualPassword] = useState(false);
+  const [accepted, setAccepted] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [connectStage, setConnectStage] = useState(''); // '' | 'saving' | 'connecting'
   const [connectMeta, setConnectMeta] = useState({ login: '', server: '' });
@@ -74,6 +79,7 @@ export default function TerminalUnlockModal({
 
     setError('');
     setMasterPassword('');
+    setForceManualPassword(false);
     setConnectStage('');
     setElapsedSec(0);
     const wantAdd = mode === 'add' || terminalAccounts.length === 0;
@@ -119,13 +125,15 @@ export default function TerminalUnlockModal({
     () => terminalAccounts.find((a) => a.id === selectedId) || null,
     [terminalAccounts, selectedId],
   );
+  const selectedAlreadyUnlocked = Boolean(selectedAccount && unlockedSessions?.[selectedAccount.id]?.token);
+  const selectedHasSaved = Boolean(selectedAccount?.has_saved_credentials) && !forceManualPassword;
 
   const slotsFree = poolHealth?.ok ? Number(poolHealth.available_slots ?? 0) : null;
   const slotsMax = poolHealth?.ok ? Number(poolHealth.max_slots ?? 4) : 4;
   const poolOffline = poolHealth && poolHealth.ok === false;
   const isSwitching = Boolean(activeSessionAccountId && selectedAccount && activeSessionAccountId !== selectedAccount.id);
-  // Switching reuses the user's own active slot when the pool is full
-  const noSlots = slotsFree === 0 && !activeSessionAccountId;
+  // Switching reuses an already-unlocked slot or the user's own active slot when the pool is full
+  const noSlots = slotsFree === 0 && !activeSessionAccountId && !selectedAlreadyUnlocked;
   const showCustomServer = brokerId === OTHER_BROKER_ID || serverChoice === CUSTOM_SERVER_VALUE;
 
   async function handleUnlockSubmit(e) {
@@ -135,7 +143,12 @@ export default function TerminalUnlockModal({
       setError('Select or add an MT5 Trade Account first.');
       return;
     }
-    if (!masterPassword) {
+    if (selectedAlreadyUnlocked && onSwitchAccount) {
+      onSwitchAccount(selectedAccount.id);
+      onClose();
+      return;
+    }
+    if (!selectedHasSaved && !masterPassword) {
       setError('Enter your MT5 Master trading password (not the read-only investor password).');
       return;
     }
@@ -154,11 +167,16 @@ export default function TerminalUnlockModal({
         terminalAccountId: selectedAccount.id,
         login: selectedAccount.login,
         server: selectedAccount.server,
-        masterPassword: pwd,
+        masterPassword: selectedHasSaved ? '' : pwd,
         acceptedDisclaimer: true,
+        rememberCredentials: !selectedHasSaved && rememberCredentials,
+        useSavedCredentials: selectedHasSaved,
       });
       onClose();
     } catch (err) {
+      if (selectedHasSaved) {
+        setForceManualPassword(true);
+      }
       setError(err?.message || 'Could not unlock MT5 trading session.');
     } finally {
       setSubmitting(false);
@@ -220,6 +238,7 @@ export default function TerminalUnlockModal({
             server: created.server,
             masterPassword: pwd,
             acceptedDisclaimer: true,
+            rememberCredentials,
           });
           onClose();
           return;
@@ -343,7 +362,15 @@ export default function TerminalUnlockModal({
         disabled={submitting || !selectedAccount || poolOffline || noSlots}
       >
         {submitting ? <span className="kc-spin" aria-hidden="true" /> : <LuLock aria-hidden="true" />}
-        {submitting ? 'Connecting MT5…' : isSwitching ? 'Switch & Connect MT5' : 'Unlock & Connect MT5'}
+        {submitting
+          ? 'Connecting MT5…'
+          : selectedAlreadyUnlocked && onSwitchAccount
+            ? 'Switch Instantly'
+            : selectedHasSaved
+              ? '1-Click Reconnect'
+              : isSwitching
+                ? 'Unlock & Switch MT5'
+                : 'Unlock & Connect MT5'}
       </Button>
     </>
   );
@@ -424,7 +451,7 @@ export default function TerminalUnlockModal({
             </Field>
           ) : null}
 
-          <div className="kc-unlock__divider">Optional: Unlock immediately (RAM-only)</div>
+          <div className="kc-unlock__divider">Optional: Unlock immediately</div>
 
           <PasswordField
             label="MT5 Master Trading Password"
@@ -434,6 +461,18 @@ export default function TerminalUnlockModal({
             placeholder="Leave empty to Save Only, or enter to connect now"
             disabled={submitting}
           />
+
+          <label className="kc-unlock__check">
+            <input
+              type="checkbox"
+              checked={rememberCredentials}
+              onChange={(e) => setRememberCredentials(e.target.checked)}
+              disabled={submitting}
+            />
+            <span>
+              Remember login (AES-256 encrypted on bridge) for instant 1-click reconnect later.
+            </span>
+          </label>
 
           <label className="kc-unlock__check">
             <input
@@ -461,9 +500,9 @@ export default function TerminalUnlockModal({
           <div className={`kc-unlock__banner ${poolOffline || noSlots ? 'kc-unlock__banner--warn' : ''}`}>
             <LuShieldCheck aria-hidden="true" />
             <div>
-              <strong>Session-only Master Password (RAM only)</strong>
+              <strong>Persistent Multi-Account Sessions</strong>
               <p>
-                Verified once in an isolated MT5 worker and scrubbed from memory immediately. Stays unlocked across refreshes in this tab; auto-locks after 30 min idle or when you click Lock.
+                Unlocked accounts stay connected across tab switches so switching between them is instant. Optional saved logins are AES-256 encrypted server-side.
               </p>
             </div>
             {slotsFree != null ? (
@@ -519,14 +558,70 @@ export default function TerminalUnlockModal({
             </div>
           ) : null}
 
-          <PasswordField
-            label="MT5 Master Trading Password"
-            value={masterPassword}
-            onChange={(e) => setMasterPassword(e.target.value)}
-            autoComplete="off"
-            placeholder="Enter master password (not investor password)"
-            disabled={submitting}
-          />
+          {selectedAlreadyUnlocked && onSwitchAccount ? (
+            <div className="kc-unlock__banner">
+              <LuShieldCheck aria-hidden="true" />
+              <div>
+                <strong>Already connected in your session pool</strong>
+                <p>Click Switch Instantly below — no password needed and your other unlocked accounts stay live.</p>
+              </div>
+            </div>
+          ) : selectedHasSaved ? (
+            <div className="kc-unlock__banner">
+              <LuShieldCheck aria-hidden="true" />
+              <div>
+                <strong>Saved encrypted login ready</strong>
+                <p>
+                  Reconnect in 1 click without retyping your password.{' '}
+                  <button
+                    type="button"
+                    className="kc-ticket__link"
+                    onClick={() => setForceManualPassword(true)}
+                  >
+                    Enter password
+                  </button>
+                  {onForgetCredentials ? (
+                    <>
+                      {' · '}
+                      <button
+                        type="button"
+                        className="kc-ticket__link"
+                        onClick={() => {
+                          void onForgetCredentials(selectedAccount.id);
+                          setForceManualPassword(true);
+                        }}
+                      >
+                        Forget saved
+                      </button>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <PasswordField
+                label="MT5 Master Trading Password"
+                value={masterPassword}
+                onChange={(e) => setMasterPassword(e.target.value)}
+                autoComplete="off"
+                placeholder="Enter master password (not investor password)"
+                disabled={submitting}
+              />
+
+              <label className="kc-unlock__check">
+                <input
+                  type="checkbox"
+                  checked={rememberCredentials}
+                  onChange={(e) => setRememberCredentials(e.target.checked)}
+                  disabled={submitting}
+                />
+                <span>
+                  Remember login (AES-256 encrypted on bridge) for 1-click reconnect across sessions.
+                </span>
+              </label>
+            </>
+          )}
 
           <label className="kc-unlock__check">
             <input

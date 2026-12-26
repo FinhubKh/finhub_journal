@@ -2,26 +2,52 @@ import { useEffect, useRef } from 'react';
 
 const SCRIPT_ID = 'cf-turnstile-api';
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const FLEXIBLE_MIN_WIDTH = 300;
+
+let scriptPromise = null;
+
+/**
+ * Cloudflare Turnstile's flexible widget has a 300px minimum width; switch to compact
+ * on narrower containers so the widget never clips horizontally.
+ */
+export function pickTurnstileSize(widthPx) {
+  return Number.isFinite(widthPx) && widthPx > 0 && widthPx < FLEXIBLE_MIN_WIDTH
+    ? 'compact'
+    : 'flexible';
+}
 
 function loadTurnstileScript() {
   if (typeof window === 'undefined') return Promise.resolve();
   if (window.turnstile) return Promise.resolve();
+  if (scriptPromise) return scriptPromise;
+
   const existing = document.getElementById(SCRIPT_ID);
   if (existing) {
-    return new Promise((resolve, reject) => {
+    scriptPromise = new Promise((resolve, reject) => {
       existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Turnstile failed to load')), { once: true });
+      existing.addEventListener('error', () => {
+        existing.remove();
+        scriptPromise = null;
+        reject(new Error('Turnstile failed to load'));
+      }, { once: true });
     });
+    return scriptPromise;
   }
-  return new Promise((resolve, reject) => {
+
+  scriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.id = SCRIPT_ID;
     script.src = SCRIPT_SRC;
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Turnstile failed to load'));
+    script.onerror = () => {
+      script.remove();
+      scriptPromise = null;
+      reject(new Error('Turnstile failed to load'));
+    };
     document.head.appendChild(script);
   });
+  return scriptPromise;
 }
 
 /**
@@ -48,12 +74,13 @@ export default function TurnstileWidget({ action, onToken, className = '' }) {
           try { window.turnstile.remove(widgetIdRef.current); } catch { /* ignore */ }
           widgetIdRef.current = null;
         }
+        const width = hostRef.current.getBoundingClientRect?.().width ?? 0;
         widgetIdRef.current = window.turnstile.render(hostRef.current, {
           sitekey,
           action,
           // Always show the checkbox — managed mode otherwise auto-passes invisibly.
           appearance: 'always',
-          size: 'flexible',
+          size: pickTurnstileSize(width),
           callback: (token) => onTokenRef.current?.(token || null),
           'expired-callback': () => onTokenRef.current?.(null),
           'error-callback': () => onTokenRef.current?.(null),

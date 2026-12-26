@@ -11,26 +11,27 @@ export default function KpiRow({ m, denomination }) {
     <div className="ov-kpis">
       <Kpi
         label="Current balance"
-        value={fmtBalance(m.currentBalance, denomination)}
+        value={fmtBalance(m.currentBalance, denomination, { group: true })}
         hint={m.withdrawals > 0
-          ? `In ${fmtBalance(m.deposits, denomination)} · out ${fmtBalance(m.withdrawals, denomination)}`
-          : `Deposited ${fmtBalance(m.deposits || m.capitalBase, denomination)}`}
+          ? `In ${fmtBalance(m.deposits, denomination, { group: true })} · out ${fmtBalance(m.withdrawals, denomination, { group: true })}`
+          : `Deposited ${fmtBalance(m.deposits || m.capitalBase, denomination, { group: true })}`}
       />
       <Kpi
         label="Trade PnL"
-        value={fmtPnlStrict(m.totalPnl, denomination)}
+        value={fmtPnlStrict(m.totalPnl, denomination, { group: true })}
         hint={`${m.wins}W · ${m.losses}L closed`}
         tone={signTone(m.totalPnl)}
       />
       <Kpi
         label="Max drawdown"
-        value={m.maxDd > 0 ? fmtBalance(m.maxDd, denomination) : '—'}
-        hint={m.maxDdPercent > 0 ? `${m.maxDdPercent}% of capital` : 'Peak-to-trough on closed trades'}
+        value={m.maxDd > 0 ? fmtBalance(m.maxDd, denomination, { group: true }) : '—'}
+        hint={m.maxDdPercent > 0 ? `${m.maxDdPercent}% of capital` : 'Peak-to-trough'}
+        tone={m.maxDd > 0 ? 'bad' : 'neutral'}
       />
       <Kpi
         label="Expectancy"
-        value={m.trades > 0 ? fmtPnlStrict(m.expectancy, denomination) : '—'}
-        hint={m.avgR ? `Per trade · avg ${m.avgR > 0 ? '+' : ''}${m.avgR.toFixed(2)}R` : 'Average result per trade'}
+        value={m.trades > 0 ? fmtPnlStrict(m.expectancy, denomination, { group: true }) : '—'}
+        hint={m.avgR ? `Per trade · avg ${m.avgR > 0 ? '+' : ''}${m.avgR.toFixed(2)}R` : 'Average per trade'}
         tone={m.trades > 0 ? signTone(m.expectancy) : 'neutral'}
       />
       <Kpi
@@ -39,7 +40,7 @@ export default function KpiRow({ m, denomination }) {
         hint="Gross wins ÷ gross losses"
         tone={pfText === '—' ? 'neutral' : m.pfPositive ? 'good' : 'bad'}
       />
-      <Kpi label="Trades" value={m.trades || '—'} hint={`${m.tradingDays} trading days`} />
+      <Kpi label="Trades" value={m.trades ? m.trades.toLocaleString('en-US') : '—'} hint={`${m.tradingDays} trading day${m.tradingDays === 1 ? '' : 's'}`} />
     </div>
   );
 }

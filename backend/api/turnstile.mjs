@@ -14,10 +14,33 @@ export function getTurnstileDepsFromEnv(env = process.env) {
   };
 }
 
-function clientIp(req) {
-  const xf = req.headers?.['x-forwarded-for'] || req.headers?.['X-Forwarded-For'] || '';
-  if (typeof xf === 'string' && xf.trim()) return xf.split(',')[0].trim();
-  return req.headers?.['x-real-ip'] || req.socket?.remoteAddress || undefined;
+function headerValue(headers, name) {
+  if (!headers) return '';
+  const direct = headers[name];
+  if (typeof direct === 'string' && direct.trim()) return direct.trim();
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target && typeof v === 'string' && v.trim()) {
+      return v.trim();
+    }
+  }
+  return '';
+}
+
+/**
+ * Prefer CF-Connecting-IP when proxied through Cloudflare in front of Vercel:
+ * Vercel's x-forwarded-for otherwise holds Cloudflare's edge proxy IP rather than the visitor's.
+ */
+export function resolveClientIp(req) {
+  const cf = headerValue(req?.headers, 'cf-connecting-ip');
+  if (cf) return { ip: cf, source: 'cf-connecting-ip' };
+  const xf = headerValue(req?.headers, 'x-forwarded-for');
+  if (xf) return { ip: xf.split(',')[0].trim(), source: 'x-forwarded-for' };
+  const real = headerValue(req?.headers, 'x-real-ip');
+  if (real) return { ip: real, source: 'x-real-ip' };
+  const sock = req?.socket?.remoteAddress;
+  if (typeof sock === 'string' && sock.trim()) return { ip: sock.trim(), source: 'socket' };
+  return { ip: undefined, source: 'none' };
 }
 
 /**
@@ -30,7 +53,9 @@ export async function verifyTurnstileToken({
   secret,
   hostnames,
   remoteip,
+  ipSource = 'none',
   fetchImpl = fetch,
+  log = console.warn,
 }) {
   if (!secret || !(hostnames instanceof Set) || hostnames.size === 0) {
     return { ok: false, status: 500, error: 'Turnstile is not configured' };
@@ -54,10 +79,12 @@ export async function verifyTurnstileToken({
       signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) {
+      log?.('[turnstile] siteverify http error', { status: res.status, expectedAction, ipSource });
       return { ok: false, status: 403, error: 'Verification failed' };
     }
     result = await res.json();
-  } catch {
+  } catch (err) {
+    log?.('[turnstile] siteverify request error', { message: err?.message || 'unknown', expectedAction, ipSource });
     return { ok: false, status: 403, error: 'Verification failed' };
   }
 
@@ -67,21 +94,33 @@ export async function verifyTurnstileToken({
     || result.action !== expectedAction
     || !hostnames.has(hostname)
   ) {
+    log?.('[turnstile] verify rejected', {
+      success: Boolean(result?.success),
+      errorCodes: Array.isArray(result?.['error-codes']) ? result['error-codes'] : [],
+      action: result?.action || '',
+      expectedAction,
+      hostname,
+      hostnameAllowed: hostnames.has(hostname),
+      ipSource,
+    });
     return { ok: false, status: 403, error: 'Verification failed' };
   }
 
   return { ok: true };
 }
 
-export async function requireTurnstile(req, { expectedAction, deps, fetchImpl = fetch }) {
+export async function requireTurnstile(req, { expectedAction, deps, fetchImpl = fetch, log = console.warn }) {
   const token = String(req.body?.turnstile_token || req.body?.['cf-turnstile-response'] || '').trim();
   const cfg = deps || getTurnstileDepsFromEnv();
+  const { ip, source } = resolveClientIp(req);
   return verifyTurnstileToken({
     token,
     expectedAction,
     secret: cfg.secret,
     hostnames: cfg.hostnames,
-    remoteip: clientIp(req),
+    remoteip: ip,
+    ipSource: source,
     fetchImpl,
+    log,
   });
 }

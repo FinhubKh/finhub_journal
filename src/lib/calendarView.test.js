@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMonthWeeks, rowsToMap } from './calendarCells.js';
 import {
+  activeMonthsInYear,
   bestWeek,
   dayCell,
   miniMonth,
@@ -209,5 +210,27 @@ describe('stepYear', () => {
   it('steps from a year that is not in the list to its neighbours', () => {
     expect(stepYear(2023, 1, [2021, 2024])).toBe(2024);
     expect(stepYear(2023, -1, [2021, 2024])).toBe(2021);
+  });
+});
+
+describe('activeMonthsInYear', () => {
+  it('returns only months that have trades', () => {
+    const yearDays = {
+      1: [],
+      3: MARCH,
+      7: [{ date: '2026-07-15', pnl: 0, trades: 0, wins: 0 }],
+      11: [{ date: '2026-11-04', pnl: -15, trades: 1, wins: 0 }],
+    };
+    expect(activeMonthsInYear({ year: 2026, yearDays })).toEqual([3, 11]);
+  });
+
+  it('includes months with manual daily PnL overrides only in portfolio view', () => {
+    const overrideMap = { '2026-05-12': { date: '2026-05-12', pnl_usd: 80 } };
+    expect(activeMonthsInYear({ year: 2026, yearDays: { 3: MARCH }, overrideMap, useOverrides: false })).toEqual([3]);
+    expect(activeMonthsInYear({ year: 2026, yearDays: { 3: MARCH }, overrideMap, useOverrides: true })).toEqual([3, 5]);
+  });
+
+  it('returns an empty list when no months have trades', () => {
+    expect(activeMonthsInYear({ year: 2026, yearDays: {} })).toEqual([]);
   });
 });

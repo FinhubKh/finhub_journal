@@ -108,7 +108,7 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
 
           {!error && !loading && items.length > 0 ? (
             <div className="cal-day-modal__table">
-              <LogTable items={items} onOpen={openTrade} />
+              <LogTable items={items} onOpen={(t) => openTrade(t, trades)} />
             </div>
           ) : null}
         </div>

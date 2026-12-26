@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LuCheck, LuCopy, LuDownload, LuImagePlus, LuShare2 } from 'react-icons/lu';
 import { toast } from 'react-toastify';
 import { useAppData } from '../../../context/AppDataContext';
+import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import { Button } from '../../ui/Button';
 import FileButton from '../../ui/FileButton';
 import Modal from '../../ui/Modal';
@@ -25,7 +26,7 @@ import { fetchShareCard } from './shareCardApi';
 import { buildCardText, initialAccountId } from './shareCardText';
 import './shareCard.css';
 
-const TITLES = { position: 'Share trade', day: 'Share day', month: 'Share month' };
+const TITLES = { position: 'Share trade', day: 'Share day', week: 'Share week', month: 'Share month' };
 const LOGO_URL = '/image/logo.png';
 
 function loadImage(src) {
@@ -49,7 +50,7 @@ export default function ShareCardModal({ open, ...props }) {
   return open ? <ShareCardDialog {...props} /> : null;
 }
 
-function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId = null }) {
+function ShareCardDialog({ onClose, kind, tradeId = null, date = null, endDate = null, accountId = null }) {
   const { tradingAccounts } = useAppData();
   const uid = useId();
   const needsAccount = kind !== 'position';
@@ -63,12 +64,13 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   const [drawAttempt, setDrawAttempt] = useState(0);
   const [showMoney, setShowMoney] = useState(false);
   const [showName, setShowName] = useState(true);
+  const [showBroker, setShowBroker] = useState(true);
   const [background, setBackground] = useState(() => loadBackground());
   const [processing, setProcessing] = useState(false);
   // The last PNG with the text and background it was drawn from (see currentRender).
   const [rendered, setRendered] = useState(null);
   const canvasRef = useRef(null);
-  const requestKey = [kind, tradeId, date, needsAccount ? selected : null].join('|');
+  const requestKey = [kind, tradeId, date, endDate, needsAccount ? selected : null].join('|');
   const data = loaded && loaded.key === requestKey ? loaded.data : null;
   const imagesRef = useRef(null);
 
@@ -100,16 +102,37 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     }
     let cancelled = false;
     setLoading(true);
-    fetchShareCard({ kind, tradeId, date, accountId: needsAccount ? selected : null })
+    fetchShareCard({ kind, tradeId, date, endDate, accountId: needsAccount ? selected : null })
       .then((d) => { if (!cancelled) setLoaded({ key: requestKey, data: d }); })
       .catch(() => { if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [kind, tradeId, date, selected, needsAccount, attempt]);
+  }, [kind, tradeId, date, endDate, selected, needsAccount, attempt, requestKey]);
+
+  const accountForCard = useMemo(() => {
+    if (needsAccount && selected) {
+      return tradingAccounts.find((a) => a.id === selected) || null;
+    }
+    if (data?.account_name) {
+      return tradingAccounts.find((a) => a.name === data.account_name) || null;
+    }
+    return null;
+  }, [needsAccount, selected, tradingAccounts, data?.account_name]);
+
+  const dataWithBroker = useMemo(() => {
+    if (!data) return null;
+    const broker = data.broker || accountForCard?.broker || null;
+    return broker === data.broker ? data : { ...data, broker };
+  }, [data, accountForCard]);
 
   const text = useMemo(
-    () => (data ? buildCardText(data, { showMoney, showName }) : null),
-    [data, showMoney, showName],
+    () => (dataWithBroker ? buildCardText(dataWithBroker, { showMoney, showName, showBroker }) : null),
+    [dataWithBroker, showMoney, showName, showBroker],
+  );
+
+  const hasBroker = useMemo(
+    () => Boolean(dataWithBroker && buildCardText(dataWithBroker, { showMoney: false, showName: false, showBroker: true }).broker),
+    [dataWithBroker],
   );
 
   // Draw into the visible canvas and keep the PNG ready: Copy and Share must run inside the click
@@ -121,21 +144,24 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     setDrawError(false);
     (async () => {
       await ensureCardFonts();
-      const [logo, qr, photo] = await Promise.all([
+      const rawBrokerLogo = text.broker ? resolveBrokerLogo(text.broker, accountForCard?.server || '') : '';
+      const brokerLogoUrl = rawBrokerLogo && !rawBrokerLogo.endsWith('/other.svg') ? rawBrokerLogo : null;
+      const [logo, qr, photo, brokerLogo] = await Promise.all([
         getImage(LOGO_URL).catch(() => null),
         getImage(qrUrl).catch(() => null),
         background.type === 'photo' ? getImage(background.dataUrl).catch(() => null) : null,
+        brokerLogoUrl ? getImage(brokerLogoUrl).catch(() => null) : null,
       ]);
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
-      drawShareCard(canvas.getContext('2d'), text, { background, images: { logo, qr, photo } });
+      drawShareCard(canvas.getContext('2d'), text, { background, images: { logo, qr, photo, brokerLogo } });
       const png = await canvasToBlob(canvas);
       if (!cancelled) setRendered({ blob: png, text, background });
     })().catch(() => {
       if (!cancelled) setDrawError(true);
     });
     return () => { cancelled = true; };
-  }, [text, background, drawAttempt]);
+  }, [text, background, drawAttempt, accountForCard]);
 
   // Only a PNG drawn from this very text and background counts: no frame with the previous card's buttons.
   const blob = currentRender(rendered, text, background);
@@ -144,7 +170,10 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
     needsAccount, accountId: selected, loading, loadError, drawError, hasBlob: Boolean(blob),
   });
 
-  const fileName = cardFileName(kind, data?.date || data?.month || data?.trade_date || null);
+  const weekStamp = data?.week_start && data?.week_end
+    ? `${data.week_start}_to_${data.week_end}`
+    : data?.week_start;
+  const fileName = cardFileName(kind, weekStamp || data?.date || data?.month || data?.trade_date || null);
   const file = useMemo(
     () => (blob ? new File([blob], fileName, { type: 'image/png' }) : null),
     [blob, fileName],
@@ -193,6 +222,7 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
   const bgLabelId = `${uid}-bg`;
   const moneyLabelId = `${uid}-money`;
   const nameLabelId = `${uid}-name`;
+  const brokerLabelId = `${uid}-broker`;
   let photoLabel = 'Upload photo';
   if (processing) photoLabel = 'Processing…';
   else if (background.type === 'photo') photoLabel = 'Change photo';
@@ -297,6 +327,18 @@ function ShareCardDialog({ onClose, kind, tradeId = null, date = null, accountId
           <div className="shc-toggle">
             <span id={nameLabelId}>Show my name</span>
             <Switch checked={showName} onChange={setShowName} labelledBy={nameLabelId} />
+          </div>
+          <div className="shc-toggle">
+            <span id={brokerLabelId}>
+              Show broker
+              {data && !hasBroker ? <span className="shc-toggle__sub"> · none set</span> : null}
+            </span>
+            <Switch
+              checked={hasBroker && showBroker}
+              disabled={Boolean(data) && !hasBroker}
+              onChange={setShowBroker}
+              labelledBy={brokerLabelId}
+            />
           </div>
         </div>
       </div>

@@ -73,7 +73,7 @@ export default function CoachSettingsCard() {
   }, [zoneDraft, saveZone]);
 
   return (
-    <GlassCard className="st-card" title="AI Advisor (beta)">
+    <GlassCard className="st-card" title="AI Advisor">
       {error ? (
         <div className="st-row">
           <div className="st-row__text"><p className="st-msg" role="alert" data-tone="bad">{error}</p></div>

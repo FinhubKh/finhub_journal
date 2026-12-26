@@ -54,20 +54,28 @@ export function drawdownSegmentColor(ctx, values, peaks, badColor) {
 /** Chart.js config for the cumulative equity line. */
 export function equityChartConfig({ labels, values, peaks, tokens, formatValue }) {
   const tick = { color: tokens.muted, font: { family: tokens.font, size: 11 } };
+  const startVal = values.length > 0 ? Number(values[0]) || 0 : 0;
+  const endVal = values.length > 0 ? Number(values[values.length - 1]) || 0 : 0;
+  const isNegative = values.length > 1 && endVal < startVal;
+  const primaryColor = isNegative ? tokens.bad : tokens.accent;
+
   return {
     type: 'line',
     data: {
       labels,
       datasets: [{
         data: values,
-        borderColor: tokens.accent,
-        borderWidth: 2,
-        backgroundColor: withAlpha(tokens.accent, 0.12),
+        borderColor: primaryColor,
+        borderWidth: 2.25,
+        backgroundColor: withAlpha(primaryColor, 0.1),
         fill: true,
         tension: 0.35,
         pointRadius: labels.length <= 3 ? 4 : 0,
-        pointHoverRadius: 5,
-        pointHoverBackgroundColor: tokens.accent,
+        pointBackgroundColor: primaryColor,
+        pointBorderColor: tokens.surface,
+        pointBorderWidth: 1.5,
+        pointHoverRadius: 5.5,
+        pointHoverBackgroundColor: primaryColor,
         pointHoverBorderColor: tokens.surface,
         pointHoverBorderWidth: 2,
         segment: {
@@ -88,10 +96,14 @@ export function equityChartConfig({ labels, values, peaks, tokens, formatValue }
           bodyColor: tokens.text,
           borderColor: tokens.line,
           borderWidth: 1,
-          padding: 10,
-          cornerRadius: 10,
-          titleFont: { family: tokens.font, size: 11 },
-          bodyFont: { family: tokens.mono, size: 12, weight: '600' },
+          padding: 11,
+          cornerRadius: 12,
+          usePointStyle: true,
+          boxWidth: 8,
+          boxHeight: 8,
+          boxPadding: 5,
+          titleFont: { family: tokens.font, size: 11, weight: '600' },
+          bodyFont: { family: tokens.font, size: 13, weight: '700' },
           callbacks: { label: (ctx) => formatValue(ctx.raw) },
         },
       },

@@ -901,6 +901,8 @@ export default function ChartPage() {
         {term.terminalAccounts.length ? (
           term.terminalAccounts.map((acc) => {
             const isCurrent = term.connected && term.session?.terminalAccountId === acc.id;
+            const unlockedEntry = term.unlockedSessions?.[acc.id] || null;
+            const isUnlocked = Boolean(unlockedEntry?.token);
             const logo = resolveBrokerLogo(acc.broker, acc.server);
             const badgeMode = isCurrent && term.account?.trade_mode && term.account.trade_mode !== 'unknown'
               ? String(term.account.trade_mode).toLowerCase()
@@ -914,6 +916,9 @@ export default function ChartPage() {
                 className={`v2-menu__item kc-acct-card${isCurrent ? ' is-current' : ''}`}
                 onClick={() => {
                   if (isCurrent) {
+                    setTicketOpen(true);
+                  } else if (isUnlocked) {
+                    term.switchAccount(acc.id);
                     setTicketOpen(true);
                   } else {
                     openAccountModal('unlock', acc.id);
@@ -946,8 +951,10 @@ export default function ChartPage() {
                         <LuCheck aria-hidden="true" />
                       </span>
                     </>
+                  ) : isUnlocked ? (
+                    <span className="kc-acct-right__cta">Switch</span>
                   ) : (
-                    <span className="kc-acct-right__cta">Connect</span>
+                    <span className="kc-acct-right__cta">{acc.has_saved_credentials ? 'Reconnect' : 'Connect'}</span>
                   )}
                 </span>
               </button>
@@ -1268,6 +1275,8 @@ export default function ChartPage() {
             onClearBracket={handleClearBracket}
             onPlaceOrder={term.placeOrder}
             onClosePanel={() => setTicketOpen(false)}
+            copyStatus={term.copyStatus}
+            onOpenCopyTrader={() => navigate(`${V2_DASHBOARD}/chart/copy`)}
           />
         ) : null}
       </div>
@@ -1293,11 +1302,17 @@ export default function ChartPage() {
         mode={unlockModal.mode}
         initialAccountId={unlockModal.accountId}
         activeSessionAccountId={term.session?.terminalAccountId || ''}
+        unlockedSessions={term.unlockedSessions}
         terminalAccounts={term.terminalAccounts}
         poolHealth={term.poolHealth}
         onClose={() => setUnlockModal((cur) => ({ ...cur, open: false }))}
         onAddAccount={term.addAccount}
         onRemoveAccount={term.removeAccount}
+        onSwitchAccount={(id) => {
+          term.switchAccount(id);
+          setTicketOpen(true);
+        }}
+        onForgetCredentials={term.forgetCredentials}
         onUnlock={async (args) => {
           await term.unlock(args);
           setTicketOpen(true);

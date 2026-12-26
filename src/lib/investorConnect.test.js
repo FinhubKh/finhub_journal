@@ -21,6 +21,41 @@ describe('form', () => {
     expect(connectFormFor(undefined).platform).toBe('mt5');
   });
 
+  it('prefills broker, server, and login when editing an existing connection', () => {
+    const known = connectFormFor('mt4', { broker_server: 'Exness-Real7', login: '778899' });
+    expect(known).toMatchObject({
+      platform: 'mt4',
+      brokerId: 'exness',
+      serverChoice: 'Exness-Real7',
+      customServer: '',
+      brokerServer: 'Exness-Real7',
+      login: '778899',
+      investorPassword: '',
+    });
+
+    const custom = connectFormFor('mt5', { broker_server: 'MyCustomBroker-Live1', login: '12345' });
+    expect(custom).toMatchObject({
+      platform: 'mt5',
+      brokerId: 'other',
+      serverChoice: '__custom__',
+      customServer: 'MyCustomBroker-Live1',
+      brokerServer: 'MyCustomBroker-Live1',
+      login: '12345',
+      investorPassword: '',
+    });
+
+    const brokerHint = connectFormFor('mt5', { broker_server: 'Exness-MT5Real99', login: '555' }, 'Exness');
+    expect(brokerHint).toMatchObject({
+      platform: 'mt5',
+      brokerId: 'exness',
+      serverChoice: '__custom__',
+      customServer: 'Exness-MT5Real99',
+      brokerServer: 'Exness-MT5Real99',
+      login: '555',
+      investorPassword: '',
+    });
+  });
+
   it('checks broker, then server / login / password', () => {
     expect(connectFormError({ ...ready, brokerId: '' })).toBe('Choose your broker first.');
     expect(connectFormError({ ...ready, login: ' ' })).toBe('MetaTrader 4 server, login, and investor password are all required.');

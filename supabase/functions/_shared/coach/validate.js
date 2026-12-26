@@ -10,6 +10,11 @@ function clip(text, max) {
   return chars.length > max ? chars.slice(0, max).join('').trimEnd() : text;
 }
 
+/** Auto-calm stray exclamation marks instead of wasting an LLM retry over punctuation. */
+function calmPunctuation(text) {
+  return String(text || '').trim().replace(/!+/g, '.').replace(/\.\./g, '.');
+}
+
 export function stripFences(text) {
   return String(text || '').trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '').trim();
 }
@@ -78,17 +83,17 @@ export function validateDebrief(obj, { kind, refMap, hasPreviousFocus, trades = 
   if (errors.length) return { ok: false, errors };
 
   const value = {
-    headline: clip(obj.headline.trim(), HEADLINE_MAX),
-    explanation: obj.explanation.trim(),
-    went_well: obj.went_well.map((s) => s.trim()),
-    main_mistake: obj.main_mistake.trim(),
+    headline: clip(calmPunctuation(obj.headline), HEADLINE_MAX),
+    explanation: calmPunctuation(obj.explanation),
+    went_well: obj.went_well.map((s) => calmPunctuation(s)),
+    main_mistake: calmPunctuation(obj.main_mistake),
     followed_last_focus: followed,
-    focus_next: obj.focus_next.trim(),
+    focus_next: calmPunctuation(obj.focus_next),
     trade_ids: [...new Set(refs.map((r) => refMap[r]))],
   };
   if (kind === 'weekly') {
-    value.patterns = obj.patterns.map((s) => s.trim());
-    value.week_vs_baseline = obj.week_vs_baseline.trim();
+    value.patterns = obj.patterns.map((s) => calmPunctuation(s));
+    value.week_vs_baseline = calmPunctuation(obj.week_vs_baseline);
   }
   if (trades) {
     const texts = [value.headline, value.explanation, ...value.went_well, value.main_mistake, value.focus_next,
@@ -114,14 +119,14 @@ export function validatePlaybookMemo(obj, { symbols = [] } = {}) {
   str('prop_verdict');
   if (errors.length) return { ok: false, errors };
 
-  const cleanList = (arr) => (Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 4) : []);
+  const cleanList = (arr) => (Array.isArray(arr) ? arr.map((x) => calmPunctuation(x)).filter(Boolean).slice(0, 4) : []);
   const value = {
-    headline: clip(obj.headline.trim(), 120),
-    executive_summary: obj.executive_summary.trim(),
+    headline: clip(calmPunctuation(obj.headline), 120),
+    executive_summary: calmPunctuation(obj.executive_summary),
     trade_more: cleanList(obj.trade_more),
     stop_doing: cleanList(obj.stop_doing),
-    top_priority_rule: obj.top_priority_rule.trim(),
-    prop_verdict: obj.prop_verdict.trim(),
+    top_priority_rule: calmPunctuation(obj.top_priority_rule),
+    prop_verdict: calmPunctuation(obj.prop_verdict),
   };
 
   const texts = [

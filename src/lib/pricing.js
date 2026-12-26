@@ -29,13 +29,13 @@ export const DEFAULT_PLANS = Object.freeze([
   },
   {
     key: 'pro', name: 'Pro', sortOrder: 2, currency: 'USD',
-    listCents: 2000, cents: 1499, yearlyListCents: 20000, yearlyCents: 14990,
+    listCents: 2000, cents: 999, yearlyListCents: 20000, yearlyCents: 9999,
     features: { terminal: true, ai_advisor_extras: true, priority_support: false },
     limits: { accounts: 5, ai_credits_per_day: 20, chart_layouts: 10, chart_indicators: 10, backtests: 25, trade_images: null },
   },
   {
     key: 'ultra', name: 'Ultra', sortOrder: 3, currency: 'USD',
-    listCents: 25000, cents: 19999, yearlyListCents: 250000, yearlyCents: 199990,
+    listCents: 25000, cents: 19999, yearlyListCents: 250000, yearlyCents: 199999,
     features: { terminal: true, ai_advisor_extras: true, priority_support: true },
     limits: { accounts: null, ai_credits_per_day: 60, chart_layouts: null, chart_indicators: null, backtests: null, trade_images: null },
   },
@@ -109,7 +109,7 @@ export function planPricing(plan, interval) {
   };
 }
 
-/** "Save $29.98 a year": what yearly saves over twelve monthly payments. Null for free plans or no saving. */
+/** "Save $19.89 a year": what yearly saves over twelve monthly payments. Null for free plans or no saving. */
 export function yearlySavingsLabel(plan) {
   const saved = plan.cents * 12 - plan.yearlyCents;
   return plan.cents > 0 && plan.yearlyCents > 0 && saved > 0 ? `Save ${money(saved, plan.currency)} a year` : null;

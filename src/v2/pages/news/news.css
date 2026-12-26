@@ -7,7 +7,6 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--well);
   color: var(--muted);
@@ -33,9 +32,8 @@
   align-items: baseline;
   gap: 8px 16px;
   padding: 8px 14px;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
-  background: color-mix(in oklab, var(--accent) 6%, var(--well));
+  background: color-mix(in oklab, var(--accent) 8%, var(--well));
   color: var(--muted);
   font-size: var(--fs-sm);
   line-height: 1.4;
@@ -154,11 +152,11 @@
 
 .nw-row td { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: top; }
 .nw-table tbody:last-child .nw-row:last-child td { border-bottom: 0; }
-.nw-time { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nw-time { font-family: var(--font); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 .nw-impact { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); white-space: nowrap; }
 .nw-cur-cell { color: var(--text); font-weight: 600; }
 .nw-event { width: 100%; min-inline-size: 180px; color: var(--text); overflow-wrap: anywhere; }
-.nw-num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.nw-num { font-family: var(--font); font-variant-numeric: tabular-nums lining-nums; text-align: right; white-space: nowrap; }
 .nw-num--actual { color: var(--text); font-weight: 700; }
 
 .nw-next {
@@ -393,7 +391,8 @@
   border-radius: 8px;
   background: var(--well);
   color: var(--text);
-  font-family: var(--mono);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
   font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
@@ -420,14 +419,12 @@
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--well);
 }
 
 .nw-pred-stat--ai {
-  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
-  background: color-mix(in oklab, var(--accent) 10%, var(--well));
+  background: color-mix(in oklab, var(--accent) 12%, var(--well));
 }
 
 .nw-pred-stat dt {
@@ -469,7 +466,6 @@
 
 .nw-pred-rationale {
   padding: 12px;
-  border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: var(--well);
 }
@@ -549,9 +545,9 @@
 
 .nw-brief__when {
   color: var(--muted);
-  font-family: var(--mono);
+  font-family: var(--font);
   font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .nw-release {
@@ -602,8 +598,8 @@
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .nw-release__confidence {
