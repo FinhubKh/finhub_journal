@@ -42,7 +42,7 @@ Non-2xx deliveries are retried with backoff up to 8 times. Errors are `{ error, 
 | `status text` | `pending`, `scanned`, `paid`, `expired`, `failed`. **Paid is final**: a trigger refuses any change away from `paid` |
 | `qr_string`, `checkout_url text` | For reopening the popup |
 | `period_start`, `period_end timestamptz` | What this payment bought; set when applied and never rewritten |
-| `bonus_seconds int` | Extra time added to this period from old-plan value beyond the credit (see `apply_payment`); 0 by default |
+| `bonus_seconds bigint` | Extra time added to this period from old-plan value beyond the credit (see `apply_payment`); 0 by default |
 | `ended_at timestamptz`, `ended_by uuid` | Set when a plan switch cuts the period short: when, and which payment (`payments.id`) did it |
 | `review_reason text` | Why a paid payment bought no period: `lower_plan`, `stale_credit` or `no_end_date` (null otherwise) |
 | `paid_at`, `applied_at`, `created_at`, `updated_at` | |
@@ -76,8 +76,10 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
   down to the cent. 0 unless the subscription's provider is `cutluy` (hand-set plans are worth nothing). The one
   place this formula lives; `billing_quote` and `apply_payment` both use it.
 - **`billing_quote(p_user, p_plan, p_interval)`** → `{ ok, price_cents, credit_cents, amount_cents, bonus_cents,
-  current_plan }` or `{ ok: false, reason }`. Reasons: `bad_interval`, `unknown_plan`, `free_plan`, `downgrade`
-  (with the current plan and end date), `no_end_date` (a hand-set plan with no end can't be extended). Rules:
+  current_plan }` or `{ ok: false, reason }`. Reasons: `bad_interval`, `unknown_plan`, `free_plan`, `no_end_date`
+  (with the current plan: the current plan is a paid plan with no end date, set by hand; nothing can be bought,
+  neither a renewal nor an upgrade, checked before `downgrade`), `downgrade` (with the current plan and end date).
+  Rules:
   - The current plan is `user_plan_key(p_user)`; its rank is `plans.sort_order`.
   - **Same plan** (renewal, either interval): price only, no credit.
   - **Higher plan** (upgrade): `unused = _billing_unused_cents(p_user, current plan)`.
@@ -90,7 +92,8 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
   - **Paid, no period, review by hand** (returns null, `subscriptions` untouched, `review_reason` set):
     `stale_credit` (a credited payment whose `credit_from_plan` is no longer the current plan: a second discounted
     QR, or the old plan lapsed); `lower_plan` (paid while a higher plan runs, a QR made before an upgrade);
-    `no_end_date` (same plan as a hand-set plan with no end date, which a period would shorten);
+    `no_end_date` (the current plan is a paid plan with no end date, set by hand: a period would shorten it, or an
+    upgrade would replace it with a dated plan);
   - same plan as now and still running: `start = current_period_end`; else `start = now()`;
   - `end = start + interval '1 month'` or `'1 year'`;
   - **switching to a different plan** (an upgrade, or buying from Basic after a lapse or an admin change):

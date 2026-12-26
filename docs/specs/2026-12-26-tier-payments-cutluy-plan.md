@@ -111,8 +111,8 @@ $PSQL -f "$HERE/checks.sql"
 ```sql
 -- One more user on top of the tiers stubs (u1, u2, admin): u3 gets a hand-set plan with no end date.
 insert into auth.users values ('00000000-0000-0000-0000-000000000003');
--- u4..u12 each exercise one rule on rows that checks.sql sets up directly.
-insert into auth.users select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid from generate_series(4, 12) n;
+-- u4..u13 each exercise one rule on rows that checks.sql sets up directly.
+insert into auth.users select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid from generate_series(4, 13) n;
 insert into public.profiles (id, email, role) values ('00000000-0000-0000-0000-000000000003', 'c@x', 'user');
 ```
 
@@ -131,6 +131,7 @@ insert into public.profiles (id, email, role) values ('00000000-0000-0000-0000-0
 \set u10 '00000000-0000-0000-0000-000000000010'
 \set u11 '00000000-0000-0000-0000-000000000011'
 \set u12 '00000000-0000-0000-0000-000000000012'
+\set u13 '00000000-0000-0000-0000-000000000013'
 \set admin '00000000-0000-0000-0000-0000000000ad'
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -272,7 +273,7 @@ select pg_temp.expect(pg_temp.near((select current_period_end from public.subscr
 -- A hand-set plan with no end date.
 insert into public.subscriptions (user_id, plan_key, status, provider) values (:'u3', 'pro', 'active', 'manual');
 select pg_temp.expect(public.billing_quote(:'u3', 'pro', 'month') ->> 'reason' = 'no_end_date', 'no end date: nothing to renew');
-select pg_temp.expect((public.billing_quote(:'u3', 'ultra', 'month') ->> 'credit_cents')::int = 0, 'hand-set plan gives no credit');
+select pg_temp.expect(public.billing_quote(:'u3', 'ultra', 'month') = '{"ok": false, "reason": "no_end_date", "current_plan": "pro"}'::jsonb, 'no end date: no upgrade either');
 -- A Pro QR paid anyway (made before the admin change): kept for review, the open-ended plan is not shortened.
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
 values ('aaaaaaaa-0000-0000-0000-000000000015', :'u3', 'pro', 'month', 999, 999, 'c15');
@@ -281,6 +282,14 @@ select pg_temp.expect((select plan_key = 'pro' and provider = 'manual' and curre
   from public.subscriptions where user_id = :'u3'), 'open-ended plan is not shortened');
 select pg_temp.expect((select status = 'paid' and applied_at is not null and period_start is null and period_end is null and review_reason = 'no_end_date'
   from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000015'), 'open-ended plan payment is recorded as paid, for review');
+-- An Ultra QR paid over it (made before the admin change): kept for review, the open-ended plan is not replaced.
+insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000016', :'u3', 'ultra', 'month', 19999, 19999, 'c16');
+select pg_temp.expect(public.apply_payment('aaaaaaaa-0000-0000-0000-000000000016') is null, 'upgrade over an open-ended plan: no period');
+select pg_temp.expect((select plan_key = 'pro' and provider = 'manual' and current_period_end is null
+  from public.subscriptions where user_id = :'u3'), 'open-ended plan is not replaced by an upgrade');
+select pg_temp.expect((select status = 'paid' and applied_at is not null and period_start is null and period_end is null and review_reason = 'no_end_date'
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000016'), 'upgrade over an open-ended plan is recorded as paid, for review');
 
 -- A hand-set plan with an end date gives no credit, even with paid Pro periods still on record.
 insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
@@ -375,6 +384,18 @@ select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000040');
 select pg_temp.expect((public.billing_quote(:'u12', 'mini', 'month') ->> 'credit_cents')::int = 0
   and (public.billing_quote(:'u12', 'mini', 'month') ->> 'amount_cents')::int = 50
   and (public.billing_quote(:'u12', 'mini', 'month') ->> 'bonus_cents')::int between 990 and 999, 'under $1 upgrade: no negative credit');
+
+-- Bonus time beyond 68 years (over 2^31 seconds) is stored, not an overflow.
+insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
+values (:'u13', 'pro', 'active', 'cutluy', now() + interval '1 year');
+insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents, status, applied_at, period_start, period_end)
+values (:'u13', 'pro', 'year', 5000000, 5000000, 'paid', now(), now(), now() + interval '1 year');
+select pg_temp.quote_insert('aaaaaaaa-0000-0000-0000-000000000041', :'u13', 'mini', 'month', 'c41');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000041');
+select pg_temp.expect((select bonus_seconds > 2147483647 and period_end > now() + interval '1000 years'
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000041'), 'huge bonus time is stored');
+select pg_temp.expect((select format_type(atttypid, atttypmod) = 'bigint' from pg_attribute
+  where attrelid = 'public.payments'::regclass and attname = 'bonus_seconds'), 'bonus_seconds is bigint');
 
 -- Money rules the table itself refuses to break.
 do $$
@@ -510,7 +531,7 @@ create table if not exists public.payments (
   checkout_url  text,
   period_start  timestamptz,
   period_end    timestamptz,
-  bonus_seconds integer not null default 0,
+  bonus_seconds bigint not null default 0,
   ended_at      timestamptz,
   ended_by      uuid references public.payments (id) on delete set null,
   review_reason text,
@@ -520,7 +541,7 @@ create table if not exists public.payments (
   updated_at    timestamptz not null default now()
 );
 alter table public.payments add column if not exists credit_from_plan text references public.plans (key);
-alter table public.payments add column if not exists bonus_seconds integer not null default 0;
+alter table public.payments add column if not exists bonus_seconds bigint not null default 0;
 alter table public.payments add column if not exists ended_at timestamptz;
 alter table public.payments add column if not exists ended_by uuid references public.payments (id) on delete set null;
 alter table public.payments add column if not exists review_reason text;
@@ -628,7 +649,8 @@ grant execute on function public._billing_unused_cents(uuid, text) to service_ro
 -- ── What a plan costs this user right now ──────────────────────────────────
 -- Same plan: renewal, full price. Higher plan: the unused value of the current plan comes off, up to price - $1;
 -- whatever is left over (bonus_cents) is added as extra time when the payment is applied.
--- Lower plan while a higher one runs: refused. At least $1 is charged (or the whole price, under $1).
+-- Lower plan while a higher one runs: refused. A paid plan with no end date (hand-set): nothing can be bought.
+-- At least $1 is charged (or the whole price, under $1).
 create or replace function public.billing_quote(p_user uuid, p_plan text, p_interval text)
 returns jsonb
 language plpgsql
@@ -663,12 +685,12 @@ begin
   select * into v_current from public.plans where key = v_key;
   select * into v_sub from public.subscriptions where user_id = p_user;
 
+  if v_key <> 'basic' and v_sub.current_period_end is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_end_date', 'current_plan', v_key);
+  end if;
   if v_target.sort_order < v_current.sort_order then
     return jsonb_build_object('ok', false, 'reason', 'downgrade',
       'current_plan', v_key, 'current_period_end', v_sub.current_period_end);
-  end if;
-  if v_target.key = v_key and v_key <> 'basic' and v_sub.current_period_end is null then
-    return jsonb_build_object('ok', false, 'reason', 'no_end_date', 'current_plan', v_key);
   end if;
 
   if v_target.sort_order > v_current.sort_order and v_key <> 'basic' then
@@ -692,7 +714,8 @@ grant execute on function public.billing_quote(uuid, text, text) to service_role
 -- value over the credit cap) is not lost: it lengthens the new period at the new plan's rate (bonus_seconds).
 -- Returns null for "paid but not applied; review/refund by hand", recorded as paid with no period and a
 -- review_reason: lower_plan (paid while a higher plan runs, a QR made before an upgrade), stale_credit (the plan
--- changed since the discounted QR was made), no_end_date (same plan as a hand-set plan with no end date).
+-- changed since the discounted QR was made), no_end_date (the current plan is a paid plan with no end date, set
+-- by hand: a period would shorten it or replace it).
 create or replace function public.apply_payment(p_order uuid)
 returns timestamptz
 language plpgsql
@@ -709,7 +732,7 @@ declare
   v_end     timestamptz;
   v_reason  text;
   v_excess  bigint := 0;
-  v_bonus   integer := 0;
+  v_bonus   bigint := 0;
 begin
   select * into v_pay from public.payments where id = p_order for update;
   if not found then
@@ -729,7 +752,7 @@ begin
     v_reason := 'stale_credit';
   elsif v_rank < v_cur then
     v_reason := 'lower_plan';
-  elsif v_key = v_pay.plan_key and v_sub.current_period_end is null then
+  elsif v_key <> 'basic' and v_sub.current_period_end is null then
     v_reason := 'no_end_date';
   end if;
   if v_reason is not null then
@@ -750,7 +773,7 @@ begin
   if v_key <> v_pay.plan_key then
     v_excess := greatest(public._billing_unused_cents(v_pay.user_id, v_key) - v_pay.credit_cents, 0);
     if v_excess > 0 and v_pay.price_cents > 0 then
-      v_bonus := floor(extract(epoch from (v_end - v_start)) * v_excess / v_pay.price_cents)::integer;
+      v_bonus := floor(extract(epoch from (v_end - v_start)) * v_excess / v_pay.price_cents)::bigint;
       v_end := v_end + make_interval(secs => v_bonus);
     end if;
     update public.payments

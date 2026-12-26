@@ -10,6 +10,7 @@
 \set u10 '00000000-0000-0000-0000-000000000010'
 \set u11 '00000000-0000-0000-0000-000000000011'
 \set u12 '00000000-0000-0000-0000-000000000012'
+\set u13 '00000000-0000-0000-0000-000000000013'
 \set admin '00000000-0000-0000-0000-0000000000ad'
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -151,7 +152,7 @@ select pg_temp.expect(pg_temp.near((select current_period_end from public.subscr
 -- A hand-set plan with no end date.
 insert into public.subscriptions (user_id, plan_key, status, provider) values (:'u3', 'pro', 'active', 'manual');
 select pg_temp.expect(public.billing_quote(:'u3', 'pro', 'month') ->> 'reason' = 'no_end_date', 'no end date: nothing to renew');
-select pg_temp.expect((public.billing_quote(:'u3', 'ultra', 'month') ->> 'credit_cents')::int = 0, 'hand-set plan gives no credit');
+select pg_temp.expect(public.billing_quote(:'u3', 'ultra', 'month') = '{"ok": false, "reason": "no_end_date", "current_plan": "pro"}'::jsonb, 'no end date: no upgrade either');
 -- A Pro QR paid anyway (made before the admin change): kept for review, the open-ended plan is not shortened.
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
 values ('aaaaaaaa-0000-0000-0000-000000000015', :'u3', 'pro', 'month', 999, 999, 'c15');
@@ -160,6 +161,14 @@ select pg_temp.expect((select plan_key = 'pro' and provider = 'manual' and curre
   from public.subscriptions where user_id = :'u3'), 'open-ended plan is not shortened');
 select pg_temp.expect((select status = 'paid' and applied_at is not null and period_start is null and period_end is null and review_reason = 'no_end_date'
   from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000015'), 'open-ended plan payment is recorded as paid, for review');
+-- An Ultra QR paid over it (made before the admin change): kept for review, the open-ended plan is not replaced.
+insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000016', :'u3', 'ultra', 'month', 19999, 19999, 'c16');
+select pg_temp.expect(public.apply_payment('aaaaaaaa-0000-0000-0000-000000000016') is null, 'upgrade over an open-ended plan: no period');
+select pg_temp.expect((select plan_key = 'pro' and provider = 'manual' and current_period_end is null
+  from public.subscriptions where user_id = :'u3'), 'open-ended plan is not replaced by an upgrade');
+select pg_temp.expect((select status = 'paid' and applied_at is not null and period_start is null and period_end is null and review_reason = 'no_end_date'
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000016'), 'upgrade over an open-ended plan is recorded as paid, for review');
 
 -- A hand-set plan with an end date gives no credit, even with paid Pro periods still on record.
 insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
@@ -254,6 +263,18 @@ select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000040');
 select pg_temp.expect((public.billing_quote(:'u12', 'mini', 'month') ->> 'credit_cents')::int = 0
   and (public.billing_quote(:'u12', 'mini', 'month') ->> 'amount_cents')::int = 50
   and (public.billing_quote(:'u12', 'mini', 'month') ->> 'bonus_cents')::int between 990 and 999, 'under $1 upgrade: no negative credit');
+
+-- Bonus time beyond 68 years (over 2^31 seconds) is stored, not an overflow.
+insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
+values (:'u13', 'pro', 'active', 'cutluy', now() + interval '1 year');
+insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents, status, applied_at, period_start, period_end)
+values (:'u13', 'pro', 'year', 5000000, 5000000, 'paid', now(), now(), now() + interval '1 year');
+select pg_temp.quote_insert('aaaaaaaa-0000-0000-0000-000000000041', :'u13', 'mini', 'month', 'c41');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000041');
+select pg_temp.expect((select bonus_seconds > 2147483647 and period_end > now() + interval '1000 years'
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000041'), 'huge bonus time is stored');
+select pg_temp.expect((select format_type(atttypid, atttypmod) = 'bigint' from pg_attribute
+  where attrelid = 'public.payments'::regclass and attname = 'bonus_seconds'), 'bonus_seconds is bigint');
 
 -- Money rules the table itself refuses to break.
 do $$

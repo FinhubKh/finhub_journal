@@ -26,7 +26,7 @@ create table if not exists public.payments (
   checkout_url  text,
   period_start  timestamptz,
   period_end    timestamptz,
-  bonus_seconds integer not null default 0,
+  bonus_seconds bigint not null default 0,
   ended_at      timestamptz,
   ended_by      uuid references public.payments (id) on delete set null,
   review_reason text,
@@ -36,7 +36,7 @@ create table if not exists public.payments (
   updated_at    timestamptz not null default now()
 );
 alter table public.payments add column if not exists credit_from_plan text references public.plans (key);
-alter table public.payments add column if not exists bonus_seconds integer not null default 0;
+alter table public.payments add column if not exists bonus_seconds bigint not null default 0;
 alter table public.payments add column if not exists ended_at timestamptz;
 alter table public.payments add column if not exists ended_by uuid references public.payments (id) on delete set null;
 alter table public.payments add column if not exists review_reason text;
@@ -144,7 +144,8 @@ grant execute on function public._billing_unused_cents(uuid, text) to service_ro
 -- ── What a plan costs this user right now ──────────────────────────────────
 -- Same plan: renewal, full price. Higher plan: the unused value of the current plan comes off, up to price - $1;
 -- whatever is left over (bonus_cents) is added as extra time when the payment is applied.
--- Lower plan while a higher one runs: refused. At least $1 is charged (or the whole price, under $1).
+-- Lower plan while a higher one runs: refused. A paid plan with no end date (hand-set): nothing can be bought.
+-- At least $1 is charged (or the whole price, under $1).
 create or replace function public.billing_quote(p_user uuid, p_plan text, p_interval text)
 returns jsonb
 language plpgsql
@@ -179,12 +180,12 @@ begin
   select * into v_current from public.plans where key = v_key;
   select * into v_sub from public.subscriptions where user_id = p_user;
 
+  if v_key <> 'basic' and v_sub.current_period_end is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_end_date', 'current_plan', v_key);
+  end if;
   if v_target.sort_order < v_current.sort_order then
     return jsonb_build_object('ok', false, 'reason', 'downgrade',
       'current_plan', v_key, 'current_period_end', v_sub.current_period_end);
-  end if;
-  if v_target.key = v_key and v_key <> 'basic' and v_sub.current_period_end is null then
-    return jsonb_build_object('ok', false, 'reason', 'no_end_date', 'current_plan', v_key);
   end if;
 
   if v_target.sort_order > v_current.sort_order and v_key <> 'basic' then
@@ -208,7 +209,8 @@ grant execute on function public.billing_quote(uuid, text, text) to service_role
 -- value over the credit cap) is not lost: it lengthens the new period at the new plan's rate (bonus_seconds).
 -- Returns null for "paid but not applied; review/refund by hand", recorded as paid with no period and a
 -- review_reason: lower_plan (paid while a higher plan runs, a QR made before an upgrade), stale_credit (the plan
--- changed since the discounted QR was made), no_end_date (same plan as a hand-set plan with no end date).
+-- changed since the discounted QR was made), no_end_date (the current plan is a paid plan with no end date, set
+-- by hand: a period would shorten it or replace it).
 create or replace function public.apply_payment(p_order uuid)
 returns timestamptz
 language plpgsql
@@ -225,7 +227,7 @@ declare
   v_end     timestamptz;
   v_reason  text;
   v_excess  bigint := 0;
-  v_bonus   integer := 0;
+  v_bonus   bigint := 0;
 begin
   select * into v_pay from public.payments where id = p_order for update;
   if not found then
@@ -245,7 +247,7 @@ begin
     v_reason := 'stale_credit';
   elsif v_rank < v_cur then
     v_reason := 'lower_plan';
-  elsif v_key = v_pay.plan_key and v_sub.current_period_end is null then
+  elsif v_key <> 'basic' and v_sub.current_period_end is null then
     v_reason := 'no_end_date';
   end if;
   if v_reason is not null then
@@ -266,7 +268,7 @@ begin
   if v_key <> v_pay.plan_key then
     v_excess := greatest(public._billing_unused_cents(v_pay.user_id, v_key) - v_pay.credit_cents, 0);
     if v_excess > 0 and v_pay.price_cents > 0 then
-      v_bonus := floor(extract(epoch from (v_end - v_start)) * v_excess / v_pay.price_cents)::integer;
+      v_bonus := floor(extract(epoch from (v_end - v_start)) * v_excess / v_pay.price_cents)::bigint;
       v_end := v_end + make_interval(secs => v_bonus);
     end if;
     update public.payments
