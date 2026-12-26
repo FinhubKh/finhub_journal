@@ -127,7 +127,7 @@ CutLuy errors (the `payments` row is marked `failed`):
 - **`payment.expired` / `payment.failed`**: that status, if it is `pending` or `scanned`.
 - A `paid` payment never changes status again.
 - Success sets `processed_at`. Failure sets `last_error`, `attempts + 1` and `next_attempt_at` (1, 2, 4, … minutes,
-  or CutLuy's `Retry-After` on a 429), up to 10 attempts.
+  or CutLuy's `Retry-After` on a 429), up to 30 attempts (the wait is capped at one hour, so about a day).
 
 ### `POST /billing/sweep` (pg_cron, every minute, `x-sync-secret`)
 

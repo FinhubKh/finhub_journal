@@ -995,12 +995,13 @@ Expected: FAIL: `Failed to resolve import "./events.js"`.
  * A stored webhook event becomes database changes here. Only `payment.completed` grants a plan, and only after
  * CutLuy itself says the payment is paid, in USD, for our amount and order. Other events only move the status the
  * popup shows; a paid payment never moves back. Failures retry with backoff (or CutLuy's Retry-After) through the
- * sweep, up to MAX_ATTEMPTS.
+ * sweep, up to MAX_ATTEMPTS
+ * (with the one-hour cap, about a day of retries), then give up with an error log.
  */
 import { sameAmount } from './cutluy.js';
 
 export const EVENT_TYPES = Object.freeze(['payment.completed', 'payment.scanned', 'payment.expired', 'payment.failed']);
-export const MAX_ATTEMPTS = 10;
+export const MAX_ATTEMPTS = 30;
 export const LEASE_SECONDS = 120;
 export const SWEEP_LIMIT = 20;
 

@@ -2,7 +2,8 @@
  * POST /billing/webhook. The raw body is read first and verified before anything parses it; the event is stored
  * once (a repeat delivery is answered and skipped), the answer goes back at once, and the real work runs in the
  * background (`background`, handed to EdgeRuntime.waitUntil by index.ts; the sweep retries anything it misses).
- * The event name comes from the signed body; the X-CutLuy-Event header is not signed and is only a fallback.
+ * The event name is the first known one of the signed body's `event`, its `type`, then the X-CutLuy-Event header
+ * (which is not signed, so it comes last).
  */
 import { EVENT_TYPES, eventPaymentId } from './events.js';
 import { verifySignature } from './signature.js';
@@ -26,8 +27,8 @@ export async function handleWebhook(req, deps) {
   } catch {
     return { status: 400, body: { error: 'bad_json' } };
   }
-  const event = body?.event || body?.type || req.headers.get('X-CutLuy-Event') || '';
-  if (!EVENT_TYPES.includes(event)) return { status: 200, body: { ok: true, ignored: true } };
+  const event = [body?.event, body?.type, req.headers.get('X-CutLuy-Event')].find((name) => EVENT_TYPES.includes(name));
+  if (!event) return { status: 200, body: { ok: true, ignored: true } };
 
   const cutluyId = eventPaymentId(body);
   if (!cutluyId) {

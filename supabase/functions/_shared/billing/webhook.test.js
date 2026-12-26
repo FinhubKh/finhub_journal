@@ -76,6 +76,21 @@ describe('handleWebhook', () => {
     expect(deps.saveEvent).toHaveBeenCalledWith({ cutluy_id: 'PU1', event: 'payment.scanned', body });
   });
 
+  it('skips a body field that is not an event name and uses the header', async () => {
+    const deps = makeDeps();
+    const body = { type: 'payment', data: { id: 'PU1' } };
+    await handleWebhook(request(body, { event: 'payment.completed' }), deps);
+    expect(deps.saveEvent).toHaveBeenCalledWith({ cutluy_id: 'PU1', event: 'payment.completed', body });
+  });
+
+  it('ignores a delivery with no known event name anywhere', async () => {
+    const deps = makeDeps();
+    const body = { event: 'refund.created', type: 'payment', data: { id: 'PU1' } };
+    const out = await handleWebhook(request(body, { event: 'payment.refunded' }), deps);
+    expect(out).toEqual({ status: 200, body: { ok: true, ignored: true } });
+    expect(deps.saveEvent).not.toHaveBeenCalled();
+  });
+
   it('refuses a signed body without a payment id', async () => {
     const out = await handleWebhook(request({ data: {} }), makeDeps());
     expect(out).toEqual({ status: 400, body: { error: 'no_payment_id' } });
