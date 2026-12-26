@@ -11,12 +11,16 @@ export function EntitlementsProvider({ children }) {
   const userId = user?.id || null;
   const [entitlements, setEntitlements] = useState(UNMANAGED_ENTITLEMENTS);
   const [loading, setLoading] = useState(false);
+  // True when the last load threw: the plan is unknown (nothing is locked, but nothing should be sold either).
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setEntitlements(normalizeEntitlements(await fetchMyEntitlements()));
+      setFailed(false);
     } catch {
       setEntitlements(UNMANAGED_ENTITLEMENTS);
+      setFailed(true);
     }
   }, []);
 
@@ -24,6 +28,7 @@ export function EntitlementsProvider({ children }) {
     if (!userId) {
       setEntitlements(UNMANAGED_ENTITLEMENTS);
       setLoading(false);
+      setFailed(false);
       return undefined;
     }
     let cancelled = false;
@@ -35,11 +40,12 @@ export function EntitlementsProvider({ children }) {
   const value = useMemo(() => ({
     entitlements,
     loading,
+    failed,
     refresh: load,
     can: (feature) => entitlements.isAdmin || hasFeature(entitlements, feature),
     limit: (key) => (entitlements.isAdmin ? null : limitFor(entitlements, key)),
     withinLimit: (key, count) => entitlements.isAdmin || withinLimit(entitlements, key, count),
-  }), [entitlements, loading, load]);
+  }), [entitlements, loading, failed, load]);
 
   return <EntitlementsContext.Provider value={value}>{children}</EntitlementsContext.Provider>;
 }

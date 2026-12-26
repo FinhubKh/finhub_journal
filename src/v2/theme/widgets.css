@@ -21,7 +21,6 @@
   font-size: var(--fs-md);
   text-align: center;
 }
-.v2-empty > .v2-btn { margin-top: 12px; }
 
 .v2-dim { color: var(--muted); font-size: var(--fs-sm); }
 

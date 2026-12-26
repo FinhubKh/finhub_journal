@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canRetryCheckout, checkoutErrorMessage, checkoutPhase, creditLabel, formatDay, inRenewWindow, isFinalStatus, paymentStatusText, planAction, usd,
+  POLL_LIMIT_MS, canRetryCheckout, checkoutErrorMessage, checkoutPhase, creditLabel, formatDay, inRenewWindow, isFinalStatus,
+  mergePolledPayment, paymentStatusText, phaseMessage, planAction, planCardState, pollDeadline, safeCheckoutUrl, usd,
 } from './billingView';
 
 const PLANS = [
@@ -17,6 +18,7 @@ describe('usd and formatDay', () => {
     expect(usd(199990)).toBe('$1,999.90');
     expect(usd(100)).toBe('$1.00');
     expect(formatDay('2027-01-20T03:00:00Z')).toBe('20 Jan 2027');
+    expect(formatDay('2027-01-20T18:00:00Z')).toBe('21 Jan 2027');
     expect(formatDay(null)).toBe('');
     expect(formatDay('nope')).toBe('');
   });
@@ -31,10 +33,35 @@ describe('planAction', () => {
     expect(planAction({ signedIn: true, plan: plan('basic'), currentKey: 'basic', plans: PLANS })).toBe('current');
     expect(planAction({ signedIn: true, plan: plan('pro'), currentKey: 'pro', plans: PLANS, periodEnd: '2027-01-01T00:00:00Z' })).toBe('renew');
     expect(planAction({ signedIn: true, plan: plan('pro'), currentKey: 'pro', plans: PLANS, periodEnd: null })).toBe('current');
-    expect(planAction({ signedIn: true, plan: plan('ultra'), currentKey: 'pro', plans: PLANS })).toBe('upgrade');
+    expect(planAction({ signedIn: true, plan: plan('ultra'), currentKey: 'pro', plans: PLANS, periodEnd: '2027-01-01T00:00:00Z' })).toBe('upgrade');
     expect(planAction({ signedIn: true, plan: plan('pro'), currentKey: 'ultra', plans: PLANS })).toBe('included');
     expect(planAction({ signedIn: true, plan: plan('basic'), currentKey: 'pro', plans: PLANS })).toBe('included');
     expect(planAction({ signedIn: true, plan: plan('pro'), currentKey: null, plans: PLANS })).toBe('upgrade');
+  });
+  it('never offers to buy while the plan is loading or unknown', () => {
+    for (const key of ['basic', 'pro', 'ultra']) {
+      expect(planAction({ signedIn: true, plan: plan(key), currentKey: null, plans: PLANS, planState: 'loading' })).toBe('loading');
+      expect(planAction({ signedIn: true, plan: plan(key), currentKey: null, plans: PLANS, planState: 'unknown' })).toBe('unknown');
+    }
+    expect(planAction({ signedIn: false, plan: plan('pro'), currentKey: null, plans: PLANS, planState: 'loading' })).toBe('signup');
+  });
+  it('sends a paid plan with no end date (set up by the team) to the team', () => {
+    expect(planAction({ signedIn: true, plan: plan('ultra'), currentKey: 'pro', plans: PLANS, periodEnd: null })).toBe('team');
+    expect(planAction({ signedIn: true, plan: plan('pro'), currentKey: 'pro', plans: PLANS, periodEnd: null })).toBe('current');
+    expect(planAction({ signedIn: true, plan: plan('basic'), currentKey: 'pro', plans: PLANS, periodEnd: null })).toBe('included');
+  });
+});
+
+describe('planCardState', () => {
+  const now = new Date('2026-12-26T00:00:00Z');
+  const ent = (planKey, periodEnd) => ({ planKey, periodEnd });
+  it('says until, ended, or nothing, and when to renew', () => {
+    expect(planCardState(ent('pro', '2027-03-01T00:00:00Z'), now)).toEqual({ dateText: 'until 1 Mar 2027', renew: false });
+    expect(planCardState(ent('pro', '2026-12-30T00:00:00Z'), now)).toEqual({ dateText: 'until 30 Dec 2026', renew: true });
+    expect(planCardState(ent('pro', '2026-12-20T00:00:00Z'), now)).toEqual({ dateText: 'ended 20 Dec 2026', renew: true });
+    expect(planCardState(ent('pro', '2026-12-26T00:00:00Z'), now)).toEqual({ dateText: 'ended 26 Dec 2026', renew: true });
+    expect(planCardState(ent('pro', null), now)).toEqual({ dateText: '', renew: false });
+    expect(planCardState(ent('basic', '2026-12-20T00:00:00Z'), now)).toEqual({ dateText: '', renew: false });
   });
 });
 
@@ -44,6 +71,8 @@ describe('inRenewWindow', () => {
     expect(inRenewWindow('2027-01-01T00:00:00Z', now)).toBe(true);
     expect(inRenewWindow('2027-01-03T00:00:01Z', now)).toBe(false);
     expect(inRenewWindow('2026-12-25T00:00:00Z', now)).toBe(false);
+    expect(inRenewWindow('2027-01-02T00:00:00Z', now)).toBe(true); // exactly 7 days
+    expect(inRenewWindow('2026-12-26T00:00:00Z', now)).toBe(false); // ends now
     expect(inRenewWindow(null, now)).toBe(false);
   });
 });
@@ -69,7 +98,7 @@ describe('checkoutErrorMessage', () => {
     expect(checkoutErrorMessage(err('too_many'))).toBe('You started several payments in a few minutes. Wait a little, then try again.');
     expect(checkoutErrorMessage(err('downgrade', { details: { current_plan: 'ultra', current_period_end: '2027-01-20T03:00:00Z' } })))
       .toBe("You're on Ultra until 20 Jan 2027. You can move to a lower plan when it ends.");
-    expect(checkoutErrorMessage(err('no_end_date'))).toBe('Your plan has no end date, so there is nothing to renew.');
+    expect(checkoutErrorMessage(err('no_end_date'))).toBe('Your plan was set up by our team and has no end date. Contact us to change it.');
     expect(checkoutErrorMessage(err('provider_unreachable'))).toBe("Couldn't reach the payment service. Try again.");
     expect(checkoutErrorMessage(err('Unauthorized'))).toBe('Sign in again to continue.');
     expect(checkoutErrorMessage(new Error('x'))).toBe("Couldn't start the payment. Try again.");
@@ -101,6 +130,11 @@ describe('checkoutPhase', () => {
     expect(checkoutPhase({ hasPayment: true, status: 'paid', error: null })).toBe('review');
     expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: '2027-01-20T03:00:00Z', error: null })).toBe('paid');
   });
+  it('shows that it stopped checking, unless the payment is final', () => {
+    expect(checkoutPhase({ hasPayment: true, status: 'pending', stopped: true, error: null })).toBe('stopped');
+    expect(checkoutPhase({ hasPayment: true, status: 'scanned', stopped: true, error: drawError })).toBe('stopped');
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: '2027-01-20T03:00:00Z', stopped: true, error: null })).toBe('paid');
+  });
   it('shows an error, the spinner, or the open QR otherwise', () => {
     expect(checkoutPhase({ hasPayment: true, status: 'scanned', error: drawError })).toBe('error');
     expect(checkoutPhase({ hasPayment: false, status: undefined, error: drawError })).toBe('error');
@@ -114,5 +148,62 @@ describe('creditLabel', () => {
   it('names the plan whose unused time comes off', () => {
     expect(creditLabel(920, 'Pro')).toBe('−$9.20 for unused Pro time');
     expect(creditLabel(920, '')).toBe('−$9.20 for unused time on your current plan');
+  });
+});
+
+describe('mergePolledPayment', () => {
+  const prev = (status, extra = {}) => ({ id: 'a', status, qr_string: 'QR', period_end: null, ...extra });
+  it('takes the new status, period_end and created_at', () => {
+    expect(mergePolledPayment(prev('pending'), { id: 'a', status: 'scanned', period_end: null, created_at: '2026-12-26T00:00:00Z' }))
+      .toEqual({ ...prev('scanned'), created_at: '2026-12-26T00:00:00Z' });
+    expect(mergePolledPayment(prev('scanned'), { id: 'a', status: 'paid', period_end: '2027-01-20T03:00:00Z' }))
+      .toMatchObject({ status: 'paid', period_end: '2027-01-20T03:00:00Z', qr_string: 'QR' });
+  });
+  it('ignores another payment, a missing row and a missing previous payment', () => {
+    const p = prev('pending');
+    expect(mergePolledPayment(p, { id: 'b', status: 'paid' })).toBe(p);
+    expect(mergePolledPayment(p, null)).toBe(p);
+    expect(mergePolledPayment(null, { id: 'a', status: 'paid' })).toBe(null);
+  });
+  it('never moves away from paid, and leaves a final status only for expired to paid', () => {
+    const paid = prev('paid', { period_end: '2027-01-20T03:00:00Z' });
+    expect(mergePolledPayment(paid, { id: 'a', status: 'pending', period_end: null })).toBe(paid);
+    expect(mergePolledPayment(paid, { id: 'a', status: 'expired', period_end: null })).toBe(paid);
+    const failed = prev('failed');
+    expect(mergePolledPayment(failed, { id: 'a', status: 'paid', period_end: 'x' })).toBe(failed);
+    expect(mergePolledPayment(prev('expired'), { id: 'a', status: 'pending' })).toEqual(prev('expired'));
+    expect(mergePolledPayment(prev('expired'), { id: 'a', status: 'paid', period_end: '2027-01-20T03:00:00Z' }))
+      .toMatchObject({ status: 'paid', period_end: '2027-01-20T03:00:00Z' });
+  });
+});
+
+describe('pollDeadline', () => {
+  it('counts from when the payment was created, else from when the popup got it', () => {
+    const created = '2026-12-26T00:00:00Z';
+    expect(pollDeadline(created, 999)).toBe(Date.parse(created) + POLL_LIMIT_MS);
+    expect(pollDeadline(undefined, 1000)).toBe(1000 + POLL_LIMIT_MS);
+    expect(pollDeadline('nope', 1000)).toBe(1000 + POLL_LIMIT_MS);
+  });
+});
+
+describe('phaseMessage', () => {
+  it('has one line for each phase', () => {
+    expect(phaseMessage('loading')).toBe('Preparing your QR…');
+    expect(phaseMessage('open', { status: 'scanned' })).toBe('Opened in your bank app. Waiting for payment…');
+    expect(phaseMessage('paid', { planName: 'Pro', periodEnd: '2027-01-20T03:00:00Z' })).toBe("You're on Pro until 20 Jan 2027.");
+    expect(phaseMessage('review', { planName: 'Pro' })).toBe(paymentStatusText('paid', 'Pro', null));
+    expect(phaseMessage('expired')).toBe('This QR has expired.');
+    expect(phaseMessage('failed')).toBe('This payment did not go through.');
+    expect(phaseMessage('stopped')).toBe("We stopped checking. If you already paid, don't pay again — your plan updates within a few minutes.");
+    expect(phaseMessage('error', { errorText: 'Payments open soon.' })).toBe('Payments open soon.');
+  });
+});
+
+describe('safeCheckoutUrl', () => {
+  it('keeps only https links', () => {
+    expect(safeCheckoutUrl('https://pay.example/x')).toBe('https://pay.example/x');
+    expect(safeCheckoutUrl('http://pay.example/x')).toBe(null);
+    expect(safeCheckoutUrl('javascript:alert(1)')).toBe(null);
+    expect(safeCheckoutUrl(null)).toBe(null);
   });
 });

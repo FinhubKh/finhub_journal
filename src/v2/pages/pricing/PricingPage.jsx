@@ -35,9 +35,19 @@ const FAQ = [
   },
 ];
 
-function PlanButton({ action, plan, featured, onBuy }) {
+function PlanButton({ action, plan, featured, onBuy, onRetry }) {
   const tone = featured ? 'v2-btn--primary' : 'v2-btn--ghost';
   switch (action) {
+    case 'loading':
+      return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" aria-disabled="true">Loading…</span>;
+    case 'unknown':
+      return (
+        <button type="button" className="v2-btn v2-btn--ghost v2-btn--lg prc-cta" onClick={onRetry}>
+          Couldn't load your plan. Retry
+        </button>
+      );
+    case 'team':
+      return <span className="v2-btn v2-btn--ghost v2-btn--lg prc-cta prc-cta--note" aria-disabled="true">Set up by our team — contact us to change it</span>;
     case 'signup':
       return (
         <Link className={`v2-btn ${tone} v2-btn--lg prc-cta`} to={`${V2_BASE}/login?mode=signup`}>
@@ -64,7 +74,7 @@ function Cell({ value }) {
 /** Public pricing page: one panel with a column per plan, big headline numbers, an expandable comparison and a short FAQ. */
 export default function PricingPage() {
   const { isAuthenticated } = useAuth();
-  const { entitlements } = useEntitlements();
+  const { entitlements, loading: planLoading, failed: planFailed, refresh } = useEntitlements();
   const [plans, setPlans] = useState(DEFAULT_PLANS);
   const [interval, setInterval] = useState(DEFAULT_INTERVAL);
   const [showAll, setShowAll] = useState(false);
@@ -81,7 +91,11 @@ export default function PricingPage() {
 
   const savings = yearlySavingsPct(plans);
   const options = INTERVALS.map((o) => (o.id === 'year' && savings > 0 ? { ...o, label: `Yearly · save ${savings}%` } : o));
-  const currentKey = isAuthenticated ? (entitlements.managed ? entitlements.planKey : 'basic') : null;
+  const currentKey = isAuthenticated && entitlements.managed ? entitlements.planKey : null;
+  // Never offer to sell before the user's plan is known (still loading, or the load failed).
+  let planState = 'known';
+  if (isAuthenticated && planLoading) planState = 'loading';
+  else if (isAuthenticated && (planFailed || !entitlements.managed)) planState = 'unknown';
   const yearly = interval === 'year';
 
   return (
@@ -113,10 +127,11 @@ export default function PricingPage() {
               <p className="prc-price__save">{saving || ' '}</p>
 
               <PlanButton
-                action={planAction({ signedIn: isAuthenticated, plan, currentKey, plans, periodEnd: entitlements.periodEnd })}
+                action={planAction({ signedIn: isAuthenticated, plan, currentKey, plans, periodEnd: entitlements.periodEnd, planState })}
                 plan={plan}
                 featured={featured}
                 onBuy={() => setCheckout({ plan, interval })}
+                onRetry={refresh}
               />
 
               <dl className="prc-stats">

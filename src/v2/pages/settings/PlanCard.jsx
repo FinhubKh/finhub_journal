@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { LuArrowRight } from 'react-icons/lu';
 import { useEntitlements } from '../../../context/EntitlementsContext';
 import { V2_BASE } from '../../../lib/basePath';
-import { formatDay, inRenewWindow } from '../../../lib/billingView';
+import { planCardState } from '../../../lib/billingView';
 import Badge from '../../ui/Badge';
 import GlassCard from '../../ui/GlassCard';
 
@@ -15,15 +15,14 @@ export default function PlanCard() {
   const { entitlements: ent, limit } = useEntitlements();
   if (!ent.managed) return null;
 
-  const until = ent.planKey !== 'basic' ? formatDay(ent.periodEnd) : '';
-  const renewSoon = ent.planKey !== 'basic' && inRenewWindow(ent.periodEnd);
+  const { dateText, renew: renewSoon } = planCardState(ent);
 
   return (
     <GlassCard className="st-card" title="Plan">
       <div className="st-row">
         <div className="st-row__text">
           <p className="st-row__title">
-            {ent.planName}{until ? ` · until ${until}` : ''}{' '}
+            {ent.planName}{dateText ? ` · ${dateText}` : ''}{' '}
             <Badge tone="accent">{ent.isAdmin ? 'Admin: all features' : 'Current plan'}</Badge>
           </p>
           <p className="st-row__sub">

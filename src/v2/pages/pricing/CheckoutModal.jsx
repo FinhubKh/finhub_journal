@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { LuExternalLink } from 'react-icons/lu';
 import { getPayment, startCheckout } from '../../../api/billing';
 import { useEntitlements } from '../../../context/EntitlementsContext';
+import { V2_BASE } from '../../../lib/basePath';
 import {
-  POLL_LIMIT_MS, POLL_MS, canRetryCheckout, checkoutErrorMessage, checkoutPhase, creditLabel, isFinalStatus,
-  paymentStatusText, usd,
+  POLL_MS, canRetryCheckout, checkoutErrorMessage, checkoutPhase, creditLabel, isFinalStatus, mergePolledPayment,
+  phaseMessage, pollDeadline, safeCheckoutUrl, usd,
 } from '../../../lib/billingView';
 import Modal from '../../ui/Modal';
 import Spinner from '../../ui/Spinner';
+
+const AUTH_FAIL_LIMIT = 3;
+const SIGN_IN_AGAIN = { text: 'Sign in again to continue.', retry: false, signIn: true };
 
 const periodName = (interval) => (interval === 'year' ? '1 year' : '1 month');
 
@@ -20,24 +24,36 @@ export default function CheckoutModal({ plan, interval, onClose }) {
   const [payment, setPayment] = useState(null);
   const [qr, setQr] = useState('');
   const [error, setError] = useState(null);
+  const [stopped, setStopped] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const startedAt = useRef(0);
+  const receivedAt = useRef(0);
+  const inflight = useRef({ key: '', promise: null });
+  const paymentRef = useRef(null);
   const actionRef = useRef(null);
   const bodyRef = useRef(null);
+  const messageId = useId();
+  paymentRef.current = payment;
 
   useEffect(() => {
     let cancelled = false;
     setPayment(null);
     setQr('');
     setError(null);
-    startCheckout(plan.key, interval)
+    setStopped(false);
+    // One checkout per attempt: StrictMode's second effect run reuses the request already in flight.
+    const key = `${plan.key}:${interval}:${attempt}`;
+    if (inflight.current.key !== key) inflight.current = { key, promise: startCheckout(plan.key, interval) };
+    inflight.current.promise
       .then((p) => {
         if (cancelled) return;
-        startedAt.current = Date.now();
+        receivedAt.current = Date.now();
         setPayment(p);
       })
       .catch((err) => {
-        if (!cancelled) setError({ text: checkoutErrorMessage(err), retry: canRetryCheckout(err) });
+        if (cancelled) return;
+        setError(err?.code === 'Unauthorized' || err?.status === 401
+          ? SIGN_IN_AGAIN
+          : { text: checkoutErrorMessage(err), retry: canRetryCheckout(err) });
       });
     return () => { cancelled = true; };
   }, [plan.key, interval, attempt]);
@@ -46,7 +62,8 @@ export default function CheckoutModal({ plan, interval, onClose }) {
   useEffect(() => {
     if (!qrString) return undefined;
     let cancelled = false;
-    QRCode.toDataURL(qrString, { margin: 1, width: 560, errorCorrectionLevel: 'M' })
+    import('qrcode')
+      .then((mod) => (mod.default || mod).toDataURL(qrString, { margin: 1, width: 560, errorCorrectionLevel: 'M' }))
       .then((url) => { if (!cancelled) setQr(url); })
       .catch(() => {
         if (!cancelled) setError({ text: "Couldn't draw the QR. Use the payment page link instead.", retry: true, link: true });
@@ -54,32 +71,56 @@ export default function CheckoutModal({ plan, interval, onClose }) {
     return () => { cancelled = true; };
   }, [qrString]);
 
+  // Watch our own payments row. One request at a time (each check schedules the next), and nothing lands after
+  // cleanup. At the time limit one last check runs; if that is still not final, the popup says it stopped checking.
   const id = payment?.id;
   const status = payment?.status;
+  const createdAt = payment?.created_at;
   useEffect(() => {
-    if (!id || isFinalStatus(status)) return undefined;
-    const timer = setInterval(async () => {
-      if (Date.now() - startedAt.current > POLL_LIMIT_MS) {
-        setPayment((p) => (p && p.id === id ? { ...p, status: 'expired' } : p));
-        return;
-      }
+    if (!id || isFinalStatus(status) || stopped || error?.signIn) return undefined;
+    let live = true;
+    let timer = 0;
+    let authFails = 0;
+    const tick = async () => {
+      const last = Date.now() >= pollDeadline(createdAt, receivedAt.current);
       try {
         const row = await getPayment(id);
-        if (row) setPayment((p) => (p && p.id === row.id ? { ...p, status: row.status, period_end: row.period_end } : p));
-      } catch {
-        // A missed check is retried on the next tick.
+        authFails = 0;
+        if (live && row) setPayment((p) => mergePolledPayment(p, row));
+      } catch (err) {
+        // Anything else (a network blip) is retried on the next check.
+        if (err?.status === 401 && ++authFails >= AUTH_FAIL_LIMIT) {
+          if (live) setError(SIGN_IN_AGAIN);
+          return;
+        }
       }
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [id, status]);
+      if (!live) return;
+      if (last) setStopped(true);
+      else timer = setTimeout(tick, POLL_MS);
+    };
+    timer = setTimeout(tick, POLL_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [id, status, createdAt, stopped, error?.signIn]);
 
   useEffect(() => {
     if (status === 'paid') refresh();
   }, [status, refresh]);
 
+  // Closing on a payment that is still open: it may have been paid in the meantime, so reload the plan.
+  const close = useCallback(() => {
+    const p = paymentRef.current;
+    if (p && !isFinalStatus(p.status)) refresh();
+    onClose();
+  }, [onClose, refresh]);
+
+  const phase = checkoutPhase({ hasPayment: Boolean(payment), status, periodEnd: payment?.period_end, stopped, error });
+  const message = phaseMessage(phase, { status, planName: plan.name, periodEnd: payment?.period_end, errorText: error?.text });
+
   // The Modal focuses its first control when it opens. When the content swaps, the control that had focus may be
   // gone: move focus to the new main action, or, while a new QR is prepared, to the Close button in the heading.
-  const phase = checkoutPhase({ hasPayment: Boolean(payment), status, periodEnd: payment?.period_end, error });
   useEffect(() => {
     if (phase === 'loading' || phase === 'open') {
       if (attempt === 0) return;
@@ -95,76 +136,73 @@ export default function CheckoutModal({ plan, interval, onClose }) {
 
   const again = () => setAttempt((n) => n + 1);
   const title = `${plan.name}, ${interval === 'year' ? 'yearly' : 'monthly'}`;
-  const checkoutUrl = payment?.checkout_url;
+  const checkoutUrl = safeCheckoutUrl(payment?.checkout_url);
+  const done = phase === 'paid' || phase === 'review';
+  const payLink = checkoutUrl ? (
+    <a className="chk-link" href={checkoutUrl} target="_blank" rel="noreferrer">
+      Open payment page
+      <LuExternalLink aria-hidden="true" />
+    </a>
+  ) : null;
+
+  let actions = null;
+  if (phase === 'error') {
+    if (error.signIn) {
+      actions = <Link ref={actionRef} className="v2-btn v2-btn--primary" to={`${V2_BASE}/login`} aria-describedby={messageId}>Sign in again</Link>;
+    } else if (error.retry) {
+      actions = <button ref={actionRef} type="button" className="v2-btn v2-btn--ghost" onClick={again} aria-describedby={messageId}>Try again</button>;
+    } else {
+      actions = <button ref={actionRef} type="button" className="v2-btn v2-btn--ghost" onClick={close} aria-describedby={messageId}>Close</button>;
+    }
+  } else if (done) {
+    actions = <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={close} aria-describedby={messageId}>Done</button>;
+  } else if (phase === 'stopped') {
+    actions = (
+      <>
+        <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={close} aria-describedby={messageId}>Close</button>
+        <button type="button" className="v2-btn v2-btn--ghost" onClick={again}>Get a new QR</button>
+      </>
+    );
+  } else if (phase === 'expired' || phase === 'failed') {
+    actions = <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={again} aria-describedby={messageId}>Get a new QR</button>;
+  }
 
   return (
-    <Modal open onClose={onClose} title={title}>
+    <Modal open onClose={close} title={title}>
       <div className="chk" ref={bodyRef}>
-        {phase === 'error' ? (
-          <div className="chk-msg" role="alert">
-            <p>{error.text}</p>
-            {error.link && checkoutUrl ? (
-              <a className="chk-link" href={checkoutUrl} target="_blank" rel="noreferrer">
-                Open payment page
-                <LuExternalLink aria-hidden="true" />
-              </a>
+        {payment ? (
+          <dl className="chk-sum">
+            <div>
+              <dt>{plan.name}, {periodName(interval)}</dt>
+              <dd className="num">{usd(payment.price_cents)}</dd>
+            </div>
+            {payment.credit_cents > 0 ? (
+              <div className="chk-sum__credit">
+                <dt>Credit</dt>
+                <dd className="num">{creditLabel(payment.credit_cents, fromPlanName)}</dd>
+              </div>
             ) : null}
-            {error.retry ? (
-              <button ref={actionRef} type="button" className="v2-btn v2-btn--ghost" onClick={again}>Try again</button>
-            ) : (
-              <button ref={actionRef} type="button" className="v2-btn v2-btn--ghost" onClick={onClose}>Close</button>
-            )}
-          </div>
-        ) : phase === 'loading' ? (
-          <div className="chk-msg">
-            <Spinner />
-            <p>Preparing your QR…</p>
-          </div>
-        ) : (
-          <>
-            <dl className="chk-sum">
-              <div>
-                <dt>{plan.name}, {periodName(interval)}</dt>
-                <dd className="num">{usd(payment.price_cents)}</dd>
-              </div>
-              {payment.credit_cents > 0 ? (
-                <div className="chk-sum__credit">
-                  <dt>Credit</dt>
-                  <dd className="num">{creditLabel(payment.credit_cents, fromPlanName)}</dd>
-                </div>
-              ) : null}
-              <div className="chk-sum__total">
-                <dt>To pay</dt>
-                <dd className="num">{usd(payment.amount_cents)}</dd>
-              </div>
-            </dl>
+            <div className="chk-sum__total">
+              <dt>{done ? 'Paid' : 'To pay'}</dt>
+              <dd className="num">{usd(payment.amount_cents)}</dd>
+            </div>
+          </dl>
+        ) : null}
 
-            {phase === 'paid' || phase === 'review' ? (
-              <div className="chk-msg" role="status">
-                <p className={phase === 'paid' ? 'chk-done' : undefined}>{paymentStatusText('paid', plan.name, payment.period_end)}</p>
-                <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={onClose}>Done</button>
-              </div>
-            ) : phase !== 'open' ? (
-              <div className="chk-msg" role="alert">
-                <p>{paymentStatusText(status)}</p>
-                <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={again}>Get a new QR</button>
-              </div>
-            ) : (
-              <>
-                <div className="chk-qr">
-                  {qr ? <img src={qr} alt={`KHQR code to pay ${usd(payment.amount_cents)}`} width="280" height="280" /> : <Spinner />}
-                </div>
-                <p className="chk-status" role="status" aria-live="polite">{paymentStatusText(status)}</p>
-                {checkoutUrl ? (
-                  <a className="chk-link" href={checkoutUrl} target="_blank" rel="noreferrer">
-                    Open payment page
-                    <LuExternalLink aria-hidden="true" />
-                  </a>
-                ) : null}
-              </>
-            )}
-          </>
-        )}
+        {phase === 'loading' ? <Spinner /> : null}
+        {phase === 'open' ? (
+          <div className="chk-qr">
+            {qr ? <img src={qr} alt={`KHQR code to pay ${usd(payment.amount_cents)}`} width="280" height="280" /> : <Spinner />}
+          </div>
+        ) : null}
+
+        {/* One live region for the whole popup: its text follows the phase. */}
+        <p id={messageId} className={`chk-status${phase === 'paid' ? ' chk-done' : ''}`} role="status" aria-live="polite">
+          {message}
+        </p>
+
+        {phase === 'open' || (phase === 'error' && error.link) ? payLink : null}
+        {actions ? <div className="chk-actions">{actions}</div> : null}
       </div>
     </Modal>
   );

@@ -33,16 +33,28 @@ export function inRenewWindow(periodEnd, now = new Date(), days = RENEW_WINDOW_D
 }
 
 /**
- * Which button a plan card shows: 'signup' | 'current' | 'renew' | 'upgrade' | 'included'.
- * Your own paid plan with an end date can be renewed any time (the time adds on top).
+ * Which button a plan card shows: 'signup' | 'loading' | 'unknown' | 'current' | 'renew' | 'upgrade' | 'included' | 'team'.
+ * planState: 'loading' | 'unknown' | 'known'. Nothing is offered for sale until the user's plan is known.
+ * Your own paid plan with an end date can be renewed any time (the time adds on top). A paid plan with no end
+ * date was set up by the team: the server refuses to sell on top of it ('team').
  */
-export function planAction({ signedIn, plan, currentKey, plans, periodEnd = null }) {
+export function planAction({ signedIn, plan, currentKey, plans, periodEnd = null, planState = 'known' }) {
   if (!signedIn) return 'signup';
+  if (planState === 'loading' || planState === 'unknown') return planState;
   const current = currentKey || 'basic';
   if (plan.key === current) return plan.cents > 0 && periodEnd ? 'renew' : 'current';
   if (plan.cents === 0) return 'included';
   const rank = (key) => plans.find((p) => p.key === key)?.sortOrder ?? 0;
-  return rank(plan.key) > rank(current) ? 'upgrade' : 'included';
+  if (rank(plan.key) <= rank(current)) return 'included';
+  return current !== 'basic' && !periodEnd ? 'team' : 'upgrade';
+}
+
+/** Settings plan card: "until 20 Jan 2027" / "ended 20 Dec 2026", and whether to push Renew. */
+export function planCardState(ent, now = new Date()) {
+  const end = ent.periodEnd ? Date.parse(ent.periodEnd) : Number.NaN;
+  if (ent.planKey === 'basic' || Number.isNaN(end)) return { dateText: '', renew: false };
+  if (end <= now.getTime()) return { dateText: `ended ${formatDay(ent.periodEnd)}`, renew: true };
+  return { dateText: `until ${formatDay(ent.periodEnd)}`, renew: inRenewWindow(ent.periodEnd, now) };
 }
 
 export function paymentStatusText(status, planName = '', periodEnd = null) {
@@ -76,7 +88,7 @@ export function checkoutErrorMessage(err) {
       return `You're on ${name}${until ? ` until ${until}` : ''}. You can move to a lower plan when it ends.`;
     }
     case 'no_end_date':
-      return 'Your plan has no end date, so there is nothing to renew.';
+      return 'Your plan was set up by our team and has no end date. Contact us to change it.';
     case 'provider_unreachable':
       return "Couldn't reach the payment service. Try again.";
     case 'Unauthorized':
@@ -100,13 +112,57 @@ export const creditLabel = (cents, planName) =>
   `−${usd(cents)} for unused ${planName ? `${planName} time` : 'time on your current plan'}`;
 
 /**
- * What the popup shows: 'paid' | 'review' | 'expired' | 'failed' | 'error' | 'loading' | 'open'.
+ * What the popup shows: 'paid' | 'review' | 'expired' | 'failed' | 'stopped' | 'error' | 'loading' | 'open'.
+ * 'stopped': the popup gave up checking (time limit) without a final status from the server.
  * A final payment status wins over an error, so paying through the payment page after the QR could not be drawn
  * still ends on "You're on Pro until …". Paid with no period_end means the payment is held for review.
  */
-export function checkoutPhase({ hasPayment, status, periodEnd = null, error }) {
+export function checkoutPhase({ hasPayment, status, periodEnd = null, stopped = false, error }) {
   if (hasPayment && status === 'paid') return periodEnd ? 'paid' : 'review';
   if (hasPayment && isFinalStatus(status)) return status;
+  if (hasPayment && stopped) return 'stopped';
   if (error) return 'error';
   return hasPayment ? 'open' : 'loading';
 }
+
+const STOPPED_TEXT = "We stopped checking. If you already paid, don't pay again — your plan updates within a few minutes.";
+
+/** The popup's one status line for a phase (see checkoutPhase). */
+export function phaseMessage(phase, { status, planName = '', periodEnd = null, errorText = '' } = {}) {
+  switch (phase) {
+    case 'loading':
+      return 'Preparing your QR…';
+    case 'paid':
+    case 'review':
+      return paymentStatusText('paid', planName, phase === 'paid' ? periodEnd : null);
+    case 'stopped':
+      return STOPPED_TEXT;
+    case 'error':
+      return errorText;
+    case 'open':
+      return paymentStatusText(status);
+    default:
+      return paymentStatusText(phase);
+  }
+}
+
+/**
+ * Fold a polled payments row into the popup's payment. Rows for another payment are ignored, and a final status
+ * stays put (polls can answer out of order), except expired -> paid: money that arrives late still counts.
+ */
+export function mergePolledPayment(prev, row) {
+  if (!prev || !row || row.id !== prev.id) return prev;
+  if (isFinalStatus(prev.status) && !(prev.status === 'expired' && row.status === 'paid')) return prev;
+  const next = { ...prev, status: row.status, period_end: row.period_end ?? null };
+  if (row.created_at) next.created_at = row.created_at;
+  return next;
+}
+
+/** When the popup stops checking: POLL_LIMIT_MS after the payment was created, else after the popup received it. */
+export function pollDeadline(createdAt, receivedAtMs, limitMs = POLL_LIMIT_MS) {
+  const created = createdAt ? Date.parse(createdAt) : Number.NaN;
+  return (Number.isNaN(created) ? receivedAtMs : created) + limitMs;
+}
+
+/** Only an https link is shown as "Open payment page". */
+export const safeCheckoutUrl = (url) => (typeof url === 'string' && url.startsWith('https://') ? url : null);
