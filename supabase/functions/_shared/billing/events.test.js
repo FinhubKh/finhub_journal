@@ -74,9 +74,10 @@ describe('processEvent: payment.completed', () => {
     expect(await processEvent(completed, deps)).toEqual({ done: true, error: `remote_${status}` });
     expect(deps.db.setStatus).toHaveBeenCalledWith('PU1', status, ['pending', 'scanned']);
     expect(deps.log.error).toHaveBeenCalledWith(
-      `billing: completed event but CutLuy says ${status}`, { payment: 'order-1', cutluy: 'PU1', reason: 'mismatch' },
+      `billing: completed event but CutLuy says ${status}`, { payment: 'order-1', cutluy: 'PU1' },
     );
-    expect(deps.db.markForReview).toHaveBeenCalledWith('order-1', 'mismatch');
+    // No review_reason: it would hide the payment from reconcile, which must be able to reopen this event.
+    expect(deps.db.markForReview).not.toHaveBeenCalled();
     expect(deps.db.applyPayment).not.toHaveBeenCalled();
   });
 
@@ -321,6 +322,28 @@ describe('sweep: reconciling payments with no webhook', () => {
     const deps = withRemote({ PU1: 'paid' }, { PU1: 'expired' });
     deps.db.queueEvent.mockResolvedValue(null);
     deps.db.reopenEvent.mockResolvedValue({ id: 7 });
+    expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 1 });
+    expect(deps.db.reopenEvent).toHaveBeenCalledWith('PU1');
+  });
+
+  it('reopens a denied completed event once CutLuy says paid', async () => {
+    // The two database rules this relies on: claiming skips payments under review, reopening needs remote_*.
+    const payment = { ...PAYMENT, cutluy_id: 'PU1', status: 'pending', review_reason: null };
+    const event = { ...completed, last_error: null };
+    const deps = makeDeps();
+    deps.db.findPaymentByCutluyId.mockImplementation(async () => ({ ...payment }));
+    deps.db.setStatus.mockImplementation(async (_id, status) => { payment.status = status; });
+    deps.db.markForReview.mockImplementation(async (_id, reason) => { payment.review_reason = reason; });
+    deps.db.finishEvent.mockImplementation(async (_id, patch) => { Object.assign(event, patch); });
+    deps.db.claimOpenPayments.mockImplementation(async () => (payment.review_reason ? [] : [{ ...payment }]));
+    deps.db.queueEvent.mockResolvedValue(null);
+    deps.db.reopenEvent.mockImplementation(async () => (event.last_error?.startsWith('remote_') ? event : null));
+
+    deps.cutluy.getPayment.mockResolvedValue({ status: 'expired' });
+    await runEvent(event, deps);
+    expect(payment).toMatchObject({ status: 'expired', review_reason: null });
+
+    deps.cutluy.getPayment.mockResolvedValue({ status: 'paid' });
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 1 });
     expect(deps.db.reopenEvent).toHaveBeenCalledWith('PU1');
   });

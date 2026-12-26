@@ -49,8 +49,9 @@ export async function processEvent(evt, deps) {
       const remote = await cutluy.getPayment(evt.cutluy_id);
       if (remote?.status === 'expired' || remote?.status === 'failed') {
         await db.setStatus(evt.cutluy_id, remote.status, OPEN_STATUSES);
-        // A signed "completed" that CutLuy denies is an anomaly: a person has to look.
-        await flagForReview(deps, `billing: completed event but CutLuy says ${remote.status}`, payment, evt.cutluy_id, 'mismatch');
+        // A signed "completed" that CutLuy denies is an anomaly, so log it loudly. No review_reason: that would
+        // hide the payment from reconcile, which reopens this event if CutLuy later says paid.
+        log.error(`billing: completed event but CutLuy says ${remote.status}`, { payment: payment.id, cutluy: evt.cutluy_id });
         return { done: true, error: `remote_${remote.status}` };
       }
       if (remote?.status !== 'paid') return { done: false, error: `not_paid_yet:${remote?.status ?? 'unknown'}` };
