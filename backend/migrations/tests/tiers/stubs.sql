@@ -10,6 +10,7 @@ grant usage on schema public, auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 
 create table public.profiles (id uuid primary key references auth.users, email text, role text not null default 'user');
 create function public.is_admin() returns boolean language sql stable security definer as $$

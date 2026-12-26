@@ -8,6 +8,8 @@ set local lock_timeout = '5s';
 
 -- ── One row per QR we create ───────────────────────────────────────────────
 -- id is our order id: CutLuy's reference_id and idempotency_key. amount = price - credit (what the QR asks for).
+-- period_start/period_end: what this payment bought (never rewritten). ended_at/ended_by: a plan switch cut it short.
+-- review_reason: paid but not applied (no period); review/refund by hand.
 create table if not exists public.payments (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null references auth.users on delete cascade,
@@ -24,13 +26,63 @@ create table if not exists public.payments (
   checkout_url  text,
   period_start  timestamptz,
   period_end    timestamptz,
+  bonus_seconds integer not null default 0,
+  ended_at      timestamptz,
+  ended_by      uuid references public.payments (id) on delete set null,
+  review_reason text,
   paid_at       timestamptz,
   applied_at    timestamptz,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
 alter table public.payments add column if not exists credit_from_plan text references public.plans (key);
+alter table public.payments add column if not exists bonus_seconds integer not null default 0;
+alter table public.payments add column if not exists ended_at timestamptz;
+alter table public.payments add column if not exists ended_by uuid references public.payments (id) on delete set null;
+alter table public.payments add column if not exists review_reason text;
 create index if not exists payments_user_created_idx on public.payments (user_id, created_at desc);
+
+-- Money rules the rows must keep, whoever writes them.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'payments_amount_is_price_minus_credit') then
+    alter table public.payments add constraint payments_amount_is_price_minus_credit
+      check (amount_cents = price_cents - credit_cents);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'payments_amount_floor') then
+    alter table public.payments add constraint payments_amount_floor
+      check (amount_cents >= least(price_cents, 100));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'payments_credit_has_plan') then
+    alter table public.payments add constraint payments_credit_has_plan
+      check ((credit_cents = 0) = (credit_from_plan is null));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'payments_currency_usd') then
+    alter table public.payments add constraint payments_currency_usd check (currency = 'USD');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'payments_review_reason_check') then
+    alter table public.payments add constraint payments_review_reason_check
+      check (review_reason is null or review_reason in ('lower_plan', 'stale_credit', 'no_end_date'));
+  end if;
+end $$;
+
+-- Paid is final: once a payment is paid its status never changes again.
+create or replace function public._payments_paid_is_final()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if old.status = 'paid' and new.status is distinct from 'paid' then
+    raise exception 'Payment % is paid; its status cannot change to %', old.id, new.status;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public._payments_paid_is_final() from public, anon, authenticated;
+drop trigger if exists payments_paid_is_final on public.payments;
+create trigger payments_paid_is_final before update of status on public.payments
+  for each row execute function public._payments_paid_is_final();
 
 alter table public.payments enable row level security;
 drop policy if exists "Users read own payments" on public.payments;
@@ -57,11 +109,42 @@ create index if not exists payment_events_due_idx on public.payment_events (next
 alter table public.payment_events enable row level security;
 revoke all on public.payment_events from anon, authenticated;
 grant all on public.payment_events to service_role;
+revoke all on sequence public.payment_events_id_seq from anon, authenticated;
 grant usage, select on sequence public.payment_events_id_seq to service_role;
 
+-- ── Unused value of a user's paid periods of one plan (internal) ───────────
+-- For each running paid period of p_plan: amount_cents x the unused share of its length, summed, rounded down.
+-- A period runs until coalesce(ended_at, period_end). Hand-set (non-cutluy) subscriptions are worth nothing.
+create or replace function public._billing_unused_cents(p_user uuid, p_plan text)
+returns bigint
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when not exists (select 1 from public.subscriptions s where s.user_id = p_user and s.provider = 'cutluy') then 0::bigint
+    else (
+      select coalesce(floor(sum(
+               p.amount_cents::numeric
+               * extract(epoch from (coalesce(p.ended_at, p.period_end) - greatest(p.period_start, now())))
+               / nullif(extract(epoch from (p.period_end - p.period_start)), 0))), 0)::bigint
+        from public.payments p
+       where p.user_id = p_user
+         and p.plan_key = p_plan
+         and p.status = 'paid'
+         and p.applied_at is not null
+         and p.period_start is not null
+         and coalesce(p.ended_at, p.period_end) > now())
+  end
+$$;
+revoke all on function public._billing_unused_cents(uuid, text) from public, anon, authenticated;
+grant execute on function public._billing_unused_cents(uuid, text) to service_role;
+
 -- ── What a plan costs this user right now ──────────────────────────────────
--- Same plan: renewal, full price. Higher plan: the unused share of each paid period of the current plan comes off.
--- Lower plan while a higher one runs: refused. At least $1 is charged.
+-- Same plan: renewal, full price. Higher plan: the unused value of the current plan comes off, up to price - $1;
+-- whatever is left over (bonus_cents) is added as extra time when the payment is applied.
+-- Lower plan while a higher one runs: refused. At least $1 is charged (or the whole price, under $1).
 create or replace function public.billing_quote(p_user uuid, p_plan text, p_interval text)
 returns jsonb
 language plpgsql
@@ -75,7 +158,8 @@ declare
   v_current public.plans;
   v_sub     public.subscriptions;
   v_price   integer;
-  v_credit  integer := 0;
+  v_unused  bigint := 0;
+  v_credit  integer;
   v_amount  integer;
 begin
   if p_interval is null or p_interval not in ('month', 'year') then
@@ -103,23 +187,14 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'no_end_date', 'current_plan', v_key);
   end if;
 
-  if v_target.sort_order > v_current.sort_order and v_key <> 'basic' and v_sub.provider = 'cutluy' then
-    select coalesce(floor(sum(
-             p.amount_cents
-             * extract(epoch from (p.period_end - greatest(p.period_start, now())))
-             / nullif(extract(epoch from (p.period_end - p.period_start)), 0))), 0)::integer
-      into v_credit
-      from public.payments p
-     where p.user_id = p_user
-       and p.plan_key = v_key
-       and p.status = 'paid'
-       and p.applied_at is not null
-       and p.period_end > now();
+  if v_target.sort_order > v_current.sort_order and v_key <> 'basic' then
+    v_unused := public._billing_unused_cents(p_user, v_key);
   end if;
 
-  v_amount := greatest(v_price - v_credit, 100);
-  return jsonb_build_object('ok', true, 'price_cents', v_price, 'credit_cents', v_price - v_amount,
-    'amount_cents', v_amount, 'current_plan', v_key);
+  v_amount := greatest(v_price - v_unused, least(v_price, 100));
+  v_credit := v_price - v_amount;
+  return jsonb_build_object('ok', true, 'price_cents', v_price, 'credit_cents', v_credit,
+    'amount_cents', v_amount, 'bonus_cents', greatest(v_unused - v_credit, 0), 'current_plan', v_key);
 end;
 $$;
 revoke all on function public.billing_quote(uuid, text, text) from public, anon, authenticated;
@@ -127,11 +202,13 @@ grant execute on function public.billing_quote(uuid, text, text) to service_role
 
 -- ── Switch a paid plan on (exactly once) ───────────────────────────────────
 -- Same plan still running: the new period starts where the current one ends. Otherwise it starts now.
--- Switching plans (also from Basic after a lapse or an admin change) ends every other still-running period,
--- so that time is never credited later.
--- Returns null for "paid but not applied: a lower plan, or an upgrade credit already used; review/refund by
--- hand". Such a payment is recorded as paid with no period. A lower plan here means one paid while a higher
--- one runs (a QR made before an upgrade); a used credit means the plan changed since the discounted QR was made.
+-- Switching plans (also from Basic after a lapse or an admin change) ends every other still-running period
+-- (ended_at = now(), ended_by = this payment; period_start/period_end stay as bought), so that time is never
+-- credited later. Unused value of the old plan beyond this payment's credit (a renewal paid after the quote, or
+-- value over the credit cap) is not lost: it lengthens the new period at the new plan's rate (bonus_seconds).
+-- Returns null for "paid but not applied; review/refund by hand", recorded as paid with no period and a
+-- review_reason: lower_plan (paid while a higher plan runs, a QR made before an upgrade), stale_credit (the plan
+-- changed since the discounted QR was made), no_end_date (same plan as a hand-set plan with no end date).
 create or replace function public.apply_payment(p_order uuid)
 returns timestamptz
 language plpgsql
@@ -146,6 +223,9 @@ declare
   v_cur     integer;
   v_start   timestamptz;
   v_end     timestamptz;
+  v_reason  text;
+  v_excess  bigint := 0;
+  v_bonus   integer := 0;
 begin
   select * into v_pay from public.payments where id = p_order for update;
   if not found then
@@ -156,26 +236,27 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('apply_payment:' || v_pay.user_id::text, 0));
-  v_key := public.user_plan_key(v_pay.user_id);
   select * into v_sub from public.subscriptions where user_id = v_pay.user_id for update;
+  v_key := public.user_plan_key(v_pay.user_id);
   select sort_order into v_rank from public.plans where key = v_pay.plan_key;
   select sort_order into v_cur from public.plans where key = v_key;
 
   if v_pay.credit_cents > 0 and v_pay.credit_from_plan is distinct from v_key then
+    v_reason := 'stale_credit';
+  elsif v_rank < v_cur then
+    v_reason := 'lower_plan';
+  elsif v_key = v_pay.plan_key and v_sub.current_period_end is null then
+    v_reason := 'no_end_date';
+  end if;
+  if v_reason is not null then
     update public.payments
-       set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(), updated_at = now()
+       set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(), review_reason = v_reason,
+           updated_at = now()
      where id = p_order;
     return null;
   end if;
 
-  if v_rank < v_cur then
-    update public.payments
-       set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(), updated_at = now()
-     where id = p_order;
-    return null;
-  end if;
-
-  if v_key = v_pay.plan_key and v_sub.current_period_end is not null and v_sub.current_period_end > now() then
+  if v_key = v_pay.plan_key and v_sub.current_period_end > now() then
     v_start := v_sub.current_period_end;
   else
     v_start := now();
@@ -183,9 +264,15 @@ begin
   v_end := v_start + case v_pay.interval when 'year' then interval '1 year' else interval '1 month' end;
 
   if v_key <> v_pay.plan_key then
+    v_excess := greatest(public._billing_unused_cents(v_pay.user_id, v_key) - v_pay.credit_cents, 0);
+    if v_excess > 0 and v_pay.price_cents > 0 then
+      v_bonus := floor(extract(epoch from (v_end - v_start)) * v_excess / v_pay.price_cents)::integer;
+      v_end := v_end + make_interval(secs => v_bonus);
+    end if;
     update public.payments
-       set period_end = now(), period_start = least(period_start, now()), updated_at = now()
-     where user_id = v_pay.user_id and id <> p_order and applied_at is not null and period_end > now();
+       set ended_at = now(), ended_by = p_order, updated_at = now()
+     where user_id = v_pay.user_id and id <> p_order and applied_at is not null
+       and ended_at is null and period_end > now();
   end if;
 
   insert into public.subscriptions (user_id, plan_key, status, provider, provider_ref, current_period_end, updated_by)
@@ -201,7 +288,7 @@ begin
 
   update public.payments
      set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(),
-         period_start = v_start, period_end = v_end, updated_at = now()
+         period_start = v_start, period_end = v_end, bonus_seconds = v_bonus, updated_at = now()
    where id = p_order;
   return v_end;
 end;

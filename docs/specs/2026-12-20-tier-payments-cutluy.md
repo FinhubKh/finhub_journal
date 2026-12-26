@@ -26,7 +26,7 @@ idempotency_key }` returns `{ id, status: 'pending', amount, currency, checkout_
 Non-2xx deliveries are retried with backoff up to 8 times. Errors are `{ error, message }`; creates are limited to
 60 a minute per key, reads to 600.
 
-## Database (migration `2026-12-20_payments.sql`)
+## Database (migration `2026-12-26_payments.sql`)
 
 ### `payments`: one row per QR we create
 
@@ -36,12 +36,23 @@ Non-2xx deliveries are retried with backoff up to 8 times. Errors are `{ error, 
 | `user_id uuid` | `auth.users`, on delete cascade |
 | `plan_key text`, `interval text` | `pro` / `ultra`; `month` / `year` |
 | `price_cents`, `credit_cents`, `amount_cents int` | `amount = price − credit` (what the QR asks for) |
-| `credit_from_plan text` | The plan the credit was computed against (null without credit) |
+| `credit_from_plan text` | The plan the credit was computed against (null exactly when there is no credit) |
+| `currency text` | Always `USD` |
 | `cutluy_id text unique` | Null until CutLuy answers |
-| `status text` | `pending`, `scanned`, `paid`, `expired`, `failed` |
+| `status text` | `pending`, `scanned`, `paid`, `expired`, `failed`. **Paid is final**: a trigger refuses any change away from `paid` |
 | `qr_string`, `checkout_url text` | For reopening the popup |
-| `period_start`, `period_end timestamptz` | What this payment bought; set when applied |
+| `period_start`, `period_end timestamptz` | What this payment bought; set when applied and never rewritten |
+| `bonus_seconds int` | Extra time added to this period from old-plan value beyond the credit (see `apply_payment`); 0 by default |
+| `ended_at timestamptz`, `ended_by uuid` | Set when a plan switch cuts the period short: when, and which payment (`payments.id`) did it |
+| `review_reason text` | Why a paid payment bought no period: `lower_plan`, `stale_credit` or `no_end_date` (null otherwise) |
 | `paid_at`, `applied_at`, `created_at`, `updated_at` | |
+
+A period **runs until `coalesce(ended_at, period_end)`** (its effective end). Everything that asks whether a period
+is still running, or what it is still worth, uses the effective end; ended periods are never ended again.
+
+Constraints (named, added re-runnably): `payments_amount_is_price_minus_credit` (`amount = price − credit`),
+`payments_amount_floor` (`amount ≥ least(price, 100)`), `payments_credit_has_plan`
+(`(credit = 0) = (credit_from_plan is null)`), `payments_currency_usd`, `payments_review_reason_check`.
 
 RLS: users read their own rows (the popup polls this); only the service role writes. Index on
 `(user_id, created_at desc)`.
@@ -50,7 +61,8 @@ RLS: users read their own rows (the popup polls this); only the service role wri
 
 `id bigserial`, `cutluy_id text`, `event text`, `body jsonb`, `received_at`, `processed_at`, `attempts int`,
 `next_attempt_at timestamptz`, `last_error text`. **Unique `(cutluy_id, event)`**: a repeat delivery is
-`on conflict do nothing`. Service role only.
+`on conflict do nothing`. Service role only, its id sequence included (`anon` and `authenticated` lose Supabase's
+default grant on `payment_events_id_seq`).
 
 ### `subscriptions`
 
@@ -58,26 +70,39 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
 
 ### Functions (service role only)
 
-- **`billing_quote(p_user, p_plan, p_interval)`** → `{ ok, price_cents, credit_cents, amount_cents }` or
-  `{ ok: false, reason }`. Reasons: `unknown_plan`, `free_plan`, `downgrade` (with the current plan and end date),
-  `no_end_date` (a hand-set plan with no end can't be extended). Rules:
+- **`_billing_unused_cents(p_user, p_plan)`** (internal) → what the user's running paid periods of `p_plan` are still
+  worth: for each `paid`, applied payment of that plan whose effective end is after `now()`,
+  `amount_cents × (effective end − greatest(period_start, now())) / (period_end − period_start)`, summed and rounded
+  down to the cent. 0 unless the subscription's provider is `cutluy` (hand-set plans are worth nothing). The one
+  place this formula lives; `billing_quote` and `apply_payment` both use it.
+- **`billing_quote(p_user, p_plan, p_interval)`** → `{ ok, price_cents, credit_cents, amount_cents, bonus_cents,
+  current_plan }` or `{ ok: false, reason }`. Reasons: `bad_interval`, `unknown_plan`, `free_plan`, `downgrade`
+  (with the current plan and end date), `no_end_date` (a hand-set plan with no end can't be extended). Rules:
   - The current plan is `user_plan_key(p_user)`; its rank is `plans.sort_order`.
   - **Same plan** (renewal, either interval): price only, no credit.
-  - **Higher plan** (upgrade): credit = for each `paid` payment of the current plan whose `period_end > now()`,
-    `amount_cents × (period_end − greatest(period_start, now())) / (period_end − period_start)`, summed and rounded
-    down to the cent. Hand-set (`manual`) plans give no credit.
-  - `amount_cents = greatest(price_cents − credit_cents, 100)` (at least $1).
-- **`apply_payment(p_order uuid)`** → the new `current_period_end`. Locks the payment row; returns the stored
-  period if `applied_at` is set (applying twice changes nothing). Otherwise:
+  - **Higher plan** (upgrade): `unused = _billing_unused_cents(p_user, current plan)`.
+  - `amount_cents = greatest(price − unused, least(price, 100))` (at least $1, or the whole price of a plan under
+    $1); `credit_cents = price − amount` (never negative); `bonus_cents = greatest(unused − credit, 0)`: old-plan
+    value over the credit cap, which `apply_payment` turns into extra time (for the UI to show).
+- **`apply_payment(p_order uuid)`** → the new `current_period_end`. Locks, in this order, the payment row, a per-user
+  advisory lock and the user's `subscriptions` row, then reads the current plan. Returns the stored period if
+  `applied_at` is set (applying twice changes nothing). Otherwise:
+  - **Paid, no period, review by hand** (returns null, `subscriptions` untouched, `review_reason` set):
+    `stale_credit` (a credited payment whose `credit_from_plan` is no longer the current plan: a second discounted
+    QR, or the old plan lapsed); `lower_plan` (paid while a higher plan runs, a QR made before an upgrade);
+    `no_end_date` (same plan as a hand-set plan with no end date, which a period would shorten);
   - same plan as now and still running: `start = current_period_end`; else `start = now()`;
   - `end = start + interval '1 month'` or `'1 year'`;
-  - a credited payment whose `credit_from_plan` is no longer the current plan (a second discounted QR, or the
-    old plan lapsed) is recorded as paid with no period and returns null, like a lower plan: review by hand;
-  - switching to a different plan ends the user's other running paid periods (`period_end = now()`), so the same
-    time is never credited twice;
+  - **switching to a different plan** (an upgrade, or buying from Basic after a lapse or an admin change):
+    `unused = _billing_unused_cents(user, current plan)` is taken first; the value beyond this payment's credit,
+    `excess = greatest(unused − credit_cents, 0)` (a renewal of the old plan paid after the quote, or value over the
+    cap), is **bonus time** at the new plan's rate: `bonus_seconds = floor((end − start) × excess / price_cents)`,
+    added to `end`. Then every other running paid period of the user is ended (`ended_at = now()`,
+    `ended_by = this payment`; `period_start` / `period_end` stay as bought), so the same time is never credited
+    twice and no paid time is lost;
   - upserts `subscriptions` (`plan_key`, `status = 'active'`, `provider = 'cutluy'`, `provider_ref`,
-    `current_period_end = end`, `updated_by = null`), sets `period_start`, `period_end`, `applied_at`,
-    `status = 'paid'`.
+    `current_period_end = end`, `updated_by = null`), sets `period_start`, `period_end`, `bonus_seconds`,
+    `applied_at`, `status = 'paid'`.
 
 ## The `billing` Edge Function
 
@@ -169,8 +194,10 @@ Webhook URL to register in CutLuy: `https://eetscgfsqppcwlrzfiqh.supabase.co/fun
   amount mismatch refused, not-paid-yet retried, `scanned` after `paid` ignored, backoff); checkout (reuse,
   rate limit, refusals).
 - SQL harness `backend/migrations/tests/payments/`: quote (renewal, upgrade credit, stacked periods, manual plan,
-  downgrade, $1 floor), `apply_payment` (extend running plan, lapsed plan starts today, upgrade starts today,
-  twice = once), RLS (own rows only, no writes).
+  downgrade, $1 floor, plans under $1, bonus over the cap), `apply_payment` (extend running plan, lapsed plan starts
+  today, upgrade starts today, twice = once, bonus time for a renewal paid after the quote and for value over the cap,
+  ended periods keep what they bought and give no credit, review reasons incl. `no_end_date`), constraints and
+  paid-is-final, RLS and grants (own rows only, no writes, no functions, no sequence).
 - Web: `billingView` helpers (labels, renew window, status text).
 - End to end: there is no CutLuy sandbox, so the first real test is the owner buying Pro monthly ($9.99) on the
   live site, checked in `payments`, `payment_events` and `subscriptions`.
