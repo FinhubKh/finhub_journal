@@ -1,6 +1,7 @@
 # Tiers foundation (Finhub Desk)
 
-Decided with the team lead on 2026-12-17. Nothing is sold yet: this only decides who has which plan.
+Decided with the team lead on 2026-12-17. This only decides who has which plan; paying for one is
+in [the payments spec](2026-12-20-tier-payments-cutluy.md).
 
 ## Plans
 
@@ -10,7 +11,7 @@ Decided with the team lead on 2026-12-17. Nothing is sold yet: this only decides
 | `pro` | Pro | $20 -> $9.99 | 5 |
 | `ultra` | Ultra | $250 -> $199.99 | unlimited |
 
-Billing interval for Pro and Ultra is **not decided** (`billing_interval` stays null until it is).
+Pro and Ultra are sold monthly or yearly; current prices are in [the payments spec](2026-12-20-tier-payments-cutluy.md).
 
 Same on every plan: Trade Terminal (kept open for retention), unlimited trade history, calendar, heatmap,
 news and macro. No history limit.
@@ -45,9 +46,14 @@ Features: `ai_advisor_extras` (game plan, audit, what-if) is off on Basic; `prio
   The web app only mirrors it for display.
 - Users with more than 2 accounts keep them; the limit only blocks adding more.
 - The admin Limits panel (platform defaults) is now only a fallback for users with no plan; per-user overrides still win.
-- Admins change a user's plan with `admin_set_user_plan` (Admin > Users). Provider is `manual`.
+- Admins change a user's plan with `admin_set_user_plan` (Admin > Users). Provider is `manual`; a paid plan has
+  provider `cutluy`.
+
+## Paying
+
+KHQR payments through CutLuy (checkout, webhook, sweep) are described in
+[the payments spec](2026-12-20-tier-payments-cutluy.md).
 
 ## Not built yet
 
-- Paying: a provider adapter (checkout + webhook) and `applyEvent`. Only the `manual` provider exists.
 - Enforcing the other limits, including per-plan AI credits (`coach_credit_limit()` is still a constant 3).

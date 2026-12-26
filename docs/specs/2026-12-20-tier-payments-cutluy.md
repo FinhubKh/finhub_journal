@@ -127,99 +127,161 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
 ## The `billing` Edge Function
 
 Shared, tested JS lives in `supabase/functions/_shared/billing/` (like the coach): `signature.js`, `cutluy.js`
-(the API client), `webhook.js` (handler with injected dependencies), `checkout.js`. Deployed with
-`--no-verify-jwt`; each route does its own auth.
+(the API client), `events.js` (processing, retries, sweep), `webhook.js`, `checkout.js`, `routes.js` and `db.js`
+(the database queries); `supabase/functions/billing/index.ts` only wires them together. `supabase/config.toml` sets
+`[functions.billing] verify_jwt = false` and it is deployed with `--no-verify-jwt`, because CutLuy's webhook carries
+no Supabase JWT; each route does its own auth. All three routes are `POST` (else 405).
 
 ### `POST /billing/checkout` `{ plan, interval }`
 
-1. Signed-in user (Supabase JWT), else 401. `BILLING_ENABLED` not `true` → `{ error: 'billing_off' }`.
-2. At most 5 new QRs per user per 10 minutes (counted from `payments`) → `{ error: 'too_many' }`.
-3. `billing_quote`; a refusal goes back as is (`downgrade`, `no_end_date`, …).
+In this order:
+
+1. `BILLING_ENABLED` not `true` → 503 `{ error: 'billing_off' }`.
+2. Signed-in user (Supabase JWT), else 401. A missing plan or an interval other than `month` / `year` → 400
+   `bad_request`.
+3. `billing_quote`; a refusal goes back as 409 `{ error: reason, … }` (`downgrade`, `no_end_date`, …).
 4. **Reuse**: a `pending` or `scanned` payment of this user with the same plan, interval and amount, created in the
-   last 10 minutes, is returned instead of a new one.
-5. Insert the `payments` row (`pending`), then `POST /v1/payments` with `amount = amount_cents / 100`,
-   `reference_id = idempotency_key = id`, `metadata = { user_id, plan, interval }`. Store `cutluy_id`,
-   `qr_string`, `checkout_url`.
-6. Answer `{ payment: { id, plan, interval, price_cents, credit_cents, amount_cents, status, qr_string,
-   checkout_url } }`.
+   last 10 minutes, with a `cutluy_id` and no `review_reason`, is returned instead of a new one.
+5. At most 5 new QRs per user per 10 minutes (counted from `payments`; a reused QR does not count) → 429
+   `{ error: 'too_many' }`.
+6. Insert the `payments` row (`pending`), then `POST /v1/payments` with `amount = amount_cents / 100`,
+   `reference_id = idempotency_key = id`, `metadata = { user_id, plan, interval }`.
+7. A reply without an `id` or a `qr_string` marks the row `failed`, logs an error and answers 502
+   `provider_unreachable`. Otherwise store `cutluy_id`, `qr_string`, `checkout_url`.
+8. Answer `{ payment: { id, plan, interval, price_cents, credit_cents, amount_cents, status, qr_string,
+   checkout_url, period_end } }` (no user id or CutLuy id; a `checkout_url` that is not `https` is dropped).
 
-CutLuy errors (the `payments` row is marked `failed`):
+CutLuy errors. The `payments` row is marked `failed` (best effort: if that write fails it is logged and the user
+still gets the answer below). Only the HTTP status and error code are logged, and CutLuy's message never reaches the
+user. Calls time out after 10 seconds.
 
-| CutLuy | Logged | User sees |
-|---|---|---|
-| 402 `quota_exceeded` | error: quota used up | "Payments are paused for a moment. Please try again later." |
-| 401 `unauthorized` / 403 `account_suspended` | error: configuration | same |
-| 429 `rate_limited` | warn, with `Retry-After` | "Busy, try again in N seconds" (`{ error: 'busy', retry_after }`); no retry loop |
-| network / 5xx | warn | "Couldn't reach the payment service. Try again." |
+| CutLuy | Answer | Logged | User sees |
+|---|---|---|---|
+| 402 `quota_exceeded` | 503 `payments_paused` | error: "CutLuy quota used up" | "Payments are paused for a moment. Please try again later." |
+| 401 / 403, or not configured (no key, base URL not `https`) | 503 `payments_paused` | error: "CutLuy configuration problem (key or account)" | same |
+| 429 `rate_limited` | 503 `{ error: 'busy', retry_after }` (`Retry-After`, else 30) | warn: "CutLuy refused a payment" | "Busy right now. Try again in N seconds."; no retry loop |
+| anything else (network, timeout, 5xx, other 4xx) | 502 `provider_unreachable` | warn: same wording | "Couldn't reach the payment service. Try again." |
 
 ### `POST /billing/webhook`
 
 1. **Raw body first**: `await req.text()`; nothing parses it before the check.
-2. Parse `X-CutLuy-Signature` (`t=…,v1=…`, any number of `v1`). Reject (401) when `t` is missing, more than
-   5 minutes from now in either direction, or no `v1` equals the HMAC-SHA256 hex of `` `${t}.${raw}` `` with
-   `CUTLUY_WEBHOOK_SECRET`. The comparison is **constant time** (fixed-length byte XOR over equal lengths).
-3. Only then `JSON.parse`. Unknown event names → 200, ignored. The payment id is read from the body
-   (`data.id`, else `payment.id`, else `id`; the exact shape is confirmed with a test delivery at rollout).
-4. Insert into `payment_events` (`on conflict do nothing`) and **answer 200 at once**.
-5. Process in the background with `EdgeRuntime.waitUntil(processEvent(…))`.
+2. Parse `X-CutLuy-Signature` (`t=…,v1=…`, any number of `v1`). Reject (401, `bad_signature`) when the secret is not
+   set, `t` or `v1` is missing or malformed, `t` is more than 5 minutes from now in either direction, or no `v1`
+   equals the HMAC-SHA256 hex of `` `${t}.${raw}` `` with `CUTLUY_WEBHOOK_SECRET`. The comparison is
+   **constant time** (fixed-length byte XOR over equal lengths).
+3. Only then `JSON.parse`. A body that is not JSON → 200 with an error log (redelivering the same bytes would not
+   help).
+4. The event name is the first known one of `body.event`, `body.type`, then the `X-CutLuy-Event` header (not signed,
+   so last). None known → 200, ignored.
+5. The payment id is the first of `data.id`, `data.payment.id`, `payment.id`, `id` in the body. None → 200 with an
+   error log.
+6. Insert into `payment_events` (`on conflict do nothing`), leased for 2 minutes so the sweep leaves it to the
+   background job, **answer 200 at once** and process with `EdgeRuntime.waitUntil`.
+7. A duplicate delivery → 200, nothing more, with one exception: a repeated `payment.completed` **reopens** an event
+   that was closed as `remote_expired` or `remote_failed` (due at once, attempts back to 0; the sweep runs it).
 
 ### Processing an event (`processEvent`, also used by the sweep)
 
-- **`payment.completed`**: `GET /v1/payments/:id`. Only when CutLuy says `paid`, `currency = 'USD'`, the amount
-  equals our `amount_cents` and `reference_id` is our order id: `apply_payment(order)`. If CutLuy doesn't say paid
-  yet, try again later. A mismatch (amount, reference) is logged as an error and not applied.
+- **`payment.completed`**: an already applied payment is done. Otherwise `GET /v1/payments/:id`, and
+  `apply_payment(order)` only when CutLuy says:
+  - `paid`, `currency = 'USD'` and exactly our `amount_cents`;
+  - the same order: `reference_id`, when present, is our order id. When it is absent it is accepted (the `GET` was by
+    our stored `cutluy_id`), unless `metadata.user_id` is present and is another user.
+
+  Otherwise:
+  - `paid` but currency, amount or order differ → error log, the payment is flagged `review_reason = 'mismatch'`, the
+    event is closed.
+  - CutLuy says `expired` / `failed` → the open payment takes that status, error log ("completed event but CutLuy
+    says …"), the event is closed as `remote_expired` / `remote_failed`. The payment is **not flagged**, so reconcile
+    or a redelivery can reopen it if CutLuy later says `paid`.
+  - Any other status, or no payment with that `cutluy_id` yet → retry.
+  - `apply_payment` returning null (held for review) is logged as an error and the event is done.
 - **`payment.scanned`**: `status = 'scanned'` if it is `pending`.
 - **`payment.expired` / `payment.failed`**: that status, if it is `pending` or `scanned`.
 - A `paid` payment never changes status again.
-- Success sets `processed_at`. Failure sets `last_error`, `attempts + 1` and `next_attempt_at` (1, 2, 4, … minutes,
-  or CutLuy's `Retry-After` on a 429), up to 30 attempts (the wait is capped at one hour, so about a day).
+- **Retries**: success sets `processed_at`. Failure sets `last_error`, `attempts + 1` and `next_attempt_at` (1, 2,
+  4, … minutes, capped at 1 hour; or CutLuy's `Retry-After` on a 429). After 30 attempts (about a day) the event is
+  closed as `gave_up: …` with an error log. An unapplied `payment.completed` is then also flagged
+  `review_reason = 'gave_up'`, with one of two log wordings:
+  - "paid at CutLuy but not applied; review and refund by hand": CutLuy had confirmed the money and applying failed;
+  - "completed event not applied after 30 attempts; check the payment at CutLuy": the payment was never confirmed.
 
 ### `POST /billing/sweep` (pg_cron, every minute, `x-sync-secret`)
 
-Processes up to 20 events with `processed_at is null and next_attempt_at <= now()`. This catches a background job
-that died and any 429 or timeout, so a paid QR is never left without its plan. `backend/ops/billing_cron.sql`,
-same pattern as `coach_cron.sql` (Vault `billing_sync_secret`).
+So that a paid QR is not left without its plan when a background job dies, CutLuy times out or a webhook never
+arrives. About 20 seconds per run:
+
+1. **Events**: claim up to 20 due ones with `claim_payment_events(20, 120)` and run them one by one. No new event
+   starts after 15 seconds; one row failing does not stop the others; an unfinished claim is picked up after its
+   lease.
+2. **Reconcile** (always gets at least 5 seconds): `claim_open_payments(10, 60)` gives `pending` / `scanned` payments
+   created 2 minutes to 24 hours ago and `expired` / `failed` ones created under an hour ago, never flagged ones, at
+   most once a minute each; for open payments `updated_at` therefore means "last checked". `GET` each:
+   - `paid` → queue a `payment.completed` event (or reopen the closed one) for the next sweep, so it passes the same
+     checks;
+   - `expired` / `failed` → that status, if ours is still open.
+
+A 429 from CutLuy ends the run. The job is `backend/ops/billing_cron.sql`, same pattern as `coach_cron.sql` (Vault
+`billing_sync_secret`).
 
 ## Web app
 
 - **`src/api/billing.js`**: `startCheckout(plan, interval)`, `getPayment(id)` (reads our `payments` row).
-- **`CheckoutModal.jsx`** (v2), opened by Upgrade / Renew:
-  - plan, interval, price, a credit line ("−$9.20 for unused Pro time") and the total;
-  - the QR drawn from `qr_string` (new dependency `qrcode`), "Scan with ABA or any KHQR bank app", and
-    "Open payment page ↗" (`checkout_url`);
-  - polls `getPayment` every 3 seconds while open (stops after 15 minutes or on a final status):
-    `scanned` → "Opened in your bank app. Waiting for payment…"; `paid` → "You're on Pro until 20 Jan 2027" and
-    the entitlements reload; `expired` / `failed` → "This QR has expired" with "Get a new QR".
-  - error messages from the table above; `billing_off` → "Payments open soon".
-- **Pricing page**: for signed-in users, `PlanButton` opens the modal: "Upgrade" on a higher plan, "Renew" on their
-  own paid plan (any time: early renewal adds on top). A lower plan while a higher one runs: "Included".
-  Signed-out users keep "Sign up".
-- **Settings plan card**: "Pro · until 20 Jan 2027"; a Renew button appears when 7 days or fewer are left
-  (the reminder; renewing earlier is done from the pricing page).
-- Pure helpers in `src/lib/billingView.js` (labels, renew window, status text), tested.
+- **`CheckoutModal.jsx`** (v2), opened by Upgrade / Renew on the pricing page:
+  - a summary: plan, interval and price; when there is a credit, a "Credit" line ("−$9.20 for unused Pro time", or
+    "… for unused time on your current plan" when the plan's name is not known); the total ("To pay", or "Paid" at
+    the end);
+  - one status line that follows the state, and the actions that fit it:
+
+    | State | When | Shows |
+    |---|---|---|
+    | preparing | checkout in progress | "Preparing your QR…" |
+    | open | `pending` / `scanned` | the QR drawn from `qr_string` (dependency `qrcode`), "Scan with ABA or any KHQR bank app." (once scanned: "Opened in your bank app. Waiting for payment…"), "Open payment page" (`checkout_url`, `https` only) |
+    | paid | `paid` with a `period_end` | "You're on Pro until 20 Jan 2027."; entitlements reload; Done |
+    | held for review | `paid` without a `period_end` | "Payment received. We couldn't add it to your plan automatically, so we'll review it and contact you within one business day." |
+    | expired / failed | that status | "This QR has expired." / "This payment did not go through."; "Get a new QR" |
+    | stopped | time limit reached with no final status | says it stopped checking and not to pay again if already paid; Close, or a new QR |
+    | error | checkout refused or failed, or the QR could not be drawn | the message; "Try again" only when retrying can help, otherwise Close; an expired sign-in asks to sign in again |
+
+  - it polls `getPayment` every 3 seconds while open, until a final status or about 15 minutes after the payment was
+    created. A final status wins over an error, so paying through the payment page still ends on "paid";
+  - payments the Edge Function flags (`mismatch`, `gave_up`) keep their status, so the popup does not show "held for
+    review" for them;
+  - messages for checkout errors are in the table above; `billing_off` → "Payments open soon."
+- **Pricing page**: for signed-in users, "Upgrade" on a higher plan and "Renew" on their own paid plan (any time:
+  early renewal adds on top) open the popup. A lower plan: "Included". Nothing is offered while the user's plan is
+  loading or could not be loaded, and a paid plan with no end date (set by the team) is not sold an upgrade.
+  Signed-out users get a sign-up link.
+- **Settings plan card**: "Pro · until 20 Jan 2027" (or "ended …"). Its link to the pricing page reads "Renew" when
+  7 days or fewer are left or the plan has ended (the reminder; renewing earlier is done from the pricing page).
+- Pure helpers in `src/lib/billingView.js` (messages, popup state, button choice, renew window), tested.
 
 ## Secrets and config
 
 Supabase secrets (set by the user): `CUTLUY_API_KEY`, `CUTLUY_WEBHOOK_SECRET`, `BILLING_SYNC_SECRET`,
-`BILLING_ENABLED=true`. Optional `CUTLUY_BASE_URL` (default `https://cutluy.com`). Vault: `billing_sync_secret`.
-The API key and secret are never in code, logs or the browser.
+`BILLING_ENABLED=true`. Optional `CUTLUY_BASE_URL` (default `https://cutluy.com`; must start with `https://`,
+else every CutLuy call is refused as not configured). Vault: `billing_sync_secret`. The API key and secret are never
+in code, logs or the browser.
+
+Deploy: `supabase functions deploy billing --no-verify-jwt --project-ref eetscgfsqppcwlrzfiqh` (the
+`[functions.billing]` entry in `supabase/config.toml` says the same).
 
 Webhook URL to register in CutLuy: `https://eetscgfsqppcwlrzfiqh.supabase.co/functions/v1/billing/webhook`.
 
 ## Testing
 
 - Vitest, `_shared/billing`: signature (good, wrong secret, changed body, old and future `t`, several `v1`,
-  malformed header); CutLuy client (201, 402, 401, 403, 429 with `Retry-After`, network error); webhook handler
-  (unsigned → 401, duplicate → 200 and processed once, unknown event ignored); `processEvent` (paid applies once,
-  amount mismatch refused, not-paid-yet retried, `scanned` after `paid` ignored, backoff); checkout (reuse,
-  rate limit, refusals).
+  malformed header); CutLuy client (success, errors, `Retry-After`, network error); webhook handler (unsigned → 401,
+  duplicate, reopen, unknown event); event processing and sweep (paid applies once, mismatch refused, retries,
+  giving up, time budget, reconcile); checkout (reuse, rate limit, refusals, CutLuy errors); routes and database
+  queries.
 - SQL harness `backend/migrations/tests/payments/`: quote (renewal, upgrade credit, stacked periods, manual plan,
   downgrade, $1 floor, plans under $1, bonus over the cap), `apply_payment` (extend running plan, lapsed plan starts
   today, upgrade starts today, twice = once, bonus time for a renewal paid after the quote and for value over the cap,
   ended periods keep what they bought and give no credit, review reasons incl. `no_end_date`), constraints and
   paid-is-final, the sweep's claim queues (`claim_payment_events`, `claim_open_payments`: which rows, order, lease),
   RLS and grants (own rows only, no writes, no functions, no sequence).
-- Web: `billingView` helpers (labels, renew window, status text).
+- Web: `billingView` helpers (messages, popup state, button choice, renew window).
 - End to end: there is no CutLuy sandbox, so the first real test is the owner buying Pro monthly ($9.99) on the
   live site, checked in `payments`, `payment_events` and `subscriptions`.
 
@@ -235,3 +297,14 @@ Webhook URL to register in CutLuy: `https://eetscgfsqppcwlrzfiqh.supabase.co/fun
 
 Email or in-app reminders before a plan ends, refunds, receipts and invoices, an admin view of payments and CutLuy
 usage (`GET /v1/usage`), riel prices.
+
+## Open questions to confirm at rollout
+
+- Does CutLuy's `GET /v1/payments/:id` return `reference_id` (and `metadata`)? It is only documented on create.
+- Where does the webhook body carry the event name and the payment id?
+- Do redeliveries keep the original signature `t`? If so, any retry more than 5 minutes later is rejected as stale,
+  and only reconcile covers it.
+- How long is CutLuy's QR valid, compared with our 10-minute reuse window? A shorter life would let us hand back a
+  dead QR.
+- What currency and amount does CutLuy report for a payment funded in riel (KHR)? Anything but USD and our exact
+  cents is flagged `mismatch`.

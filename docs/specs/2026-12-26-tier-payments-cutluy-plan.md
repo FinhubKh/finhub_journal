@@ -15,8 +15,8 @@ and polls its own `payments` row.
 **Tech stack:** Postgres 17 on Supabase (SQL harness on local Postgres 14), Deno Edge Functions, Web Crypto HMAC,
 React 19 + Vite, Vitest, `qrcode` (new dependency).
 
-**Spec:** [2026-12-20-tier-payments-cutluy.md](2026-12-20-tier-payments-cutluy.md). One change from the spec: the
-migration is dated the day it is written, `2026-12-26_payments.sql`.
+**Spec:** [2026-12-20-tier-payments-cutluy.md](2026-12-20-tier-payments-cutluy.md). The migration is
+`2026-12-26_payments.sql`. The code blocks below are as first planned; the spec and the code are current.
 
 **Ground rules (from CLAUDE.md):**
 - Work only in the worktree `.claude/worktrees/tier-payments` (branch `tier-payments`).
