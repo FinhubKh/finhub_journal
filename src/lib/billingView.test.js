@@ -221,3 +221,18 @@ describe('safeCheckoutUrl', () => {
     expect(safeCheckoutUrl(null)).toBe(null);
   });
 });
+
+describe('a billing function that is not deployed yet', () => {
+  it('reads as "Payments open soon." and offers no retry', () => {
+    const notFound = [err('NOT_FOUND', { status: 404 }), err(undefined, { status: 404 }), err('NOT_FOUND')];
+    for (const e of notFound) {
+      expect(checkoutErrorMessage(e)).toBe('Payments open soon.');
+      expect(canRetryCheckout(e)).toBe(false);
+    }
+  });
+  it('leaves a network failure (no CORS) retryable with the general message', () => {
+    const e = new TypeError('Failed to fetch');
+    expect(checkoutErrorMessage(e)).toBe("Couldn't start the payment. Try again.");
+    expect(canRetryCheckout(e)).toBe(true);
+  });
+});

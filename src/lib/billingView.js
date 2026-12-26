@@ -72,7 +72,11 @@ export function paymentStatusText(status, planName = '', periodEnd = null) {
   }
 }
 
+// A billing function that is not deployed yet: the gateway answers 404 (code NOT_FOUND, or no body).
+const notDeployed = (err) => err?.status === 404 || err?.code === 'NOT_FOUND';
+
 export function checkoutErrorMessage(err) {
+  if (notDeployed(err)) return 'Payments open soon.';
   switch (err?.code) {
     case 'billing_off':
       return 'Payments open soon.';
@@ -105,7 +109,7 @@ export function checkoutErrorMessage(err) {
 // Refusals that the same request will get again: the popup offers Close, not "Try again".
 const FINAL_REFUSALS = new Set(['billing_off', 'downgrade', 'no_end_date', 'free_plan', 'unknown_plan', 'bad_request', 'Unauthorized']);
 
-export const canRetryCheckout = (err) => !FINAL_REFUSALS.has(err?.code);
+export const canRetryCheckout = (err) => !notDeployed(err) && !FINAL_REFUSALS.has(err?.code);
 
 /** The credit line in the popup: "−$9.20 for unused Pro time". */
 export const creditLabel = (cents, planName) =>

@@ -192,7 +192,8 @@ export default function CheckoutModal({ plan, interval, onClose }) {
               </div>
             ) : null}
             <div className="chk-sum__total">
-              <dt>{done ? 'Paid' : 'To pay'}</dt>
+              {/* Held for review (e.g. a different amount arrived): don't claim what was paid. */}
+              <dt>{phase === 'paid' ? 'Paid' : phase === 'review' ? 'Amount' : 'To pay'}</dt>
               <dd className="num">{usd(payment.amount_cents)}</dd>
             </div>
           </dl>
