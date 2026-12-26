@@ -339,6 +339,9 @@ select pg_temp.expect((select array_agg(cutluy_id) = '{e2}' from public.claim_pa
 select pg_temp.expect((select count(*) = 0 from public.claim_payment_events(10, 120)), 'nothing left to claim');
 select pg_temp.expect((select bool_and(pg_temp.near(next_attempt_at, now() + interval '120 seconds', 5)) and sum(attempts) = 2
   from public.payment_events where cutluy_id in ('e1', 'e2')), 'claim leases for p_lease_seconds and leaves attempts alone');
+insert into public.payment_events (cutluy_id, event, next_attempt_at) values ('e5', 'payment.completed', now() - interval '1 minute');
+select pg_temp.expect((select array_agg(cutluy_id) = '{e5}' from public.claim_payment_events(10, 0))
+  and (select count(*) = 0 from public.claim_payment_events(10, 0)), 'a lease of 0 still leases (at least 1 second)');
 select pg_temp.expect((select pg_temp.near(next_attempt_at, now() + interval '1 hour') from public.payment_events where cutluy_id = 'e4')
   and (select next_attempt_at < now() - interval '19 minutes' from public.payment_events where cutluy_id = 'e3'), 'unclaimed events are untouched');
 
@@ -366,6 +369,20 @@ select pg_temp.expect((select count(*) = 8 and bool_and(updated_at < now() - int
   from public.payments where user_id = :'u11' and created_at < now() - interval '30 seconds'
    and cutluy_id is distinct from 'o1' and cutluy_id is distinct from 'o2'
    and cutluy_id is distinct from 'o5' and cutluy_id is distinct from 'o7'), 'unclaimed payments are untouched');
+-- A gap of 0 still waits at least 1 second: the four just claimed stay out; o9 (checked 10 seconds ago) comes in.
+select pg_temp.expect((select array_agg(cutluy_id) = '{o9}' from public.claim_open_payments(100, 0)), 'a gap of 0 still waits (at least 1 second)');
+
+select pg_temp.expect((select indexdef like '%(updated_at) WHERE ((applied_at IS NULL) AND (review_reason IS NULL) AND (cutluy_id IS NOT NULL))'
+  from pg_indexes where schemaname = 'public' and indexname = 'payments_open_claim_idx'), 'partial index for the payment queue');
+
+-- A payment the Edge Function flagged (gave_up / mismatch) is never applied afterwards.
+insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id, status, review_reason)
+values ('aaaaaaaa-0000-0000-0000-000000000050', :'u11', 'pro', 'month', 999, 999, 'c50', 'scanned', 'gave_up');
+select pg_temp.expect(public.apply_payment('aaaaaaaa-0000-0000-0000-000000000050') is null, 'flagged payment: apply returns null');
+select pg_temp.expect((select status = 'scanned' and applied_at is null and paid_at is null and period_start is null and period_end is null
+    and review_reason = 'gave_up'
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000050'), 'flagged payment is left as it is');
+select pg_temp.expect(not exists (select 1 from public.subscriptions where user_id = :'u11'), 'flagged payment does not touch subscriptions');
 
 -- Events: one row per (payment, event).
 insert into public.payment_events (cutluy_id, event, body) values ('c1', 'payment.completed', '{}');

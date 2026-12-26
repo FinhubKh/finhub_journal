@@ -55,8 +55,9 @@ Constraints (named, added re-runnably): `payments_amount_is_price_minus_credit` 
 (`(credit = 0) = (credit_from_plan is null)`), `payments_currency_usd`, `payments_review_reason_check` (dropped and added on every run, so the list of reasons
 can grow).
 
-RLS: users read their own rows (the popup polls this); only the service role writes. Index on
-`(user_id, created_at desc)`.
+RLS: users read their own rows (the popup polls this); only the service role writes. Indexes on
+`(user_id, created_at desc)` and, for `claim_open_payments`, a partial index `payments_open_claim_idx` on
+`(updated_at) where applied_at is null and review_reason is null and cutluy_id is not null`.
 
 ### `payment_events`: one row per webhook delivery
 
@@ -73,11 +74,13 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
 
 - **`claim_payment_events(p_limit int, p_lease_seconds int)`** → `setof payment_events`: the sweep's event queue. Rows
   with `processed_at is null` and `next_attempt_at <= now()`, ordered by `next_attempt_at, id`, at most `p_limit`,
-  `for update skip locked`; each claimed row is leased (`next_attempt_at = now() + p_lease_seconds`) so a second
+  `for update skip locked`; each claimed row is leased (`next_attempt_at = now() + greatest(p_lease_seconds, 1)`
+  seconds, so 0 or a negative value cannot defeat the lease) so a second
   claim or a concurrent sweep skips it. `attempts` is not changed (the Edge Function counts it when it records the
   outcome).
 - **`claim_open_payments(p_limit int, p_min_gap_seconds int)`** → `setof payments`: payments to re-check with CutLuy.
-  `cutluy_id` set, `applied_at` and `review_reason` null, `updated_at <= now() − p_min_gap_seconds`, and either
+  `cutluy_id` set, `applied_at` and `review_reason` null, `updated_at <= now() − greatest(p_min_gap_seconds, 1)`
+  seconds, and either
   `pending`/`scanned` created between 24 hours and 2 minutes ago, or `expired`/`failed` created under an hour ago
   (a late payment). Ordered by `updated_at, id` (least recently checked first), at most `p_limit`,
   `for update skip locked`; claiming sets `updated_at = now()`, which is the "last checked" mark (no trigger
@@ -100,7 +103,9 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
     value over the credit cap, which `apply_payment` turns into extra time (for the UI to show).
 - **`apply_payment(p_order uuid)`** → the new `current_period_end`. Locks, in this order, the payment row, a per-user
   advisory lock and the user's `subscriptions` row, then reads the current plan. Returns the stored period if
-  `applied_at` is set (applying twice changes nothing). Otherwise:
+  `applied_at` is set (applying twice changes nothing). A payment the Edge Function already flagged
+  (`review_reason` set, e.g. `mismatch` or `gave_up`) is left exactly as it is and null is returned: the flag (set
+  only while `applied_at is null`) and an apply exclude each other. Otherwise:
   - **Paid, no period, review by hand** (returns null, `subscriptions` untouched, `review_reason` set):
     `stale_credit` (a credited payment whose `credit_from_plan` is no longer the current plan: a second discounted
     QR, or the old plan lapsed); `lower_plan` (paid while a higher plan runs, a QR made before an upgrade);
