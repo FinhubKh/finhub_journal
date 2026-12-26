@@ -68,6 +68,25 @@ describe('createBillingDb', () => {
     expect(client.queries[0].slice(2)).toEqual([['eq', 'cutluy_id', 'PU1'], ['in', 'status', ['pending']]]);
   });
 
+  it('reopens only a completed event closed as expired or failed', async () => {
+    const { client, db } = make({ data: [{ id: 7 }], error: null });
+    expect(await db.reopenEvent('PU1')).toEqual({ id: 7 });
+    expect(client.queries[0]).toEqual([
+      ['from', 'payment_events'],
+      ['update', { processed_at: null, next_attempt_at: NOW.toISOString(), attempts: 0, last_error: 'reopened' }],
+      ['eq', 'cutluy_id', 'PU1'],
+      ['eq', 'event', 'payment.completed'],
+      ['not', 'processed_at', 'is', null],
+      ['in', 'last_error', ['remote_expired', 'remote_failed']],
+      ['select', 'id,cutluy_id,event,attempts'],
+    ]);
+  });
+
+  it('answers null when there is nothing to reopen', async () => {
+    const { db } = make({ data: [], error: null });
+    expect(await db.reopenEvent('PU1')).toBeNull();
+  });
+
   it('stores a delivery with a lease and a queued event due at once', async () => {
     const { client, db } = make({ data: [], error: null });
     const evt = { cutluy_id: 'PU1', event: 'payment.completed', body: {} };

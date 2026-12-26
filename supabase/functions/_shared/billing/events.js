@@ -16,11 +16,12 @@ export const RECONCILE_GAP_SECONDS = 60;
 export const SWEEP_BUDGET_MS = 20_000;
 
 const OPEN_STATUSES = Object.freeze(['pending', 'scanned']);
-const NEEDS_REVIEW = 'billing: paid at CutLuy but not applied; review and refund by hand';
+const PAID_NOT_APPLIED = 'billing: paid at CutLuy but not applied; review and refund by hand';
+const GAVE_UP_UNCONFIRMED = `billing: completed event not applied after ${MAX_ATTEMPTS} attempts; check the payment at CutLuy`;
 
 /** Log first, so the line is there even if the write fails (the caller then retries). */
-async function flagForReview({ db, log }, payment, cutluyId, reason, details) {
-  log.error(NEEDS_REVIEW, { payment: payment.id, cutluy: cutluyId, reason, ...details });
+async function flagForReview({ db, log }, message, payment, cutluyId, reason, details) {
+  log.error(message, { payment: payment.id, cutluy: cutluyId, reason, ...details });
   await db.markForReview(payment.id, reason);
 }
 
@@ -56,13 +57,19 @@ export async function processEvent(evt, deps) {
       const userId = remote.metadata?.user_id;
       const sameOrder = hasReference ? remote.reference_id === payment.id : userId == null || userId === payment.user_id;
       if (remote.currency !== 'USD' || !sameAmount(remote.amount, payment.amount_cents) || !sameOrder) {
-        await flagForReview(deps, payment, evt.cutluy_id, 'mismatch', {
+        await flagForReview(deps, PAID_NOT_APPLIED, payment, evt.cutluy_id, 'mismatch', {
           amount: remote.amount, currency: remote.currency, reference: remote.reference_id ?? null,
         });
         return { done: true, error: 'mismatch' };
       }
       if (!hasReference) log.info('billing: CutLuy reply had no reference_id; matched by payment id', { payment: payment.id });
-      const periodEnd = await db.applyPayment(payment.id);
+      let periodEnd;
+      try {
+        periodEnd = await db.applyPayment(payment.id);
+      } catch (err) {
+        // The money is confirmed: say so if this is the last attempt.
+        return { done: false, error: String(err?.code || err?.message || err), confirmedPaid: true };
+      }
       if (periodEnd === null) {
         log.error('billing: paid but not applied (a lower plan, or an upgrade credit already used); review and refund by hand', { payment: payment.id });
       } else {
@@ -100,7 +107,10 @@ export async function runEvent(row, deps) {
     deps.log.error('billing: gave up on a webhook event', { event: row.id, cutluy: row.cutluy_id, type: row.event, error: outcome.error });
     if (row.event === 'payment.completed') {
       const payment = await deps.db.findPaymentByCutluyId(row.cutluy_id);
-      if (payment && !payment.applied_at) await flagForReview(deps, payment, row.cutluy_id, 'gave_up', { error: outcome.error });
+      if (payment && !payment.applied_at) {
+        const message = outcome.confirmedPaid ? PAID_NOT_APPLIED : GAVE_UP_UNCONFIRMED;
+        await flagForReview(deps, message, payment, row.cutluy_id, 'gave_up', { error: outcome.error });
+      }
     }
     await deps.db.finishEvent(row.id, { processed_at: now.toISOString(), attempts, last_error: `gave_up: ${outcome.error}` });
   } else {
@@ -126,7 +136,8 @@ async function reconcile(deps, overBudget) {
       const status = (await cutluy.getPayment(payment.cutluy_id))?.status;
       if (status === 'paid') {
         const queued = await db.queueEvent({ cutluy_id: payment.cutluy_id, event: 'payment.completed', body: { source: 'reconcile' } });
-        if (queued) reconciled += 1;
+        // Already stored: it may have been closed while CutLuy still said expired or failed.
+        if (queued || (await db.reopenEvent(payment.cutluy_id))) reconciled += 1;
       } else if ((status === 'expired' || status === 'failed') && OPEN_STATUSES.includes(payment.status)) {
         await db.setStatus(payment.cutluy_id, status, OPEN_STATUSES);
         reconciled += 1;

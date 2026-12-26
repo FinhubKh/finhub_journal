@@ -65,6 +65,20 @@ export function createBillingDb(client, now = () => new Date()) {
       must(await client.rpc('claim_payment_events', { p_limit: limit, p_lease_seconds: leaseSeconds })) ?? [],
     claimOpenPayments: async (limit, minGapSeconds) =>
       must(await client.rpc('claim_open_payments', { p_limit: limit, p_min_gap_seconds: minGapSeconds })) ?? [],
+    /**
+     * A completed event closed because CutLuy said expired or failed, and now there is news of a payment: make it due
+     * again. Rows closed for any other reason (applied, mismatch, gave up) never match. Null when nothing matched.
+     */
+    reopenEvent: async (cutluyId) => {
+      const rows = must(
+        await client.from('payment_events')
+          .update({ processed_at: null, next_attempt_at: nowIso(), attempts: 0, last_error: 'reopened' })
+          .eq('cutluy_id', cutluyId).eq('event', 'payment.completed')
+          .not('processed_at', 'is', null).in('last_error', ['remote_expired', 'remote_failed'])
+          .select(EVENT_COLUMNS),
+      ) ?? [];
+      return rows[0] ?? null;
+    },
     // Stored with a lease, so the sweep leaves it to the webhook's background job unless that job dies.
     saveEvent: (evt) => storeEvent(evt, new Date(now().getTime() + LEASE_SECONDS * 1000).toISOString()),
     // Due at once: the next sweep applies it.

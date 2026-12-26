@@ -18,6 +18,7 @@ function makeDeps(over = {}) {
       claimDueEvents: vi.fn(async () => []),
       claimOpenPayments: vi.fn(async () => []),
       markForReview: vi.fn(async () => {}),
+      reopenEvent: vi.fn(async () => null),
       queueEvent: vi.fn(async (evt) => ({ id: 99, attempts: 0, ...evt })),
     },
     ...over,
@@ -182,8 +183,20 @@ describe('runEvent: failures', () => {
     await runEvent(lastAttempt, deps);
     expect(deps.db.markForReview).toHaveBeenCalledWith('order-1', 'gave_up');
     expect(deps.log.error).toHaveBeenCalledWith(
-      'billing: paid at CutLuy but not applied; review and refund by hand',
+      'billing: completed event not applied after 30 attempts; check the payment at CutLuy',
       { payment: 'order-1', cutluy: 'PU1', reason: 'gave_up', error: 'not_paid_yet:pending' },
+    );
+    expect(deps.log.error).not.toHaveBeenCalledWith('billing: paid at CutLuy but not applied; review and refund by hand', expect.anything());
+  });
+
+  it('says the money arrived when CutLuy confirmed it and applying keeps failing', async () => {
+    const deps = makeDeps();
+    deps.db.applyPayment.mockRejectedValue(new Error('db down'));
+    await runEvent(lastAttempt, deps);
+    expect(deps.db.markForReview).toHaveBeenCalledWith('order-1', 'gave_up');
+    expect(deps.log.error).toHaveBeenCalledWith(
+      'billing: paid at CutLuy but not applied; review and refund by hand',
+      { payment: 'order-1', cutluy: 'PU1', reason: 'gave_up', error: 'db down' },
     );
   });
 
@@ -285,6 +298,14 @@ describe('sweep: reconciling payments with no webhook', () => {
     const deps = withRemote({ PU1: 'paid' });
     deps.db.queueEvent.mockResolvedValue(null);
     expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 0 });
+  });
+
+  it('reopens a completed event that had been closed as expired or failed', async () => {
+    const deps = withRemote({ PU1: 'paid' }, { PU1: 'expired' });
+    deps.db.queueEvent.mockResolvedValue(null);
+    deps.db.reopenEvent.mockResolvedValue({ id: 7 });
+    expect(await sweep(deps)).toEqual({ claimed: 0, done: 0, reconciled: 1 });
+    expect(deps.db.reopenEvent).toHaveBeenCalledWith('PU1');
   });
 
   it('closes expired and failed ones, and leaves open ones alone', async () => {

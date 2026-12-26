@@ -4,6 +4,7 @@
  * background (`background`, handed to EdgeRuntime.waitUntil by index.ts; the sweep retries anything it misses).
  * The event name is the first known one of the signed body's `event`, its `type`, then the X-CutLuy-Event header
  * (which is not signed, so it comes last).
+ * A repeated payment.completed reopens an event that was closed as expired or failed; the sweep then runs it.
  * A signed body we cannot use is logged and answered 200: redelivering the same bytes would not help.
  */
 import { EVENT_TYPES, eventPaymentId } from './events.js';
@@ -39,6 +40,9 @@ export async function handleWebhook(req, deps) {
   }
 
   const row = await deps.saveEvent({ cutluy_id: cutluyId, event, body });
-  if (!row) return { status: 200, body: { ok: true, duplicate: true } };
+  if (!row) {
+    if (event === 'payment.completed' && (await deps.db.reopenEvent(cutluyId))) return { status: 200, body: { ok: true, reopened: true } };
+    return { status: 200, body: { ok: true, duplicate: true } };
+  }
   return { status: 200, body: { ok: true }, background: deps.runEvent(row) };
 }

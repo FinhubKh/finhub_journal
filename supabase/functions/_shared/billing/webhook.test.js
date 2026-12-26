@@ -22,6 +22,7 @@ function makeDeps(over = {}) {
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     saveEvent: vi.fn(async (evt) => ({ id: 1, attempts: 0, ...evt })),
     runEvent: vi.fn(async () => ({ done: true })),
+    db: { reopenEvent: vi.fn(async () => null) },
     ...over,
   };
 }
@@ -60,6 +61,20 @@ describe('handleWebhook', () => {
     const out = await handleWebhook(request({ data: { id: 'PU1' } }), deps);
     expect(out).toEqual({ status: 200, body: { ok: true, duplicate: true } });
     expect(deps.runEvent).not.toHaveBeenCalled();
+  });
+
+  it('reopens a closed completed event when it is delivered again', async () => {
+    const deps = makeDeps({ saveEvent: vi.fn(async () => null) });
+    deps.db.reopenEvent.mockResolvedValue({ id: 7 });
+    const out = await handleWebhook(request({ data: { id: 'PU1' } }), deps);
+    expect(out).toEqual({ status: 200, body: { ok: true, reopened: true } });
+    expect(deps.db.reopenEvent).toHaveBeenCalledWith('PU1');
+  });
+
+  it('reopens nothing for a repeat of another kind of event', async () => {
+    const deps = makeDeps({ saveEvent: vi.fn(async () => null) });
+    await handleWebhook(request({ data: { id: 'PU1' } }, { event: 'payment.expired' }), deps);
+    expect(deps.db.reopenEvent).not.toHaveBeenCalled();
   });
 
   it('ignores event types it does not know', async () => {
