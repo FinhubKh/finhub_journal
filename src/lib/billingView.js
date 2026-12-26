@@ -6,6 +6,9 @@ export const RENEW_WINDOW_DAYS = 7;
 
 const FINAL = new Set(['paid', 'expired', 'failed']);
 const PLAN_NAMES = { basic: 'Basic', pro: 'Pro', ultra: 'Ultra' };
+// Paid but not applied (lower plan, stale credit, no end date): the database holds it for the team to review.
+const REVIEW_TEXT =
+  "Payment received. We couldn't add it to your plan automatically, so we'll review it and contact you within one business day.";
 
 export const isFinalStatus = (status) => FINAL.has(status);
 
@@ -47,7 +50,7 @@ export function paymentStatusText(status, planName = '', periodEnd = null) {
     case 'scanned':
       return 'Opened in your bank app. Waiting for payment…';
     case 'paid':
-      return periodEnd ? `You're on ${planName} until ${formatDay(periodEnd)}.` : 'Payment received.';
+      return periodEnd ? `You're on ${planName} until ${formatDay(periodEnd)}.` : REVIEW_TEXT;
     case 'expired':
       return 'This QR has expired.';
     case 'failed':
@@ -78,6 +81,10 @@ export function checkoutErrorMessage(err) {
       return "Couldn't reach the payment service. Try again.";
     case 'Unauthorized':
       return 'Sign in again to continue.';
+    case 'bad_request':
+    case 'unknown_plan':
+    case 'free_plan':
+      return "This plan can't be bought here. Contact us if you think this is wrong.";
     default:
       return "Couldn't start the payment. Try again.";
   }
@@ -87,3 +94,19 @@ export function checkoutErrorMessage(err) {
 const FINAL_REFUSALS = new Set(['billing_off', 'downgrade', 'no_end_date', 'free_plan', 'unknown_plan', 'bad_request', 'Unauthorized']);
 
 export const canRetryCheckout = (err) => !FINAL_REFUSALS.has(err?.code);
+
+/** The credit line in the popup: "−$9.20 for unused Pro time". */
+export const creditLabel = (cents, planName) =>
+  `−${usd(cents)} for unused ${planName ? `${planName} time` : 'time on your current plan'}`;
+
+/**
+ * What the popup shows: 'paid' | 'review' | 'expired' | 'failed' | 'error' | 'loading' | 'open'.
+ * A final payment status wins over an error, so paying through the payment page after the QR could not be drawn
+ * still ends on "You're on Pro until …". Paid with no period_end means the payment is held for review.
+ */
+export function checkoutPhase({ hasPayment, status, periodEnd = null, error }) {
+  if (hasPayment && status === 'paid') return periodEnd ? 'paid' : 'review';
+  if (hasPayment && isFinalStatus(status)) return status;
+  if (error) return 'error';
+  return hasPayment ? 'open' : 'loading';
+}

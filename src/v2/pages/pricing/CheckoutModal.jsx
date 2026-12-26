@@ -4,7 +4,8 @@ import { LuExternalLink } from 'react-icons/lu';
 import { getPayment, startCheckout } from '../../../api/billing';
 import { useEntitlements } from '../../../context/EntitlementsContext';
 import {
-  POLL_LIMIT_MS, POLL_MS, canRetryCheckout, checkoutErrorMessage, isFinalStatus, paymentStatusText, usd,
+  POLL_LIMIT_MS, POLL_MS, canRetryCheckout, checkoutErrorMessage, checkoutPhase, creditLabel, isFinalStatus,
+  paymentStatusText, usd,
 } from '../../../lib/billingView';
 import Modal from '../../ui/Modal';
 import Spinner from '../../ui/Spinner';
@@ -13,13 +14,16 @@ const periodName = (interval) => (interval === 'year' ? '1 year' : '1 month');
 
 /** Pay for a plan with KHQR: starts (or reuses) a payment, shows its QR and watches our own payments row until it is paid. */
 export default function CheckoutModal({ plan, interval, onClose }) {
-  const { refresh } = useEntitlements();
+  const { entitlements, refresh } = useEntitlements();
+  // The plan the credit comes from, as it was when the popup opened (after paying, entitlements move to the new plan).
+  const [fromPlanName] = useState(entitlements.managed ? entitlements.planName : '');
   const [payment, setPayment] = useState(null);
   const [qr, setQr] = useState('');
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const startedAt = useRef(0);
   const actionRef = useRef(null);
+  const bodyRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,12 +77,21 @@ export default function CheckoutModal({ plan, interval, onClose }) {
     if (status === 'paid') refresh();
   }, [status, refresh]);
 
-  // The Modal focuses its first control when it opens; when the content swaps (error, paid, expired), the control
-  // that had focus may be gone, so move focus to the new main action.
-  const phase = error ? 'error' : isFinalStatus(status) ? status : 'open';
+  // The Modal focuses its first control when it opens. When the content swaps, the control that had focus may be
+  // gone: move focus to the new main action, or, while a new QR is prepared, to the Close button in the heading.
+  const phase = checkoutPhase({ hasPayment: Boolean(payment), status, periodEnd: payment?.period_end, error });
   useEffect(() => {
-    if (phase !== 'open') actionRef.current?.focus();
-  }, [phase]);
+    if (phase === 'loading' || phase === 'open') {
+      if (attempt === 0) return;
+      const panel = bodyRef.current?.closest('[role="dialog"]');
+      const active = document.activeElement;
+      if (panel && (!active || active === document.body || !panel.contains(active))) {
+        (panel.querySelector('.v2-modal__head button') || panel).focus();
+      }
+      return;
+    }
+    actionRef.current?.focus();
+  }, [phase, attempt]);
 
   const again = () => setAttempt((n) => n + 1);
   const title = `${plan.name}, ${interval === 'year' ? 'yearly' : 'monthly'}`;
@@ -86,8 +99,8 @@ export default function CheckoutModal({ plan, interval, onClose }) {
 
   return (
     <Modal open onClose={onClose} title={title}>
-      <div className="chk">
-        {error ? (
+      <div className="chk" ref={bodyRef}>
+        {phase === 'error' ? (
           <div className="chk-msg" role="alert">
             <p>{error.text}</p>
             {error.link && checkoutUrl ? (
@@ -102,7 +115,7 @@ export default function CheckoutModal({ plan, interval, onClose }) {
               <button ref={actionRef} type="button" className="v2-btn v2-btn--ghost" onClick={onClose}>Close</button>
             )}
           </div>
-        ) : !payment ? (
+        ) : phase === 'loading' ? (
           <div className="chk-msg">
             <Spinner />
             <p>Preparing your QR…</p>
@@ -116,8 +129,8 @@ export default function CheckoutModal({ plan, interval, onClose }) {
               </div>
               {payment.credit_cents > 0 ? (
                 <div className="chk-sum__credit">
-                  <dt>Unused time on your current plan</dt>
-                  <dd className="num">−{usd(payment.credit_cents)}</dd>
+                  <dt>Credit</dt>
+                  <dd className="num">{creditLabel(payment.credit_cents, fromPlanName)}</dd>
                 </div>
               ) : null}
               <div className="chk-sum__total">
@@ -126,12 +139,12 @@ export default function CheckoutModal({ plan, interval, onClose }) {
               </div>
             </dl>
 
-            {status === 'paid' ? (
+            {phase === 'paid' || phase === 'review' ? (
               <div className="chk-msg" role="status">
-                <p className="chk-done">{paymentStatusText('paid', plan.name, payment.period_end)}</p>
+                <p className={phase === 'paid' ? 'chk-done' : undefined}>{paymentStatusText('paid', plan.name, payment.period_end)}</p>
                 <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={onClose}>Done</button>
               </div>
-            ) : isFinalStatus(status) ? (
+            ) : phase !== 'open' ? (
               <div className="chk-msg" role="alert">
                 <p>{paymentStatusText(status)}</p>
                 <button ref={actionRef} type="button" className="v2-btn v2-btn--primary" onClick={again}>Get a new QR</button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canRetryCheckout, checkoutErrorMessage, formatDay, inRenewWindow, isFinalStatus, paymentStatusText, planAction, usd,
+  canRetryCheckout, checkoutErrorMessage, checkoutPhase, creditLabel, formatDay, inRenewWindow, isFinalStatus, paymentStatusText, planAction, usd,
 } from './billingView';
 
 const PLANS = [
@@ -53,7 +53,7 @@ describe('paymentStatusText and isFinalStatus', () => {
     expect(paymentStatusText('pending')).toBe('Scan with ABA or any KHQR bank app.');
     expect(paymentStatusText('scanned')).toBe('Opened in your bank app. Waiting for payment…');
     expect(paymentStatusText('paid', 'Pro', '2027-01-20T03:00:00Z')).toBe("You're on Pro until 20 Jan 2027.");
-    expect(paymentStatusText('paid', 'Pro', null)).toBe('Payment received.');
+    expect(paymentStatusText('paid', 'Pro', null)).toBe("Payment received. We couldn't add it to your plan automatically, so we'll review it and contact you within one business day.");
     expect(paymentStatusText('expired')).toBe('This QR has expired.');
     expect(paymentStatusText('failed')).toBe('This payment did not go through.');
     expect(['paid', 'expired', 'failed'].every(isFinalStatus)).toBe(true);
@@ -73,6 +73,9 @@ describe('checkoutErrorMessage', () => {
     expect(checkoutErrorMessage(err('provider_unreachable'))).toBe("Couldn't reach the payment service. Try again.");
     expect(checkoutErrorMessage(err('Unauthorized'))).toBe('Sign in again to continue.');
     expect(checkoutErrorMessage(new Error('x'))).toBe("Couldn't start the payment. Try again.");
+    for (const code of ['bad_request', 'unknown_plan', 'free_plan']) {
+      expect(checkoutErrorMessage(err(code))).toBe("This plan can't be bought here. Contact us if you think this is wrong.");
+    }
   });
 });
 
@@ -82,5 +85,34 @@ describe('canRetryCheckout', () => {
     expect(canRetryCheckout(new Error('network'))).toBe(true);
     expect(['billing_off', 'downgrade', 'no_end_date', 'free_plan', 'unknown_plan', 'bad_request', 'Unauthorized']
       .some((c) => canRetryCheckout(err(c)))).toBe(false);
+  });
+});
+
+describe('checkoutPhase', () => {
+  const drawError = { text: "Couldn't draw the QR.", retry: true };
+  it('lets a final payment status win over an error', () => {
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: '2027-01-20T03:00:00Z', error: drawError })).toBe('paid');
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: null, error: drawError })).toBe('review');
+    expect(checkoutPhase({ hasPayment: true, status: 'expired', error: drawError })).toBe('expired');
+    expect(checkoutPhase({ hasPayment: true, status: 'failed', error: drawError })).toBe('failed');
+  });
+  it('holds a paid payment with no period for review', () => {
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: null, error: null })).toBe('review');
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', error: null })).toBe('review');
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: '2027-01-20T03:00:00Z', error: null })).toBe('paid');
+  });
+  it('shows an error, the spinner, or the open QR otherwise', () => {
+    expect(checkoutPhase({ hasPayment: true, status: 'scanned', error: drawError })).toBe('error');
+    expect(checkoutPhase({ hasPayment: false, status: undefined, error: drawError })).toBe('error');
+    expect(checkoutPhase({ hasPayment: false, status: undefined, error: null })).toBe('loading');
+    expect(checkoutPhase({ hasPayment: true, status: 'pending', error: null })).toBe('open');
+    expect(checkoutPhase({ hasPayment: true, status: 'scanned', error: null })).toBe('open');
+  });
+});
+
+describe('creditLabel', () => {
+  it('names the plan whose unused time comes off', () => {
+    expect(creditLabel(920, 'Pro')).toBe('−$9.20 for unused Pro time');
+    expect(creditLabel(920, '')).toBe('−$9.20 for unused time on your current plan');
   });
 });
