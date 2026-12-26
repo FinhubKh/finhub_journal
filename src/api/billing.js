@@ -3,7 +3,7 @@ import { SUPABASE_URL, authFetch, authHeaders, getToken } from './auth';
 
 const FN = `${SUPABASE_URL}/functions/v1/billing`;
 const REST = `${SUPABASE_URL}/rest/v1`;
-const PAYMENT_COLUMNS = 'id,plan_key,interval,price_cents,credit_cents,amount_cents,status,period_end,created_at';
+const PAYMENT_COLUMNS = 'id,plan_key,interval,price_cents,credit_cents,amount_cents,status,period_end,review_reason,created_at';
 
 async function parse(res, fallback) {
   let body = null;
@@ -33,7 +33,7 @@ export async function startCheckout(plan, interval) {
   return (await parse(res, 'Could not start the payment')).payment;
 }
 
-/** The current state of one of the user's payments (status, period_end), or null. */
+/** The current state of one of the user's payments (status, period_end, review_reason), or null (also when signed out). */
 export async function getPayment(id) {
   const p = new URLSearchParams({ select: PAYMENT_COLUMNS, id: `eq.${id}`, limit: '1' });
   const res = await authFetch(`${REST}/payments?${p}`, { headers: authHeaders(getToken()) });

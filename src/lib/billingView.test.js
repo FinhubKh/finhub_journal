@@ -83,7 +83,7 @@ describe('paymentStatusText and isFinalStatus', () => {
     expect(paymentStatusText('scanned')).toBe('Opened in your bank app. Waiting for payment…');
     expect(paymentStatusText('paid', 'Pro', '2027-01-20T03:00:00Z')).toBe("You're on Pro until 20 Jan 2027.");
     expect(paymentStatusText('paid', 'Pro', null)).toBe("Payment received. We couldn't add it to your plan automatically, so we'll review it and contact you within one business day.");
-    expect(paymentStatusText('expired')).toBe('This QR has expired.');
+    expect(paymentStatusText('expired')).toBe("This QR has expired. If you already paid, don't pay again — your plan updates within a few minutes.");
     expect(paymentStatusText('failed')).toBe('This payment did not go through.');
     expect(['paid', 'expired', 'failed'].every(isFinalStatus)).toBe(true);
     expect(isFinalStatus('scanned')).toBe(false);
@@ -130,6 +130,15 @@ describe('checkoutPhase', () => {
     expect(checkoutPhase({ hasPayment: true, status: 'paid', error: null })).toBe('review');
     expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: '2027-01-20T03:00:00Z', error: null })).toBe('paid');
   });
+  it('holds a payment the server flagged (review_reason) for review', () => {
+    for (const reason of ['mismatch', 'gave_up']) {
+      expect(checkoutPhase({ hasPayment: true, status: 'pending', reviewReason: reason, error: null })).toBe('review');
+      expect(checkoutPhase({ hasPayment: true, status: 'scanned', reviewReason: reason, stopped: true, error: drawError })).toBe('review');
+      expect(checkoutPhase({ hasPayment: true, status: 'expired', reviewReason: reason, error: null })).toBe('review');
+    }
+    expect(checkoutPhase({ hasPayment: true, status: 'paid', periodEnd: '2027-01-20T03:00:00Z', reviewReason: 'mismatch', error: null })).toBe('paid');
+    expect(checkoutPhase({ hasPayment: true, status: 'pending', reviewReason: null, error: null })).toBe('open');
+  });
   it('shows that it stopped checking, unless the payment is final', () => {
     expect(checkoutPhase({ hasPayment: true, status: 'pending', stopped: true, error: null })).toBe('stopped');
     expect(checkoutPhase({ hasPayment: true, status: 'scanned', stopped: true, error: drawError })).toBe('stopped');
@@ -155,9 +164,14 @@ describe('mergePolledPayment', () => {
   const prev = (status, extra = {}) => ({ id: 'a', status, qr_string: 'QR', period_end: null, ...extra });
   it('takes the new status, period_end and created_at', () => {
     expect(mergePolledPayment(prev('pending'), { id: 'a', status: 'scanned', period_end: null, created_at: '2026-12-26T00:00:00Z' }))
-      .toEqual({ ...prev('scanned'), created_at: '2026-12-26T00:00:00Z' });
+      .toEqual({ ...prev('scanned'), review_reason: null, created_at: '2026-12-26T00:00:00Z' });
     expect(mergePolledPayment(prev('scanned'), { id: 'a', status: 'paid', period_end: '2027-01-20T03:00:00Z' }))
       .toMatchObject({ status: 'paid', period_end: '2027-01-20T03:00:00Z', qr_string: 'QR' });
+  });
+  it('carries review_reason', () => {
+    expect(mergePolledPayment(prev('scanned'), { id: 'a', status: 'scanned', period_end: null, review_reason: 'mismatch' }))
+      .toMatchObject({ status: 'scanned', review_reason: 'mismatch' });
+    expect(mergePolledPayment(prev('scanned'), { id: 'a', status: 'scanned', period_end: null }).review_reason).toBe(null);
   });
   it('ignores another payment, a missing row and a missing previous payment', () => {
     const p = prev('pending');
@@ -192,7 +206,7 @@ describe('phaseMessage', () => {
     expect(phaseMessage('open', { status: 'scanned' })).toBe('Opened in your bank app. Waiting for payment…');
     expect(phaseMessage('paid', { planName: 'Pro', periodEnd: '2027-01-20T03:00:00Z' })).toBe("You're on Pro until 20 Jan 2027.");
     expect(phaseMessage('review', { planName: 'Pro' })).toBe(paymentStatusText('paid', 'Pro', null));
-    expect(phaseMessage('expired')).toBe('This QR has expired.');
+    expect(phaseMessage('expired')).toBe(paymentStatusText('expired'));
     expect(phaseMessage('failed')).toBe('This payment did not go through.');
     expect(phaseMessage('stopped')).toBe("We stopped checking. If you already paid, don't pay again — your plan updates within a few minutes.");
     expect(phaseMessage('error', { errorText: 'Payments open soon.' })).toBe('Payments open soon.');

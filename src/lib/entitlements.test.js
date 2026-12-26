@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  entitlementsLoading,
   UNMANAGED_ENTITLEMENTS, formatPlanPrice, hasFeature, limitFor, normalizeEntitlements, withinLimit,
 } from './entitlements.js';
 
@@ -48,5 +49,15 @@ describe('formatPlanPrice', () => {
     expect(formatPlanPrice(1499)).toBe('$14.99');
     expect(formatPlanPrice(2000)).toBe('$20');
     expect(formatPlanPrice(19999)).toBe('$199.99');
+  });
+});
+
+describe('entitlementsLoading', () => {
+  it('is loading from the first render for a signed-in user until their plan has loaded, and while refreshing', () => {
+    expect(entitlementsLoading({ userId: 'u1', loadedFor: null, refreshing: 0 })).toBe(true);
+    expect(entitlementsLoading({ userId: 'u1', loadedFor: 'u0', refreshing: 0 })).toBe(true);
+    expect(entitlementsLoading({ userId: 'u1', loadedFor: 'u1', refreshing: 0 })).toBe(false);
+    expect(entitlementsLoading({ userId: 'u1', loadedFor: 'u1', refreshing: 1 })).toBe(true);
+    expect(entitlementsLoading({ userId: null, loadedFor: null, refreshing: 1 })).toBe(false);
   });
 });

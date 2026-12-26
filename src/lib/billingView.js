@@ -64,7 +64,7 @@ export function paymentStatusText(status, planName = '', periodEnd = null) {
     case 'paid':
       return periodEnd ? `You're on ${planName} until ${formatDay(periodEnd)}.` : REVIEW_TEXT;
     case 'expired':
-      return 'This QR has expired.';
+      return "This QR has expired. If you already paid, don't pay again — your plan updates within a few minutes.";
     case 'failed':
       return 'This payment did not go through.';
     default:
@@ -115,10 +115,12 @@ export const creditLabel = (cents, planName) =>
  * What the popup shows: 'paid' | 'review' | 'expired' | 'failed' | 'stopped' | 'error' | 'loading' | 'open'.
  * 'stopped': the popup gave up checking (time limit) without a final status from the server.
  * A final payment status wins over an error, so paying through the payment page after the QR could not be drawn
- * still ends on "You're on Pro until …". Paid with no period_end means the payment is held for review.
+ * still ends on "You're on Pro until …". Paid with no period_end means the payment is held for review; so does a
+ * review_reason set by the server ('mismatch' | 'gave_up') while the status is still open.
  */
-export function checkoutPhase({ hasPayment, status, periodEnd = null, stopped = false, error }) {
+export function checkoutPhase({ hasPayment, status, periodEnd = null, reviewReason = null, stopped = false, error }) {
   if (hasPayment && status === 'paid') return periodEnd ? 'paid' : 'review';
+  if (hasPayment && reviewReason) return 'review';
   if (hasPayment && isFinalStatus(status)) return status;
   if (hasPayment && stopped) return 'stopped';
   if (error) return 'error';
@@ -153,7 +155,7 @@ export function phaseMessage(phase, { status, planName = '', periodEnd = null, e
 export function mergePolledPayment(prev, row) {
   if (!prev || !row || row.id !== prev.id) return prev;
   if (isFinalStatus(prev.status) && !(prev.status === 'expired' && row.status === 'paid')) return prev;
-  const next = { ...prev, status: row.status, period_end: row.period_end ?? null };
+  const next = { ...prev, status: row.status, period_end: row.period_end ?? null, review_reason: row.review_reason ?? null };
   if (row.created_at) next.created_at = row.created_at;
   return next;
 }

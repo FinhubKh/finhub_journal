@@ -64,3 +64,12 @@ export function formatPlanPrice(cents, currency = 'USD') {
   const text = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
   return currency === 'USD' ? `$${text}` : `${text} ${currency}`;
 }
+
+/**
+ * Whether a signed-in user's plan is still loading: from the first render until a load for this user has
+ * finished (loadedFor), and while a refresh runs.
+ */
+export function entitlementsLoading({ userId, loadedFor, refreshing }) {
+  if (!userId) return false;
+  return loadedFor !== userId || refreshing > 0;
+}

@@ -76,23 +76,31 @@ export default function CheckoutModal({ plan, interval, onClose }) {
   const id = payment?.id;
   const status = payment?.status;
   const createdAt = payment?.created_at;
+  const reviewReason = payment?.review_reason ?? null;
   useEffect(() => {
-    if (!id || isFinalStatus(status) || stopped || error?.signIn) return undefined;
+    if (!id || isFinalStatus(status) || reviewReason || stopped || error?.signIn) return undefined;
     let live = true;
     let timer = 0;
+    // A 401, or no row at all (signed out: the anon key sees no payments), counts toward "Sign in again".
     let authFails = 0;
     const tick = async () => {
       const last = Date.now() >= pollDeadline(createdAt, receivedAt.current);
+      let authFailed = false;
       try {
         const row = await getPayment(id);
-        authFails = 0;
-        if (live && row) setPayment((p) => mergePolledPayment(p, row));
+        if (row) {
+          authFails = 0;
+          if (live) setPayment((p) => mergePolledPayment(p, row));
+        } else {
+          authFailed = true;
+        }
       } catch (err) {
         // Anything else (a network blip) is retried on the next check.
-        if (err?.status === 401 && ++authFails >= AUTH_FAIL_LIMIT) {
-          if (live) setError(SIGN_IN_AGAIN);
-          return;
-        }
+        authFailed = err?.status === 401;
+      }
+      if (authFailed && ++authFails >= AUTH_FAIL_LIMIT) {
+        if (live) setError(SIGN_IN_AGAIN);
+        return;
       }
       if (!live) return;
       if (last) setStopped(true);
@@ -103,20 +111,21 @@ export default function CheckoutModal({ plan, interval, onClose }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [id, status, createdAt, stopped, error?.signIn]);
+  }, [id, status, createdAt, reviewReason, stopped, error?.signIn]);
 
   useEffect(() => {
     if (status === 'paid') refresh();
   }, [status, refresh]);
 
-  // Closing on a payment that is still open: it may have been paid in the meantime, so reload the plan.
+  // Closing on a payment that is not known to be paid or failed (open, expired, stopped, held for review): money
+  // may have arrived in the meantime, so reload the plan.
   const close = useCallback(() => {
     const p = paymentRef.current;
-    if (p && !isFinalStatus(p.status)) refresh();
+    if (p && p.status !== 'paid' && p.status !== 'failed') refresh();
     onClose();
   }, [onClose, refresh]);
 
-  const phase = checkoutPhase({ hasPayment: Boolean(payment), status, periodEnd: payment?.period_end, stopped, error });
+  const phase = checkoutPhase({ hasPayment: Boolean(payment), status, periodEnd: payment?.period_end, reviewReason, stopped, error });
   const message = phaseMessage(phase, { status, planName: plan.name, periodEnd: payment?.period_end, errorText: error?.text });
 
   // The Modal focuses its first control when it opens. When the content swaps, the control that had focus may be
