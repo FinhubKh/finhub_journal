@@ -127,7 +127,8 @@ grant execute on function public.billing_quote(uuid, text, text) to service_role
 
 -- ── Switch a paid plan on (exactly once) ───────────────────────────────────
 -- Same plan still running: the new period starts where the current one ends. Otherwise it starts now.
--- Switching plans ends the other plans' still-running periods, so their unused time is never credited again.
+-- Switching plans (also from Basic after a lapse or an admin change) ends every other still-running period,
+-- so that time is never credited later.
 -- Returns null for "paid but not applied: a lower plan, or an upgrade credit already used; review/refund by
 -- hand". Such a payment is recorded as paid with no period. A lower plan here means one paid while a higher
 -- one runs (a QR made before an upgrade); a used credit means the plan changed since the discounted QR was made.
@@ -184,8 +185,7 @@ begin
   if v_key <> v_pay.plan_key then
     update public.payments
        set period_end = now(), period_start = least(period_start, now()), updated_at = now()
-     where user_id = v_pay.user_id and id <> p_order and applied_at is not null and period_end > now()
-       and plan_key <> v_pay.plan_key;
+     where user_id = v_pay.user_id and id <> p_order and applied_at is not null and period_end > now();
   end if;
 
   insert into public.subscriptions (user_id, plan_key, status, provider, provider_ref, current_period_end, updated_by)

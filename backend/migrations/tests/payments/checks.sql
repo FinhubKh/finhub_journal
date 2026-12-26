@@ -1,9 +1,15 @@
 \set u1 '00000000-0000-0000-0000-000000000001'
 \set u2 '00000000-0000-0000-0000-000000000002'
 \set u3 '00000000-0000-0000-0000-000000000003'
+\set u4 '00000000-0000-0000-0000-000000000004'
+\set u5 '00000000-0000-0000-0000-000000000005'
+\set u6 '00000000-0000-0000-0000-000000000006'
+\set u7 '00000000-0000-0000-0000-000000000007'
+\set u8 '00000000-0000-0000-0000-000000000008'
+\set admin '00000000-0000-0000-0000-0000000000ad'
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
-begin if not ok then raise exception 'FAIL: %', what; end if; raise notice 'ok: %', what; end $$;
+begin if ok is not true then raise exception 'FAIL: %', what; end if; raise notice 'ok: %', what; end $$;
 create function pg_temp.near(a timestamptz, b timestamptz) returns boolean language sql as $$
   select abs(extract(epoch from (a - b))) < 120 $$;
 
@@ -61,6 +67,8 @@ select pg_temp.expect((select plan_key from public.subscriptions where user_id =
 select pg_temp.expect(pg_temp.near((select current_period_end from public.subscriptions where user_id = :'u1'), now() + interval '1 month'), 'upgrade starts today');
 select pg_temp.expect(public.billing_quote(:'u1', 'pro', 'month') ->> 'reason' = 'downgrade', 'no downgrade while ultra runs');
 select pg_temp.expect(public.billing_quote(:'u1', 'pro', 'month') ->> 'current_plan' = 'ultra', 'downgrade names the current plan');
+select pg_temp.expect((public.billing_quote(:'u1', 'pro', 'month') ->> 'current_period_end')::timestamptz
+  = (select current_period_end from public.subscriptions where user_id = :'u1'), 'downgrade returns the current period end');
 
 select pg_temp.expect(public.apply_payment('aaaaaaaa-0000-0000-0000-000000000004') is null, 'lower plan paid during a higher one: no period');
 select pg_temp.expect((select plan_key from public.subscriptions where user_id = :'u1') = 'ultra', 'lower plan does not replace ultra');
@@ -111,6 +119,53 @@ insert into public.subscriptions (user_id, plan_key, status, provider) values (:
 select pg_temp.expect(public.billing_quote(:'u3', 'pro', 'month') ->> 'reason' = 'no_end_date', 'no end date: nothing to renew');
 select pg_temp.expect((public.billing_quote(:'u3', 'ultra', 'month') ->> 'credit_cents')::int = 0, 'hand-set plan gives no credit');
 
+-- A hand-set plan with an end date gives no credit, even with paid Pro periods still on record.
+insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
+values (:'u4', 'pro', 'active', 'manual', now() + interval '20 days');
+insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents, status, applied_at, period_start, period_end)
+values (:'u4', 'pro', 'month', 999, 999, 'paid', now(), now() - interval '10 days', now() + interval '20 days');
+select pg_temp.expect((public.billing_quote(:'u4', 'ultra', 'month') ->> 'credit_cents')::int = 0, 'manual subscription: no credit');
+
+-- Credit is the unused share of the period: half used, half back.
+insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
+values (:'u5', 'pro', 'active', 'cutluy', now() + interval '15 days');
+insert into public.payments (user_id, plan_key, interval, price_cents, amount_cents, status, applied_at, period_start, period_end)
+values (:'u5', 'pro', 'month', 1000, 1000, 'paid', now(), now() - interval '15 days', now() + interval '15 days');
+select pg_temp.expect((public.billing_quote(:'u5', 'ultra', 'month') ->> 'credit_cents')::int between 495 and 505, 'credit is prorated');
+
+-- A discounted QR paid after the old plan lapsed: the credit is stale.
+insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end)
+values (:'u6', 'pro', 'active', 'cutluy', now() - interval '1 day');
+insert into public.payments (id, user_id, plan_key, interval, price_cents, credit_cents, credit_from_plan, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000010', :'u6', 'ultra', 'month', 19999, 500, 'pro', 19499, 'c10');
+select pg_temp.expect(public.apply_payment('aaaaaaaa-0000-0000-0000-000000000010') is null, 'credit from a lapsed plan is not applied');
+select pg_temp.expect((select plan_key from public.subscriptions where user_id = :'u6') = 'pro', 'stale credit does not switch the plan');
+select pg_temp.expect((select status = 'paid' and paid_at is not null and applied_at is not null and period_start is null and period_end is null
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000010'), 'stale credit payment is recorded as paid');
+
+-- A cutluy payment over a hand-set plan takes it over.
+insert into public.subscriptions (user_id, plan_key, status, provider, current_period_end, updated_by)
+values (:'u7', 'pro', 'active', 'manual', now() + interval '5 days', :'admin');
+insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000011', :'u7', 'pro', 'month', 999, 999, 'c11');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000011');
+select pg_temp.expect((select updated_by is null and provider = 'cutluy' from public.subscriptions where user_id = :'u7'), 'payment resets updated_by and provider');
+
+-- Set to Basic by hand while Pro periods run, then Pro bought again: the old periods end.
+insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000012', :'u8', 'pro', 'month', 999, 999, 'c12'),
+       ('aaaaaaaa-0000-0000-0000-000000000013', :'u8', 'pro', 'year', 9999, 9999, 'c13'),
+       ('aaaaaaaa-0000-0000-0000-000000000014', :'u8', 'pro', 'month', 999, 999, 'c14');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000012');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000013');
+update public.subscriptions set plan_key = 'basic' where user_id = :'u8';
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000014');
+select pg_temp.expect((select count(*) = 2 and bool_and(pg_temp.near(period_end, now()) and period_end <= now() and period_start <= period_end)
+  from public.payments where id in ('aaaaaaaa-0000-0000-0000-000000000012', 'aaaaaaaa-0000-0000-0000-000000000013')), 'buying again from basic ends the old periods');
+select pg_temp.expect((select pg_temp.near(period_end, now() + interval '1 month')
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000014'), 'the new period runs one month');
+select pg_temp.expect(pg_temp.near((select period_end from public.payments where user_id = :'u5'), now() + interval '15 days'), 'other users keep their periods');
+
 -- Unknown payment.
 do $$ begin
   begin perform public.apply_payment('aaaaaaaa-0000-0000-0000-0000000000ff'); raise exception 'FAIL: unknown payment applied';
@@ -140,6 +195,20 @@ do $$ begin
   exception when others then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: user cannot update payments'; end;
   begin perform * from public.payment_events; raise exception 'FAIL: user read payment_events';
   exception when others then if sqlerrm like 'FAIL%' then raise; end if; raise notice 'ok: payment_events hidden'; end;
+  -- An explicit id, so a missing sequence grant cannot be what stops the insert.
+  begin insert into public.payment_events (id, cutluy_id, event) values (999999, 'forged', 'payment.completed'); raise exception 'FAIL: user inserted a payment event';
+  exception when insufficient_privilege then raise notice 'ok: user cannot write payment_events'; end;
+end $$;
+reset role;
+
+-- ── A visitor who is not signed in ─────────────────────────────────────────
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+do $$ begin
+  begin
+    if exists (select 1 from public.payments) then raise exception 'FAIL: anon sees payments'; end if;
+    raise notice 'ok: anon sees no payments';
+  exception when insufficient_privilege then raise notice 'ok: anon sees no payments'; end;
 end $$;
 reset role;
 
