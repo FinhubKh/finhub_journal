@@ -1,0 +1,194 @@
+-- Finhub Desk — paying for plans with CutLuy (KHQR). Spec: docs/specs/2026-12-20-tier-payments-cutluy.md.
+-- Re-runnable. Test: sh backend/migrations/tests/payments/run.sh
+-- Needs 2026-12-17_tiers.sql (plans, subscriptions, user_plan_key) and 2026-12-19_plans_yearly_prices.sql.
+
+begin;
+
+set local lock_timeout = '5s';
+
+-- ── One row per QR we create ───────────────────────────────────────────────
+-- id is our order id: CutLuy's reference_id and idempotency_key. amount = price - credit (what the QR asks for).
+create table if not exists public.payments (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null references auth.users on delete cascade,
+  plan_key      text not null references public.plans (key),
+  interval      text not null check (interval in ('month', 'year')),
+  price_cents   integer not null check (price_cents >= 0),
+  credit_cents  integer not null default 0 check (credit_cents >= 0),
+  amount_cents  integer not null check (amount_cents >= 1),
+  currency      text not null default 'USD',
+  cutluy_id     text unique,
+  status        text not null default 'pending' check (status in ('pending', 'scanned', 'paid', 'expired', 'failed')),
+  qr_string     text,
+  checkout_url  text,
+  period_start  timestamptz,
+  period_end    timestamptz,
+  paid_at       timestamptz,
+  applied_at    timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists payments_user_created_idx on public.payments (user_id, created_at desc);
+
+alter table public.payments enable row level security;
+drop policy if exists "Users read own payments" on public.payments;
+create policy "Users read own payments" on public.payments for select using (auth.uid() = user_id);
+revoke all on public.payments from anon, authenticated;
+grant select on public.payments to authenticated;
+grant all on public.payments to service_role;
+
+-- ── One row per webhook delivery; a repeat delivery is a no-op ─────────────
+create table if not exists public.payment_events (
+  id               bigserial primary key,
+  cutluy_id        text not null,
+  event            text not null,
+  body             jsonb not null default '{}'::jsonb,
+  received_at      timestamptz not null default now(),
+  processed_at     timestamptz,
+  attempts         integer not null default 0,
+  next_attempt_at  timestamptz not null default now(),
+  last_error       text,
+  unique (cutluy_id, event)
+);
+create index if not exists payment_events_due_idx on public.payment_events (next_attempt_at) where processed_at is null;
+
+alter table public.payment_events enable row level security;
+revoke all on public.payment_events from anon, authenticated;
+grant all on public.payment_events to service_role;
+grant usage, select on sequence public.payment_events_id_seq to service_role;
+
+-- ── What a plan costs this user right now ──────────────────────────────────
+-- Same plan: renewal, full price. Higher plan: the unused share of each paid period of the current plan comes off.
+-- Lower plan while a higher one runs: refused. At least $1 is charged.
+create or replace function public.billing_quote(p_user uuid, p_plan text, p_interval text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_target  public.plans;
+  v_key     text := public.user_plan_key(p_user);
+  v_current public.plans;
+  v_sub     public.subscriptions;
+  v_price   integer;
+  v_credit  integer := 0;
+  v_amount  integer;
+begin
+  if p_interval is null or p_interval not in ('month', 'year') then
+    return jsonb_build_object('ok', false, 'reason', 'bad_interval');
+  end if;
+  select * into v_target from public.plans where key = p_plan;
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'unknown_plan');
+  end if;
+  v_price := case when p_interval = 'year'
+    then coalesce(v_target.yearly_price_cents, v_target.price_cents * 10)
+    else v_target.price_cents end;
+  if coalesce(v_price, 0) <= 0 then
+    return jsonb_build_object('ok', false, 'reason', 'free_plan');
+  end if;
+
+  select * into v_current from public.plans where key = v_key;
+  select * into v_sub from public.subscriptions where user_id = p_user;
+
+  if v_target.sort_order < v_current.sort_order then
+    return jsonb_build_object('ok', false, 'reason', 'downgrade',
+      'current_plan', v_key, 'current_period_end', v_sub.current_period_end);
+  end if;
+  if v_target.key = v_key and v_key <> 'basic' and v_sub.current_period_end is null then
+    return jsonb_build_object('ok', false, 'reason', 'no_end_date', 'current_plan', v_key);
+  end if;
+
+  if v_target.sort_order > v_current.sort_order and v_key <> 'basic' and v_sub.provider = 'cutluy' then
+    select coalesce(floor(sum(
+             p.amount_cents
+             * extract(epoch from (p.period_end - greatest(p.period_start, now())))
+             / nullif(extract(epoch from (p.period_end - p.period_start)), 0))), 0)::integer
+      into v_credit
+      from public.payments p
+     where p.user_id = p_user
+       and p.plan_key = v_key
+       and p.status = 'paid'
+       and p.applied_at is not null
+       and p.period_end > now();
+  end if;
+
+  v_amount := greatest(v_price - v_credit, 100);
+  return jsonb_build_object('ok', true, 'price_cents', v_price, 'credit_cents', v_price - v_amount,
+    'amount_cents', v_amount, 'current_plan', v_key);
+end;
+$$;
+revoke all on function public.billing_quote(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.billing_quote(uuid, text, text) to service_role;
+
+-- ── Switch a paid plan on (exactly once) ───────────────────────────────────
+-- Same plan still running: the new period starts where the current one ends. Otherwise it starts now.
+-- A lower plan paid while a higher one runs (a QR made before an upgrade) is recorded as paid with no
+-- period and returns null: the worker logs it for a refund by hand.
+create or replace function public.apply_payment(p_order uuid)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pay     public.payments;
+  v_sub     public.subscriptions;
+  v_key     text;
+  v_rank    integer;
+  v_cur     integer;
+  v_start   timestamptz;
+  v_end     timestamptz;
+begin
+  select * into v_pay from public.payments where id = p_order for update;
+  if not found then
+    raise exception 'Unknown payment';
+  end if;
+  if v_pay.applied_at is not null then
+    return v_pay.period_end;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('apply_payment:' || v_pay.user_id::text, 0));
+  v_key := public.user_plan_key(v_pay.user_id);
+  select * into v_sub from public.subscriptions where user_id = v_pay.user_id for update;
+  select sort_order into v_rank from public.plans where key = v_pay.plan_key;
+  select sort_order into v_cur from public.plans where key = v_key;
+
+  if v_rank < v_cur then
+    update public.payments
+       set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(), updated_at = now()
+     where id = p_order;
+    return null;
+  end if;
+
+  if v_key = v_pay.plan_key and v_sub.current_period_end is not null and v_sub.current_period_end > now() then
+    v_start := v_sub.current_period_end;
+  else
+    v_start := now();
+  end if;
+  v_end := v_start + case v_pay.interval when 'year' then interval '1 year' else interval '1 month' end;
+
+  insert into public.subscriptions (user_id, plan_key, status, provider, provider_ref, current_period_end, updated_by)
+  values (v_pay.user_id, v_pay.plan_key, 'active', 'cutluy', v_pay.cutluy_id, v_end, null)
+  on conflict (user_id) do update
+    set plan_key = excluded.plan_key,
+        status = 'active',
+        provider = 'cutluy',
+        provider_ref = excluded.provider_ref,
+        current_period_end = excluded.current_period_end,
+        updated_by = null,
+        updated_at = now();
+
+  update public.payments
+     set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(),
+         period_start = v_start, period_end = v_end, updated_at = now()
+   where id = p_order;
+  return v_end;
+end;
+$$;
+revoke all on function public.apply_payment(uuid) from public, anon, authenticated;
+grant execute on function public.apply_payment(uuid) to service_role;
+
+commit;
