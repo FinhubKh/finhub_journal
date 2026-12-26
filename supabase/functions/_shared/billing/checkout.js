@@ -4,7 +4,7 @@
  * most CHECKOUT_LIMIT new QRs per user per window. The payments row is written before CutLuy is called, so its id
  * can be the idempotency key and the webhook can always find it.
  */
-import { checkoutFailure } from './cutluy.js';
+import { checkoutFailure, sameAmount } from './cutluy.js';
 
 export const CHECKOUT_LIMIT = 5;
 export const WINDOW_MINUTES = 10;
@@ -109,6 +109,17 @@ export async function handleCheckout(req, deps) {
   if (typeof created?.id !== 'string' || !created.id || typeof created.qr_string !== 'string' || !created.qr_string) {
     await markFailed(deps, id);
     deps.log.error('billing: CutLuy reply had no payment id or QR');
+    return { status: 502, body: { error: 'provider_unreachable' } };
+  }
+
+  // Never show a QR asking for something other than what was quoted. CutLuy may leave these fields out.
+  const wrongCurrency = created.currency != null && created.currency !== 'USD';
+  const wrongAmount = created.amount != null && !sameAmount(created.amount, quote.amount_cents);
+  if (wrongCurrency || wrongAmount) {
+    await markFailed(deps, id);
+    deps.log.error('billing: CutLuy create reply had the wrong amount or currency', {
+      currency: created.currency ?? null, amount: created.amount ?? null,
+    });
     return { status: 502, body: { error: 'provider_unreachable' } };
   }
 

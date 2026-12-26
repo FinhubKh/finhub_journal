@@ -147,6 +147,36 @@ describe('handleCheckout', () => {
     expect(deps.log.warn).toHaveBeenCalledWith('billing: could not mark the payment failed', { payment: 'order-1', code: 'db down' });
   });
 
+  const reply = { id: 'PU1', qr_string: '000201' };
+
+  it.each([
+    ['the wrong currency', { amount: '14.99', currency: 'KHR' }],
+    ['the wrong amount', { amount: '1.00', currency: 'USD' }],
+    ['a wrong amount and no currency', { amount: 14.994 }],
+  ])('refuses a create reply with %s', async (_name, extra) => {
+    const deps = makeDeps();
+    deps.cutluy.createPayment.mockResolvedValue({ ...reply, ...extra });
+    const out = await handleCheckout(req({ plan: 'pro', interval: 'month' }), deps);
+    expect(out).toEqual({ status: 502, body: { error: 'provider_unreachable' } });
+    expect(deps.db.updatePayment.mock.calls).toEqual([['order-1', { status: 'failed' }]]);
+    expect(deps.log.error).toHaveBeenCalledWith(
+      'billing: CutLuy create reply had the wrong amount or currency',
+      { currency: extra.currency ?? null, amount: extra.amount },
+    );
+  });
+
+  it.each([
+    ['neither amount nor currency', {}],
+    ['a matching amount and currency', { amount: 14.99, currency: 'USD' }],
+  ])('accepts a create reply with %s', async (_name, extra) => {
+    const deps = makeDeps();
+    deps.cutluy.createPayment.mockResolvedValue({ ...reply, ...extra });
+    const out = await handleCheckout(req({ plan: 'pro', interval: 'month' }), deps);
+    expect(out.status).toBe(200);
+    expect(out.body.payment.qr_string).toBe('000201');
+    expect(deps.log.error).not.toHaveBeenCalled();
+  });
+
   it('honours Retry-After on 429 without retrying', async () => {
     const deps = makeDeps();
     deps.cutluy.createPayment.mockRejectedValue(new CutluyError(429, 'rate_limited', '', 12));
