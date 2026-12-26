@@ -10,15 +10,15 @@ create function pg_temp.near(a timestamptz, b timestamptz) returns boolean langu
 -- ── The server (service role) ──────────────────────────────────────────────
 set role service_role;
 
-select pg_temp.expect(public.billing_quote(:'u1', 'pro', 'month') = '{"ok": true, "price_cents": 1499, "credit_cents": 0, "amount_cents": 1499, "current_plan": "basic"}'::jsonb, 'basic -> pro monthly is full price');
-select pg_temp.expect((public.billing_quote(:'u1', 'pro', 'year') ->> 'amount_cents')::int = 14990, 'pro yearly is 14990');
+select pg_temp.expect(public.billing_quote(:'u1', 'pro', 'month') = '{"ok": true, "price_cents": 999, "credit_cents": 0, "amount_cents": 999, "current_plan": "basic"}'::jsonb, 'basic -> pro monthly is full price');
+select pg_temp.expect((public.billing_quote(:'u1', 'pro', 'year') ->> 'amount_cents')::int = 9999, 'pro yearly is 9999');
 select pg_temp.expect(public.billing_quote(:'u1', 'basic', 'month') ->> 'reason' = 'free_plan', 'basic cannot be bought');
 select pg_temp.expect(public.billing_quote(:'u1', 'gold', 'month') ->> 'reason' = 'unknown_plan', 'unknown plan refused');
 select pg_temp.expect(public.billing_quote(:'u1', 'pro', 'week') ->> 'reason' = 'bad_interval', 'unknown interval refused');
 
 -- First payment: Pro monthly starts now.
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
-values ('aaaaaaaa-0000-0000-0000-000000000001', :'u1', 'pro', 'month', 1499, 1499, 'c1');
+values ('aaaaaaaa-0000-0000-0000-000000000001', :'u1', 'pro', 'month', 999, 999, 'c1');
 select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000001');
 select pg_temp.expect((select plan_key = 'pro' and provider = 'cutluy' and provider_ref = 'c1' and status = 'active'
   from public.subscriptions where user_id = :'u1'), 'payment switches the plan on');
@@ -38,24 +38,24 @@ end $$;
 
 -- Early renewal (yearly) adds a year on top of the running month.
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
-values ('aaaaaaaa-0000-0000-0000-000000000002', :'u1', 'pro', 'year', 14990, 14990, 'c2');
+values ('aaaaaaaa-0000-0000-0000-000000000002', :'u1', 'pro', 'year', 9999, 9999, 'c2');
 select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000002');
 select pg_temp.expect(pg_temp.near((select current_period_end from public.subscriptions where user_id = :'u1'), now() + interval '1 month' + interval '1 year'), 'renewal stacks on the current end');
 select pg_temp.expect((select period_start from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000002')
   = (select period_end from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'renewal starts where the last period ends');
 
--- Upgrade to Ultra: the unused Pro time (almost all of 1499 + all of 14990) comes off.
-select pg_temp.expect((public.billing_quote(:'u1', 'ultra', 'month') ->> 'credit_cents')::int between 16480 and 16489, 'unused pro time is credited');
+-- Upgrade to Ultra: the unused Pro time (almost all of 999 + all of 9999) comes off.
+select pg_temp.expect((public.billing_quote(:'u1', 'ultra', 'month') ->> 'credit_cents')::int between 10990 and 10998, 'unused pro time is credited');
 select pg_temp.expect((public.billing_quote(:'u1', 'ultra', 'month') ->> 'amount_cents')::int
   = 19999 - (public.billing_quote(:'u1', 'ultra', 'month') ->> 'credit_cents')::int, 'amount = price - credit');
 select pg_temp.expect((public.billing_quote(:'u1', 'pro', 'month') ->> 'credit_cents')::int = 0, 'renewal gets no credit');
 
 -- A Pro QR made before the upgrade, paid after it.
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
-values ('aaaaaaaa-0000-0000-0000-000000000004', :'u1', 'pro', 'month', 1499, 1499, 'c4');
+values ('aaaaaaaa-0000-0000-0000-000000000004', :'u1', 'pro', 'month', 999, 999, 'c4');
 
-insert into public.payments (id, user_id, plan_key, interval, price_cents, credit_cents, amount_cents, cutluy_id)
-values ('aaaaaaaa-0000-0000-0000-000000000003', :'u1', 'ultra', 'month', 19999, 16485, 3514, 'c3');
+insert into public.payments (id, user_id, plan_key, interval, price_cents, credit_cents, credit_from_plan, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000003', :'u1', 'ultra', 'month', 19999, 10997, 'pro', 9002, 'c3');
 select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000003');
 select pg_temp.expect((select plan_key from public.subscriptions where user_id = :'u1') = 'ultra', 'upgrade switches to ultra');
 select pg_temp.expect(pg_temp.near((select current_period_end from public.subscriptions where user_id = :'u1'), now() + interval '1 month'), 'upgrade starts today');
@@ -67,6 +67,32 @@ select pg_temp.expect((select plan_key from public.subscriptions where user_id =
 select pg_temp.expect((select status = 'paid' and applied_at is not null and period_end is null
   from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000004'), 'lower plan payment is recorded as paid');
 
+-- The upgrade ended the Pro periods, so that time cannot be credited again.
+select pg_temp.expect((select count(*) = 2 and bool_and(pg_temp.near(period_end, now()) and period_end <= now() and period_start <= period_end)
+  from public.payments where id in ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000002')), 'upgrade ends the pro periods');
+
+update public.subscriptions set current_period_end = now() - interval '1 day' where user_id = :'u1';
+select pg_temp.expect((public.billing_quote(:'u1', 'ultra', 'month') ->> 'credit_cents')::int = 0, 'lapsed: no credit from used-up periods');
+
+insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000007', :'u1', 'pro', 'month', 999, 999, 'c7');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000007');
+select pg_temp.expect((select plan_key from public.subscriptions where user_id = :'u1') = 'pro', 'back on pro after the lapse');
+select pg_temp.expect((public.billing_quote(:'u1', 'ultra', 'month') ->> 'credit_cents')::int between 990 and 999, 'credit only from the new pro period, not the old yearly one');
+
+-- Two discounted Ultra QRs made while on Pro: only the first one paid is applied.
+insert into public.payments (id, user_id, plan_key, interval, price_cents, credit_cents, credit_from_plan, amount_cents, cutluy_id)
+values ('aaaaaaaa-0000-0000-0000-000000000008', :'u1', 'ultra', 'month', 19999, 998, 'pro', 19001, 'c8'),
+       ('aaaaaaaa-0000-0000-0000-000000000009', :'u1', 'ultra', 'year', 199999, 998, 'pro', 199001, 'c9');
+select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000008');
+select pg_temp.expect((select plan_key = 'ultra' and pg_temp.near(current_period_end, now() + interval '1 month')
+  from public.subscriptions where user_id = :'u1'), 'first discounted QR upgrades for one month');
+select current_period_end as ultra_end from public.subscriptions where user_id = :'u1' \gset
+select pg_temp.expect(public.apply_payment('aaaaaaaa-0000-0000-0000-000000000009') is null, 'second discounted QR is not applied');
+select pg_temp.expect((select current_period_end from public.subscriptions where user_id = :'u1') = :'ultra_end'::timestamptz, 'second discounted QR does not extend');
+select pg_temp.expect((select status = 'paid' and paid_at is not null and applied_at is not null and period_start is null and period_end is null
+  from public.payments where id = 'aaaaaaaa-0000-0000-0000-000000000009'), 'second discounted QR is recorded as paid');
+
 -- The $1 floor: credit larger than the price.
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
 values ('aaaaaaaa-0000-0000-0000-000000000005', :'u2', 'pro', 'year', 30000, 30000, 'c5');
@@ -76,7 +102,7 @@ select pg_temp.expect(public.billing_quote(:'u2', 'ultra', 'month') = '{"ok": tr
 -- A lapsed plan: renewing starts today, not at the old end.
 update public.subscriptions set current_period_end = now() - interval '3 days' where user_id = :'u2';
 insert into public.payments (id, user_id, plan_key, interval, price_cents, amount_cents, cutluy_id)
-values ('aaaaaaaa-0000-0000-0000-000000000006', :'u2', 'pro', 'month', 1499, 1499, 'c6');
+values ('aaaaaaaa-0000-0000-0000-000000000006', :'u2', 'pro', 'month', 999, 999, 'c6');
 select public.apply_payment('aaaaaaaa-0000-0000-0000-000000000006');
 select pg_temp.expect(pg_temp.near((select current_period_end from public.subscriptions where user_id = :'u2'), now() + interval '1 month'), 'lapsed plan restarts today');
 

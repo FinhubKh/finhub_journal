@@ -16,6 +16,7 @@ create table if not exists public.payments (
   price_cents   integer not null check (price_cents >= 0),
   credit_cents  integer not null default 0 check (credit_cents >= 0),
   amount_cents  integer not null check (amount_cents >= 1),
+  credit_from_plan text references public.plans (key),
   currency      text not null default 'USD',
   cutluy_id     text unique,
   status        text not null default 'pending' check (status in ('pending', 'scanned', 'paid', 'expired', 'failed')),
@@ -28,6 +29,7 @@ create table if not exists public.payments (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
+alter table public.payments add column if not exists credit_from_plan text references public.plans (key);
 create index if not exists payments_user_created_idx on public.payments (user_id, created_at desc);
 
 alter table public.payments enable row level security;
@@ -125,8 +127,10 @@ grant execute on function public.billing_quote(uuid, text, text) to service_role
 
 -- ── Switch a paid plan on (exactly once) ───────────────────────────────────
 -- Same plan still running: the new period starts where the current one ends. Otherwise it starts now.
--- A lower plan paid while a higher one runs (a QR made before an upgrade) is recorded as paid with no
--- period and returns null: the worker logs it for a refund by hand.
+-- Switching plans ends the other plans' still-running periods, so their unused time is never credited again.
+-- Returns null for "paid but not applied: a lower plan, or an upgrade credit already used; review/refund by
+-- hand". Such a payment is recorded as paid with no period. A lower plan here means one paid while a higher
+-- one runs (a QR made before an upgrade); a used credit means the plan changed since the discounted QR was made.
 create or replace function public.apply_payment(p_order uuid)
 returns timestamptz
 language plpgsql
@@ -156,6 +160,13 @@ begin
   select sort_order into v_rank from public.plans where key = v_pay.plan_key;
   select sort_order into v_cur from public.plans where key = v_key;
 
+  if v_pay.credit_cents > 0 and v_pay.credit_from_plan is distinct from v_key then
+    update public.payments
+       set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(), updated_at = now()
+     where id = p_order;
+    return null;
+  end if;
+
   if v_rank < v_cur then
     update public.payments
        set status = 'paid', paid_at = coalesce(paid_at, now()), applied_at = now(), updated_at = now()
@@ -169,6 +180,13 @@ begin
     v_start := now();
   end if;
   v_end := v_start + case v_pay.interval when 'year' then interval '1 year' else interval '1 month' end;
+
+  if v_key <> v_pay.plan_key then
+    update public.payments
+       set period_end = now(), period_start = least(period_start, now()), updated_at = now()
+     where user_id = v_pay.user_id and id <> p_order and applied_at is not null and period_end > now()
+       and plan_key <> v_pay.plan_key;
+  end if;
 
   insert into public.subscriptions (user_id, plan_key, status, provider, provider_ref, current_period_end, updated_by)
   values (v_pay.user_id, v_pay.plan_key, 'active', 'cutluy', v_pay.cutluy_id, v_end, null)
