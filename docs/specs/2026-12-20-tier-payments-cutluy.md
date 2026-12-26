@@ -13,8 +13,8 @@ which decides who has which plan; this adds paying for Pro and Ultra.
 | Downgrading mid-period (Ultra → Pro) | Not sold while the higher plan runs: "You're on Ultra until X" |
 | Where the code runs | A new Supabase Edge Function `billing` (same deploy, secrets and database access as `coach`) |
 
-Prices come from the `plans` table (server side, never from the browser). Today: Pro $14.99 / month or
-$149.90 / year, Ultra $199.99 / month or $1,999.90 / year. USD only.
+Prices come from the `plans` table (server side, never from the browser). Today (2026-12-22 migrations): Pro
+$9.99 / month or $99.99 / year, Ultra $199.99 / month or $1,999.99 / year. USD only.
 
 ## CutLuy in one paragraph
 
@@ -36,6 +36,7 @@ Non-2xx deliveries are retried with backoff up to 8 times. Errors are `{ error, 
 | `user_id uuid` | `auth.users`, on delete cascade |
 | `plan_key text`, `interval text` | `pro` / `ultra`; `month` / `year` |
 | `price_cents`, `credit_cents`, `amount_cents int` | `amount = price − credit` (what the QR asks for) |
+| `credit_from_plan text` | The plan the credit was computed against (null without credit) |
 | `cutluy_id text unique` | Null until CutLuy answers |
 | `status text` | `pending`, `scanned`, `paid`, `expired`, `failed` |
 | `qr_string`, `checkout_url text` | For reopening the popup |
@@ -70,6 +71,10 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
   period if `applied_at` is set (applying twice changes nothing). Otherwise:
   - same plan as now and still running: `start = current_period_end`; else `start = now()`;
   - `end = start + interval '1 month'` or `'1 year'`;
+  - a credited payment whose `credit_from_plan` is no longer the current plan (a second discounted QR, or the
+    old plan lapsed) is recorded as paid with no period and returns null, like a lower plan: review by hand;
+  - switching to a different plan ends the user's other running paid periods (`period_end = now()`), so the same
+    time is never credited twice;
   - upserts `subscriptions` (`plan_key`, `status = 'active'`, `provider = 'cutluy'`, `provider_ref`,
     `current_period_end = end`, `updated_by = null`), sets `period_start`, `period_end`, `applied_at`,
     `status = 'paid'`.
@@ -167,7 +172,7 @@ Webhook URL to register in CutLuy: `https://eetscgfsqppcwlrzfiqh.supabase.co/fun
   downgrade, $1 floor), `apply_payment` (extend running plan, lapsed plan starts today, upgrade starts today,
   twice = once), RLS (own rows only, no writes).
 - Web: `billingView` helpers (labels, renew window, status text).
-- End to end: there is no CutLuy sandbox, so the first real test is the owner buying Pro monthly ($14.99) on the
+- End to end: there is no CutLuy sandbox, so the first real test is the owner buying Pro monthly ($9.99) on the
   live site, checked in `payments`, `payment_events` and `subscriptions`.
 
 ## Rollout

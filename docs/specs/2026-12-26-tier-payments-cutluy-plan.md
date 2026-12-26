@@ -924,7 +924,7 @@ describe('processEvent: payment.completed', () => {
     expect(await processEvent(completed, deps)).toEqual({ done: false, error: 'unknown_payment' });
   });
 
-  it('logs a lower plan paid during a higher one', async () => {
+  it('logs a payment the database recorded but did not apply', async () => {
     const deps = makeDeps();
     deps.db.applyPayment.mockResolvedValue(null);
     expect(await processEvent(completed, deps)).toEqual({ done: true });
@@ -1034,7 +1034,7 @@ export async function processEvent(evt, deps) {
       }
       const periodEnd = await db.applyPayment(payment.id);
       if (periodEnd === null) {
-        log.error('billing: paid for a lower plan while a higher one runs; refund by hand', { payment: payment.id });
+        log.error('billing: paid but not applied (a lower plan, or an upgrade credit already used); review and refund by hand', { payment: payment.id });
       } else {
         log.info('billing: plan applied', { payment: payment.id, plan: payment.plan_key, until: periodEnd });
       }
@@ -1313,7 +1313,7 @@ describe('handleCheckout', () => {
     });
     expect(deps.db.insertPayment).toHaveBeenCalledWith({
       id: 'order-1', user_id: 'user-1', plan_key: 'pro', interval: 'month',
-      price_cents: 1499, credit_cents: 0, amount_cents: 1499, status: 'pending',
+      price_cents: 1499, credit_cents: 0, amount_cents: 1499, credit_from_plan: null, status: 'pending',
     });
     expect(deps.cutluy.createPayment).toHaveBeenCalledWith({
       amountCents: 1499, referenceId: 'order-1', idempotencyKey: 'order-1',
@@ -1474,6 +1474,8 @@ export async function handleCheckout(req, deps) {
     price_cents: quote.price_cents,
     credit_cents: quote.credit_cents,
     amount_cents: quote.amount_cents,
+    // The plan the credit was computed against: apply_payment refuses the credit if the plan changed since.
+    credit_from_plan: quote.credit_cents > 0 ? quote.current_plan : null,
     status: 'pending',
   });
 
@@ -2487,8 +2489,7 @@ Each live step needs what CLAUDE.md asks: migrations and secrets need the user's
 - [ ] **Step 8: Web deploy.** With the deploy skill (Vercel CLI from a clean `git archive origin/main`). First run
   `git log <last-deployed-sha>..origin/main` and stop if it holds unreviewed commits from other sessions.
   With `BILLING_ENABLED=false` the popup says "Payments open soon."
-- [ ] **Step 9: Turn it on (user's OK).** Set `BILLING_ENABLED=true` (env file, as in Step 3). The owner buys Pro
-  monthly ($14.99). Check `payments` (status paid, period set), `payment_events` (processed), `subscriptions`
+- [ ] **Step 9: Turn it on (user's OK).** Set `BILLING_ENABLED=true` (env file, as in Step 3). The owner buys Pro monthly ($9.99). Check `payments` (status paid, period set), `payment_events` (processed), `subscriptions`
   (pro, cutluy, end in a month), and that Settings shows "Pro · until …".
 - [ ] **Step 10: Memory.** Save a project memory: billing live date, secrets' names (not values), the cron job, and
   where to look when a payment does not switch a plan on (`payment_events.last_error`, function logs).
