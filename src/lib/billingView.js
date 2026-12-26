@@ -82,3 +82,8 @@ export function checkoutErrorMessage(err) {
       return "Couldn't start the payment. Try again.";
   }
 }
+
+// Refusals that the same request will get again: the popup offers Close, not "Try again".
+const FINAL_REFUSALS = new Set(['billing_off', 'downgrade', 'no_end_date', 'free_plan', 'unknown_plan', 'bad_request', 'Unauthorized']);
+
+export const canRetryCheckout = (err) => !FINAL_REFUSALS.has(err?.code);

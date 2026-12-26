@@ -74,3 +74,23 @@
   .prc-plan__tag { min-height: 0; }
   .prc-price__now { font-size: 38px; }
 }
+
+/* ── Checkout (KHQR popup) ───────────────────────────────────────────────── */
+.chk { display: grid; gap: 14px; padding-top: 4px; }
+.chk-sum { display: grid; gap: 6px; margin: 0; }
+.chk-sum > div { display: flex; justify-content: space-between; gap: 12px; }
+.chk-sum dt { color: var(--muted); }
+.chk-sum dd { margin: 0; }
+.chk-sum__credit dd { color: var(--good); }
+.chk-sum__total { padding-top: 8px; border-top: 1px solid var(--line); font-weight: 700; }
+.chk-sum__total dt { color: inherit; }
+.chk-qr {
+  display: grid; place-items: center; width: min(100%, 308px); min-height: 308px; margin: 0 auto;
+  padding: 14px; border-radius: 12px; background: #fff; /* a QR needs a light, quiet field to scan */
+}
+.chk-qr img { display: block; width: 100%; height: auto; }
+.chk-status { margin: 0; text-align: center; color: var(--muted); }
+.chk-link { display: inline-flex; gap: 6px; align-items: center; justify-self: center; color: var(--accent); }
+.chk-msg { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 8px 0; }
+.chk-msg p { margin: 0; }
+.chk-done { font-weight: 700; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkoutErrorMessage, formatDay, inRenewWindow, isFinalStatus, paymentStatusText, planAction, usd,
+  canRetryCheckout, checkoutErrorMessage, formatDay, inRenewWindow, isFinalStatus, paymentStatusText, planAction, usd,
 } from './billingView';
 
 const PLANS = [
@@ -73,5 +73,14 @@ describe('checkoutErrorMessage', () => {
     expect(checkoutErrorMessage(err('provider_unreachable'))).toBe("Couldn't reach the payment service. Try again.");
     expect(checkoutErrorMessage(err('Unauthorized'))).toBe('Sign in again to continue.');
     expect(checkoutErrorMessage(new Error('x'))).toBe("Couldn't start the payment. Try again.");
+  });
+});
+
+describe('canRetryCheckout', () => {
+  it('offers a retry only when trying again can help', () => {
+    expect(['busy', 'too_many', 'provider_unreachable', 'payments_paused', 'internal_error'].every((c) => canRetryCheckout(err(c)))).toBe(true);
+    expect(canRetryCheckout(new Error('network'))).toBe(true);
+    expect(['billing_off', 'downgrade', 'no_end_date', 'free_plan', 'unknown_plan', 'bad_request', 'Unauthorized']
+      .some((c) => canRetryCheckout(err(c)))).toBe(false);
   });
 });
