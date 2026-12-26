@@ -56,4 +56,5 @@ KHQR payments through CutLuy (checkout, webhook, sweep) are described in
 
 ## Not built yet
 
-- Enforcing the other limits, including per-plan AI credits (`coach_credit_limit()` is still a constant 3).
+- Enforcing the other limits. AI credits are per plan since `2026-12-18_coach_credits_per_plan.sql`:
+  `coach_credit_limit(user)` reads the plan's `ai_credits_per_day` and falls back to 3.
