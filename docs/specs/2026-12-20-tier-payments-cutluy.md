@@ -103,7 +103,7 @@ Unchanged shape. A paid plan writes `provider = 'cutluy'`, `provider_ref = <cutl
   - **Higher plan** (upgrade): `unused = _billing_unused_cents(p_user, current plan)`.
   - `amount_cents = greatest(price − unused, least(price, 100))` (at least $1, or the whole price of a plan under
     $1); `credit_cents = price − amount` (never negative); `bonus_cents = greatest(unused − credit, 0)`: old-plan
-    value over the credit cap, which `apply_payment` turns into extra time (for the UI to show).
+    value over the credit cap, which `apply_payment` turns into extra time (not shown in the popup yet).
 - **`apply_payment(p_order uuid)`** → the new `current_period_end`. Locks, in this order, the payment row, a per-user
   advisory lock and the user's `subscriptions` row, then reads the current plan. Returns the stored period if
   `applied_at` is set (applying twice changes nothing). A payment the Edge Function already flagged
@@ -241,16 +241,16 @@ A 429 from CutLuy ends the run. The job is `backend/ops/billing_cron.sql`, same 
     | preparing | checkout in progress | "Preparing your QR…" |
     | open | `pending` / `scanned` | the QR drawn from `qr_string` (dependency `qrcode`), "Scan with ABA or any KHQR bank app." (once scanned: "Opened in your bank app. Waiting for payment…"), "Open payment page" (`checkout_url`, `https` only) |
     | paid | `paid` with a `period_end` | "You're on Pro until 20 Jan 2027."; entitlements reload; Done |
-    | held for review | `paid` without a `period_end` | "Payment received. We couldn't add it to your plan automatically, so we'll review it and contact you within one business day." |
+    | held for review | `paid` without a `period_end`, or `review_reason` set | "Payment received. We couldn't add it to your plan automatically, so we'll review it and contact you within one business day." |
     | expired / failed | that status | "This QR has expired." / "This payment did not go through."; "Get a new QR" |
     | stopped | time limit reached with no final status | says it stopped checking and not to pay again if already paid; Close, or a new QR |
     | error | checkout refused or failed, or the QR could not be drawn | the message; "Try again" only when retrying can help, otherwise Close; an expired sign-in asks to sign in again |
 
   - it polls `getPayment` every 3 seconds while open, until a final status or about 15 minutes after the payment was
     created. A final status wins over an error, so paying through the payment page still ends on "paid";
-  - payments the Edge Function flags (`mismatch`, `gave_up`) keep their status, so the popup does not show "held for
-    review" for them;
-  - messages for checkout errors are in the table above; `billing_off` → "Payments open soon."
+  - payments the Edge Function flags (`mismatch`, `gave_up`) keep their status, but the popup reads `review_reason`
+    and shows "held for review" for them too (the total is labelled "Amount", not "Paid");
+  - messages for checkout errors are in the table above; `billing_off`, or a 404 because the function isn't deployed yet → "Payments open soon." (Close only)
 - **Pricing page**: for signed-in users, "Upgrade" on a higher plan and "Renew" on their own paid plan (any time:
   early renewal adds on top) open the popup. A lower plan: "Included". Nothing is offered while the user's plan is
   loading or could not be loaded, and a paid plan with no end date (set by the team) is not sold an upgrade.

@@ -3004,7 +3004,7 @@ Each live step needs what CLAUDE.md asks: migrations and secrets need the user's
   → `{"error":"bad_signature"}`; `…/billing/sweep` without the header → `{"error":"Unauthorized"}`.
 - [ ] **Step 6: Cron.** `supabase --workdir <main checkout> db query --linked -f <worktree>/backend/ops/billing_cron.sql`;
   a minute later `select status, return_message from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'billing-sweep') order by start_time desc limit 3;`
-  → succeeded; and `select status_code, content from net._http_response order by created desc limit 3;` → 200 `{"claimed":0,"done":0}`.
+  → succeeded; and `select status_code, content from net._http_response order by created desc limit 3;` → 200 `{"claimed":0,"done":0,"reconciled":0}`.
 - [ ] **Step 7: Webhook URL (user).** In the CutLuy dashboard, add
   `https://eetscgfsqppcwlrzfiqh.supabase.co/functions/v1/billing/webhook` and send a test delivery. Check the function
   logs: a signature failure means the secret is wrong; a stored row in `payment_events` shows the real body shape —
