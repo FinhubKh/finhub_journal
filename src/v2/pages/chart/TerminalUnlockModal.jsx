@@ -367,7 +367,7 @@ export default function TerminalUnlockModal({
           : selectedAlreadyUnlocked && onSwitchAccount
             ? 'Switch Instantly'
             : selectedHasSaved
-              ? '1-Click Reconnect'
+              ? 'Reconnect'
               : isSwitching
                 ? 'Unlock & Switch MT5'
                 : 'Unlock & Connect MT5'}

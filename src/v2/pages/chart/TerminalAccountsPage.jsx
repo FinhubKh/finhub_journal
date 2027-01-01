@@ -230,7 +230,7 @@ export default function TerminalAccountsPage() {
                     ) : (
                       <Button variant="ghost" onClick={() => openModal('unlock', acc.id)}>
                         <LuPlug aria-hidden="true" />
-                        {acc.has_saved_credentials ? '1-Click Reconnect' : 'Connect'}
+                        {acc.has_saved_credentials ? 'Reconnect' : 'Connect'}
                       </Button>
                     )}
                     <IconButton
