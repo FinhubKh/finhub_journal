@@ -19,6 +19,8 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   const [siPass, setSiPass] = useState('');
   const [siLoading, setSiLoading] = useState(false);
   const [siRemember, setSiRemember] = useState(true);
+  const [siTurnstile, setSiTurnstile] = useState(null);
+  const [siTurnstileKey, setSiTurnstileKey] = useState(0);
 
   const [suName, setSuName] = useState('');
   const [suEmail, setSuEmail] = useState('');
@@ -32,6 +34,11 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   const [resetLoading, setResetLoading] = useState(false);
   const [resetTurnstile, setResetTurnstile] = useState(null);
   const [resetTurnstileKey, setResetTurnstileKey] = useState(0);
+
+  function clearSiTurnstile() {
+    setSiTurnstile(null);
+    setSiTurnstileKey((k) => k + 1);
+  }
 
   function clearSuTurnstile() {
     setSuTurnstile(null);
@@ -63,11 +70,13 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   async function handleSignIn() {
     const problem = validateSignIn({ email: siEmail, password: siPass, configured });
     if (problem) return toast.error(problem);
+    if (!siTurnstile) return toast.error('Complete the bot check before signing in.');
     setSiLoading(true);
     try {
-      await signIn(siEmail.trim(), siPass, siRemember);
+      await signIn(siEmail.trim(), siPass, siRemember, siTurnstile);
     } catch (e) {
       toast.error(e.message);
+      clearSiTurnstile();
     } finally {
       setSiLoading(false);
     }
@@ -127,6 +136,7 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   return {
     mode, setMode, showReset, setShowReset, remembered, quickLoading,
     siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
+    setSiTurnstile, siTurnstileKey,
     suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
     setSuTurnstile, suTurnstileKey,
     resetEmail, setResetEmail, resetLoading, setResetTurnstile, resetTurnstileKey,

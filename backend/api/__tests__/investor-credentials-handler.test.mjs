@@ -67,4 +67,16 @@ describe('handleSaveInvestorCredentials', () => {
     const sentRow = JSON.parse(upsertCall[1].body)[0];
     expect(sentRow.encrypted_password).not.toBe('secret');
   });
+
+  it('rate-limits credential saves per user', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 'user-1' }) }));
+    const req = makeReq('good-token', {
+      trading_account_id: 'acct-1', broker_server: 'Broker-Live', login: '12345', investor_password: 'secret',
+    });
+    const result = await handleSaveInvestorCredentials(req, {
+      ...DEPS,
+      rateLimit: () => ({ ok: false, status: 429, error: 'Too many requests. Please try again shortly.', retryAfterSec: 60 }),
+    });
+    expect(result.status).toBe(429);
+  });
 });

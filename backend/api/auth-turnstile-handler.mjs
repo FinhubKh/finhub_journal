@@ -2,7 +2,7 @@
  * Auth endpoints (proxied so the browser does not hit Supabase Auth directly):
  *   POST /v1/auth/signup   — Turnstile + rate limit
  *   POST /v1/auth/reset    — Turnstile + rate limit
- *   POST /v1/auth/signin   — rate limit (credential stuffing)
+ *   POST /v1/auth/signin   — Turnstile + rate limit (credential stuffing)
  *   POST /v1/auth/refresh  — rate limit
  */
 
@@ -60,6 +60,9 @@ export async function handleAuthSignup(req, deps = {}) {
   if (!email || !password) {
     return { status: 400, body: { error: 'email and password are required' } };
   }
+  if (password.length < 8) {
+    return { status: 400, body: { error: 'Password must be at least 8 characters.' } };
+  }
 
   const payload = displayName
     ? { email, password, data: { display_name: displayName } }
@@ -78,7 +81,7 @@ export async function handleAuthSignup(req, deps = {}) {
     return {
       status: res.status >= 400 ? res.status : 400,
       body: {
-        error: data.error_description || data.msg || data.error?.message || data.error || 'Sign up failed',
+        error: 'Could not create the account.',
       },
     };
   }
@@ -148,6 +151,15 @@ export async function handleAuthSignIn(req, deps = {}) {
     return { status: 400, body: { error: 'Invalid JSON body' } };
   }
 
+  req.body = body;
+
+  const gate = await requireTurnstile(req, {
+    expectedAction: 'signin',
+    deps: deps.turnstile || getTurnstileDepsFromEnv(env),
+    fetchImpl: deps.fetch || fetch,
+  });
+  if (!gate.ok) return { status: gate.status, body: { error: gate.error } };
+
   const email = String(body.email || '').trim();
   const password = String(body.password || '');
   if (!email || !password) {
@@ -165,10 +177,8 @@ export async function handleAuthSignIn(req, deps = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || data.error_code || data.msg || !data.access_token) {
     return {
-      status: res.status >= 400 ? res.status : 401,
-      body: {
-        error: data.error_description || data.msg || data.error || 'Invalid email or password.',
-      },
+      status: 401,
+      body: { error: 'Invalid email or password.' },
     };
   }
   return { status: 200, body: data };

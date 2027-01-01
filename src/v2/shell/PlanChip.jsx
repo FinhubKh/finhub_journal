@@ -5,8 +5,8 @@ import { V2_DASHBOARD } from './nav';
 
 /** Top-bar plan label: "Basic · Upgrade" links to pricing; paid plans link to the Settings plan card. */
 export default function PlanChip() {
-  const { entitlements } = useEntitlements();
-  if (!entitlements.managed) return null;
+  const { entitlements, loading } = useEntitlements();
+  if (loading || !entitlements.managed || entitlements.locked) return null;
   const free = entitlements.planKey === 'basic';
   return (
     <Link

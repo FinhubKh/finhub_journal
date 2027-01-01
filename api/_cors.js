@@ -2,20 +2,28 @@
  * Shared CORS helpers for Vercel serverless API routes.
  */
 
-const ALLOWED_ORIGINS = new Set([
+const PROD_ORIGINS = new Set([
   'https://desk.finhubkh.com',
   'https://journal.finhubkh.com',
   'https://admin.finhubkh.com',
   'https://finhubjournal.vercel.app',
+]);
+
+const LOCAL_ORIGINS = new Set([
   'http://localhost:5173',
   'http://localhost:4173',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:4173',
 ]);
 
-function isAllowedOrigin(origin) {
+function isProductionEnv() {
+  return process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
+}
+
+export function isAllowedOrigin(origin, { production = isProductionEnv() } = {}) {
   if (!origin) return false;
-  if (ALLOWED_ORIGINS.has(origin)) return true;
+  if (PROD_ORIGINS.has(origin)) return true;
+  if (!production && LOCAL_ORIGINS.has(origin)) return true;
   try {
     const host = new URL(origin).hostname;
     // Only this project's Vercel previews (finhubjournal*) — not every *.vercel.app app.

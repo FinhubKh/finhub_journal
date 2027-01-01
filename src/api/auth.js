@@ -179,11 +179,11 @@ export async function signUp(email, password, displayName = '', turnstileToken =
   return data;
 }
 
-export async function signIn(email, password, remember = false) {
+export async function signIn(email, password, remember = false, turnstileToken = '') {
   const res = await fetch('/v1/auth/signin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, turnstile_token: turnstileToken }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error || data.error_code || data.msg || !data.access_token) {

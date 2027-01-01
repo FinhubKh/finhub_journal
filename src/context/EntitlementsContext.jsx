@@ -1,22 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { fetchMyEntitlements } from '../api/entitlements';
-import { UNMANAGED_ENTITLEMENTS, hasFeature, limitFor, normalizeEntitlements, withinLimit } from '../lib/entitlements';
+import { LOCKED_ENTITLEMENTS, UNMANAGED_ENTITLEMENTS, hasFeature, limitFor, normalizeEntitlements, withinLimit } from '../lib/entitlements';
 import { useAuth } from './AuthContext';
 
 const EntitlementsContext = createContext(null);
 
-/** Loads the signed-in user's plan once per login. Until it loads, or if it fails, nothing is locked. */
+/** Loads the signed-in user's plan once per login. Until it loads, or if it fails, paid features stay locked. */
 export function EntitlementsProvider({ children }) {
   const { user } = useAuth();
   const userId = user?.id || null;
-  const [entitlements, setEntitlements] = useState(UNMANAGED_ENTITLEMENTS);
+  const [entitlements, setEntitlements] = useState(LOCKED_ENTITLEMENTS);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setEntitlements(normalizeEntitlements(await fetchMyEntitlements()));
     } catch {
-      setEntitlements(UNMANAGED_ENTITLEMENTS);
+      setEntitlements(LOCKED_ENTITLEMENTS);
     }
   }, []);
 
@@ -27,6 +27,7 @@ export function EntitlementsProvider({ children }) {
       return undefined;
     }
     let cancelled = false;
+    setEntitlements(LOCKED_ENTITLEMENTS);
     setLoading(true);
     load().finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };

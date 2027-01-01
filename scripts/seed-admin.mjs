@@ -3,13 +3,11 @@
  * Create or promote the platform admin user.
  * Usage: npm run seed:admin
  *
- * Requires SUPABASE_SERVICE_ROLE_KEY and VITE_SUPABASE_URL in .env
+ * Requires SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL, ADMIN_EMAIL and ADMIN_PASSWORD in .env
  */
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 
-const ADMIN_EMAIL = 'admin168@gmail.com';
-const ADMIN_PASSWORD = 'admin@168';
 const ADMIN_DISPLAY_NAME = 'Admin';
 
 const envPath = resolve(process.cwd(), '.env');
@@ -26,9 +24,19 @@ readFileSync(envPath, 'utf8').split('\n').forEach((line) => {
 
 const url = env.VITE_SUPABASE_URL?.replace(/\/$/, '');
 const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+const ADMIN_EMAIL = env.ADMIN_EMAIL || process.env.ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD || '';
 
 if (!url || !serviceKey) {
   console.error('Set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env');
+  process.exit(1);
+}
+if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+  console.error('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env');
+  process.exit(1);
+}
+if (ADMIN_PASSWORD.length < 12) {
+  console.error('ADMIN_PASSWORD must be at least 12 characters');
   process.exit(1);
 }
 
@@ -121,6 +129,6 @@ await upsertAdminProfile(user.id, ADMIN_EMAIL);
 
 console.log('\nAdmin ready.');
 console.log(`  Email:    ${ADMIN_EMAIL}`);
-console.log(`  Password: ${ADMIN_PASSWORD}`);
-console.log(`  Login:    /login`);
-console.log(`  Admin:    /admin`);
+console.log('  Password: (from ADMIN_PASSWORD, not printed)');
+console.log('  Login:    /login');
+console.log('  Admin:    /admin');

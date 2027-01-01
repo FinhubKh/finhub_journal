@@ -24,6 +24,19 @@ export const UNMANAGED_ENTITLEMENTS = Object.freeze({
   managed: false,
 });
 
+/** Used while a signed-in plan is loading or the entitlements call failed: paid features stay locked. */
+export const LOCKED_ENTITLEMENTS = Object.freeze({
+  planKey: 'locked',
+  planName: 'Locked',
+  status: 'locked',
+  periodEnd: null,
+  isAdmin: false,
+  features: {},
+  limits: {},
+  managed: true,
+  locked: true,
+});
+
 export function normalizeEntitlements(raw) {
   if (!raw || typeof raw !== 'object' || !raw.plan_key) return UNMANAGED_ENTITLEMENTS;
   return {
@@ -47,6 +60,7 @@ export function hasFeature(ent, key) {
 /** The numeric limit, or null when unlimited (or unmanaged / not set). */
 export function limitFor(ent, key) {
   if (!ent || ent.managed === false) return null;
+  if (ent.locked) return 0;
   const v = ent.limits?.[key];
   return typeof v === 'number' ? v : null;
 }

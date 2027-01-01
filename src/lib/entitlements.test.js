@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  UNMANAGED_ENTITLEMENTS, formatPlanPrice, hasFeature, limitFor, normalizeEntitlements, withinLimit,
+  LOCKED_ENTITLEMENTS, UNMANAGED_ENTITLEMENTS, formatPlanPrice, hasFeature, limitFor, normalizeEntitlements, withinLimit,
 } from './entitlements.js';
 
 const basic = normalizeEntitlements({
@@ -48,5 +48,13 @@ describe('formatPlanPrice', () => {
     expect(formatPlanPrice(1499)).toBe('$14.99');
     expect(formatPlanPrice(2000)).toBe('$20');
     expect(formatPlanPrice(19999)).toBe('$199.99');
+  });
+});
+
+describe('LOCKED_ENTITLEMENTS', () => {
+  it('denies paid features and treats missing limits as zero', () => {
+    expect(hasFeature(LOCKED_ENTITLEMENTS, 'terminal')).toBe(false);
+    expect(limitFor(LOCKED_ENTITLEMENTS, 'accounts')).toBe(0);
+    expect(withinLimit(LOCKED_ENTITLEMENTS, 'accounts', 0)).toBe(false);
   });
 });

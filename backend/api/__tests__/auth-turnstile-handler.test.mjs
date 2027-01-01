@@ -141,31 +141,44 @@ describe('handleAuthReset', () => {
 });
 
 describe('handleAuthSignIn', () => {
-  it('proxies password grant', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ access_token: 'at', refresh_token: 'rt' }),
-    });
+  it('rejects missing turnstile token', async () => {
     const result = await handleAuthSignIn(
       makeReq({ email: 'a@b.com', password: 'secret123' }),
+      { env: ENV, fetch: vi.fn(), rateLimit: allowRate },
+    );
+    expect(result.status).toBe(403);
+    expect(result.body.error).toMatch(/verification/i);
+  });
+
+  it('proxies password grant after turnstile passes', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('signin'))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'at', refresh_token: 'rt' }),
+      });
+    const result = await handleAuthSignIn(
+      makeReq({ email: 'a@b.com', password: 'secret123', turnstile_token: 'tok' }),
       { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
     );
     expect(result.status).toBe(200);
-    expect(fetchImpl.mock.calls[0][0]).toContain('grant_type=password');
+    expect(fetchImpl.mock.calls[1][0]).toContain('grant_type=password');
   });
 
-  it('maps bad credentials to 401', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 400,
-      json: async () => ({ error_description: 'Invalid login credentials' }),
-    });
+  it('maps bad credentials to a generic 401', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('signin'))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ error_description: 'Invalid login credentials' }),
+      });
     const result = await handleAuthSignIn(
-      makeReq({ email: 'a@b.com', password: 'nope' }),
+      makeReq({ email: 'a@b.com', password: 'nope', turnstile_token: 'tok' }),
       { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
     );
-    expect(result.status).toBe(400);
-    expect(result.body.error).toMatch(/invalid/i);
+    expect(result.status).toBe(401);
+    expect(result.body.error).toBe('Invalid email or password.');
   });
 });
 
@@ -181,5 +194,36 @@ describe('handleAuthRefresh', () => {
     );
     expect(result.status).toBe(200);
     expect(fetchImpl.mock.calls[0][0]).toContain('grant_type=refresh_token');
+  });
+});
+
+describe('auth error messages', () => {
+  it('hides whether an email is already registered', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('signup'))
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ msg: 'User already registered' }),
+      });
+    const result = await handleAuthSignup(
+      makeReq({ email: 'a@b.com', password: 'secret123', turnstile_token: 'tok' }),
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.error).toBe('Could not create the account.');
+  });
+});
+
+describe('handleAuthSignup password policy', () => {
+  it('rejects passwords shorter than 8 characters', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(turnstileOk('signup'));
+    const result = await handleAuthSignup(
+      makeReq({ email: 'a@b.com', password: 'short', turnstile_token: 'tok' }),
+      { env: ENV, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.error).toMatch(/8 characters/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

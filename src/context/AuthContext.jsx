@@ -6,6 +6,7 @@ import {
   ensureFreshSession,
 } from '../api/auth';
 import { fetchMyProfile } from '../api/profile';
+import { sessionTokensFromHash } from '../lib/authHash';
 
 const AuthContext = createContext(null);
 
@@ -37,20 +38,15 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     (async () => {
-      // Handle Supabase email/password-reset redirect (tokens in URL hash)
-      const hash = window.location.hash;
-      if (hash && hash.includes('access_token')) {
-        const params = new URLSearchParams(hash.replace('#', ''));
-        const accessToken = params.get('access_token');
-        const refreshToken = params.get('refresh_token');
-        if (accessToken) {
-          try {
-            await setSessionFromTokens(accessToken, refreshToken);
-            history.replaceState(null, '', window.location.pathname);
-            setReady(true);
-            return;
-          } catch (e) { console.error('Token restore failed:', e); }
-        }
+      // Only password-recovery / invite callbacks may establish a session from the URL hash.
+      const hashSession = sessionTokensFromHash(window.location.hash);
+      if (hashSession) {
+        try {
+          await setSessionFromTokens(hashSession.accessToken, hashSession.refreshToken);
+          history.replaceState(null, '', window.location.pathname);
+          setReady(true);
+          return;
+        } catch (e) { console.error('Token restore failed:', e); }
       }
       await restoreSessionAndRefresh();
       setReady(true);
@@ -66,7 +62,7 @@ export function AuthProvider({ children }) {
     return () => window.clearInterval(id);
   }, [session?.refresh_token]);
 
-  const signIn = useCallback((email, pass, remember) => apiSignIn(email, pass, remember), []);
+  const signIn = useCallback((email, pass, remember, turnstileToken) => apiSignIn(email, pass, remember, turnstileToken), []);
   const quickSignIn = useCallback(() => apiQuickSignIn(), []);
   const signUp = useCallback((email, pass, displayName, turnstileToken) => apiSignUp(email, pass, displayName, turnstileToken), []);
   const signOut = useCallback(() => apiSignOut(), []);

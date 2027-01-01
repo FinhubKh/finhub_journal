@@ -6,6 +6,15 @@ function escapeCsv(value) {
   return str;
 }
 
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function exportTradesToCsv(config, trades, stats) {
   const headers = [
     'Trade #',
@@ -61,8 +70,18 @@ export function downloadCsv(filename, content) {
   URL.revokeObjectURL(url);
 }
 
-export function exportTradesToPdf(config, trades, stats) {
-  const html = `<!DOCTYPE html>
+export function buildCompoundingPdfHtml(config, trades, stats) {
+  const rows = trades
+    .map(
+      (t) => `<tr>
+        <td>${escapeHtml(t.tradeNumber)}</td><td>${escapeHtml(t.date)}</td><td>${escapeHtml(t.balanceBefore)}</td><td>${escapeHtml(t.suggestedLotSize)}</td>
+        <td>${escapeHtml(t.riskAmount)}</td><td>${escapeHtml(t.targetProfit)}</td><td>${escapeHtml(t.result)}</td><td>${escapeHtml(t.actualPL)}</td>
+        <td>${escapeHtml(t.balanceAfter)}</td><td>${escapeHtml(t.notes || '')}</td>
+      </tr>`,
+    )
+    .join('');
+
+  return `<!DOCTYPE html>
 <html>
 <head>
   <title>Compounding Trade Log</title>
@@ -81,11 +100,11 @@ export function exportTradesToPdf(config, trades, stats) {
 </head>
 <body>
   <h1>Compounding Trade Log</h1>
-  <div class="meta">Generated ${new Date().toLocaleString()}</div>
+  <div class="meta">Generated ${escapeHtml(new Date().toLocaleString())}</div>
   <div class="summary">
-    <div class="card"><div class="label">Current Balance</div><div class="value">$${stats.currentBalance}</div></div>
-    <div class="card"><div class="label">Target</div><div class="value">$${config.targetBalance}</div></div>
-    <div class="card"><div class="label">Win Rate</div><div class="value">${stats.winRate}%</div></div>
+    <div class="card"><div class="label">Current Balance</div><div class="value">$${escapeHtml(stats.currentBalance)}</div></div>
+    <div class="card"><div class="label">Target</div><div class="value">$${escapeHtml(config.targetBalance)}</div></div>
+    <div class="card"><div class="label">Win Rate</div><div class="value">${escapeHtml(stats.winRate)}%</div></div>
   </div>
   <table>
     <thead>
@@ -94,21 +113,16 @@ export function exportTradesToPdf(config, trades, stats) {
       </tr>
     </thead>
     <tbody>
-      ${trades
-        .map(
-          (t) => `<tr>
-        <td>${t.tradeNumber}</td><td>${t.date}</td><td>${t.balanceBefore}</td><td>${t.suggestedLotSize}</td>
-        <td>${t.riskAmount}</td><td>${t.targetProfit}</td><td>${t.result}</td><td>${t.actualPL}</td>
-        <td>${t.balanceAfter}</td><td>${t.notes || ''}</td>
-      </tr>`,
-        )
-        .join('')}
+      ${rows}
     </tbody>
   </table>
   <script>window.onload = () => window.print()</script>
 </body>
 </html>`;
+}
 
+export function exportTradesToPdf(config, trades, stats) {
+  const html = buildCompoundingPdfHtml(config, trades, stats);
   const win = window.open('', '_blank');
   if (!win) return;
   win.document.write(html);

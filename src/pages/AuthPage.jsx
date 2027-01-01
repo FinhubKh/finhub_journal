@@ -103,6 +103,7 @@ export default function AuthPage() {
   const {
     mode, setMode, showReset, setShowReset, remembered, quickLoading,
     siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
+    setSiTurnstile, siTurnstileKey,
     suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
     setSuTurnstile, suTurnstileKey,
     resetEmail, setResetEmail, resetLoading, setResetTurnstile, resetTurnstileKey,
@@ -207,6 +208,12 @@ export default function AuthPage() {
                       <input type="checkbox" className="accent-violet-600" checked={siRemember} onChange={(e) => setSiRemember(e.target.checked)} />
                       Remember me
                     </label>
+                    <TurnstileWidget
+                      key={siTurnstileKey}
+                      action="signin"
+                      className="pt-1"
+                      onToken={setSiTurnstile}
+                    />
                     <div className="pt-2">
                       <button type="submit" className={submitBtn} disabled={siLoading}>
                         {siLoading ? 'Signing in...' : 'Login'}

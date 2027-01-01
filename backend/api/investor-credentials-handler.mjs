@@ -11,6 +11,7 @@
  */
 import { verifySupabaseUser, readJsonBody } from './api-shared.mjs';
 import { encryptSecret } from './crypto-helper.mjs';
+import { consumeRateLimit } from './rate-limit.mjs';
 import { supabaseHeaders } from './trade-sync-shared.mjs';
 
 function bearerToken(req) {
@@ -18,10 +19,16 @@ function bearerToken(req) {
   return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
 }
 
-export async function handleSaveInvestorCredentials(req, { supabaseUrl, anonKey, serviceKey, encryptionKey }) {
+export async function handleSaveInvestorCredentials(req, deps) {
+  const { supabaseUrl, anonKey, serviceKey, encryptionKey } = deps;
   const auth = await verifySupabaseUser({ supabaseUrl, anonKey, accessToken: bearerToken(req) });
   if (!auth.ok) {
     return { status: auth.status, body: { error: auth.error } };
+  }
+
+  const rl = (deps.rateLimit || ((_, userId) => consumeRateLimit(`investor-credentials:${userId}`, { limit: 10, windowMs: 60 * 60 * 1000 })))(req, auth.user.id);
+  if (!rl.ok) {
+    return { status: rl.status, body: { error: rl.error }, headers: { 'Retry-After': String(rl.retryAfterSec) } };
   }
 
   let body;

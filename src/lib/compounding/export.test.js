@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportTradesToCsv } from './export.js';
+import { buildCompoundingPdfHtml, exportTradesToCsv } from './export.js';
 
 describe('exportTradesToCsv', () => {
   it('writes the trade rows and a summary, quoting where needed', () => {
@@ -29,5 +29,29 @@ describe('exportTradesToCsv', () => {
       'Win Rate,100%',
       'Total Trades,1',
     ]);
+  });
+});
+
+describe('buildCompoundingPdfHtml', () => {
+  it('escapes trade notes so markup cannot break out of the table cell', () => {
+    const html = buildCompoundingPdfHtml(
+      { targetBalance: 200 },
+      [{
+        tradeNumber: 1,
+        date: '2026-11-02',
+        balanceBefore: 100,
+        suggestedLotSize: 0.05,
+        riskAmount: 5,
+        targetProfit: 10,
+        result: 'win',
+        actualPL: 10,
+        balanceAfter: 110,
+        notes: '<img src=x onerror=alert(1)>',
+      }],
+      { currentBalance: 110, winRate: 100 },
+    );
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img src=x onerror=alert(1)>');
+    expect(html).toContain('<td>&lt;img src=x onerror=alert(1)&gt;</td>');
   });
 });

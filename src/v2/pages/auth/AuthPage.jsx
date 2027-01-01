@@ -125,6 +125,12 @@ export default function AuthPage() {
                   <input id={rememberId} type="checkbox" checked={f.siRemember} onChange={(e) => f.setSiRemember(e.target.checked)} />
                   Remember me
                 </label>
+                <TurnstileWidget
+                  key={f.siTurnstileKey}
+                  action="signin"
+                  className="au-turnstile"
+                  onToken={f.setSiTurnstile}
+                />
                 <Button variant="primary" size="lg" type="submit" className="au-submit" disabled={f.siLoading}>
                   {f.siLoading ? 'Signing in…' : 'Sign in'}
                 </Button>

@@ -16,7 +16,7 @@ export function validateSignUp({ name, email, password, confirm, configured }) {
   if (!String(name || '').trim() || !email || !password || !confirm) return 'Please fill in all fields.';
   if (String(name).trim().length > 40) return 'Keep your name under 40 characters.';
   if (password !== confirm) return 'Passwords do not match.';
-  if (password.length < 6) return 'Password must be at least 6 characters.';
+  if (password.length < 8) return 'Password must be at least 8 characters.';
   if (!configured) return 'Add your Supabase keys first.';
   return null;
 }
