@@ -14,6 +14,17 @@ function supabaseAuthConfig(env = process.env) {
   return {
     supabaseUrl: (env.VITE_SUPABASE_URL || env.SUPABASE_URL || '').replace(/\/$/, ''),
     anonKey: env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || '',
+    serviceKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
+  };
+}
+
+function supabaseAuthHeaders(cfg, extra = {}) {
+  // Service role skips GoTrue CAPTCHA. Direct anon-key callers cannot.
+  const key = cfg.serviceKey || cfg.anonKey;
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    ...extra,
   };
 }
 
@@ -31,7 +42,8 @@ function rateLimitOrReject(req, bucket, { limit, windowMs }) {
 
 export async function handleAuthSignup(req, deps = {}) {
   const env = deps.env || process.env;
-  const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
+  const cfg = supabaseAuthConfig(env);
+  const { supabaseUrl, anonKey } = cfg;
   if (!supabaseUrl || !anonKey) {
     return { status: 500, body: { error: 'Auth service is not configured' } };
   }
@@ -70,10 +82,7 @@ export async function handleAuthSignup(req, deps = {}) {
 
   const res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/signup`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-    },
+    headers: supabaseAuthHeaders(cfg, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
@@ -90,7 +99,8 @@ export async function handleAuthSignup(req, deps = {}) {
 
 export async function handleAuthReset(req, deps = {}) {
   const env = deps.env || process.env;
-  const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
+  const cfg = supabaseAuthConfig(env);
+  const { supabaseUrl, anonKey } = cfg;
   if (!supabaseUrl || !anonKey) {
     return { status: 500, body: { error: 'Auth service is not configured' } };
   }
@@ -118,10 +128,7 @@ export async function handleAuthReset(req, deps = {}) {
 
   const res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/recover`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-    },
+    headers: supabaseAuthHeaders(cfg, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ email }),
   });
   if (!res.ok) {
@@ -136,7 +143,8 @@ export async function handleAuthReset(req, deps = {}) {
 
 export async function handleAuthSignIn(req, deps = {}) {
   const env = deps.env || process.env;
-  const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
+  const cfg = supabaseAuthConfig(env);
+  const { supabaseUrl, anonKey } = cfg;
   if (!supabaseUrl || !anonKey) {
     return { status: 500, body: { error: 'Auth service is not configured' } };
   }
@@ -168,10 +176,7 @@ export async function handleAuthSignIn(req, deps = {}) {
 
   const res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-    },
+    headers: supabaseAuthHeaders(cfg, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ email, password }),
   });
   const data = await res.json().catch(() => ({}));
@@ -186,7 +191,8 @@ export async function handleAuthSignIn(req, deps = {}) {
 
 export async function handleAuthRefresh(req, deps = {}) {
   const env = deps.env || process.env;
-  const { supabaseUrl, anonKey } = supabaseAuthConfig(env);
+  const cfg = supabaseAuthConfig(env);
+  const { supabaseUrl, anonKey } = cfg;
   if (!supabaseUrl || !anonKey) {
     return { status: 500, body: { error: 'Auth service is not configured' } };
   }

@@ -33,4 +33,32 @@ describe('vercel.json Cloudflare CSP', () => {
     expect(scriptSrc).toContain('https://static.cloudflareinsights.com');
     expect(frameSrc).toContain('https://challenges.cloudflare.com');
   });
+
+  it('drops unsafe-eval and limits connect-src to known hosts', () => {
+    const cfg = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+    const headers = cfg.headers.flatMap((h) => h.headers || []);
+    const csp = headers.find((h) => h.key === 'Content-Security-Policy')?.value || '';
+    const scriptSrc = csp.match(/script-src\s+([^;]+)/)?.[1] || '';
+    const connectSrc = csp.match(/connect-src\s+([^;]+)/)?.[1] || '';
+
+    expect(scriptSrc).not.toContain("'unsafe-eval'");
+    expect(connectSrc).not.toMatch(/(^|\s)https:(\s|$)/);
+    expect(connectSrc).not.toMatch(/(^|\s)wss:(\s|$)/);
+    expect(connectSrc).toContain('https://*.supabase.co');
+    expect(connectSrc).toContain('wss://*.supabase.co');
+    expect(connectSrc).toContain('https://bridge.finhubkh.com');
+    expect(connectSrc).toContain('wss://bridge.finhubkh.com');
+    expect(connectSrc).toContain('https://relay.finhubkh.com');
+    expect(connectSrc).toContain('wss://relay.finhubkh.com');
+    expect(connectSrc).toContain('https://api.binance.com');
+    expect(connectSrc).toContain('wss://stream.binance.com:9443');
+  });
+
+  it('redirects the Vercel hostname pages to the desk host', () => {
+    const cfg = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+    const redirects = cfg.redirects || [];
+    const hit = redirects.find((r) => (r.has || []).some((h) => h.type === 'host' && h.value === 'finhubjournal.vercel.app'));
+    expect(hit).toBeTruthy();
+    expect(hit.destination).toContain('https://desk.finhubkh.com');
+  });
 });

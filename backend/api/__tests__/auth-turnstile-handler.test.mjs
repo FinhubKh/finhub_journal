@@ -227,3 +227,50 @@ describe('handleAuthSignup password policy', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('auth proxy uses the service role after Turnstile', () => {
+  const ENV_WITH_SERVICE = { ...ENV, SUPABASE_SERVICE_ROLE_KEY: 'service-role-key' };
+
+  it('signs up with the service role so Supabase CAPTCHA can stay on', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('signup'))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'at', user: { id: 'u1' } }),
+      });
+    const result = await handleAuthSignup(
+      makeReq({ email: 'a@b.com', password: 'secret123', turnstile_token: 'tok' }),
+      { env: ENV_WITH_SERVICE, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(200);
+    expect(fetchImpl.mock.calls[1][1].headers.apikey).toBe('service-role-key');
+    expect(fetchImpl.mock.calls[1][1].headers.Authorization).toBe('Bearer service-role-key');
+  });
+
+  it('signs in with the service role after Turnstile', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('signin'))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'at', refresh_token: 'rt' }),
+      });
+    const result = await handleAuthSignIn(
+      makeReq({ email: 'a@b.com', password: 'secret123', turnstile_token: 'tok' }),
+      { env: ENV_WITH_SERVICE, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(200);
+    expect(fetchImpl.mock.calls[1][1].headers.apikey).toBe('service-role-key');
+  });
+
+  it('sends password reset with the service role after Turnstile', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(turnstileOk('password_reset'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    const result = await handleAuthReset(
+      makeReq({ email: 'a@b.com', turnstile_token: 'tok' }),
+      { env: ENV_WITH_SERVICE, fetch: fetchImpl, rateLimit: allowRate },
+    );
+    expect(result.status).toBe(200);
+    expect(fetchImpl.mock.calls[1][1].headers.apikey).toBe('service-role-key');
+  });
+});
