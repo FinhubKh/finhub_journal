@@ -4,8 +4,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { V2_BASE } from '../../../lib/basePath';
 import { toast } from 'react-toastify';
 import {
-  LuActivity, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
-  LuMinus, LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuRuler, LuSquare, LuStickyNote, LuTrash2, LuTriangle, LuType, LuWallet, LuX,
+  LuActivity, LuCheck, LuChevronDown, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
+  LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPlus, LuSettings, LuStickyNote, LuTrash2, LuWallet, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
 import { useOptionalAppData } from '../../../context/AppDataContext';
@@ -13,7 +13,11 @@ import { useEntitlements } from '../../../context/EntitlementsContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import useKlineChart from '../../../hooks/useKlineChart';
-import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isTimeframe } from '../../../lib/chart/markets';
+import { rowPnl } from '../../../lib/calendarCells';
+import { todayString } from '../../../lib/calendarView';
+import { CHART_BG_PRESETS, toColorInputValue } from '../../../lib/chart/chartAppearance';
+import { DRAWING_TOOL_GROUPS, drawingToolsInGroup } from '../../../lib/chart/drawingTools';
+import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isTimeframe, timeframe } from '../../../lib/chart/markets';
 import {
   calcRiskPosition,
   defaultBracketPrices,
@@ -29,33 +33,20 @@ import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
 import Seg from '../../ui/Seg';
+import DrawingToolFlyout from './DrawingToolFlyout';
+import FootprintLayer from './FootprintLayer';
+import { DrawingGroupIcon } from './drawingToolIcons';
 import OrderTicketPanel from './OrderTicketPanel';
 import PositionsDock from './PositionsDock';
 import TerminalUnlockModal from './TerminalUnlockModal';
 import useTradingTerminal from './useTradingTerminal';
 import './chart.css';
 
-const TOOL_GROUPS = [
-  { id: 'lines', label: 'Lines', icon: <LuMinus />, tools: [
-    ['segment', 'Trend line'], ['rayLine', 'Ray'], ['straightLine', 'Extended line'], ['horizontalStraightLine', 'Horizontal line'],
-    ['verticalStraightLine', 'Vertical line'], ['horizontalRayLine', 'Horizontal ray'], ['priceLine', 'Price line'],
-    ['parallelStraightLine', 'Parallel channel'], ['priceChannelLine', 'Price channel'], ['arrow', 'Arrow'],
-  ] },
-  { id: 'fib', label: 'Fibonacci', icon: <LuRuler />, tools: [['fibonacciLine', 'Fib retracement'], ['fibExtension', 'Fib extension']] },
-  { id: 'shapes', label: 'Shapes', icon: <LuSquare />, tools: [
-    ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'],
-  ] },
-  { id: 'brush', label: 'Brush', icon: <LuPencil />, tools: [['brush', 'Brush']] },
-  { id: 'text', label: 'Annotation', icon: <LuType />, tools: [['text', 'Text'], ['simpleAnnotation', 'Annotation'], ['simpleTag', 'Tag']] },
-  { id: 'measure', label: 'Position & measure', icon: <LuArrowUpRight />, tools: [
-    ['longPosition', 'Long position'], ['shortPosition', 'Short position'], ['priceRange', 'Price range'], ['dateRange', 'Date range'], ['measure', 'Measure'],
-  ] },
-];
-
 const CHART_TYPES = [
   { id: 'candle_solid', label: 'Candles' },
   { id: 'line', label: 'Line' },
   { id: 'area', label: 'Area' },
+  { id: 'footprint', label: 'Footprint' },
 ];
 const INDICATORS = ['MA', 'EMA', 'BOLL', 'RSI', 'MACD'];
 const COLORS = ['#0f9f6e', '#2563eb', '#0d9488', '#22a06b', '#f59e0b', '#e5484d', '#ec4899', '#9ca3af'];
@@ -68,7 +59,7 @@ function readParams() {
   return { symbol: isChartSymbol(sym) ? sym : DEFAULT_CHART_SYMBOL, tf: isTimeframe(tf) ? tf : DEFAULT_TIMEFRAME };
 }
 
-export default function ChartPage() {
+export default function ChartPage({ analyzeOnly = false }) {
   const navigate = useNavigate();
   const initial = useMemo(readParams, []);
   const [symbolId, setSymbolId] = useState(initial.symbol);
@@ -78,6 +69,7 @@ export default function ChartPage() {
   const [unlockModal, setUnlockModal] = useState({ open: false, mode: 'unlock', accountId: '' });
   const [ticketOpen, setTicketOpen] = useState(true);
   const [confirmEnabled, setConfirmEnabled] = useState(true);
+  const [confirmClearDrawings, setConfirmClearDrawings] = useState(false);
   const [showBidAsk, setShowBidAsk] = useState(true);
   const [topSlot, setTopSlot] = useState(null);
   const [ticketDraft, setTicketDraft] = useState({
@@ -110,7 +102,7 @@ export default function ChartPage() {
   );
   const c = useKlineChart({ containerRef, symbolId, tfId, userId: getUserId(), tokens, isDark, planLimits });
   const newsBriefAccountId = appData?.activeAccountId || appData?.tradingAccounts?.[0]?.id || '';
-  const term = useTradingTerminal({ symbolId, newsBriefAccountId });
+  const term = useTradingTerminal({ symbolId, newsBriefAccountId, enabled: !analyzeOnly });
   const sym = chartSymbol(symbolId);
 
   const patchDraft = useCallback((patch) => {
@@ -767,7 +759,7 @@ export default function ChartPage() {
   useEffect(() => {
     if (!openGroup) return undefined;
     const onDown = (e) => {
-      if (!e.target.closest?.('.kc__fly, .kc__tools')) setOpenGroup(null);
+      if (!e.target.closest?.('.draw-fly, .kc__tools')) setOpenGroup(null);
     };
     const onKey = (e) => e.key === 'Escape' && setOpenGroup(null);
     document.addEventListener('pointerdown', onDown);
@@ -809,6 +801,11 @@ export default function ChartPage() {
   );
 
   const floatingProfit = Number(term.account?.profit || 0);
+  const todayPnl = useMemo(() => {
+    const today = todayString();
+    const row = (appData?.journalDaily || []).find((entry) => entry?.date === today);
+    return rowPnl(row) + floatingProfit;
+  }, [appData?.journalDaily, floatingProfit]);
   const liveBalance = Number(term.account?.balance);
   const liveEquity = Number(term.account?.equity);
   const liveFreeMargin = Number(term.account?.margin_free);
@@ -934,6 +931,13 @@ export default function ChartPage() {
                     <span className={`kc-mode-pill ${badgeMode === 'demo' ? 'kc-mode-pill--demo' : 'kc-mode-pill--live'}`}>
                       {badgeMode.toUpperCase()}
                     </span>
+                    {isCurrent ? (
+                      <span className="kc-acct-status kc-acct-status--live">Active</span>
+                    ) : isUnlocked ? (
+                      <span className="kc-acct-status kc-acct-status--live">Live</span>
+                    ) : (
+                      <span className="kc-acct-status kc-acct-status--off">Disconnected</span>
+                    )}
                   </span>
                   <span className="kc-acct-item__sub">
                     {acc.login} · {acc.server}
@@ -976,18 +980,11 @@ export default function ChartPage() {
             <LuWallet aria-hidden="true" /> Manage Trade Accounts
           </span>
         </button>
-        {term.connected ? (
-          <button type="button" role="menuitem" className="v2-menu__item kc-acct-act" onClick={() => void term.lock()}>
-            <span className="kc-acct-lock">
-              <LuLock aria-hidden="true" /> Lock &amp; Disconnect
-            </span>
-          </button>
-        ) : null}
       </div>
     </Menu>
   );
 
-  const topTerminalContent = (
+  const topTerminalContent = analyzeOnly ? null : (
     <>
       {accountMetricsStrip}
       {accountDropdown}
@@ -996,7 +993,7 @@ export default function ChartPage() {
 
   return (
     <div className={`kc${full ? ' kc--full' : ''}`}>
-      {!full && topSlot ? createPortal(topTerminalContent, topSlot) : null}
+      {!analyzeOnly && !full && topSlot ? createPortal(topTerminalContent, topSlot) : null}
       <div className="kc__top">
         <Menu
           label="Symbol"
@@ -1019,7 +1016,26 @@ export default function ChartPage() {
             </MenuItem>
           ))}
         </Menu>
-        <Seg label="Timeframe" options={TIMEFRAMES.map((t) => ({ id: t.id, label: t.label }))} value={tfId} onChange={setTfId} />
+        <Menu
+          label="Timeframe"
+          align="start"
+          className="kc__tfmenu"
+          trigger={(
+            <span className="kc__drop">
+              {timeframe(tfId).label}
+              <LuChevronDown className="kc__drop-chev" aria-hidden="true" />
+            </span>
+          )}
+        >
+          {TIMEFRAMES.map((t) => (
+            <MenuItem key={t.id} onClick={() => setTfId(t.id)}>
+              <span className="kc__tfitem">
+                {t.label}
+                {t.id === tfId ? <LuCheck className="kc-acct-item__check" aria-hidden="true" /> : null}
+              </span>
+            </MenuItem>
+          ))}
+        </Menu>
         <Seg label="Chart type" options={CHART_TYPES} value={c.chartType} onChange={c.setChartType} />
         <Menu
           label="Indicators"
@@ -1037,12 +1053,82 @@ export default function ChartPage() {
           <MenuCheckboxItem checked={showBidAsk} onChange={setShowBidAsk}>Bid / Ask lines</MenuCheckboxItem>
           <MenuCheckboxItem checked={c.showVolume} onChange={c.toggleVolume}>Volume</MenuCheckboxItem>
         </Menu>
+        <Menu
+          label="Chart settings"
+          className="kc__appear-menu"
+          trigger={(
+            <span className="kc__drop">
+              <LuSettings aria-hidden="true" />
+              Settings
+              <LuChevronDown className="kc__drop-chev" aria-hidden="true" />
+            </span>
+          )}
+        >
+          <div className="kc__appear">
+            <div className="kc__appear-label">Background</div>
+            <div className="kc__appear-presets">
+              {CHART_BG_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`kc__appear-preset${(c.appearance?.background || null) === preset.color ? ' is-active' : ''}`}
+                  onClick={() => c.setChartAppearance({ background: preset.color })}
+                >
+                  <span className="kc__appear-swatch" style={{ background: preset.color || 'var(--solid)' }} />
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <label className="kc__appear-custom">
+              Custom colour
+              <input
+                type="color"
+                value={toColorInputValue(c.appearance?.background, isDark ? '#17181f' : '#f6f7fa')}
+                onChange={(e) => c.setChartAppearance({ background: e.target.value })}
+                aria-label="Custom chart background colour"
+              />
+            </label>
+          </div>
+          <MenuSeparator />
+          <div className="kc__appear">
+            <div className="kc__appear-label">Candles</div>
+            <label className="kc__appear-custom">
+              Up candle
+              <input
+                type="color"
+                value={toColorInputValue(c.appearance?.candleUp, tokens.good)}
+                onChange={(e) => c.setChartAppearance({ candleUp: e.target.value })}
+                aria-label="Up candle colour"
+              />
+            </label>
+            <label className="kc__appear-custom">
+              Down candle
+              <input
+                type="color"
+                value={toColorInputValue(c.appearance?.candleDown, tokens.bad)}
+                onChange={(e) => c.setChartAppearance({ candleDown: e.target.value })}
+                aria-label="Down candle colour"
+              />
+            </label>
+            <button
+              type="button"
+              className="kc__appear-reset"
+              onClick={() => c.setChartAppearance({ candleUp: null, candleDown: null })}
+            >
+              Reset candle colours
+            </button>
+          </div>
+          <MenuSeparator />
+          <MenuCheckboxItem checked={c.appearance?.showGrid !== false} onChange={(on) => c.setChartAppearance({ showGrid: on })}>
+            Grid lines
+          </MenuCheckboxItem>
+        </Menu>
         <span className="kc__spacer" />
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.planNotice ? <span className="kc__err">{c.planNotice} <Link to={`${V2_BASE}/pricing`}>See plans</Link></span> : null}
         {c.loadError ? <span className="kc__err">{c.loadError}</span> : null}
-        {full || !topSlot ? topTerminalContent : null}
-        {term.connected ? (
+        {!analyzeOnly && (full || !topSlot) ? topTerminalContent : null}
+        {!analyzeOnly && term.connected ? (
           <IconButton
             label={ticketOpen ? 'Hide Order Ticket' : 'Show Order Ticket'}
             active={ticketOpen}
@@ -1058,16 +1144,16 @@ export default function ChartPage() {
       <div className="kc__body" ref={bodyRef}>
         <div className="kc__tools" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
           <IconButton label="Cursor (cancel drawing)" active={!c.activeTool} onClick={c.cancelDrawing}><LuMousePointer2 /></IconButton>
-          {TOOL_GROUPS.map((g) => (
+          {DRAWING_TOOL_GROUPS.map((g) => (
             <IconButton
               key={g.id}
               label={g.label}
-              active={openGroup === g.id}
+              active={openGroup === g.id || drawingToolsInGroup(g).some((tool) => tool.name === c.activeTool)}
               aria-haspopup="true"
               aria-expanded={openGroup === g.id}
               onClick={() => setOpenGroup((cur) => (cur === g.id ? null : g.id))}
             >
-              {g.icon}
+              <DrawingGroupIcon name={g.icon} />
             </IconButton>
           ))}
           <span className="kc__sep" />
@@ -1078,28 +1164,34 @@ export default function ChartPage() {
           <IconButton label={c.hidden ? 'Show drawings' : 'Hide drawings'} active={c.hidden} onClick={() => c.setHidden(!c.hidden)}>
             {c.hidden ? <LuEyeOff /> : <LuEye />}
           </IconButton>
-          <IconButton label="Remove all drawings" onClick={() => window.confirm('Remove all drawings on this symbol?') && c.removeAll()}><LuTrash2 /></IconButton>
+          <IconButton label="Remove all drawings" onClick={() => setConfirmClearDrawings(true)}><LuTrash2 /></IconButton>
         </div>
         {openGroup ? (
-          <div className="kc__fly" role="menu" aria-label={TOOL_GROUPS.find((g) => g.id === openGroup)?.label}>
-            {TOOL_GROUPS.find((g) => g.id === openGroup)?.tools.map(([name, label]) => (
-              <button
-                key={name}
-                type="button"
-                role="menuitem"
-                className="kc__flyitem"
-                onClick={() => {
-                  setOpenGroup(null);
-                  c.startDrawing(name);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <DrawingToolFlyout
+            className="draw-fly--chart"
+            groupId={openGroup}
+            activeTool={c.activeTool}
+            onPick={(name) => {
+              setOpenGroup(null);
+              c.startDrawing(name);
+            }}
+          />
         ) : null}
-        <div className={`kc__chartwrap${pickTarget ? ' is-picking' : ''}`}>
+        <div
+          className={`kc__chartwrap${pickTarget ? ' is-picking' : ''}`}
+          style={c.appearance?.background ? { background: c.appearance.background } : undefined}
+        >
           <div ref={containerRef} className="kc__chart" data-testid="kline-chart" />
+          <FootprintLayer
+            active={c.chartType === 'footprint'}
+            ready={c.ready}
+            getChart={c.getChart}
+            symbolId={symbolId}
+            tfId={tfId}
+            upColor={c.appearance?.candleUp || '#22c55e'}
+            downColor={c.appearance?.candleDown || '#f87171'}
+            textColor="#d4d4de"
+          />
           {pickTarget ? (
             <>
               <div
@@ -1256,13 +1348,14 @@ export default function ChartPage() {
             </div>
           ) : null}
         </div>
-        {term.connected && ticketOpen ? (
+        {!analyzeOnly && term.connected && ticketOpen ? (
           <OrderTicketPanel
             symbolId={symbolId}
             account={term.account}
             quote={term.quote}
             spec={term.spec}
             brief={term.brief}
+            todayPnl={todayPnl}
             busy={term.busyAction === 'order'}
             confirmEnabled={confirmEnabled}
             onConfirmEnabledChange={setConfirmEnabled}
@@ -1280,7 +1373,7 @@ export default function ChartPage() {
           />
         ) : null}
       </div>
-      {term.connected ? (
+      {!analyzeOnly && term.connected ? (
         <PositionsDock
           account={term.account}
           positions={term.positions}
@@ -1297,6 +1390,8 @@ export default function ChartPage() {
           onCancelAllOrders={term.cancelAllOrders}
         />
       ) : null}
+      {!analyzeOnly ? (
+      <>
       <TerminalUnlockModal
         open={unlockModal.open}
         mode={unlockModal.mode}
@@ -1369,6 +1464,20 @@ export default function ChartPage() {
             ) : null}
           </div>
         ) : ''}
+      />
+      </>
+      ) : null}
+      <ConfirmModal
+        open={confirmClearDrawings}
+        title="Remove all drawings"
+        message="Remove all drawings on this symbol?"
+        confirmLabel="Remove all"
+        tone="danger"
+        onClose={() => setConfirmClearDrawings(false)}
+        onConfirm={() => {
+          c.removeAll();
+          setConfirmClearDrawings(false);
+        }}
       />
     </div>
   );

@@ -7,6 +7,7 @@ import {
   MT5_BROKERS,
   OTHER_BROKER_ID,
   brokerDisplayName,
+  isBrokerComingSoon,
   resolveMt5Server,
   serverSelectOptions,
 } from '../data/mt5Brokers.js';
@@ -62,6 +63,7 @@ export function withCurrentBroker(options, all, brokerId) {
 /** Choosing a broker: its first server (or a typed one when it lists none). */
 export function pickBroker(current, nextId, platform) {
   if (!nextId) return brokerFields(current, { brokerId: '', serverChoice: '', customServer: '' });
+  if (isBrokerComingSoon(nextId)) return brokerFields(current);
   const first = serverSelectOptions(nextId, platform).find((o) => o.value !== CUSTOM_SERVER_VALUE);
   const serverChoice = first?.value || CUSTOM_SERVER_VALUE;
   return brokerFields(current, {

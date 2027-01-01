@@ -3,8 +3,10 @@ import {
   calcRiskPosition,
   defaultBracketPrices,
   estimateLevelPnl,
+  evaluateDeskRiskGuard,
   findNewsGuard,
   inferPositionValuePerUnit,
+  lossStreakFromBrief,
   normalizeSymbolCore,
   snapPriceToSpec,
   snapVolumeDown,
@@ -84,6 +86,29 @@ describe('calcRiskPosition', () => {
     expect(r.riskUsd).toBe(20);
     expect(r.riskPct).toBe(1);
     expect(r.rr).toBe(2);
+  });
+});
+
+describe('lossStreakFromBrief', () => {
+  it('reads current_streak from the pre-session brief', () => {
+    expect(lossStreakFromBrief({ current_streak: { type: 'loss', count: 3 } })).toBe(3);
+    expect(lossStreakFromBrief({ current_streak: { type: 'win', count: 4 } })).toBe(0);
+    expect(lossStreakFromBrief({ streak: { kind: 'loss', count: 2 } })).toBe(2);
+    expect(lossStreakFromBrief(null)).toBe(0);
+  });
+});
+
+describe('evaluateDeskRiskGuard', () => {
+  it('lets an order through when every rule is off', () => {
+    expect(evaluateDeskRiskGuard({ lots: 2, todayPnl: -500, lossStreak: 4 })).toBe('');
+  });
+
+  it('blocks size, daily loss, and a loss streak once those limits are on', () => {
+    const rules = { maxLot: 0.5, dailyLossUsd: 100, stopAfterLosses: 2 };
+    expect(evaluateDeskRiskGuard({ lots: 0.6, todayPnl: 0, lossStreak: 0, rules })).toBe('Max lot is 0.5');
+    expect(evaluateDeskRiskGuard({ lots: 0.1, todayPnl: -100, lossStreak: 0, rules })).toBe('Daily loss limit hit (−$100)');
+    expect(evaluateDeskRiskGuard({ lots: 0.1, todayPnl: 20, lossStreak: 2, rules })).toBe('Stopped after 2 losses in a row');
+    expect(evaluateDeskRiskGuard({ lots: 0.5, todayPnl: -99, lossStreak: 1, rules })).toBe('');
   });
 });
 

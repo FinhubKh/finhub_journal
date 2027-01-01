@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
   LuArrowLeft,
-  LuArrowUpRight,
   LuCalendar,
   LuCheck,
   LuChevronDown,
@@ -17,22 +16,17 @@ import {
   LuMagnet,
   LuMaximize2,
   LuMinimize2,
-  LuMinus,
   LuMousePointer2,
   LuPanelRightClose,
   LuPanelRightOpen,
   LuPause,
-  LuPencil,
   LuPlay,
   LuRotateCcw,
-  LuRuler,
   LuSave,
   LuScissors,
   LuSkipForward,
-  LuSquare,
   LuStickyNote,
   LuTrash2,
-  LuType,
   LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
@@ -79,6 +73,7 @@ import {
   generateCandleTicks,
   liveTickTimingForSpeed,
 } from '../../../lib/backtestReplay/replayTicks';
+import { DRAWING_TOOL_GROUPS, drawingToolsInGroup } from '../../../lib/chart/drawingTools';
 import {
   CHART_SYMBOLS,
   DEFAULT_CHART_SYMBOL,
@@ -102,27 +97,12 @@ import Input from '../../ui/Input';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
 import Modal from '../../ui/Modal';
 import Seg from '../../ui/Seg';
+import DrawingToolFlyout from '../chart/DrawingToolFlyout';
+import { DrawingGroupIcon } from '../chart/drawingToolIcons';
 import ReplayDock from './ReplayDock';
 import ReplayOrderPanel from './ReplayOrderPanel';
 import useReplayChart from './useReplayChart';
 import './manualReplay.css';
-
-const TOOL_GROUPS = [
-  { id: 'lines', label: 'Lines', icon: <LuMinus />, tools: [
-    ['segment', 'Trend line'], ['rayLine', 'Ray'], ['straightLine', 'Extended line'], ['horizontalStraightLine', 'Horizontal line'],
-    ['verticalStraightLine', 'Vertical line'], ['horizontalRayLine', 'Horizontal ray'], ['priceLine', 'Price line'],
-    ['parallelStraightLine', 'Parallel channel'], ['arrow', 'Arrow'],
-  ] },
-  { id: 'fib', label: 'Fibonacci', icon: <LuRuler />, tools: [['fibonacciLine', 'Fib retracement'], ['fibExtension', 'Fib extension']] },
-  { id: 'shapes', label: 'Shapes', icon: <LuSquare />, tools: [
-    ['rect', 'Rectangle'], ['circle', 'Circle'], ['ellipse', 'Ellipse'], ['triangle', 'Triangle'],
-  ] },
-  { id: 'brush', label: 'Brush', icon: <LuPencil />, tools: [['brush', 'Brush']] },
-  { id: 'text', label: 'Annotation', icon: <LuType />, tools: [['text', 'Text'], ['simpleAnnotation', 'Annotation'], ['simpleTag', 'Tag']] },
-  { id: 'measure', label: 'Position & measure', icon: <LuArrowUpRight />, tools: [
-    ['longPosition', 'Long position'], ['shortPosition', 'Short position'], ['priceRange', 'Price range'], ['dateRange', 'Date range'], ['measure', 'Measure'],
-  ] },
-];
 
 const CHART_TYPES = [
   { id: 'candle_solid', label: 'Candles' },
@@ -1696,16 +1676,16 @@ export default function ManualReplayPage() {
           <IconButton label="Cursor" active={!chart.activeTool} onClick={chart.cancelDrawing}>
             <LuMousePointer2 aria-hidden="true" />
           </IconButton>
-          {TOOL_GROUPS.map((g) => (
+          {DRAWING_TOOL_GROUPS.map((g) => (
             <IconButton
               key={g.id}
               label={g.label}
-              active={openGroup === g.id}
+              active={openGroup === g.id || drawingToolsInGroup(g).some((tool) => tool.name === chart.activeTool)}
               aria-haspopup="true"
               aria-expanded={openGroup === g.id}
               onClick={() => setOpenGroup((cur) => (cur === g.id ? null : g.id))}
             >
-              {g.icon}
+              <DrawingGroupIcon name={g.icon} />
             </IconButton>
           ))}
           <span className="rp-tools__sep" />
@@ -1721,28 +1701,21 @@ export default function ManualReplayPage() {
           <IconButton label="Clear drawings" onClick={chart.removeAllDrawings}>
             <LuTrash2 aria-hidden="true" />
           </IconButton>
-
-          {openGroup ? (
-            <div className="rp-fly" role="menu" aria-label={TOOL_GROUPS.find((g) => g.id === openGroup)?.label}>
-              {TOOL_GROUPS.find((g) => g.id === openGroup)?.tools.map(([name, label]) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="menuitem"
-                  className="rp-fly__item"
-                  onClick={() => {
-                    setOpenGroup(null);
-                    setCutMode(false);
-                    setPickTarget(null);
-                    chart.startDrawing(name);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          ) : null}
         </div>
+
+        {openGroup ? (
+          <DrawingToolFlyout
+            className="draw-fly--replay"
+            groupId={openGroup}
+            activeTool={chart.activeTool}
+            onPick={(name) => {
+              setOpenGroup(null);
+              setCutMode(false);
+              setPickTarget(null);
+              chart.startDrawing(name);
+            }}
+          />
+        ) : null}
 
         <div className={`rp-chartwrap v2-glass${cutMode ? ' is-cutting' : ''}${pickTarget ? ' is-picking' : ''}`}>
           <div ref={containerRef} className="rp-chart" data-testid="replay-kline-chart" />

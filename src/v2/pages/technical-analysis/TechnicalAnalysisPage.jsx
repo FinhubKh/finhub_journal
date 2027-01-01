@@ -236,7 +236,7 @@ export default function TechnicalAnalysisPage() {
           {canOpenTerminal ? (
             <IconButton
               label={`Open ${meta?.label || pair} Daily Chart`}
-              onClick={() => navigate(`${V2_DASHBOARD}/chart?symbol=${encodeURIComponent(terminalSym)}&tf=1D`)}
+              onClick={() => navigate(`${V2_DASHBOARD}/charts?symbol=${encodeURIComponent(terminalSym)}&tf=1D`)}
             >
               <LuChartLine aria-hidden="true" />
             </IconButton>

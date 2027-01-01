@@ -313,6 +313,63 @@ export function validateLiveStopLevel({ side = 'buy', kind = 'sl', targetPrice =
   return { ok: true, error: '' };
 }
 
+export const RISK_GUARD_STORAGE_KEY = 'fh.deskRiskGuard';
+
+export const DEFAULT_RISK_GUARD = Object.freeze({
+  maxLot: 0,
+  dailyLossUsd: 0,
+  stopAfterLosses: 0,
+});
+
+function nonNeg(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Normalize saved desk risk-guard limits. 0 means the rule is off. */
+export function normalizeRiskGuard(raw = {}) {
+  return {
+    maxLot: nonNeg(raw.maxLot),
+    dailyLossUsd: nonNeg(raw.dailyLossUsd),
+    stopAfterLosses: Math.floor(nonNeg(raw.stopAfterLosses)),
+  };
+}
+
+/** Losing-streak count from the pre-session brief (`current_streak`) or the older `{ kind, count }` shape. */
+export function lossStreakFromBrief(brief) {
+  const streak = brief?.current_streak || brief?.streak || null;
+  if (!streak) return 0;
+  const kind = String(streak.type || streak.kind || '').toLowerCase();
+  if (kind !== 'loss') return 0;
+  return Math.max(0, Number(streak.count) || 0);
+}
+
+/**
+ * Block a new terminal order when a desk risk rule is on and already breached.
+ * Returns an empty string when the order may go out.
+ */
+export function evaluateDeskRiskGuard({
+  lots = 0,
+  todayPnl = 0,
+  lossStreak = 0,
+  rules = DEFAULT_RISK_GUARD,
+} = {}) {
+  const guard = normalizeRiskGuard(rules);
+  const volume = Number(lots) || 0;
+  const pnl = Number(todayPnl) || 0;
+  const streak = Math.max(0, Number(lossStreak) || 0);
+  if (guard.maxLot > 0 && volume > guard.maxLot + 1e-9) {
+    return `Max lot is ${guard.maxLot}`;
+  }
+  if (guard.dailyLossUsd > 0 && pnl <= -guard.dailyLossUsd) {
+    return `Daily loss limit hit (−$${guard.dailyLossUsd})`;
+  }
+  if (guard.stopAfterLosses > 0 && streak >= guard.stopAfterLosses) {
+    return `Stopped after ${guard.stopAfterLosses} losses in a row`;
+  }
+  return '';
+}
+
 /** Check Pre-Session brief for any active (±15m) or imminent (next 30m) high-impact news matching the chart symbol. */
 export function findNewsGuard(brief, symbolId, nowMs = Date.now()) {
   const list = Array.isArray(brief?.news_blackouts) ? brief.news_blackouts : [];

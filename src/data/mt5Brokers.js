@@ -18,6 +18,7 @@ export const OTHER_BROKER_ID = 'other';
  *   pinned?: boolean,
  *   pinRank?: number,
  *   allowCustomServer?: boolean,
+ *   comingSoon?: boolean,
  *   servers: MtServer[],
  *   serversMt4?: MtServer[] | null,
  * }} MtBroker
@@ -199,6 +200,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'alphagold',
+    comingSoon: true,
     name: 'Alpha Gold Futures',
     region: 'Cambodia',
     logo: brokerLogo('alphagold', 'png'),
@@ -210,6 +212,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'bfx',
+    comingSoon: true,
     name: 'BFX Capital',
     region: 'Cambodia',
     logo: brokerLogo('bfx', 'png'),
@@ -221,6 +224,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'brokerjet',
+    comingSoon: true,
     name: 'Broker Jet',
     region: 'Cambodia',
     logo: brokerLogo('brokerjet', 'png'),
@@ -232,6 +236,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'xaumerlion',
+    comingSoon: true,
     name: 'XAU Merlion Financial',
     region: 'Cambodia',
     logo: brokerLogo('xaumerlion', 'png'),
@@ -243,6 +248,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'tridentpro',
+    comingSoon: true,
     name: 'TridentPro Future',
     region: 'Cambodia',
     logo: brokerLogo('tridentpro', 'png'),
@@ -254,6 +260,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'pplink',
+    comingSoon: true,
     name: 'PP Link Securities',
     region: 'Cambodia',
     logo: brokerLogo('pplink', 'png'),
@@ -265,6 +272,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'yai',
+    comingSoon: true,
     name: 'YAI Trading',
     region: 'Cambodia',
     logo: brokerLogo('yai', 'png'),
@@ -289,6 +297,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'xm',
+    comingSoon: true,
     name: 'XM',
     region: 'Global',
     logo: brokerLogo('xm', 'png'),
@@ -300,6 +309,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'icmarkets',
+    comingSoon: true,
     name: 'IC Markets',
     region: 'Global',
     logo: brokerLogo('icmarkets', 'png'),
@@ -351,6 +361,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'pepperstone',
+    comingSoon: true,
     name: 'Pepperstone',
     region: 'Global',
     logo: brokerLogo('pepperstone', 'png'),
@@ -390,6 +401,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'fbs',
+    comingSoon: true,
     name: 'FBS',
     region: 'Global',
     logo: brokerLogo('fbs', 'png'),
@@ -407,6 +419,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'roboforex',
+    comingSoon: true,
     name: 'RoboForex',
     region: 'Global',
     logo: brokerLogo('roboforex', 'png'),
@@ -460,6 +473,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'tickmill',
+    comingSoon: true,
     name: 'Tickmill',
     region: 'Global',
     logo: brokerLogo('tickmill', 'png'),
@@ -499,6 +513,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'fxpro',
+    comingSoon: true,
     name: 'FxPro',
     region: 'Global',
     logo: brokerLogo('fxpro', 'png'),
@@ -529,6 +544,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'fusionmarkets',
+    comingSoon: true,
     name: 'Fusion Markets',
     region: 'Global',
     logo: brokerLogo('fusionmarkets', 'png'),
@@ -541,6 +557,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'litefinance',
+    comingSoon: true,
     name: 'LiteFinance',
     region: 'Global',
     logo: brokerLogo('litefinance', 'png'),
@@ -578,6 +595,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'alpari',
+    comingSoon: true,
     name: 'Alpari',
     region: 'Global',
     logo: brokerLogo('alpari', 'png'),
@@ -601,6 +619,7 @@ export const MT5_BROKERS = [
   },
   {
     id: 'forextime',
+    comingSoon: true,
     name: 'ForexTime / FXTM',
     region: 'Global',
     logo: brokerLogo('forextime', 'png'),
@@ -685,12 +704,20 @@ export function listMt5BrokersSorted() {
   });
 }
 
+export function isBrokerComingSoon(brokerId) {
+  return Boolean(getMt5Broker(brokerId)?.comingSoon);
+}
+
 export function brokerSelectOptions({ includePlaceholder = false } = {}) {
-  const opts = listMt5BrokersSorted().map((b) => ({
-    value: b.id,
-    label: b.region && b.id !== OTHER_BROKER_ID ? `${b.name} · ${b.region}` : b.name,
-    logo: b.logo || '',
-  }));
+  const opts = listMt5BrokersSorted().map((b) => {
+    const base = b.region && b.id !== OTHER_BROKER_ID ? `${b.name} · ${b.region}` : b.name;
+    return {
+      value: b.id,
+      label: b.comingSoon ? `${base} · Coming soon` : base,
+      logo: b.logo || '',
+      disabled: Boolean(b.comingSoon),
+    };
+  });
   if (includePlaceholder) {
     return [{ value: '', label: 'Select broker…', logo: '' }, ...opts];
   }

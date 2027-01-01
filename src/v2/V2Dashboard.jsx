@@ -34,6 +34,7 @@ const NATIVE_PAGES = {
   journalBook: { Component: lazy(() => import('./pages/journal-book/JournalBookPage')), fill: true },
   coach: { Component: lazy(() => import('./pages/coach/CoachPage')), fill: true },
   calendar: { Component: lazy(() => import('./pages/calendar/CalendarPage')), fill: true },
+  charts: { Component: lazy(() => import('./pages/chart/ChartsPage')), fill: true },
   news: { Component: lazy(() => import('./pages/news/NewsPage')), fill: false },
   predictionDetail: { Component: lazy(() => import('./pages/news/PredictionDetailPage')), fill: true },
   macro: { Component: lazy(() => import('./pages/macro/MacroPage')), fill: false },

@@ -3,10 +3,12 @@ import { fetchTradesPage } from '../../../api';
 import { useAppData } from '../../../context/AppDataContext';
 import { useTradeModal } from '../../../context/TradeModalContext';
 import { fmtPnlStrict } from '../../../lib/format';
+import { storageGet, storageSet } from '../../../lib/storage';
 import { countLabel, tradeRowView } from '../../../lib/tradeLogView';
 import ShareCardTrigger from '../../shared/shareCard/ShareCardTrigger';
 import { preferredAccountForTrades } from '../../shared/shareCard/shareCardText';
 import Modal from '../../ui/Modal';
+import Textarea from '../../ui/Textarea';
 import LogTable from '../log/LogTable';
 import '../log/log.css';
 
@@ -19,13 +21,23 @@ function dateLabel(date) {
   });
 }
 
-/** Trade history for one calendar day (account or portfolio scope). */
+function dayNoteKey(accountId, date) {
+  return `fh.calDayNote.${accountId || 'all'}.${date}`;
+}
+
+function readDayNote(accountId, date) {
+  if (!date) return '';
+  return storageGet('local', dayNoteKey(accountId, date)) || '';
+}
+
+/** Trade history plus a local day-review note for one calendar day. */
 export default function CalendarDayModal({ open, date, pnl = 0, denomination, onClose }) {
   const { viewMode, activeAccount, tradingAccounts, journalStats, resolveTradeAccount } = useAppData();
   const { open: openTrade } = useTradeModal();
   const [trades, setTrades] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [note, setNote] = useState('');
 
   const accountId = viewMode === 'portfolio' ? null : activeAccount?.id || null;
   const avgLoss = journalStats?.avgLoss;
@@ -37,8 +49,11 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
     if (!open || !date) {
       setTrades([]);
       setError(null);
+      setNote('');
       return undefined;
     }
+
+    setNote(readDayNote(accountId, date));
 
     let cancelled = false;
     setLoading(true);
@@ -74,8 +89,14 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
     [trades, avgLoss, resolveTradeAccount],
   );
 
+  function handleNoteChange(event) {
+    const next = event.target.value.slice(0, 2000);
+    setNote(next);
+    if (date) storageSet('local', dayNoteKey(accountId, date), next);
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="Trade history" size="xl">
+    <Modal open={open} onClose={onClose} title="Day review" size="xl">
       {open ? (
         <div className="cal-day-modal">
           <div className="cal-day-modal__head">
@@ -111,6 +132,17 @@ export default function CalendarDayModal({ open, date, pnl = 0, denomination, on
               <LogTable items={items} onOpen={(t) => openTrade(t, trades)} />
             </div>
           ) : null}
+
+          <label className="cal-day-modal__note">
+            <span>Day note</span>
+            <Textarea
+              rows={3}
+              value={note}
+              maxLength={2000}
+              placeholder="What worked, what to skip tomorrow…"
+              onChange={handleNoteChange}
+            />
+          </label>
         </div>
       ) : null}
     </Modal>

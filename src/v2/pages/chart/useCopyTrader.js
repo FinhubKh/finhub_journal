@@ -94,7 +94,7 @@ function setCachedSpec(token, symbol, spec) {
  * - Syncs copy routes & open ticket links with Supabase `copy_routes` / `copy_links`.
  * - Pre-warms copier symbol specs and executes simultaneous fire-together entries (~150-250ms).
  */
-export default function useCopyTrader() {
+export default function useCopyTrader({ enabled = true } = {}) {
   const [routes, setRoutes] = useState(() => readCopyRoutes());
   const [globalPaused, setGlobalPausedState] = useState(() => readCopyPaused());
   const [fastMode, setFastModeState] = useState(() => readCopyFastMode());
@@ -135,7 +135,7 @@ export default function useCopyTrader() {
 
   // Hydrate copy_routes & open copy_links from Supabase once per tab session
   useEffect(() => {
-    if (cloudHydratedOnce) return undefined;
+    if (!enabled || cloudHydratedOnce) return undefined;
     let cancelled = false;
     (async () => {
       try {
@@ -171,7 +171,7 @@ export default function useCopyTrader() {
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [enabled]);
 
   const setGlobalPaused = useCallback((paused) => {
     const next = Boolean(paused);

@@ -58,6 +58,7 @@ describe('form', () => {
 
   it('checks broker, then server / login / password', () => {
     expect(connectFormError({ ...ready, brokerId: '' })).toBe('Choose your broker first.');
+    expect(connectFormError({ ...ready, brokerId: 'xm' })).toBe('This broker is coming soon.');
     expect(connectFormError({ ...ready, login: ' ' })).toBe('MetaTrader 4 server, login, and investor password are all required.');
     expect(connectFormError(ready)).toBeNull();
   });

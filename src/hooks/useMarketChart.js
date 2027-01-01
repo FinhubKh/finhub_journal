@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispose, init } from 'klinecharts';
+import { registerCustomOverlays } from '../lib/chart/customOverlays';
 import { DEFAULT_SYMBOL, isMarketSymbol, marketSymbol } from '../lib/checklistView';
 import {
   clearDrawings,
@@ -166,6 +167,7 @@ export function useMarketChart() {
     const host = hostRef.current;
     if (!host) return undefined;
 
+    registerCustomOverlays();
     const chart = init(host, { styles: themeStyles(isDarkTheme()) });
     chartRef.current = chart;
     if (!chart) {

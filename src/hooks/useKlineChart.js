@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispose, init } from 'klinecharts';
 import { registerCustomOverlays } from '../lib/chart/customOverlays';
 import { getDrawingNoteText } from '../lib/chart/drawingNotes';
+import { chartContrast, normalizeAppearance, readChartAppearance, writeChartAppearance } from '../lib/chart/chartAppearance';
+import { withDrawingNote } from '../lib/chart/fibRetracement';
 import { takeProfitPrice } from '../lib/chart/overlayMath';
 import { candleFromTick, fetchCandles, parseBinanceWsKline } from '../lib/chart/candles';
 import {
@@ -40,30 +42,38 @@ function storage() {
 }
 
 /** Chart styles from the app theme tokens. */
-export function chartStyles(t, isDark, { showLastPriceLine = true } = {}) {
-  const grid = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(18,22,36,0.07)';
-  const text = t.muted;
-  const axis = { axisLine: { color: t.line }, tickLine: { color: t.line }, tickText: { color: text, family: t.font } };
+export function chartStyles(t, isDark, { showLastPriceLine = true, appearance = null, hideCandles = false } = {}) {
+  const customBg = appearance?.background || null;
+  const contrast = chartContrast(customBg, isDark);
+  const showGrid = appearance?.showGrid !== false;
+  const grid = showGrid ? (customBg ? contrast.grid : (isDark ? 'rgba(255,255,255,0.06)' : 'rgba(18,22,36,0.07)')) : 'transparent';
+  const text = customBg ? contrast.muted : t.muted;
+  const line = customBg ? contrast.line : t.line;
+  const surface = customBg ? contrast.surface : t.surface;
+  const label = customBg ? contrast.text : t.text;
+  const up = appearance?.candleUp || t.good;
+  const down = appearance?.candleDown || t.bad;
+  const axis = { axisLine: { color: line }, tickLine: { color: line }, tickText: { color: text, family: t.font } };
   return {
     grid: { horizontal: { color: grid }, vertical: { color: grid } },
     candle: {
       bar: {
-        upColor: t.good, downColor: t.bad, noChangeColor: text,
-        upBorderColor: t.good, downBorderColor: t.bad, noChangeBorderColor: text,
-        upWickColor: t.good, downWickColor: t.bad, noChangeWickColor: text,
+        upColor: hideCandles ? 'transparent' : up, downColor: hideCandles ? 'transparent' : down, noChangeColor: hideCandles ? 'transparent' : text,
+        upBorderColor: hideCandles ? 'transparent' : up, downBorderColor: hideCandles ? 'transparent' : down, noChangeBorderColor: hideCandles ? 'transparent' : text,
+        upWickColor: hideCandles ? 'transparent' : up, downWickColor: hideCandles ? 'transparent' : down, noChangeWickColor: hideCandles ? 'transparent' : text,
       },
       area: { lineColor: t.accent, backgroundColor: [{ offset: 0, color: `${t.accent}00` }, { offset: 1, color: `${t.accent}55` }] },
       priceMark: { last: { show: showLastPriceLine } },
-      tooltip: { text: { color: text, family: t.font } },
+      tooltip: { showRule: 'none', text: { color: text, family: t.font } },
     },
     // Hide VOL/MA/RSI legend text in the pane — it stacks on itself and covers the bars.
     indicator: { tooltip: { showRule: 'none', text: { color: text, family: t.font } } },
     xAxis: axis,
     yAxis: axis,
-    separator: { color: t.line },
+    separator: { color: line },
     crosshair: {
-      horizontal: { line: { color: text }, text: { backgroundColor: t.surface, color: t.text, borderColor: t.line } },
-      vertical: { line: { color: text }, text: { backgroundColor: t.surface, color: t.text, borderColor: t.line } },
+      horizontal: { line: { color: text }, text: { backgroundColor: surface, color: label, borderColor: line } },
+      vertical: { line: { color: text }, text: { backgroundColor: surface, color: label, borderColor: line } },
     },
     overlay: {
       point: { color: t.accent, borderColor: t.accent, activeColor: t.accent, activeBorderColor: `${t.accent}55` },
@@ -97,6 +107,11 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [locked, setLockedState] = useState(false);
   const [hidden, setHiddenState] = useState(false);
   const [limitHit, setLimitHit] = useState(false);
+  const [appearance, setAppearanceState] = useState(() => readChartAppearance(storage(), userId));
+
+  useEffect(() => {
+    setAppearanceState(readChartAppearance(storage(), userId));
+  }, [userId]);
   /** A plan limit (symbols with saved drawings, indicators per chart) stopped the last action. */
   const [planNotice, setPlanNotice] = useState('');
   /** idle | connecting | live | offline — relay WebSocket for FX/metals/indices. */
@@ -259,7 +274,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const el = containerRef.current;
     if (!el) return undefined;
     registerCustomOverlays();
-    const chart = init(el, { styles: chartStyles(tokens, isDark) });
+    const chart = init(el, { styles: chartStyles(tokens, isDark, { appearance }) });
     if (!chart) return undefined;
     chartRef.current = chart;
     chart.setDataLoader({
@@ -487,8 +502,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
 
   // Theme.
   useEffect(() => {
-    chartRef.current?.setStyles(chartStyles(tokens, isDark, { showLastPriceLine: showLastPriceLineRef.current }));
-  }, [tokens, isDark, ready]);
+    chartRef.current?.setStyles(chartStyles(tokens, isDark, { showLastPriceLine: showLastPriceLineRef.current, appearance, hideCandles: chartType === 'footprint' }));
+  }, [tokens, isDark, ready, appearance, chartType]);
 
   // Flush when the tab hides or closes; Delete removes the selected drawing; Esc cancels drawing.
   useEffect(() => {
@@ -851,7 +866,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
       const chart = chartRef.current;
       if (!chart || !selected) return;
       const raw = String(noteText ?? '');
-      const nextExtend = TEXT_TOOLS.has(selected.name) ? (raw || 'Text') : raw;
+      const overlay = chart.getOverlays({ id: selected.id })[0];
+      const nextExtend = TEXT_TOOLS.has(selected.name)
+        ? (raw || 'Text')
+        : withDrawingNote(overlay?.extendData, raw);
       chart.overrideOverlay({ id: selected.id, extendData: nextExtend });
       setSelected((s) => (s && s.id === selected.id ? { ...s, note: raw } : s));
       scheduleSave();
@@ -859,10 +877,24 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     [selected, scheduleSave],
   );
 
+  const setChartAppearance = useCallback((patch) => {
+    setAppearanceState((cur) => {
+      const next = normalizeAppearance({ ...cur, ...patch });
+      writeChartAppearance(storage(), live.current.userId, next);
+      return next;
+    });
+  }, []);
+
   const setChartType = useCallback((type) => {
     setChartTypeState(type);
+    const footprint = type === 'footprint';
     const area = type === 'line' || type === 'area';
-    chartRef.current?.setStyles({ candle: { type: area ? 'area' : type, area: { backgroundColor: type === 'line' ? [{ offset: 0, color: 'transparent' }, { offset: 1, color: 'transparent' }] : undefined } } });
+    chartRef.current?.setStyles({
+      candle: {
+        type: area ? 'area' : footprint ? 'candle_solid' : type,
+        area: { backgroundColor: type === 'line' ? [{ offset: 0, color: 'transparent' }, { offset: 1, color: 'transparent' }] : undefined },
+      },
+    });
   }, []);
 
   const toggleIndicator = useCallback(
@@ -902,8 +934,9 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   return {
-    ready, loadError, status, feedStatus, relayQuote, limitHit, planNotice, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden,
+    ready, loadError, status, feedStatus, relayQuote, limitHit, planNotice, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden, appearance,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
-    styleSelected, setSelectedNote, setChartType, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
+    styleSelected, setSelectedNote, setChartType, setChartAppearance, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
+    getChart: () => chartRef.current,
   };
 }

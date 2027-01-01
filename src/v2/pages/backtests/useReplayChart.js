@@ -3,6 +3,7 @@ import { dispose, init } from 'klinecharts';
 import { chartStyles } from '../../../hooks/useKlineChart';
 import { registerCustomOverlays } from '../../../lib/chart/customOverlays';
 import { getDrawingNoteText } from '../../../lib/chart/drawingNotes';
+import { withDrawingNote } from '../../../lib/chart/fibRetracement';
 import { chartSymbol, timeframe } from '../../../lib/chart/markets';
 import { takeProfitPrice } from '../../../lib/chart/overlayMath';
 
@@ -545,7 +546,8 @@ export default function useReplayChart({ containerRef, symbolId, tfId, tokens, i
     const chart = chartRef.current;
     if (!chart || !selected) return;
     const raw = String(noteText ?? '');
-    const nextExtend = TEXT_TOOLS.has(selected.name) ? (raw || 'Text') : raw;
+    const overlay = chart.getOverlays({ id: selected.id })[0];
+    const nextExtend = TEXT_TOOLS.has(selected.name) ? (raw || 'Text') : withDrawingNote(overlay?.extendData, raw);
     chart.overrideOverlay({ id: selected.id, extendData: nextExtend });
     setSelected((s) => (s && s.id === selected.id ? { ...s, note: raw } : s));
   }, [selected]);

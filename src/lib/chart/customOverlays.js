@@ -2,6 +2,11 @@ import { getOverlayClass, registerOverlay, utils } from 'klinecharts';
 import { arrowHead, changeText, fmtPrice, riskReward, spanText, takeProfitPrice } from './overlayMath.js';
 import { createDrawingNoteFigure, getDrawingNoteText } from './drawingNotes.js';
 import { estimateLevelPnl } from '../terminalRisk.js';
+import {
+  fibLevelY,
+  fibRetracementLevels,
+  fibSpanX,
+} from './fibRetracement.js';
 
 /** Extra drawing tools on top of KLineChart's built-ins. Call registerCustomOverlays() once. */
 
@@ -141,6 +146,45 @@ function appendNoteFigure(name, params, figs) {
 
 export const FIB_EXTENSION_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
 
+function fibRetracementFigures(params) {
+  const { coordinates, overlay, chart } = params;
+  if (coordinates.length < 2) {
+    return coordinates.length ? [{ type: 'line', attrs: { coordinates } }] : [];
+  }
+  const [c0, c1] = coordinates;
+  const v0 = overlay.points[0]?.value;
+  const v1 = overlay.points[1]?.value;
+  if (!Number.isFinite(v0) || !Number.isFinite(v1)) return [];
+  const decimals = chart?.getSymbol?.()?.pricePrecision ?? 2;
+  const { left, right } = fibSpanX(c0.x, c1.x);
+  const rows = fibRetracementLevels(v0, v1).map((row) => ({
+    ...row,
+    y: fibLevelY(c0.y, c1.y, row.level),
+  }));
+  const figs = [];
+  for (let i = 0; i < rows.length - 1; i += 1) {
+    const a = rows[i];
+    const b = rows[i + 1];
+    figs.push(RECT(left, Math.min(a.y, b.y), Math.max(1, right - left), Math.abs(b.y - a.y), `${a.color}22`));
+  }
+  figs.push({
+    type: 'line',
+    attrs: { coordinates: [c0, c1] },
+    styles: { style: 'dashed', color: '#787b86', size: 1 },
+  });
+  for (const row of rows) {
+    figs.push(LINE([{ x: left, y: row.y }, { x: right, y: row.y }], row.color));
+    figs.push(TEXT(
+      right + 6,
+      row.y - 2,
+      `${row.level} (${fmtPrice(row.price, decimals)})`,
+      { align: 'left', baseline: 'bottom' },
+      { color: row.color, backgroundColor: 'transparent', size: 11, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0 },
+    ));
+  }
+  return figs;
+}
+
 function positionFigures(side, { coordinates, overlay }) {
   if (coordinates.length < 2) return [];
   const [p0, p1, p2] = coordinates;
@@ -257,6 +301,14 @@ export const CUSTOM_OVERLAYS = [
       }
       return appendNoteFigure('ellipse', params, [{ type: 'polygon', attrs: { coordinates: ring }, styles: { style: 'stroke_fill', color: FILL(ACCENT, '1f') } }]);
     },
+  },
+  {
+    name: 'fibonacciLine',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: (params) => appendNoteFigure('fibonacciLine', params, fibRetracementFigures(params)),
   },
   {
     name: 'fibExtension',
@@ -659,7 +711,6 @@ const BUILTIN_NOTE_OVERLAYS = [
   'priceLine',
   'parallelStraightLine',
   'priceChannelLine',
-  'fibonacciLine',
   'brush',
 ];
 

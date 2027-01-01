@@ -1,0 +1,115 @@
+.draw-fly {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  left: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  min-width: 248px;
+  max-height: min(72dvh, 560px);
+  padding: 8px 0 6px;
+  overflow: auto;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--float);
+  box-shadow: 0 10px 28px #00000047;
+}
+
+.draw-fly__section {
+  display: flex;
+  flex-direction: column;
+}
+
+.draw-fly__rule {
+  height: 1px;
+  margin: 6px 0 4px;
+  background: var(--line);
+}
+
+.draw-fly__title {
+  padding: 6px 16px 4px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.draw-fly__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 12px);
+  margin: 1px 6px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.draw-fly__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+
+.draw-fly__label {
+  min-width: 0;
+}
+
+.draw-fly__item:hover,
+.draw-fly__item:focus-visible {
+  background: var(--well-2);
+  outline: none;
+}
+
+.draw-fly__item.is-active {
+  background: #1c1d25;
+  color: #f4f5f8;
+}
+
+.draw-fly__item.is-active .draw-fly__icon {
+  color: #f4f5f8;
+}
+
+[data-theme="dark"] .draw-fly__item.is-active {
+  background: #f3f4f7;
+  color: #16171d;
+}
+
+[data-theme="dark"] .draw-fly__item.is-active .draw-fly__icon {
+  color: #16171d;
+}
+
+.draw-fly--chart { left: 62px; }
+.draw-fly--replay { left: 58px; }
+
+@media (max-width: 1080px) {
+  .draw-fly--replay {
+    top: 52px;
+    left: 0;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 1020px) {
+  .draw-fly--chart {
+    top: 56px;
+    left: 0;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 700px) {
+  .draw-fly--chart {
+    max-height: min(60dvh, calc(100dvh - 200px - env(safe-area-inset-bottom)));
+  }
+}

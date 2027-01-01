@@ -202,7 +202,7 @@ export default function SessionsPage() {
           {canOpenTerminal ? (
             <IconButton
               label={`Open ${meta?.label || pair} 1H Chart`}
-              onClick={() => navigate(`${V2_DASHBOARD}/chart?symbol=${encodeURIComponent(terminalSym)}&tf=1H`)}
+              onClick={() => navigate(`${V2_DASHBOARD}/charts?symbol=${encodeURIComponent(terminalSym)}&tf=1H`)}
             >
               <LuChartLine aria-hidden="true" />
             </IconButton>

@@ -1,5 +1,6 @@
 /** Investor-password connect / sync / disconnect panel: form, checks, status lines and copy. */
 import { normalizePlatform, platformLabel } from './accounts.js';
+import { isBrokerComingSoon } from '../data/mt5Brokers.js';
 import { brokerFieldsForExisting } from './brokerServer.js';
 import { AUTO_SYNC_HINT, formatSyncAgo, formatSyncExact, isAutoRetryError } from './syncStatus.js';
 
@@ -31,6 +32,7 @@ export function connectFormFor(platform, status = null, brokerName = '') {
 
 export function connectFormError(form) {
   if (!form.brokerId) return 'Choose your broker first.';
+  if (isBrokerComingSoon(form.brokerId)) return 'This broker is coming soon.';
   if (!form.brokerServer.trim() || !form.login.trim() || !form.investorPassword) {
     return `${platformLabel(form.platform)} server, login, and investor password are all required.`;
   }

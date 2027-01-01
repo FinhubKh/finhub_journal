@@ -26,6 +26,7 @@ const NAV_ICONS = {
   'journal-book': LuBookOpen,
   coach: LuBot,
   calendar: LuCalendarDays,
+  charts: LuChartCandlestick,
   news: LuNewspaper,
   macro: LuLandmark,
   'technical-analysis': LuActivity,

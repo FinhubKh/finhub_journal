@@ -15,6 +15,7 @@ export const PRIMARY_NAV = [
   { id: 'journal-book', label: 'Journal Book', path: `${V2_DASHBOARD}/journal-book` },
   { id: 'coach', label: 'AI Advisor', path: `${V2_DASHBOARD}/coach` },
   { id: 'calendar', label: 'Calendar', path: `${V2_DASHBOARD}/calendar` },
+  { id: 'charts', label: 'Charts', path: `${V2_DASHBOARD}/charts` },
   { id: 'news', label: 'Economic Calendar', path: `${V2_DASHBOARD}/economic-calendar` },
   { id: 'macro', label: 'Macro', path: `${V2_DASHBOARD}/macro` },
   {
@@ -62,7 +63,7 @@ const NAV_BY_ID = new Map(ALL_NAV.map((item) => [item.id, item]));
 /** Grouped sections for the sidebar & mobile "More" sheet (keeps PRIMARY_NAV order intact). */
 export const NAV_SECTIONS = [
   { id: 'journal', label: 'Journal', items: ['overview', 'log', 'journal-book', 'calendar', 'coach'] },
-  { id: 'markets', label: 'Markets', items: ['news', 'macro', 'technical-analysis'] },
+  { id: 'markets', label: 'Markets', items: ['charts', 'news', 'macro', 'technical-analysis'] },
   { id: 'execution', label: 'Execution', items: ['chart', 'strategy-lab', 'compound', 'leaderboard'] },
   { id: 'account', label: 'Workspace', items: ['accounts', 'settings'] },
 ].map((sec) => ({
@@ -106,6 +107,7 @@ export const DASHBOARD_ROUTES = [
   { path: 'journal-book', page: 'journalBook', fill: true },
   { path: 'coach', page: 'coach', fill: true },
   { path: 'calendar', page: 'calendar', fill: true },
+  { path: 'charts', page: 'charts', fill: true },
   { path: 'economic-calendar', page: 'news', fill: false },
   { path: 'economic-calendar/:eventId', page: 'predictionDetail', fill: true },
   { path: 'macro', page: 'macro', fill: false },

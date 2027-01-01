@@ -78,6 +78,11 @@ describe('pickBroker', () => {
       brokerId: '', serverChoice: '', customServer: '', brokerServer: '', brokerName: '',
     });
   });
+
+  it('refuses a coming soon broker and keeps the current selection', () => {
+    const current = pickBroker(EMPTY, 'exness', 'mt5');
+    expect(pickBroker(current, 'xm', 'mt5')).toEqual(current);
+  });
 });
 
 describe('serverForPlatform', () => {

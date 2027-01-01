@@ -58,18 +58,18 @@ export const PLATFORM_TOOLS = [
 export const FEATURE_SECTIONS = [
   {
     id: 'journal',
-    tag: 'Trade log',
-    title: 'Log every trade with context that actually matters',
-    desc: 'Capture result, R-multiple, session, and notes in seconds. Filter by account, date, or setup so reviews stay focused.',
-    bullets: ['Manual logging with smart defaults', 'Account-level filtering', 'Edit and review any past trade'],
+    tag: 'Trade history',
+    title: 'Review every closed trade with the numbers that matter',
+    desc: 'Synced MT5 history lands in one log: result, R-multiple, session, and PnL. Filter by account, date, or outcome so a review stays focused.',
+    bullets: ['Auto-synced closed trades', 'Account, date, and result filters', 'R, PnL, and session on every row'],
     mock: 'journal',
   },
   {
     id: 'analytics',
     tag: 'Analytics',
     title: 'See what is driving profits and what is costing you',
-    desc: 'Equity curve, breakdown by pair and session, and overview tiles update as soon as trades are logged or synced.',
-    bullets: ['Equity curve in $ or R', 'Breakdown pie charts', 'Win rate, PF, and expectancy'],
+    desc: 'Overview tiles, equity curve, and a monthly heatmap update as soon as trades sync. Spot green months, drawdowns, and the pairs that actually pay.',
+    bullets: ['Equity curve and win-rate tiles', 'Monthly performance heatmap', 'Win rate, profit factor, and expectancy'],
     mock: 'analytics',
     reverse: true,
   },
@@ -78,17 +78,25 @@ export const FEATURE_SECTIONS = [
     tag: 'Calendar',
     title: 'Spot your best days and worst habits at a glance',
     desc: 'Monthly and yearly calendar views color-code PnL so you can see streaks, drawdown periods, and consistency over time.',
-    bullets: ['Daily PnL on each cell', 'Month and year toggle', 'Session summary stats'],
+    bullets: ['Daily PnL on each cell', 'Month and year views', 'Week totals and month summary'],
     mock: 'calendar',
   },
   {
-    id: 'checklist',
-    tag: 'Checklist',
-    title: 'Run your process before every session',
-    desc: 'Custom checklist steps you define once and run every day. Build the discipline habit without opening another app.',
-    bullets: ['Fully custom steps', 'Progress tracking per session', 'Stays synced across devices'],
-    mock: 'checklist',
+    id: 'share',
+    tag: 'PnL sharing',
+    title: 'Turn a day, week, or month into a card you can post',
+    desc: 'Open Share from the calendar or a trade and export a PnL card. Show percent or dollars, your name, and broker — then copy, download, or share the PNG.',
+    bullets: ['Day, week, month, and trade cards', 'Toggle $ amounts, name, and broker', 'Copy, download, or share the image'],
+    mock: 'share',
     reverse: true,
+  },
+  {
+    id: 'public',
+    tag: 'Public profile',
+    title: 'Publish an account and share the link',
+    desc: 'Keep the journal private by default. When you publish, anyone with the link can view stats and trade history — notes stay private — and the account can appear on the leaderboard.',
+    bullets: ['One link for overview, heatmap, and log', 'Unpublish or regenerate anytime', 'Eligible accounts show on the leaderboard'],
+    mock: 'public',
   },
 ];
 
@@ -140,7 +148,7 @@ export const FAQS = SIAC_ENABLED
 /** Short trust line under the hero buttons: the answer to the investor-password worry. */
 export const HERO_TRUST = ['Read-only investor password', 'Encrypted before storage', 'Cannot place trades'];
 
-const ALL_TICKER_ITEMS = ['MT5 auto-sync', 'SIAC Cambodia', 'Pre-trade checklist', 'Equity analytics', 'Multi-account', 'CSV export'];
+const ALL_TICKER_ITEMS = ['MT5 auto-sync', 'SIAC Cambodia', 'PnL share cards', 'Equity analytics', 'Public profiles', 'Multi-account', 'Leaderboard'];
 
 export const TICKER_ITEMS = SIAC_ENABLED
   ? ALL_TICKER_ITEMS

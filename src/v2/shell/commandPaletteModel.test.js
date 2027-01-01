@@ -58,6 +58,7 @@ describe('nav sections and destinations', () => {
     expect(ids).toContain('technical-atr');
     expect(ids).toContain('strategy-lab-replay');
     expect(ids).toContain('terminal-copy');
+    expect(ids).toContain('charts');
     expect(ids).toContain('terminal-accounts');
   });
 });

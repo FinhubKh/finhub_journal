@@ -73,6 +73,8 @@ export default function CustomDropdown({
   }, [open]);
 
   function pick(nextValue) {
+    const item = items.find((o) => o.value === nextValue);
+    if (item?.disabled) return;
     onChange(nextValue);
     setOpen(false);
   }
@@ -112,8 +114,12 @@ export default function CustomDropdown({
                 type="button"
                 role="option"
                 aria-selected={isSelected}
+                disabled={Boolean(item.disabled)}
+                aria-disabled={item.disabled || undefined}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
-                  isSelected
+                  item.disabled
+                    ? 'cursor-not-allowed bg-transparent text-zinc-400 opacity-60 dark:text-zinc-500'
+                    : isSelected
                     ? 'bg-violet-500/10 text-violet-600 dark:text-violet-400 font-semibold'
                     : 'bg-transparent text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/80'
                 }`}

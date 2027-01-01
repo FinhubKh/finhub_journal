@@ -4,8 +4,6 @@ import {
   LuArrowRight,
   LuChartCandlestick,
   LuCopy,
-  LuLink2,
-  LuLock,
   LuLockOpen,
   LuPause,
   LuPencil,
@@ -25,7 +23,6 @@ import {
   detectCircularRoute,
 } from '../../../lib/copyTrading/copier';
 import { V2_DASHBOARD } from '../../shell/nav';
-import Badge from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import ConfirmModal from '../../ui/ConfirmModal';
 import Field from '../../ui/Field';
@@ -52,15 +49,6 @@ function fmtMoney(val, currency = 'USD') {
   if (!Number.isFinite(n) || n <= 0) return null;
   const prefix = currency === 'USD' ? '$' : `${currency} `;
   return `${prefix}${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function fmtRelTime(ts) {
-  if (!ts) return '—';
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  } catch {
-    return '—';
-  }
 }
 
 function lotSummaryText(route) {
@@ -226,7 +214,7 @@ function RouteEditorModal({
               />
             </Field>
           ) : (
-            <Field label="Fallback multiplier (if locked)">
+            <Field label="Fallback multiplier (if offline)">
               <Input
                 type="number"
                 inputMode="decimal"
@@ -356,38 +344,6 @@ export default function CopyTraderPage() {
     ).length;
   }, [copier.routes, copier.copierSessions, daemonCopiersById]);
 
-  const combinedActivity = useMemo(() => {
-    const serverEvents = (copier.mirrorStatus?.recent_events || []).map((ev, idx) => {
-      const cAcc = accountsById.get(ev.copier_account_id);
-      const st = ev.status === 'ok' ? 'copied' : ev.status === 'skipped' ? 'skipped' : 'failed';
-      return {
-        id: `srv-${ev.ts}-${ev.master_ticket || idx}-${ev.copier_account_id || ''}`,
-        timestamp: ev.ts,
-        action: ev.action || 'open',
-        symbol: ev.symbol || '—',
-        volume: Number(ev.volume) || 0,
-        status: st,
-        source: 'mt5_external',
-        copierAccountName: cAcc?.label || (ev.copier_account_id ? `Account ${String(ev.copier_account_id).slice(0, 6)}` : 'Copier'),
-        detail: ev.detail || '',
-      };
-    });
-    const localEvents = (copier.activity || []).map((a) => ({ ...a, source: a.source || 'desk' }));
-    return [...serverEvents, ...localEvents]
-      .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
-      .slice(0, 25);
-  }, [copier.activity, copier.mirrorStatus, accountsById]);
-
-  const openLinksList = useMemo(() => {
-    const out = [];
-    for (const [masterTicket, legs] of Object.entries(copier.links)) {
-      for (const leg of legs) {
-        out.push({ masterTicket, ...leg });
-      }
-    }
-    return out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, [copier.links]);
-
   async function handleRefresh() {
     setRefreshing(true);
     try {
@@ -467,16 +423,6 @@ export default function CopyTraderPage() {
             >
               {copier.globalPaused ? <LuPlay aria-hidden="true" /> : <LuPause aria-hidden="true" />}
               <span>{copier.globalPaused ? 'Resume Copying' : 'Pause All'}</span>
-            </Button>
-          ) : null}
-
-          {unlockedCopierCount > 0 ? (
-            <Button
-              variant="ghost"
-              onClick={() => void copier.lockAllCopiers(term.session?.terminalAccountId || '').then(() => term.refreshHealth())}
-            >
-              <LuLock aria-hidden="true" />
-              <span>Lock Copiers</span>
             </Button>
           ) : null}
 
@@ -582,6 +528,16 @@ export default function CopyTraderPage() {
               const copierBal = copierSess ? fmtMoney(copierSess.equity || copierSess.balance, copierSess.currency) : null;
               const phoneSyncReady = route.enabled && masterDaemonLive && copierDaemonLive;
               const needsSavedCreds = route.enabled && (!masterAcc?.has_saved_credentials || !copierAcc?.has_saved_credentials);
+              const routeError = dCopier?.last_error || dMaster?.last_error || '';
+              const masterReady = masterLive || masterDaemonLive;
+              const copierReady = copierLive || copierDaemonLive;
+              const health = copier.globalPaused || !route.enabled
+                ? { tone: 'warn', label: 'Paused' }
+                : routeError
+                  ? { tone: 'bad', label: 'Failed' }
+                  : masterReady && copierReady
+                    ? { tone: 'live', label: 'Copying' }
+                    : { tone: 'off', label: 'Waiting' };
 
               return (
                 <div
@@ -614,7 +570,7 @@ export default function CopyTraderPage() {
                               className="cp-inline-action"
                               onClick={() => setUnlockTarget({ open: true, role: 'master', accountId: route.masterAccountId })}
                             >
-                              {masterAcc?.has_saved_credentials ? '1-Click Unlock' : 'Save login'}
+                              {masterAcc?.has_saved_credentials ? 'Reconnect' : 'Save login'}
                             </button>
                           )}
                         </div>
@@ -640,7 +596,7 @@ export default function CopyTraderPage() {
                           ) : copierDaemonLive ? (
                             <span className="cp-pill cp-pill--live">24/7 Ready</span>
                           ) : (
-                            <span className="cp-pill cp-pill--locked">Locked</span>
+                            <span className="cp-pill cp-pill--locked">Offline</span>
                           )}
                         </div>
                         <span className="cp-acc__meta cp-num">
@@ -652,6 +608,9 @@ export default function CopyTraderPage() {
                   </div>
 
                   <div className="cp-route__rules cp-num">
+                    <span className={`cp-chip${health.tone === 'live' ? ' cp-chip--live' : health.tone === 'warn' ? ' cp-chip--warn' : health.tone === 'bad' ? ' cp-chip--bad' : ''}`}>
+                      {health.label}
+                    </span>
                     {phoneSyncReady ? (
                       <span className="cp-chip cp-chip--live">
                         <LuSmartphone aria-hidden="true" /> MT5 Phone 24/7
@@ -665,25 +624,17 @@ export default function CopyTraderPage() {
                     {route.maxSlippagePips > 0 ? <span className="cp-chip">≤ {route.maxSlippagePips}p slip</span> : null}
                     {route.invertSide ? <span className="cp-chip cp-chip--warn">Reverse</span> : null}
                   </div>
+                  {routeError ? <p className="cp-route__health">{routeError}</p> : null}
 
                   <div className="cp-route__actions">
-                    {copierLive ? (
-                      <Button
-                        variant="ghost"
-                        disabled={copierBusy}
-                        onClick={() => void copier.lockCopier(route.copierAccountId).then(() => term.refreshHealth())}
-                      >
-                        <LuLock aria-hidden="true" />
-                        <span>Lock</span>
-                      </Button>
-                    ) : (
+                    {copierLive ? null : (
                       <Button
                         variant="primary"
                         disabled={!copierAcc || copierBusy}
                         onClick={() => setUnlockTarget({ open: true, role: 'copier', accountId: route.copierAccountId })}
                       >
                         <LuLockOpen aria-hidden="true" />
-                        <span>Unlock Copier</span>
+                        <span>Reconnect Copier</span>
                       </Button>
                     )}
 
@@ -714,86 +665,6 @@ export default function CopyTraderPage() {
           </div>
         </section>
       )}
-
-      <div className="cp-bottom">
-        <GlassCard
-          title="Linked open tickets"
-          actions={<span className="cp-meta cp-num">{openLinksList.length} synced</span>}
-        >
-          {openLinksList.length === 0 ? (
-            <p className="cp-empty-sm">
-              No active linked tickets yet. Entries copied from Master appear here so SL/TP edits and closes stay synced.
-            </p>
-          ) : (
-            <div className="cp-links">
-              {openLinksList.map((link) => (
-                <div key={`${link.masterTicket}-${link.copierTicket}`} className="cp-link-row">
-                  <div className="cp-link-row__main">
-                    <span className="cp-link-row__sym">
-                      <LuLink2 aria-hidden="true" />
-                      <strong>{link.symbol}</strong>
-                      <Badge tone={link.side === 'buy' ? 'good' : 'bad'}>
-                        {String(link.side || '').toUpperCase()}
-                      </Badge>
-                      <span className="cp-num">{link.copierVolume} lots</span>
-                    </span>
-                    <span className="cp-link-row__meta cp-num">
-                      Master #{link.masterTicket} → {link.copierAccountName} #{link.copierTicket}
-                    </span>
-                  </div>
-                  <IconButton
-                    label={`Unlink ticket #${link.copierTicket}`}
-                    onClick={() => copier.removeLink(link.masterTicket, link.copierTicket)}
-                  >
-                    <LuTrash2 aria-hidden="true" />
-                  </IconButton>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCard>
-
-        <GlassCard
-          title="Copy execution log"
-          actions={copier.activity.length > 0 ? (
-            <button type="button" className="cp-inline-action" onClick={copier.clearActivity}>
-              Clear
-            </button>
-          ) : null}
-        >
-          {combinedActivity.length === 0 ? (
-            <p className="cp-empty-sm">
-              Every mirrored open, SL/TP sync, close, skip, or error from MT5 mobile, desktop, or Finhub Desk appears here.
-            </p>
-          ) : (
-            <div className="cp-activity">
-              {combinedActivity.slice(0, 15).map((item) => (
-                <div key={item.id} className="cp-act-row">
-                  <div className="cp-act-row__left">
-                    <div className="cp-act-row__top">
-                      <Badge
-                        tone={item.status === 'copied' ? 'good' : item.status === 'skipped' ? 'warn' : 'bad'}
-                      >
-                        {item.status}
-                      </Badge>
-                      {item.source === 'mt5_external' ? (
-                        <Badge tone="accent">MT5</Badge>
-                      ) : null}
-                      <strong className="cp-act-row__sym">{item.symbol}</strong>
-                      <span className="cp-act-row__act">{item.action}</span>
-                      {item.volume > 0 ? <span className="cp-act-row__vol cp-num">{item.volume} lots</span> : null}
-                    </div>
-                    <span className="cp-act-row__detail">
-                      {item.copierAccountName} · {item.detail}
-                    </span>
-                  </div>
-                  <span className="cp-act-row__time cp-num">{fmtRelTime(item.timestamp)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCard>
-      </div>
 
       <p className="cp-security">
         <LuShieldCheck aria-hidden="true" />

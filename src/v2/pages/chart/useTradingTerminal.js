@@ -39,11 +39,11 @@ let keepaliveEndpointMissing = false;
  * - Runs a silent 4-minute keep-alive heartbeat across all unlocked accounts (Master + Copiers).
  * - Pre-warms copier broker specs and executes simultaneous fast-mode copy trades.
  */
-export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }) {
+export default function useTradingTerminal({ symbolId, newsBriefAccountId = '', enabled = true }) {
   const [terminalAccounts, setTerminalAccounts] = useState([]);
-  const [accountsLoading, setAccountsLoading] = useState(true);
+  const [accountsLoading, setAccountsLoading] = useState(Boolean(enabled));
   const [pool, setPool] = useState(() => readTerminalSessionPool());
-  const session = pool.activeAccountId ? (pool.sessions[pool.activeAccountId] || null) : null;
+  const session = enabled && pool.activeAccountId ? (pool.sessions[pool.activeAccountId] || null) : null;
   const restoredOnMountRef = useRef(Boolean(session?.token));
   const [poolHealth, setPoolHealth] = useState(null);
   const [wsStatus, setWsStatus] = useState('idle'); // idle | connecting | live | reconnecting
@@ -74,7 +74,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
   quoteRef.current = quote;
   positionsRef.current = positions;
 
-  const copier = useCopyTrader();
+  const copier = useCopyTrader({ enabled });
 
   // Stay in sync when another mounted component (CopyTraderPage / TerminalAccountsPage / another tab) updates the session pool
   useEffect(() => {
@@ -109,9 +109,13 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setAccountsLoading(false);
+      return;
+    }
     void refreshHealth();
     void refreshTerminalAccounts();
-  }, [refreshHealth, refreshTerminalAccounts]);
+  }, [enabled, refreshHealth, refreshTerminalAccounts]);
 
   const refreshExecutions = useCallback(async (termAccId) => {
     const targetId = termAccId || sessionRef.current?.terminalAccountId;
@@ -161,7 +165,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
   // Silent keep-alive heartbeat for ALL unlocked sessions (Master + Copiers) every 4 minutes
   const unlockedCount = Object.keys(pool.sessions).length;
   useEffect(() => {
-    if (unlockedCount === 0) return undefined;
+    if (!enabled || unlockedCount === 0) return undefined;
 
     async function pingAll() {
       const entries = Object.values(readTerminalSessionPool().sessions);
@@ -208,7 +212,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '' }
 
     const timer = window.setInterval(() => { void pingAll(); }, KEEPALIVE_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [unlockedCount, refreshHealth]);
+  }, [enabled, unlockedCount, refreshHealth]);
 
   // Optional Risk Shield news blackouts
   useEffect(() => {

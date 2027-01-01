@@ -1,11 +1,27 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { LuCopy, LuCrosshair, LuShieldAlert, LuTriangleAlert, LuX } from 'react-icons/lu';
-import { findNewsGuard } from '../../../lib/terminalRisk';
+import { storageGet, storageSet } from '../../../lib/storage';
+import {
+  DEFAULT_RISK_GUARD,
+  evaluateDeskRiskGuard,
+  findNewsGuard,
+  lossStreakFromBrief,
+  normalizeRiskGuard,
+  RISK_GUARD_STORAGE_KEY,
+} from '../../../lib/terminalRisk';
 import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import Input from '../../ui/Input';
 import Seg from '../../ui/Seg';
 import Switch from '../../ui/Switch';
+
+function readRiskGuard() {
+  try {
+    return normalizeRiskGuard(JSON.parse(storageGet('local', RISK_GUARD_STORAGE_KEY) || '{}'));
+  } catch {
+    return { ...DEFAULT_RISK_GUARD };
+  }
+}
 
 const ORDER_KINDS = [
   { id: 'market', label: 'Market' },
@@ -59,7 +75,7 @@ function isPendingPriceValid(kind, side, price, bid, ask) {
 
 /**
  * Right-side Live MT5 Order Ticket with deterministic risk-first position sizing,
- * Finhub Desk Risk Shield (news blackout + tilt caution), optional setup tagging,
+ * Finhub Desk Risk Shield (news blackout + tilt caution + max lot / daily loss), optional setup tagging,
  * and a default-ON confirmation safeguard.
  */
 export default function OrderTicketPanel({
@@ -68,6 +84,7 @@ export default function OrderTicketPanel({
   quote,
   spec,
   brief,
+  todayPnl = 0,
   busy,
   confirmEnabled,
   onConfirmEnabledChange,
@@ -85,6 +102,7 @@ export default function OrderTicketPanel({
 }) {
   const { side, orderKind, fixedLots, entryInput, slInput, tpInput } = draft;
   const [pendingSubmit, setPendingSubmit] = useState(null); // { payload, summary }
+  const [riskGuard, setRiskGuard] = useState(readRiskGuard);
   const confirmLabelId = useId();
 
   // Clear pending confirm modal whenever the trader switches chart symbol
@@ -137,9 +155,8 @@ export default function OrderTicketPanel({
   const tpNum = Number(tpInput) || 0;
 
   const newsGuard = useMemo(() => findNewsGuard(brief, symbolId), [brief, symbolId]);
-  const tiltLossStreak = brief?.streak?.kind === 'loss' && Number(brief?.streak?.count) >= 2
-    ? Number(brief.streak.count)
-    : 0;
+  const lossStreak = lossStreakFromBrief(brief);
+  const tiltLossStreak = lossStreak >= 2 ? lossStreak : 0;
 
   const tradeMode = String(account?.trade_mode || 'unknown').toLowerCase();
   const isLiveAccount = tradeMode === 'live';
@@ -165,11 +182,25 @@ export default function OrderTicketPanel({
     return '';
   }, [orderKind, side, effectiveEntry, bid, ask, digits]);
 
+  const riskGuardError = evaluateDeskRiskGuard({
+    lots: sizing.lots,
+    todayPnl,
+    lossStreak,
+    rules: riskGuard,
+  });
+
   const blockingError = quoteError
     || pendingPriceError
     || (sizing.lots <= 0 ? (sizing.warning || 'Volume must be greater than 0') : '')
     || (slNum > 0 && !sizing.slValid ? sizing.warning : '')
-    || (tpNum > 0 && !sizing.tpValid ? sizing.warning : '');
+    || (tpNum > 0 && !sizing.tpValid ? sizing.warning : '')
+    || riskGuardError;
+
+  function patchRiskGuard(field, raw) {
+    const next = normalizeRiskGuard({ ...riskGuard, [field]: raw === '' ? 0 : raw });
+    setRiskGuard(next);
+    storageSet('local', RISK_GUARD_STORAGE_KEY, JSON.stringify(next));
+  }
 
   const canSubmit = !busy && !blockingError && sizing.lots > 0 && (orderKind === 'market' ? liveEntry > 0 : effectiveEntry > 0);
 
@@ -264,6 +295,16 @@ export default function OrderTicketPanel({
           <div>
             <strong>Tilt Shield · {tiltLossStreak}L Streak</strong>
             <span>Keep risk fixed and avoid doubling size after consecutive losses.</span>
+          </div>
+        </div>
+      ) : null}
+
+      {riskGuardError ? (
+        <div className="kc-shield kc-shield--bad" role="alert">
+          <LuShieldAlert aria-hidden="true" />
+          <div>
+            <strong>RISK GUARD</strong>
+            <span>{riskGuardError}</span>
           </div>
         </div>
       ) : null}
@@ -491,8 +532,8 @@ export default function OrderTicketPanel({
                   {copyStatus.paused
                     ? 'Copy trading paused'
                     : copyStatus.activeCount > 0
-                      ? `Copying to ${copyStatus.activeCount} account${copyStatus.activeCount === 1 ? '' : 's'}${copyStatus.lockedCount > 0 ? ` (${copyStatus.lockedCount} locked)` : ''}`
-                      : `${copyStatus.lockedCount} copier${copyStatus.lockedCount === 1 ? '' : 's'} locked`}
+                      ? `Copying to ${copyStatus.activeCount} account${copyStatus.activeCount === 1 ? '' : 's'}${copyStatus.lockedCount > 0 ? ` (${copyStatus.lockedCount} disconnected)` : ''}`
+                      : `${copyStatus.lockedCount} copier${copyStatus.lockedCount === 1 ? '' : 's'} disconnected`}
                 </span>
               </span>
               {copyStatus.paused ? (
@@ -509,11 +550,53 @@ export default function OrderTicketPanel({
                   className="kc-ticket__link"
                   onClick={onOpenCopyTrader}
                 >
-                  {copyStatus.activeCount > 0 ? 'Manage' : 'Unlock'}
+                  {copyStatus.activeCount > 0 ? 'Manage' : 'Reconnect'}
                 </button>
               ) : null}
             </div>
           ) : null}
+
+          <div className="kc-risk-guard">
+            <div className="kc-risk-guard__head">
+              <span>Risk guard</span>
+              <span className="kc-ticket__hint">0 = off</span>
+            </div>
+            <div className="kc-risk-guard__grid">
+              <label>
+                Max lot
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={riskGuard.maxLot || ''}
+                  placeholder="Off"
+                  onChange={(e) => patchRiskGuard('maxLot', e.target.value)}
+                />
+              </label>
+              <label>
+                Daily loss {currency}
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={riskGuard.dailyLossUsd || ''}
+                  placeholder="Off"
+                  onChange={(e) => patchRiskGuard('dailyLossUsd', e.target.value)}
+                />
+              </label>
+              <label>
+                Stop after losses
+                <Input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={riskGuard.stopAfterLosses || ''}
+                  placeholder="Off"
+                  onChange={(e) => patchRiskGuard('stopAfterLosses', e.target.value)}
+                />
+              </label>
+            </div>
+          </div>
 
           <div className="kc-ticket__confirm">
             <span id={confirmLabelId}>Confirm before sending</span>
@@ -566,7 +649,7 @@ export default function OrderTicketPanel({
                     ? 'Paused'
                     : copyStatus.activeCount > 0
                       ? copyStatus.activeNames.join(', ')
-                      : `${copyStatus.lockedCount} locked (skipped)`}
+                      : `${copyStatus.lockedCount} disconnected (skipped)`}
                 </strong>
               </div>
             ) : null}

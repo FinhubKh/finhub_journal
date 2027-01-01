@@ -27,7 +27,7 @@ describe('content', () => {
   });
 
   it('keeps section content and counts', () => {
-    expect(FEATURE_SECTIONS.map((f) => f.mock)).toEqual(['journal', 'analytics', 'calendar', 'checklist']);
+    expect(FEATURE_SECTIONS.map((f) => f.mock)).toEqual(['journal', 'analytics', 'calendar', 'share', 'public']);
     expect(INSTALL_STEPS).toHaveLength(4);
     expect(FAQS).toHaveLength(SIAC_ENABLED ? 7 : 5);
     // The biggest objection to connecting MT5 is answered first.

@@ -138,7 +138,7 @@ export default function LandingPage() {
           <div>
             <h1 className="ld-h1">Your MT5 trades,<br />journaled automatically.</h1>
             <p className="ld-hero__sub">
-              Sync closed trades with a read-only investor password, then review them with analytics, a calendar, and a pre-session checklist.
+              Sync closed trades with a read-only investor password, then review them with analytics, a calendar, and PnL cards you can share.
             </p>
             <div className="ld-hero__ctas">
               {ctas.hero.map((c) => <Cta key={c.label} cta={c} size="lg" />)}
@@ -166,11 +166,16 @@ export default function LandingPage() {
               <h2 id="ld-brokers-heading" className="ld-h2">Works with the brokers you already use</h2>
               <p className="ld-lead">
                 Pick your broker and server when you connect — or type a custom server if yours isn&apos;t listed.
+                Grayed brokers are coming soon.
               </p>
             </ScrollReveal>
             <ul className="ld-brokers">
               {SUPPORTED_BROKERS.map((b) => (
-                <li key={b.id} className="ld-broker">
+                <li
+                  key={b.id}
+                  className={`ld-broker${b.comingSoon ? ' ld-broker--soon' : ''}`}
+                  aria-disabled={b.comingSoon || undefined}
+                >
                   <img
                     src={b.logo}
                     alt=""
@@ -180,6 +185,7 @@ export default function LandingPage() {
                     decoding="async"
                   />
                   <span>{b.name}</span>
+                  {b.comingSoon ? <em className="ld-broker__soon">Coming soon</em> : null}
                 </li>
               ))}
             </ul>

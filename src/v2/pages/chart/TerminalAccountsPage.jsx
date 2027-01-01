@@ -4,9 +4,9 @@ import {
   LuArrowRight,
   LuChartCandlestick,
   LuCheck,
-  LuLock,
   LuPlug,
   LuPlus,
+  LuUnplug,
   LuRefreshCw,
   LuShieldCheck,
   LuTrash2,
@@ -116,7 +116,7 @@ export default function TerminalAccountsPage() {
           <h2 className="ta-empty__title">No MT5 trade accounts yet</h2>
           <p className="ta-empty__copy">
             Save your MT5 master trading accounts here to switch and trade directly from the Trade Terminal.
-            Master passwords are never stored — they live only in session memory until you lock.
+            Master passwords are never stored — they live only in session memory while the account is connected.
           </p>
           <Button variant="primary" onClick={() => openModal('add')}>
             <LuPlus aria-hidden="true" />
@@ -157,9 +157,17 @@ export default function TerminalAccountsPage() {
                             <LuCheck aria-hidden="true" />
                             Live · Instant switch
                           </span>
-                        ) : acc.has_saved_credentials ? (
-                          <span className="ta-status-pill">Saved</span>
-                        ) : null}
+                        ) : (
+                          <>
+                            {acc.has_saved_credentials ? (
+                              <span className="ta-status-pill">Saved</span>
+                            ) : null}
+                            <span className="ta-status-pill ta-status-pill--off">
+                              <LuUnplug aria-hidden="true" />
+                              Disconnected
+                            </span>
+                          </>
+                        )}
                       </div>
                       <div className="ta-row__sub mono">
                         <span>{acc.login}</span>
@@ -205,10 +213,6 @@ export default function TerminalAccountsPage() {
                           Trade now
                           <LuArrowRight aria-hidden="true" />
                         </Button>
-                        <Button variant="ghost" onClick={() => void term.lockAccount(acc.id)}>
-                          <LuLock aria-hidden="true" />
-                          Lock
-                        </Button>
                       </>
                     ) : isUnlocked ? (
                       <>
@@ -221,10 +225,6 @@ export default function TerminalAccountsPage() {
                         >
                           Switch &amp; Trade
                           <LuArrowRight aria-hidden="true" />
-                        </Button>
-                        <Button variant="ghost" onClick={() => void term.lockAccount(acc.id)}>
-                          <LuLock aria-hidden="true" />
-                          Lock
                         </Button>
                       </>
                     ) : (

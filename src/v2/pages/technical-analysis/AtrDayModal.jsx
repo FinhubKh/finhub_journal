@@ -96,7 +96,7 @@ export default function AtrDayModal({ row, period, unit, meta, onClose }) {
               variant="ghost"
               onClick={() => {
                 onClose();
-                navigate(`${V2_DASHBOARD}/chart?symbol=${encodeURIComponent(terminalSym)}&tf=1D`);
+                navigate(`${V2_DASHBOARD}/charts?symbol=${encodeURIComponent(terminalSym)}&tf=1D`);
               }}
             >
               <LuChartLine aria-hidden="true" />

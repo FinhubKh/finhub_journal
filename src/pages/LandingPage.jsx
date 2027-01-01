@@ -143,10 +143,25 @@ function MockChecklist() {
   );
 }
 
+const FEATURE_SHOTS = {
+  journal: { src: '/image/dashboard-log.png', alt: 'Finhub Desk trade history' },
+  analytics: { src: '/image/dashboard-heatmap.png', alt: 'Finhub Desk monthly heatmap' },
+  calendar: { src: '/image/dashboard-calendar.png', alt: 'Finhub Desk PnL calendar' },
+  share: { src: '/image/dashboard-share-card.png', alt: 'Finhub Desk PnL share card' },
+  public: { src: '/image/dashboard-share-page.png', alt: 'Finhub Desk public share page' },
+};
+
 function FeatureMock({ type }) {
-  if (type === 'journal') return <MockJournal />;
-  if (type === 'analytics') return <MockAnalytics />;
-  if (type === 'calendar') return <MockCalendar />;
+  const shot = FEATURE_SHOTS[type];
+  if (shot) {
+    return (
+      <img
+        src={shot.src}
+        alt={shot.alt}
+        className="w-full rounded-2xl border border-zinc-200 shadow-2xl shadow-violet-500/10 dark:border-zinc-800 dark:shadow-violet-900/20"
+      />
+    );
+  }
   if (type === 'checklist') return <MockChecklist />;
   return null;
 }

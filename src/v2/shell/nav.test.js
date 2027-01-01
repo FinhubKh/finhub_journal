@@ -32,10 +32,10 @@ const throwingStorage = {
 describe('nav items', () => {
   it('has the primary and trailing items in display order', () => {
     expect(PRIMARY_NAV.map((n) => n.id)).toEqual([
-      'overview', 'log', 'journal-book', 'coach', 'calendar', 'news', 'macro', 'technical-analysis', 'strategy-lab', 'chart', 'compound', 'leaderboard',
+      'overview', 'log', 'journal-book', 'coach', 'calendar', 'charts', 'news', 'macro', 'technical-analysis', 'strategy-lab', 'chart', 'compound', 'leaderboard',
     ]);
     expect(TRAILING_NAV.map((n) => n.id)).toEqual(['accounts', 'settings']);
-    expect(ALL_NAV).toHaveLength(14);
+    expect(ALL_NAV).toHaveLength(15);
   });
 
   it('points every item and child item at a defined dashboard route', () => {
@@ -58,7 +58,7 @@ describe('nav items', () => {
   it('marks the routes that manage their own scrolling as fill-height', () => {
     const fill = DASHBOARD_ROUTES.filter((r) => r.fill).map((r) => r.path).sort();
     expect(fill).toEqual([
-      'backtests/*', 'calendar', 'chart', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
+      'backtests/*', 'calendar', 'chart', 'charts', 'checklist', 'coach', 'compound', 'economic-calendar/:eventId',
       'journal-book', 'log', 'overview',
       'strategy-lab', 'strategy-lab/:backtestId', 'strategy-lab/auto', 'strategy-lab/compare', 'strategy-lab/replay',
     ]);
@@ -107,6 +107,9 @@ describe('navItemForPath', () => {
     expect(navItemForPath('/v2/dashboard/economic-calendar')?.label).toBe('Economic Calendar');
     expect(topbarTitleForPath('/v2/dashboard/economic-calendar')).toBe('Economic Calendar');
     expect(navItemForPath('/v2/dashboard/macro')?.id).toBe('macro');
+    expect(navItemForPath('/v2/dashboard/charts')?.id).toBe('charts');
+    expect(navItemForPath('/v2/dashboard/charts')?.label).toBe('Charts');
+    expect(topbarTitleForPath('/v2/dashboard/charts')).toBe('Charts');
     expect(navItemForPath('/v2/dashboard/technical-analysis')?.id).toBe('technical-analysis');
     expect(topbarTitleForPath('/v2/dashboard/technical-analysis')).toBe('Technical Analysis');
     expect(navItemForPath('/v2/dashboard/coach')?.id).toBe('coach');
