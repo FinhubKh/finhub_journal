@@ -17,7 +17,14 @@ export function effectiveChartType(chartType, phase) {
   return chartType === 'footprint' && isReplayEngaged(phase) ? 'candle_solid' : chartType;
 }
 
-export const ESCAPE_LAYER_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [aria-modal="true"]';
+export const ESCAPE_LAYER_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [aria-modal="true"], dialog[open]';
+
+/** True when a menu or dialog is on screen. Closed <dialog>s keep their content mounted. */
+export function hasOpenEscapeLayer(doc = document) {
+  return [...doc.querySelectorAll(ESCAPE_LAYER_SELECTOR)].some((el) => (
+    !el.closest('dialog:not([open]), [hidden]') && (el.checkVisibility?.() ?? true)
+  ));
+}
 
 /** Escape leaves replay only when no drawing, menu, picker or other layer is using it. */
 export function shouldExitReplayOnEscape({

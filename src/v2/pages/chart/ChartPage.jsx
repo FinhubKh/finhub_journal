@@ -20,7 +20,7 @@ import { CHART_BG_PRESETS, toColorInputValue } from '../../../lib/chart/chartApp
 import { DRAWING_TOOL_GROUPS, drawingToolsInGroup } from '../../../lib/chart/drawingTools';
 import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isTimeframe, timeframe } from '../../../lib/chart/markets';
 import { formatReplayClock } from '../../../lib/chart/chartReplay';
-import { ESCAPE_LAYER_SELECTOR, effectiveChartType, guardHandlers, isReplayEngaged, shouldExitReplayOnEscape } from '../../../lib/chart/replayGuards';
+import { effectiveChartType, guardHandlers, hasOpenEscapeLayer, isReplayEngaged, shouldExitReplayOnEscape } from '../../../lib/chart/replayGuards';
 import {
   calcRiskPosition,
   defaultBracketPrices,
@@ -199,7 +199,7 @@ export default function ChartPage({ analyzeOnly = false }) {
       const layers = escapeLayersRef.current;
       exitOnEscape = shouldExitReplayOnEscape({
         ...layers,
-        menu: layers.menu || Boolean(document.querySelector(ESCAPE_LAYER_SELECTOR))
+        menu: layers.menu || hasOpenEscapeLayer()
           || Boolean(e.target?.closest?.('#co-sidechat')),
         repeat: e.repeat,
       });

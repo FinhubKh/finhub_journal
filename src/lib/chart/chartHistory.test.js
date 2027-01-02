@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCandleCache, fetchCandles } from './candles.js';
 import { createLoadGeneration, loadHistoryPage, ReplayHistoryError, resolveReplayStart } from './chartHistory.js';
-import { effectiveChartType, guardHandlers, isReplayEngaged, shouldExitReplayOnEscape } from './replayGuards.js';
+import { effectiveChartType, guardHandlers, hasOpenEscapeLayer, isReplayEngaged, shouldExitReplayOnEscape } from './replayGuards.js';
 
 const H = 3_600_000;
 const bars = (...hours) => hours.map((h) => ({ timestamp: h * H, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
@@ -119,6 +119,14 @@ describe('fetchCandles relay errors', () => {
 });
 
 describe('replay guards', () => {
+  it('ignores layers inside closed dialogs or hidden containers', () => {
+    const layer = (closed, visible = true) => ({ closest: () => (closed ? {} : null), checkVisibility: () => visible });
+    const doc = (...els) => ({ querySelectorAll: () => els });
+    expect(hasOpenEscapeLayer(doc())).toBe(false);
+    expect(hasOpenEscapeLayer(doc(layer(true), layer(false, false)))).toBe(false);
+    expect(hasOpenEscapeLayer(doc(layer(true), layer(false)))).toBe(true);
+  });
+
   it('treats selection and playback as replay', () => {
     expect(isReplayEngaged('select')).toBe(true);
     expect(isReplayEngaged('active')).toBe(true);
