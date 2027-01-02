@@ -220,8 +220,9 @@ async function fetchRelayCandles(symbolId, tfId, { count, beforeTs = null }) {
 /**
  * Candles for a symbol and timeframe, oldest first. `beforeTs` loads bars older than that
  * timestamp (scrolling back); without it, the latest bars.
+ * A failed older relay page resolves to [] unless `throwOnError` is set.
  */
-export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CANDLES_PER_REQUEST } = {}) {
+export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CANDLES_PER_REQUEST, throwOnError = false } = {}) {
   const sym = chartSymbol(symbolId);
   const tf = timeframe(tfId);
   const endTs = beforeTs != null ? beforeTs - tf.ms : Date.now();
@@ -250,9 +251,12 @@ export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CA
       const rows = await fetchRelayCandles(sym.id, tf.id, { count, beforeTs });
       if (rows.length || beforeTs != null) return rows;
       return sampleCandles(sym.id, tf.id, { endTs, count });
-    } catch {
+    } catch (e) {
       // Older pages must stay empty on failure so sample bars never mix into live history.
-      if (beforeTs != null) return [];
+      if (beforeTs != null) {
+        if (throwOnError) throw e;
+        return [];
+      }
       return sampleCandles(sym.id, tf.id, { endTs, count });
     }
   }

@@ -79,3 +79,12 @@ a.au-text-btn { text-decoration: none; }
 
 /* Full white in dark: the lighter dark-theme gradient start is too close to 90% white. */
 [data-theme="dark"] .au-welcome__text { color: #fff; }
+
+.au-notice { padding: 10px 14px; border: 1px solid color-mix(in oklab, currentColor 35%, transparent); border-radius: var(--r-inner); background: color-mix(in oklab, currentColor 8%, transparent); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.au-notice--success { color: var(--good); }
+.au-notice--error { color: var(--bad); }
+.au-card--single { grid-template-columns: minmax(0, 1fr); width: min(440px, 100%); min-height: 0; }
+.au-card--single .au-brand-sm { display: block; }
+.au-card--single .au-form-wrap { padding: 32px; }
+.au-card--single .au-sub { overflow-wrap: anywhere; }
+@media (max-width: 767px) { .au-card--single .au-form-wrap { padding: 24px 16px; } }

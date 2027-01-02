@@ -104,6 +104,12 @@ export default function AuthPage() {
 
             {!f.showReset ? <Seg label="Account" options={MODES} value={f.mode} onChange={f.setMode} /> : null}
 
+            {!f.showReset && f.mode === 'signin' && f.notice ? (
+              <p className={`au-notice au-notice--${f.notice.kind}`} role={f.notice.kind === 'error' ? 'alert' : 'status'}>
+                {f.notice.message}
+              </p>
+            ) : null}
+
             {!f.showReset && f.mode === 'signin' ? (
               <form className="au-form" onSubmit={(e) => { e.preventDefault(); void f.handleSignIn(); }}>
                 <GoogleButton onClick={f.handleGoogleSignIn} />
