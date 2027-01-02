@@ -118,7 +118,7 @@ export default function PairCombobox({ value, meta, onSelect }) {
   }, [flatOptions]);
 
   return (
-    <div ref={rootRef} className="ta-pair">
+    <div ref={rootRef} className="ta-pair" data-guide="pair">
       <button
         ref={triggerRef}
         type="button"

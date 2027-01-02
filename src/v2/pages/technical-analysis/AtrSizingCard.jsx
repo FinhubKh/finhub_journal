@@ -67,6 +67,7 @@ export default function AtrSizingCard({ latest, period, unit, meta, scopeDate })
   return (
     <GlassCard
       title="Stop & position sizing"
+      data-guide="sizing"
       actions={(
         <span className="ta-card-meta">
           ATR({period}){spec ? ` · ${spec.spec}` : scopeDate ? ` · ${scopeDate}` : ''}

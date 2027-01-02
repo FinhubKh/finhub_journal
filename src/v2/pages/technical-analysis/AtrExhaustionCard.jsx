@@ -37,6 +37,7 @@ export default function AtrExhaustionCard({ latest, period, unit, meta, scopeDat
   return (
     <div
       className="ta-exhaust"
+      data-guide="exhaust"
       data-exhausted={ex.isExhausted || undefined}
       role="region"
       aria-label={`Daily ATR(${period}) exhaustion targets for ${meta?.label || ''}`}

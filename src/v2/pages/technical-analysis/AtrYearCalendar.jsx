@@ -86,7 +86,7 @@ export default function AtrYearCalendar({
   }, [year, dayMap]);
 
   return (
-    <section className="v2-glass ta-board ta-board--year" aria-label={`${meta?.label || ''} ${year} ATR overview`}>
+    <section className="v2-glass ta-board ta-board--year" data-guide="calendar" aria-label={`${meta?.label || ''} ${year} ATR overview`}>
       <div className="ta-board__head">
         <div className="ta-board__head-left">
           <h2 className="ta-board__title" aria-live="polite">{year} Overview</h2>

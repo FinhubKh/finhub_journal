@@ -14,6 +14,7 @@ export default function AverageMoveStrip({ moves, unit, meta }) {
   return (
     <div
       className="ta-moves__grid"
+      data-guide="moves"
       role="region"
       aria-label={`Average ${meta?.label || ''} move across daily, weekly, monthly, and yearly timeframes`}
     >
