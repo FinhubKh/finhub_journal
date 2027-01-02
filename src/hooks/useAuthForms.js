@@ -1,20 +1,17 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import { clearRemembered, getRemembered } from '../api/auth';
+import { getRemembered } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { signedInAfterSignUp, validateReset, validateSignIn, validateSignUp } from '../lib/authView';
 
 /**
- * Sign in / sign up / reset / quick sign-in state, shared by classic AuthPage and v2.
+ * Sign in / sign up / reset state, shared by classic AuthPage and v2.
  * Field names mirror classic (si* = sign in, su* = sign up). Errors and successes are toasts.
  */
 export function useAuthForms({ initialMode = 'signin' } = {}) {
-  const { signIn, signUp, resetPassword, quickSignIn, configured } = useAuth();
+  const { signIn, signUp, resetPassword, configured } = useAuth();
   const [mode, setMode] = useState(initialMode);
   const [showReset, setShowReset] = useState(false);
-  const [remembered, setRemembered] = useState(() => getRemembered());
-  const [quickLoading, setQuickLoading] = useState(false);
-
   const [siEmail, setSiEmail] = useState(() => getRemembered()?.email || '');
   const [siPass, setSiPass] = useState('');
   const [siLoading, setSiLoading] = useState(false);
@@ -48,23 +45,6 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   function clearResetTurnstile() {
     setResetTurnstile(null);
     setResetTurnstileKey((k) => k + 1);
-  }
-
-  async function handleQuickSignIn() {
-    setQuickLoading(true);
-    try {
-      await quickSignIn();
-    } catch (e) {
-      toast.error(e.message);
-      setRemembered(null);
-    } finally {
-      setQuickLoading(false);
-    }
-  }
-
-  function forgetMe() {
-    clearRemembered();
-    setRemembered(null);
   }
 
   async function handleSignIn() {
@@ -134,12 +114,12 @@ export function useAuthForms({ initialMode = 'signin' } = {}) {
   }
 
   return {
-    mode, setMode, showReset, setShowReset, remembered, quickLoading,
+    mode, setMode, showReset, setShowReset,
     siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
     setSiTurnstile, siTurnstileKey,
     suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
     setSuTurnstile, suTurnstileKey,
     resetEmail, setResetEmail, resetLoading, setResetTurnstile, resetTurnstileKey,
-    handleQuickSignIn, forgetMe, handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
+    handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
   };
 }

@@ -218,40 +218,6 @@ export function clearRemembered() {
   _rememberPreferred = false;
 }
 
-/** Prefer restoring a remembered localStorage session; otherwise ask the user to sign in. */
-export async function quickSignIn() {
-  const rem = getRemembered();
-  if (!rem?.email) throw new Error('No remembered session.');
-  _rememberPreferred = true;
-  const raw = storageGet('local', 'nxuu_session');
-  if (!raw) {
-    clearRemembered();
-    throw new Error('Session expired, please sign in again.');
-  }
-  let s;
-  try {
-    s = JSON.parse(raw);
-  } catch {
-    clearRemembered();
-    throw new Error('Session expired, please sign in again.');
-  }
-  if (!s?.access_token || !s?.refresh_token) {
-    clearRemembered();
-    throw new Error('Session expired, please sign in again.');
-  }
-  _session = normalizeSession(s);
-  persistSession();
-  try {
-    await ensureFreshSession({ force: true });
-  } catch {
-    clearRemembered();
-    await forceSignOutLocal();
-    throw new Error('Session expired, please sign in again.');
-  }
-  notify();
-  return _session;
-}
-
 export async function refreshSession() {
   if (!_session?.refresh_token) throw new Error('No refresh token');
 

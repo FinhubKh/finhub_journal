@@ -101,13 +101,13 @@ export default function AuthPage() {
   const appPath = useAppPath();
   const [searchParams] = useSearchParams();
   const {
-    mode, setMode, showReset, setShowReset, remembered, quickLoading,
+    mode, setMode, showReset, setShowReset,
     siEmail, setSiEmail, siPass, setSiPass, siLoading, siRemember, setSiRemember,
     setSiTurnstile, siTurnstileKey,
     suName, setSuName, suEmail, setSuEmail, suPass, setSuPass, suPass2, setSuPass2, suLoading,
     setSuTurnstile, suTurnstileKey,
     resetEmail, setResetEmail, resetLoading, setResetTurnstile, resetTurnstileKey,
-    handleQuickSignIn, forgetMe, handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
+    handleSignIn, handleSignUp, handleReset, handleGoogleSignIn,
   } = useAuthForms({ initialMode: searchParams.get('mode') === 'signup' ? 'signup' : 'signin' });
 
   const tabBtn = btnAuthTab;
@@ -159,16 +159,6 @@ export default function AuthPage() {
             <div className="mb-8 md:hidden">
               <BrandLogo size="md" as="div" />
             </div>
-            {!showReset && remembered && (
-              <div className="mb-8 rounded-xl border border-violet-100 bg-violet-50/80 p-4 text-center text-sm text-zinc-600">
-                <span>Welcome back, <strong className="text-zinc-900">{remembered.email}</strong></span>
-                <button type="button" className={`${submitBtn} mt-4 w-full sm:w-auto`} disabled={quickLoading} onClick={handleQuickSignIn}>
-                  {quickLoading ? 'Signing in...' : 'Sign in instantly'}
-                </button>
-                <button type="button" className={btnText} onClick={forgetMe}>Not you? Forget me</button>
-              </div>
-            )}
-
             {!showReset ? (
               <>
                 <div className="mb-10 text-center">

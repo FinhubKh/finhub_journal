@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import {
   getSession, subscribeAuth, restoreSessionAndRefresh, signIn as apiSignIn, signUp as apiSignUp,
   signOut as apiSignOut, setSessionFromTokens, updateUserDisplayName, requestPasswordReset,
-  quickSignIn as apiQuickSignIn, signInWithGoogle as apiSignInWithGoogle, isConfigured,
+  signInWithGoogle as apiSignInWithGoogle, isConfigured,
   ensureFreshSession,
 } from '../api/auth';
 import { fetchMyProfile } from '../api/profile';
@@ -63,7 +63,6 @@ export function AuthProvider({ children }) {
   }, [session?.refresh_token]);
 
   const signIn = useCallback((email, pass, remember, turnstileToken) => apiSignIn(email, pass, remember, turnstileToken), []);
-  const quickSignIn = useCallback(() => apiQuickSignIn(), []);
   const signUp = useCallback((email, pass, displayName, turnstileToken) => apiSignUp(email, pass, displayName, turnstileToken), []);
   const signOut = useCallback(() => apiSignOut(), []);
   const setDisplayName = useCallback((name) => updateUserDisplayName(name), []);
@@ -79,7 +78,7 @@ export function AuthProvider({ children }) {
     isAuthenticated: !!session,
     ready,
     configured: isConfigured(),
-    signIn, signUp, signOut, setDisplayName, resetPassword, quickSignIn, signInWithGoogle,
+    signIn, signUp, signOut, setDisplayName, resetPassword, signInWithGoogle,
     refreshProfile: async () => {
       const p = await fetchMyProfile();
       setProfile(p);
