@@ -10,6 +10,11 @@
 }
 
 .ov-head__main { min-width: 0; }
+.ov-head__lead { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.ov-head__logo { flex-shrink: 0; width: 44px; height: 44px; margin-top: 4px; border-radius: 12px; object-fit: contain; }
+.ov-head__brokers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.ov-head__logos { display: inline-flex; gap: 4px; }
+.ov-head__mini { width: 20px; height: 20px; border-radius: 6px; object-fit: contain; }
 .ov-head__tabs { display: flex; flex-shrink: 0; align-items: center; }
 .ov-head__name { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; }
 .ov-head__sub {
@@ -341,6 +346,8 @@
 @media (max-width: 639px) {
   .ov-head { gap: 8px; padding: 0; }
   .ov-head__name { font-size: var(--fs-3xl); }
+  .ov-head__lead { gap: 10px; }
+  .ov-head__logo { width: 36px; height: 36px; border-radius: 10px; }
   .ov-kpis,
   .ov-chips,
   .ov-row { gap: 8px; }

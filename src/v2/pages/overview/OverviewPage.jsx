@@ -22,6 +22,7 @@ import OverviewSkeleton from './OverviewSkeleton';
 import RiskCard from './RiskCard';
 import SiacSection from './SiacSection';
 import WinRateCard from './WinRateCard';
+import useOverviewBrokers from './useOverviewBrokers';
 import './overview.css';
 
 const CalendarPage = lazy(() => import('../calendar/CalendarPage'));
@@ -51,6 +52,7 @@ export default function OverviewPage() {
   } = useAppData();
 
   const isAccountView = viewMode === 'account' && Boolean(activeAccount);
+  const brokers = useOverviewBrokers(tradingAccounts, isAccountView ? activeAccount : null);
   const scopedAccountId = viewMode === 'account' && activeAccountId ? activeAccountId : null;
   const denomination = useMemo(() => viewPnlDenomination(viewMode, activeAccount), [viewMode, activeAccount]);
   const tradeExtremes = useTradeExtremes(scopedAccountId, tradingAccounts, tradesEpoch);
@@ -83,6 +85,7 @@ export default function OverviewPage() {
         isAccountView={isAccountView}
         activeAccount={activeAccount}
         denomination={denomination}
+        brokers={brokers}
         edgeLine={edgeLine}
         tabs={<Seg label="Overview views" options={OVERVIEW_TABS} value={tab} onChange={selectTab} />}
       />
