@@ -1732,3 +1732,136 @@
   height: 13px;
   flex-shrink: 0;
 }
+
+/* ── Bar replay (TradingView-style) ───────────────────── */
+.kc-replay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-inner);
+  background: var(--glass-2);
+}
+.kc-replay__play,
+.kc-replay__step,
+.kc-replay__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--solid);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.kc-replay__play.is-playing {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kc-replay__play:disabled,
+.kc-replay__step:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.kc-replay__play svg,
+.kc-replay__step svg { width: 14px; height: 14px; }
+.kc-replay__clock {
+  color: var(--text);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.kc-replay__end {
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.kc-replay__select { margin-left: auto; }
+.v2-iconbtn.kc-replay-btn {
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kc-replay-modal { display: flex; flex-direction: column; gap: 14px; }
+.kc-replay-modal p { margin: 0; }
+.kc-replay-modal__or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.kc-replay-modal__or::before,
+.kc-replay-modal__or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.kc-replay-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-inner);
+  background: var(--float);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.kc__chartwrap.is-replay-select .kc__chart * { cursor: crosshair !important; }
+.kc-replay-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.kc-replay-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px dashed var(--accent);
+  pointer-events: none;
+}
+.kc-replay-guide__pill {
+  position: absolute;
+  top: 10px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.kc-replay-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}

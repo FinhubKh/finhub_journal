@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canAddDrawing, countStoredDrawings, countStoredLayouts, buildLayout, layoutsEqual, normalizeLayout, pickLayout, readLocalLayout, serializeOverlays, writeLocalLayout } from './drawings.js';
-import { sampleCandles, parseBinanceKlines, parseBinanceWsKline, binanceKlinesUrl, candleFromTick } from './candles.js';
+import {
+  sampleCandles,
+  parseBinanceKlines,
+  parseBinanceWsKline,
+  binanceKlinesUrl,
+  candleFromTick,
+  clearCandleCache,
+  fetchCandles,
+  hasMoreCandleHistory,
+  olderPageRequestCount,
+  takeOlderCandles,
+} from './candles.js';
 import { arrowHead, changeText, riskReward, takeProfitPrice } from './overlayMath.js';
 import { computeNoteAnchor, createDrawingNoteFigure, getDrawingNoteText } from './drawingNotes.js';
 import { symbolGroups, timeframe, chartSymbol, isLiveSymbol } from './markets.js';
@@ -75,6 +86,11 @@ describe('candles and markets', () => {
       .toEqual({ timestamp: 1700000000000, open: 95000, high: 95100, low: 94950, close: 95080, volume: 12.5 });
     expect(parseBinanceWsKline({ k: null })).toBeNull();
   });
+  afterEach(() => {
+    clearCandleCache();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
   it('groups symbols and falls back', () => {
     expect(symbolGroups().map(([g]) => g)).toContain('Forex');
     expect(chartSymbol('nope').id).toBe('XAUUSD');
@@ -84,6 +100,39 @@ describe('candles and markets', () => {
     expect(chartSymbol('XAUUSD').provider).toBe('relay');
     expect(isLiveSymbol('XAUUSD')).toBe(true);
     expect(isLiveSymbol('BTCUSDT')).toBe(true);
+  });
+  it('asks for one extra older bar and keeps a full page after dropping the overlap', () => {
+    expect(olderPageRequestCount(500)).toBe(501);
+    const beforeTs = 1_700_000_900_000;
+    const rows = Array.from({ length: 501 }, (_, i) => ({
+      timestamp: beforeTs - (500 - i) * 900_000,
+      open: 1, high: 1, low: 1, close: 1, volume: 1,
+    }));
+    const page = takeOlderCandles(rows, beforeTs, 500);
+    expect(page).toHaveLength(500);
+    expect(page.every((c) => c.timestamp < beforeTs)).toBe(true);
+    expect(hasMoreCandleHistory(page, 500)).toBe(true);
+    expect(hasMoreCandleHistory(page.slice(1), 500)).toBe(false);
+  });
+  it('loads a full older relay page and reuses the in-memory cache', async () => {
+    clearCandleCache();
+    const beforeTs = 1_798_015_500_000;
+    const candles = Array.from({ length: 501 }, (_, i) => ({
+      timestamp: beforeTs - (500 - i) * 900_000,
+      open: 3600, high: 3601, low: 3599, close: 3600.5, volume: 10,
+    }));
+    const fetchMock = vi.fn(async (url) => {
+      expect(String(url)).toContain('count=501');
+      expect(String(url)).toContain(`beforeTs=${beforeTs}`);
+      return { ok: true, json: async () => ({ candles }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const first = await fetchCandles('XAUUSD', '15m', { beforeTs, count: 500 });
+    const second = await fetchCandles('XAUUSD', '15m', { beforeTs, count: 500 });
+    expect(first).toHaveLength(500);
+    expect(first[0].timestamp).toBeLessThan(beforeTs);
+    expect(second).toEqual(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it('rolls ticks into the current candle', () => {
     const tf = 60_000;
