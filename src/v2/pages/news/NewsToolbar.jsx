@@ -15,6 +15,7 @@ import {
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuSeparator } from '../../ui/Menu';
+import CurrencyFlag from './CurrencyFlag';
 
 const IMPACT_IDS = CALENDAR_IMPACTS.map((i) => i.id);
 
@@ -139,7 +140,7 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
               checked={filter.currencies.includes(code)}
               onChange={() => onFilter({ ...filter, currencies: toggleInOrder(filter.currencies, code, CALENDAR_CURRENCIES) })}
             >
-              {code}
+              <CurrencyFlag currency={code} />
             </MenuCheckboxItem>
           ))}
         </Menu>
@@ -178,7 +179,7 @@ export default function NewsToolbar({ weekStart, currentWeek, firstWeek, onWeek,
                 impacts: toggleInOrder(filter.impacts, impact.id, IMPACT_IDS),
               })}
             >
-              <span className="nw-dd__impact">
+              <span className="nw-dd__impact nw-impact" data-impact={impact.id}>
                 <span className="nw-swatch" data-impact={impact.id} aria-hidden="true" />
                 {impact.label}
               </span>

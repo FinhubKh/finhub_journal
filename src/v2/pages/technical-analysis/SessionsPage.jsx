@@ -28,7 +28,9 @@ import GlassCard from '../../ui/GlassCard';
 import { IconButton } from '../../ui/IconButton';
 import Seg from '../../ui/Seg';
 import Skeleton from '../../ui/Skeleton';
+import BeginnerGuide from './BeginnerGuide';
 import PairCombobox from './PairCombobox';
+import { useBeginnerGuide } from './useBeginnerGuide';
 import './technicalAnalysis.css';
 import './sessions.css';
 
@@ -119,6 +121,9 @@ export default function SessionsPage() {
     [useLocal, offsetMinutes],
   );
 
+  const guideReady = !loading && !error && Boolean(analysis);
+  const guide = useBeginnerGuide('sessions', { ready: guideReady });
+
   const metricKey = unit === 'pct' ? 'avgRangePct' : 'avgRange';
   const maxHourVal = useMemo(
     () => Math.max(0, ...hours.map((h) => h[metricKey] ?? 0)),
@@ -167,6 +172,7 @@ export default function SessionsPage() {
 
           <div
             className="ses-live-pill"
+            data-guide="live"
             data-active={activeNowSessions.length > 0 || undefined}
             title={`Active trading session right now (${tzBadge})`}
           >
@@ -199,6 +205,10 @@ export default function SessionsPage() {
             onChange={setClock}
           />
 
+          <Button onClick={guide.reopen} disabled={!guideReady}>
+            How to read this
+          </Button>
+
           {canOpenTerminal ? (
             <IconButton
               label={`Open ${meta?.label || pair} 1H Chart`}
@@ -213,6 +223,8 @@ export default function SessionsPage() {
           </IconButton>
         </div>
       </header>
+
+      <BeginnerGuide guide={guide} />
 
       {loading ? (
         <div className="ta-loading" aria-busy="true">
@@ -246,7 +258,7 @@ export default function SessionsPage() {
         </GlassCard>
       ) : (
         <>
-          <section className="v2-glass ta-hero" aria-label={`Average session moves for ${meta?.label || pair}`}>
+          <section className="v2-glass ta-hero" data-guide="sessions" aria-label={`Average session moves for ${meta?.label || pair}`}>
             <div className="ses-hero-bar">
               <span className="ses-hero-bar__title">Session Volatility</span>
               <span className="ses-hero-bar__meta ta-num">
@@ -312,7 +324,7 @@ export default function SessionsPage() {
             </div>
           </section>
 
-          <section className="v2-glass ses-hours-card" aria-label={`24-hour volatility profile (${tzBadge})`}>
+          <section className="v2-glass ses-hours-card" data-guide="hours" aria-label={`24-hour volatility profile (${tzBadge})`}>
             <div className="ta-board__head">
               <div className="ta-board__head-left">
                 <h2 className="ta-board__title">24-Hour Volatility Profile</h2>
@@ -437,6 +449,7 @@ export default function SessionsPage() {
             <GlassCard
               title="High & Low of Day probability"
               actions={<span className="ta-card-meta">% of {analysis.analyzedDays} days</span>}
+              data-guide="extremes"
             >
               <div className="ses-hl-top">
                 <div className="ses-hl-legend">

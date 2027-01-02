@@ -32,8 +32,10 @@ import AtrMonthCalendar from './AtrMonthCalendar';
 import AtrSizingCard from './AtrSizingCard';
 import AtrYearCalendar from './AtrYearCalendar';
 import AverageMoveStrip from './AverageMoveStrip';
+import BeginnerGuide from './BeginnerGuide';
 import PairCombobox from './PairCombobox';
 import WeekdayVolatilityCard from './WeekdayVolatilityCard';
+import { useBeginnerGuide } from './useBeginnerGuide';
 import './technicalAnalysis.css';
 
 const PAIR_STORAGE_KEY = 'finhub:v2:ta-atr-pair';
@@ -87,6 +89,8 @@ export default function TechnicalAnalysisPage() {
   const [month, setMonth] = useState(() => now.getMonth() + 1);
 
   const { data, loading, error, retry } = useAtrDailyData(pair);
+  const guideReady = !loading && !error && Boolean(data?.bars?.length);
+  const guide = useBeginnerGuide('atr', { ready: guideReady });
 
   const meta = useMemo(
     () => inferPairMeta(pair, { bars: data?.bars, shortName: data?.shortName, yahoo: data?.yahoo }),
@@ -198,7 +202,7 @@ export default function TechnicalAnalysisPage() {
           <PairCombobox value={pair} meta={meta} onSelect={handleSelectPair} />
 
           {latest && latestRegime ? (
-            <div className="ta-status" data-regime={latest.regime} title="Current volatility regime versus 5-year history">
+            <div className="ta-status" data-guide="status" data-regime={latest.regime} title="Current volatility regime versus 5-year history">
               <span className="ta-status__dot" aria-hidden="true" />
               <span className="ta-status__label">{latestRegime.label}</span>
               {latestPct != null ? (
@@ -233,6 +237,10 @@ export default function TechnicalAnalysisPage() {
             onChange={setView}
           />
 
+          <Button onClick={guide.reopen} disabled={!guideReady}>
+            How to read this
+          </Button>
+
           {canOpenTerminal ? (
             <IconButton
               label={`Open ${meta?.label || pair} Daily Chart`}
@@ -247,6 +255,8 @@ export default function TechnicalAnalysisPage() {
           </IconButton>
         </div>
       </header>
+
+      <BeginnerGuide guide={guide} />
 
       {loading ? (
         <div className="ta-loading" aria-busy="true">

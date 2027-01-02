@@ -27,6 +27,7 @@ export default function WeekdayVolatilityCard({ rows, scopeLabel, includeWeekend
     <GlassCard
       title="Volatility by weekday"
       actions={<span className="ta-card-meta">{scopeLabel}</span>}
+      data-guide="weekday"
     >
       <div className="ta-weekday-head" aria-hidden="true">
         <span>Day</span>

@@ -5,7 +5,21 @@ import { getDrawingNoteText } from '../lib/chart/drawingNotes';
 import { chartContrast, normalizeAppearance, readChartAppearance, writeChartAppearance } from '../lib/chart/chartAppearance';
 import { withDrawingNote } from '../lib/chart/fibRetracement';
 import { takeProfitPrice } from '../lib/chart/overlayMath';
-import { candleFromTick, fetchCandles, parseBinanceWsKline } from '../lib/chart/candles';
+import { candleFromTick, CANDLES_PER_REQUEST, fetchCandles, hasMoreCandleHistory, parseBinanceWsKline } from '../lib/chart/candles';
+import {
+  LIVE_OFFSET_RIGHT_PX,
+  buildReplayFrames,
+  clampReplayIndex,
+  indexAtOrBefore,
+  mergeReplayBars,
+  nextReplayCursor,
+  prependReplayHistory,
+  replayCenterOffsetPx,
+  shouldFollowReplayHead,
+  sliceReplayBars,
+} from '../lib/chart/chartReplay';
+import { loadMoreReplayFutureBars, loadSubCandlesWindow } from '../lib/backtestReplay/replayCandles';
+import { subTimeframeCandidates } from '../lib/backtestReplay/replayTicks';
 import {
   buildLayout,
   canAddDrawing,
@@ -118,6 +132,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const [feedStatus, setFeedStatus] = useState('idle');
   /** Live market bid/ask from chart relay or Binance bookTicker (fallback when MT5 isn't unlocked). */
   const [relayQuote, setRelayQuote] = useState(null);
+  const [replay, setReplay] = useState({ phase: 'live', cursorTs: null, atEnd: false, barCount: 0 });
 
   // Live values for callbacks created once.
   const live = useRef({});
@@ -128,6 +143,9 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const liveFeedCleanupRef = useRef(null);
   const liveBarSinkRef = useRef(null); // { symbolId, tfMs, callback } — KLineChart v10 subscribeBar sink
   const lastBarRef = useRef(null);
+  const replayRef = useRef({ phase: 'live', bars: [], cursor: 0, cut: false });
+  const replayFollowRef = useRef(true);
+  const replaySubsRef = useRef({ key: '', bars: [], coveredTo: 0, loading: false });
   const activeDragIdRef = useRef(null);
   const terminalCallbacksRef = useRef({});
   const showLastPriceLineRef = useRef(true);
@@ -277,11 +295,65 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const chart = init(el, { styles: chartStyles(tokens, isDark, { appearance }) });
     if (!chart) return undefined;
     chartRef.current = chart;
+    const onReplayUserScroll = () => {
+      if (replayRef.current.cut) replayFollowRef.current = false;
+    };
+    chart.subscribeAction?.('onScroll', onReplayUserScroll);
     chart.setDataLoader({
       getBars: async ({ type, timestamp, symbol, period, callback }) => {
         const tf = timeframeOf(period);
+        const replayState = replayRef.current;
+        if (replayState.cut) {
+          try {
+            if (type === 'init') {
+              const visible = sliceReplayBars(replayState.bars, replayState.cursor);
+              lastBarRef.current = visible[visible.length - 1] || null;
+              callback(visible, {
+                forward: visible.length > 0,
+                backward: false,
+              });
+            } else if (type === 'forward') {
+              const rows = await fetchCandles(symbol.ticker, tf.id, {
+                beforeTs: timestamp,
+                count: CANDLES_PER_REQUEST,
+              });
+              if (symbol.ticker !== live.current.symbolId) return;
+              const firstTs = replayRef.current.bars[0]?.timestamp;
+              const older = firstTs == null ? rows : rows.filter((row) => row.timestamp < firstTs);
+              if (older.length) {
+                const merged = prependReplayHistory(replayRef.current.bars, older, replayRef.current.cursor);
+                replayRef.current = { ...replayRef.current, bars: merged.bars, cursor: merged.cursor };
+                setReplay({
+                  phase: replayRef.current.phase,
+                  cursorTs: merged.bars[merged.cursor]?.timestamp ?? null,
+                  atEnd: merged.cursor >= merged.bars.length - 1,
+                  barCount: merged.bars.length,
+                });
+              }
+              const provider = chartSymbol(symbol.ticker).provider;
+              callback(older, {
+                forward: hasMoreCandleHistory(rows, CANDLES_PER_REQUEST) && (provider === 'binance' || provider === 'relay'),
+                backward: false,
+              });
+            } else {
+              callback([], { forward: false, backward: false });
+            }
+          } catch (e) {
+            if (symbol.ticker !== live.current.symbolId) return;
+            setLoadError(e?.message || 'Could not load market data');
+            callback([], false);
+          }
+          if (type === 'init' && symbol.ticker === live.current.symbolId) {
+            session.current.dataReady = true;
+            tryApply();
+          }
+          return;
+        }
         try {
-          const rows = await fetchCandles(symbol.ticker, tf.id, { beforeTs: type === 'forward' ? timestamp : null });
+          const rows = await fetchCandles(symbol.ticker, tf.id, {
+            beforeTs: type === 'forward' ? timestamp : null,
+            count: CANDLES_PER_REQUEST,
+          });
           if (symbol.ticker !== live.current.symbolId) return;
           setLoadError('');
           if (type === 'init' && rows.length) {
@@ -290,7 +362,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
           // Sample data has no real history limit; cap scrolling back to keep it light.
           const provider = chartSymbol(symbol.ticker).provider;
           callback(rows, {
-            forward: rows.length >= 500 && (provider === 'binance' || provider === 'relay'),
+            forward: hasMoreCandleHistory(rows, CANDLES_PER_REQUEST) && (provider === 'binance' || provider === 'relay'),
             backward: false,
           });
         } catch (e) {
@@ -323,6 +395,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
             if (tick.bid > 0 && tick.ask > 0) {
               setRelayQuote({ symbol: tick.symbol, bid: tick.bid, ask: tick.ask });
             }
+            if (replayRef.current.cut) return;
             const list = chart.getDataList?.() || [];
             const prev = lastBarRef.current || list[list.length - 1] || null;
             if (prev && tick.ts < prev.timestamp) return;
@@ -375,6 +448,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
               }
               const bar = parseBinanceWsKline(msg);
               if (!bar) return;
+              if (replayRef.current.cut) return;
               lastBarRef.current = bar;
               callback(bar);
               setFeedStatus('live');
@@ -423,6 +497,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
       liveFeedCleanupRef.current?.();
       liveFeedCleanupRef.current = null;
       liveBarSinkRef.current = null;
+      chart.unsubscribeAction?.('onScroll', onReplayUserScroll);
       ro.disconnect();
       flush(true);
       dispose(el);
@@ -448,6 +523,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     session.current = { symbol: symbolId, epoch, dataReady: false, layout: null, applied: false };
     lastBarRef.current = null;
     activeDragIdRef.current = null;
+    if (replayRef.current.cut) chart.setOffsetRightDistance?.(LIVE_OFFSET_RIGHT_PX);
+    replayRef.current = { phase: 'live', bars: [], cursor: 0, cut: false };
+    replayFollowRef.current = true;
+    setReplay({ phase: 'live', cursorTs: null, atEnd: false, barCount: 0 });
     setRelayQuote(null);
     setStatus('idle');
     const sym = chartSymbol(symbolId);
@@ -481,6 +560,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const cur = chart.getPeriod();
     if (!cur || cur.type !== p.type || cur.span !== p.span) {
       lastBarRef.current = null;
+      if (replayRef.current.cut) chart.setOffsetRightDistance?.(LIVE_OFFSET_RIGHT_PX);
+      replayRef.current = { phase: 'live', bars: [], cursor: 0, cut: false };
+      replayFollowRef.current = true;
+      setReplay({ phase: 'live', cursorTs: null, atEnd: false, barCount: 0 });
       chart.setPeriod(p);
     }
   }, [ready, tfId]);
@@ -492,6 +575,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const numPrice = Number(price);
     if (!sink || !chart || !Number.isFinite(numPrice) || numPrice <= 0) return;
     if (sink.symbolId !== tickSymbol) return;
+    if (replayRef.current.cut) return;
     const list = chart.getDataList?.() || [];
     const prev = lastBarRef.current || list[list.length - 1] || null;
     if (prev && ts < prev.timestamp) return;
@@ -877,6 +961,264 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     [selected, scheduleSave],
   );
 
+  const publishReplay = useCallback((next) => {
+    replayRef.current = next;
+    const bar = next.bars[next.cursor];
+    setReplay({
+      phase: next.phase,
+      cursorTs: bar?.timestamp ?? null,
+      atEnd: next.cut && next.cursor >= next.bars.length - 1,
+      barCount: next.bars.length,
+    });
+  }, []);
+
+  const placeReplayHead = useCallback((chart, { force = false } = {}) => {
+    if (!chart) return;
+    const apply = () => {
+      if (chartRef.current !== chart || !replayRef.current.cut) return true;
+      const list = chart.getDataList?.() || [];
+      if (!list.length) return false;
+      const range = chart.getVisibleRange?.() || {};
+      const follow = force || shouldFollowReplayHead({
+        follow: replayFollowRef.current,
+        lastIndex: list.length - 1,
+        visibleFrom: range.from,
+        visibleTo: range.to,
+      });
+      if (!follow) return true;
+      replayFollowRef.current = true;
+      const width = chart.getSize?.('candle_pane', 'main')?.width || containerRef.current?.clientWidth || 0;
+      const halfBar = chart.getBarSpace?.()?.halfBar || 0;
+      chart.setOffsetRightDistance?.(Math.max(0, replayCenterOffsetPx(width) - halfBar));
+      return true;
+    };
+    let tries = 0;
+    const waitForBars = () => {
+      if (apply() || tries >= 24) return;
+      tries += 1;
+      window.setTimeout(waitForBars, 16);
+    };
+    // The replay loader fills synchronously, so place the head right away.
+    waitForBars();
+  }, [containerRef]);
+
+  const armReplayFollow = useCallback(() => {
+    const chart = chartRef.current;
+    if (!chart || !replayRef.current.cut) return;
+    replayFollowRef.current = true;
+    placeReplayHead(chart, { force: true });
+  }, [placeReplayHead]);
+
+  const startReplaySelect = useCallback(() => {
+    const chart = chartRef.current;
+    if (replayRef.current.cut && replayRef.current.bars.length) {
+      publishReplay({ ...replayRef.current, phase: 'select' });
+      return true;
+    }
+    const list = chart?.getDataList?.() || [];
+    if (!list.length) return false;
+    publishReplay({ phase: 'select', bars: list.slice(), cursor: list.length - 1, cut: false });
+    return true;
+  }, [publishReplay]);
+
+  const cancelReplaySelect = useCallback(() => {
+    if (replayRef.current.phase !== 'select') return;
+    if (replayRef.current.cut) {
+      publishReplay({ ...replayRef.current, phase: 'active' });
+      return;
+    }
+    publishReplay({ phase: 'live', bars: [], cursor: 0, cut: false });
+  }, [publishReplay]);
+
+  /** Load real lower-timeframe candles ahead of the cursor, in the background. */
+  const prefetchReplaySubs = useCallback(() => {
+    const { bars, cursor } = replayRef.current;
+    const { symbolId, tfId } = live.current;
+    const next = bars[cursor + 1];
+    const subTfId = subTimeframeCandidates(tfId)[0];
+    if (!next || !subTfId) return;
+    const key = `${symbolId}:${tfId}`;
+    let subs = replaySubsRef.current;
+    if (subs.key !== key) {
+      subs = { key, bars: [], coveredTo: 0, loading: false };
+      replaySubsRef.current = subs;
+    }
+    const tfMs = timeframe(tfId).ms;
+    const ahead = bars[Math.min(bars.length - 1, cursor + 5)];
+    if (subs.loading || subs.coveredTo >= ahead.timestamp + tfMs) return;
+    // Stay inside one 900-candle request so the window is fully covered.
+    const span = Math.max(1, Math.floor((800 * timeframe(subTfId).ms) / tfMs));
+    const end = bars[Math.min(bars.length - 1, cursor + span)];
+    const toTs = end.timestamp + tfMs;
+    subs.loading = true;
+    void loadSubCandlesWindow({ symbolId, parentTfId: tfId, fromTs: next.timestamp, toTs })
+      .then((res) => {
+        subs.bars = res.bars || [];
+      })
+      .catch(() => {})
+      .finally(() => {
+        subs.coveredTo = toTs;
+        subs.loading = false;
+      });
+  }, []);
+
+  const startReplayAtIndex = useCallback((index) => {
+    const chart = chartRef.current;
+    const source = (replayRef.current.cut ? replayRef.current.bars : (chart?.getDataList?.() || [])).slice();
+    const cursor = clampReplayIndex(source, index);
+    if (!chart || cursor < 0) return false;
+    publishReplay({ phase: 'active', bars: source, cursor, cut: true });
+    lastBarRef.current = source[cursor];
+    replayFollowRef.current = true;
+    replaySubsRef.current = { key: '', bars: [], coveredTo: 0, loading: false };
+    prefetchReplaySubs();
+    chart.resetData();
+    placeReplayHead(chart, { force: true });
+    return true;
+  }, [placeReplayHead, prefetchReplaySubs, publishReplay]);
+
+  const ensureReplayHistory = useCallback(async (targetTs) => {
+    let bars = replayRef.current.bars.length ? replayRef.current.bars.slice() : (chartRef.current?.getDataList?.() || []).slice();
+    let hops = 0;
+    while (bars.length && bars[0].timestamp > targetTs && hops < 16) {
+      const older = await fetchCandles(live.current.symbolId, live.current.tfId, {
+        beforeTs: bars[0].timestamp,
+        count: CANDLES_PER_REQUEST,
+      });
+      if (!older.length) break;
+      const merged = mergeReplayBars(older, bars);
+      if (merged.length === bars.length) break;
+      bars = merged;
+      hops += 1;
+    }
+    return bars;
+  }, []);
+
+  const startReplayAtTime = useCallback(async (timestamp) => {
+    const chart = chartRef.current;
+    const ts = Number(timestamp);
+    if (!chart || !Number.isFinite(ts)) return false;
+    const bars = await ensureReplayHistory(ts);
+    const found = indexAtOrBefore(bars, ts);
+    const cursor = found < 0 ? 0 : found;
+    if (!bars.length) return false;
+    publishReplay({ phase: 'active', bars, cursor, cut: true });
+    lastBarRef.current = bars[cursor];
+    replayFollowRef.current = true;
+    replaySubsRef.current = { key: '', bars: [], coveredTo: 0, loading: false };
+    prefetchReplaySubs();
+    chart.resetData();
+    placeReplayHead(chart, { force: true });
+    return true;
+  }, [ensureReplayHistory, placeReplayHead, prefetchReplaySubs, publishReplay]);
+
+  const loadReplayFuture = useCallback(async () => {
+    const state = replayRef.current;
+    if (state.phase !== 'active' || !state.bars.length) return state;
+    const last = state.bars[state.bars.length - 1];
+    const more = await loadMoreReplayFutureBars({
+      symbolId: live.current.symbolId,
+      tfId: live.current.tfId,
+      afterTs: last.timestamp,
+    });
+    if (!more.bars.length) return replayRef.current;
+    const bars = mergeReplayBars(replayRef.current.bars, more.bars);
+    const next = { ...replayRef.current, bars };
+    publishReplay(next);
+    return next;
+  }, [publishReplay]);
+
+  const stepChartReplay = useCallback(async (steps = 1) => {
+    const chart = chartRef.current;
+    let state = replayRef.current;
+    if (!chart || state.phase !== 'active') return false;
+    if (state.cursor >= state.bars.length - 1) {
+      state = await loadReplayFuture();
+    }
+    const cursor = nextReplayCursor(state.bars, state.cursor, steps);
+    if (cursor === state.cursor) {
+      publishReplay({ ...state, cursor });
+      return false;
+    }
+    const sink = liveBarSinkRef.current;
+    if (sink?.callback) {
+      // Append in place so a panned view stays where the user left it.
+      for (let i = state.cursor + 1; i <= cursor; i += 1) sink.callback(state.bars[i]);
+      lastBarRef.current = state.bars[cursor];
+      publishReplay({ ...state, cursor, forming: null });
+      placeReplayHead(chart);
+      return true;
+    }
+    publishReplay({ ...state, cursor, forming: null });
+    lastBarRef.current = state.bars[cursor];
+    chart.resetData();
+    placeReplayHead(chart);
+    return true;
+  }, [loadReplayFuture, placeReplayHead, publishReplay]);
+
+  /** Advance playback by one price tick, building the next candle from open to close. */
+  const tickChartReplay = useCallback((speedId) => {
+    const chart = chartRef.current;
+    const state = replayRef.current;
+    if (!chart || state.phase !== 'active') return;
+    const sink = liveBarSinkRef.current;
+    const full = state.bars[state.cursor + 1];
+    if (!full) return;
+    if (!sink?.callback) {
+      void stepChartReplay(1);
+      return;
+    }
+    let forming = state.forming;
+    if (!forming) {
+      prefetchReplaySubs();
+      const { symbolId, tfId } = live.current;
+      const subs = replaySubsRef.current;
+      forming = {
+        index: 0,
+        frames: buildReplayFrames(full, {
+          speedId,
+          digits: chartSymbol(symbolId).decimals,
+          subBars: subs.key === `${symbolId}:${tfId}` ? subs.bars : [],
+          tfMs: timeframe(tfId).ms,
+        }),
+      };
+    }
+    const frame = forming.frames[forming.index];
+    forming.index += 1;
+    lastBarRef.current = frame;
+    sink.callback(frame);
+    if (forming.index === 1) placeReplayHead(chart);
+    if (forming.index >= forming.frames.length) {
+      publishReplay({ ...state, cursor: state.cursor + 1, forming: null });
+    } else {
+      replayRef.current = { ...state, forming };
+    }
+  }, [placeReplayHead, prefetchReplaySubs, publishReplay, stepChartReplay]);
+
+  const exitChartReplay = useCallback(() => {
+    const chart = chartRef.current;
+    publishReplay({ phase: 'live', bars: [], cursor: 0, cut: false });
+    lastBarRef.current = null;
+    replayFollowRef.current = true;
+    chart?.setOffsetRightDistance?.(LIVE_OFFSET_RIGHT_PX);
+    chart?.resetData();
+  }, [publishReplay]);
+
+  const pixelToReplayBar = useCallback((clientX, clientY) => {
+    const el = containerRef.current;
+    const chart = chartRef.current;
+    if (!el || !chart) return null;
+    const rect = el.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const pt = chart.convertFromPixel?.({ x: localX, y: localY }, { paneId: 'candle_pane', absolute: true });
+    const dataIndex = Number.isFinite(Number(pt?.dataIndex)) ? Math.round(Number(pt.dataIndex)) : null;
+    const list = chart.getDataList?.() || [];
+    if (dataIndex == null || !list.length) return null;
+    const clamped = Math.max(0, Math.min(dataIndex, list.length - 1));
+    return { x: localX, dataIndex: clamped, bar: list[clamped] };
+  }, [containerRef]);
+
   const setChartAppearance = useCallback((patch) => {
     setAppearanceState((cur) => {
       const next = normalizeAppearance({ ...cur, ...patch });
@@ -934,9 +1276,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   return {
-    ready, loadError, status, feedStatus, relayQuote, limitHit, planNotice, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden, appearance,
+    ready, loadError, status, feedStatus, relayQuote, limitHit, planNotice, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden, appearance, replay,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
     styleSelected, setSelectedNote, setChartType, setChartAppearance, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
+    startReplaySelect, cancelReplaySelect, startReplayAtIndex, startReplayAtTime, stepChartReplay, tickChartReplay, exitChartReplay, pixelToReplayBar, armReplayFollow,
     getChart: () => chartRef.current,
   };
 }

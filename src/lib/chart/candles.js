@@ -115,23 +115,60 @@ async function fetchBinance(symbolId, tfId, { limit, endTime }) {
 }
 
 export const CANDLES_PER_REQUEST = 500;
+/** Chart relay accepts up to 1000 bars per request. */
+export const RELAY_MAX_CANDLES = 1000;
 
-async function fetchRelayCandles(symbolId, tfId, { count, beforeTs = null }) {
-  const base = chartRelayHttpBase();
-  const q = new URLSearchParams({
-    symbol: symbolId,
-    tf: tfId,
-    count: String(count),
-  });
-  if (beforeTs != null) q.set('beforeTs', String(beforeTs));
-  const res = await fetch(`${base}/v1/candles?${q.toString()}`);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Relay candles failed (${res.status})`);
+const LATEST_CACHE_MS = 12_000;
+const OLDER_CACHE_MS = 5 * 60_000;
+const MAX_CANDLE_CACHE = 48;
+const candleCache = new Map();
+const candleInflight = new Map();
+
+export function clearCandleCache() {
+  candleCache.clear();
+  candleInflight.clear();
+}
+
+/** Older MT5 pages include the `beforeTs` bar, so ask for one extra and drop it. */
+export function olderPageRequestCount(count = CANDLES_PER_REQUEST) {
+  return Math.min(RELAY_MAX_CANDLES, Math.max(1, Number(count) || CANDLES_PER_REQUEST) + 1);
+}
+
+/** Keep only bars strictly older than `beforeTs`, capped to the page size. */
+export function takeOlderCandles(rows, beforeTs, count = CANDLES_PER_REQUEST) {
+  const cutoff = Number(beforeTs);
+  const older = (rows || []).filter((c) => Number(c?.timestamp) < cutoff);
+  return older.slice(-Math.max(1, Number(count) || CANDLES_PER_REQUEST));
+}
+
+/** A full page means the feed may still have older bars. */
+export function hasMoreCandleHistory(rows, count = CANDLES_PER_REQUEST) {
+  return Array.isArray(rows) && rows.length >= Math.max(1, Number(count) || CANDLES_PER_REQUEST);
+}
+
+function cacheGet(key, ttlMs) {
+  const hit = candleCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > ttlMs) {
+    candleCache.delete(key);
+    return null;
   }
-  const body = await res.json();
-  const rows = Array.isArray(body?.candles) ? body.candles : [];
-  return rows
+  candleCache.delete(key);
+  candleCache.set(key, hit);
+  return hit.rows;
+}
+
+function cacheSet(key, rows) {
+  if (candleCache.has(key)) candleCache.delete(key);
+  candleCache.set(key, { at: Date.now(), rows });
+  while (candleCache.size > MAX_CANDLE_CACHE) {
+    const oldest = candleCache.keys().next().value;
+    candleCache.delete(oldest);
+  }
+}
+
+function parseRelayCandles(rows) {
+  return (Array.isArray(rows) ? rows : [])
     .map((c) => ({
       timestamp: Number(c.timestamp),
       open: Number(c.open),
@@ -143,6 +180,43 @@ async function fetchRelayCandles(symbolId, tfId, { count, beforeTs = null }) {
     .filter((c) => [c.timestamp, c.open, c.high, c.low, c.close].every(Number.isFinite));
 }
 
+async function fetchRelayCandles(symbolId, tfId, { count, beforeTs = null }) {
+  const pageCount = beforeTs != null ? olderPageRequestCount(count) : count;
+  const key = `relay:${symbolId}:${tfId}:${beforeTs ?? 'latest'}:${count}`;
+  const ttl = beforeTs != null ? OLDER_CACHE_MS : LATEST_CACHE_MS;
+  const cached = cacheGet(key, ttl);
+  if (cached) return cached;
+  const pending = candleInflight.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const base = chartRelayHttpBase();
+    const q = new URLSearchParams({
+      symbol: symbolId,
+      tf: tfId,
+      count: String(pageCount),
+    });
+    if (beforeTs != null) q.set('beforeTs', String(beforeTs));
+    const res = await fetch(`${base}/v1/candles?${q.toString()}`);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || `Relay candles failed (${res.status})`);
+    }
+    const body = await res.json();
+    let rows = parseRelayCandles(body?.candles);
+    if (beforeTs != null) rows = takeOlderCandles(rows, beforeTs, count);
+    cacheSet(key, rows);
+    return rows;
+  })();
+
+  candleInflight.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (candleInflight.get(key) === request) candleInflight.delete(key);
+  }
+}
+
 /**
  * Candles for a symbol and timeframe, oldest first. `beforeTs` loads bars older than that
  * timestamp (scrolling back); without it, the latest bars.
@@ -152,8 +226,24 @@ export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CA
   const tf = timeframe(tfId);
   const endTs = beforeTs != null ? beforeTs - tf.ms : Date.now();
   if (sym.provider === 'binance') {
-    const rows = await fetchBinance(sym.id, tf.id, { limit: count, endTime: beforeTs != null ? endTs : null });
-    return rows;
+    const key = `binance:${sym.id}:${tf.id}:${beforeTs ?? 'latest'}:${count}`;
+    const ttl = beforeTs != null ? OLDER_CACHE_MS : LATEST_CACHE_MS;
+    const cached = cacheGet(key, ttl);
+    if (cached) return cached;
+    const pending = candleInflight.get(key);
+    if (pending) return pending;
+    const request = fetchBinance(sym.id, tf.id, { limit: count, endTime: beforeTs != null ? endTs : null })
+      .then((rows) => {
+        const page = beforeTs != null ? takeOlderCandles(rows, beforeTs, count) : rows;
+        cacheSet(key, page);
+        return page;
+      });
+    candleInflight.set(key, request);
+    try {
+      return await request;
+    } finally {
+      if (candleInflight.get(key) === request) candleInflight.delete(key);
+    }
   }
   if (sym.provider === 'relay') {
     try {
@@ -161,7 +251,8 @@ export async function fetchCandles(symbolId, tfId, { beforeTs = null, count = CA
       if (rows.length || beforeTs != null) return rows;
       return sampleCandles(sym.id, tf.id, { endTs, count });
     } catch {
-      // Offline relay → still show a chart.
+      // Older pages must stay empty on failure so sample bars never mix into live history.
+      if (beforeTs != null) return [];
       return sampleCandles(sym.id, tf.id, { endTs, count });
     }
   }

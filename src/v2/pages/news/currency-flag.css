@@ -1,0 +1,11 @@
+.nw-ccy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.nw-ccy__flag {
+  font-size: 1.05em;
+  line-height: 1;
+}
+.nw-ccy__code { letter-spacing: 0.02em; }

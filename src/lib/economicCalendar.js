@@ -16,6 +16,32 @@ export const CALENDAR_IMPACTS = [
 /** Currencies offered in the filter (the Forex Factory set). Others show under "All". */
 export const CALENDAR_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD', 'CNY'];
 
+/** Country / region for each calendar currency. EUR uses the Eurozone. */
+export const CALENDAR_COUNTRIES = Object.freeze({
+  USD: Object.freeze({ iso: 'US', name: 'United States' }),
+  EUR: Object.freeze({ iso: 'EU', name: 'Eurozone' }),
+  GBP: Object.freeze({ iso: 'GB', name: 'United Kingdom' }),
+  JPY: Object.freeze({ iso: 'JP', name: 'Japan' }),
+  AUD: Object.freeze({ iso: 'AU', name: 'Australia' }),
+  CAD: Object.freeze({ iso: 'CA', name: 'Canada' }),
+  CHF: Object.freeze({ iso: 'CH', name: 'Switzerland' }),
+  NZD: Object.freeze({ iso: 'NZ', name: 'New Zealand' }),
+  CNY: Object.freeze({ iso: 'CN', name: 'China' }),
+});
+
+function flagFromIso(iso) {
+  const code = String(iso || '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  return String.fromCodePoint(...[...code].map((ch) => 0x1F1E6 - 65 + ch.charCodeAt(0)));
+}
+
+/** Country name, ISO code and flag emoji for a calendar currency, or null when unknown. */
+export function calendarCountry(currency) {
+  const row = CALENDAR_COUNTRIES[String(currency || '').toUpperCase()];
+  if (!row) return null;
+  return { ...row, flag: flagFromIso(row.iso), currency: String(currency).toUpperCase() };
+}
+
 export const FF_TIME_ZONE = 'America/New_York';
 export const STALE_AFTER_MS = 60 * 60 * 1000;
 export const CALENDAR_FILTER_KEY = 'finhub:v2:calendar-filter';
@@ -57,6 +83,32 @@ export function predictionBiasInfo(bias) {
 export function predictionBiasText(currency, bias) {
   const { label } = predictionBiasInfo(bias);
   return currency ? `${currency} ${label.toLowerCase()}` : label;
+}
+
+// Currencies in the US dollar index. Strength in them tends to weaken USD, which supports gold.
+const USD_COUNTER_CURRENCIES = new Set(['EUR', 'JPY', 'GBP', 'CAD', 'CHF']);
+const OPPOSITE_BIAS = Object.freeze({ bullish: 'bearish', bearish: 'bullish' });
+
+/**
+ * Expected XAU/USD direction implied by an AI forecast's currency bias, or null without a
+ * prediction. USD strength weighs on gold; strength in the dollar-index currencies supports it.
+ * Other currencies have too weak a link to gold, so they read as neutral.
+ */
+export function predictionGoldDirection(event) {
+  if (!nonBlank(event?.prediction)) return null;
+  const currency = String(event.currency || '').toUpperCase();
+  const bias = event.prediction_bias;
+  const result = (direction, reason) => ({ direction, ...BIAS_META[direction], reason });
+  if (!OPPOSITE_BIAS[bias]) return result('neutral', 'No clear push for gold from this forecast.');
+  const call = predictionBiasText(currency, bias);
+  if (currency === 'USD') {
+    return result(OPPOSITE_BIAS[bias], `${call}. Gold usually moves opposite to the US dollar.`);
+  }
+  if (USD_COUNTER_CURRENCIES.has(currency)) {
+    const usd = bias === 'bullish' ? 'weaker' : 'stronger';
+    return result(bias, `${call} tends to mean a ${usd} US dollar, and gold usually moves opposite to it.`);
+  }
+  return result('neutral', `${call} has little direct effect on gold.`);
 }
 
 const CONFIDENCE_LABELS = Object.freeze({ high: 'High', medium: 'Medium', low: 'Low' });

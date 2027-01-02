@@ -115,7 +115,7 @@ export default function AtrMonthCalendar({
     : null;
 
   return (
-    <section className="v2-glass ta-board" aria-label={`${meta?.label || ''} Daily ATR(${period}) for ${label}`}>
+    <section className="v2-glass ta-board" data-guide="calendar" aria-label={`${meta?.label || ''} Daily ATR(${period}) for ${label}`}>
       <div className="ta-board__head">
         <div className="ta-board__head-left">
           <h2 className="ta-board__title" aria-live="polite">{label}</h2>

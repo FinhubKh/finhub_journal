@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { V2_BASE } from '../../../lib/basePath';
 import { toast } from 'react-toastify';
 import {
-  LuActivity, LuCheck, LuChevronDown, LuCrosshair, LuEye, LuEyeOff, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
+  LuActivity, LuCheck, LuChevronDown, LuCrosshair, LuEye, LuEyeOff, LuHistory, LuLock, LuLockOpen, LuMagnet, LuMaximize2, LuMinimize2,
   LuMousePointer2, LuPanelRightClose, LuPanelRightOpen, LuPlus, LuSettings, LuStickyNote, LuTrash2, LuWallet, LuX,
 } from 'react-icons/lu';
 import { getUserId } from '../../../api/auth';
@@ -13,11 +13,13 @@ import { useEntitlements } from '../../../context/EntitlementsContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { resolveBrokerLogo } from '../../../data/mt5Brokers';
 import useKlineChart from '../../../hooks/useKlineChart';
+import { liveTickTimingForSpeed } from '../../../lib/backtestReplay/replayTicks';
 import { rowPnl } from '../../../lib/calendarCells';
 import { todayString } from '../../../lib/calendarView';
 import { CHART_BG_PRESETS, toColorInputValue } from '../../../lib/chart/chartAppearance';
 import { DRAWING_TOOL_GROUPS, drawingToolsInGroup } from '../../../lib/chart/drawingTools';
 import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isTimeframe, timeframe } from '../../../lib/chart/markets';
+import { formatReplayClock } from '../../../lib/chart/chartReplay';
 import {
   calcRiskPosition,
   defaultBracketPrices,
@@ -33,6 +35,8 @@ import ConfirmModal from '../../ui/ConfirmModal';
 import { IconButton } from '../../ui/IconButton';
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from '../../ui/Menu';
 import Seg from '../../ui/Seg';
+import ChartReplayBar from './ChartReplayBar';
+import ChartReplayModal from './ChartReplayModal';
 import DrawingToolFlyout from './DrawingToolFlyout';
 import FootprintLayer from './FootprintLayer';
 import { DrawingGroupIcon } from './drawingToolIcons';
@@ -82,11 +86,16 @@ export default function ChartPage({ analyzeOnly = false }) {
   });
   const [pickTarget, setPickTarget] = useState(null); // { kind, label, color, ticket?, ... }
   const [pickHover, setPickHover] = useState(null); // { y, price, text, estPnl, invalidMsg }
+  const [replayPlaying, setReplayPlaying] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState('1');
+  const [replayModalTs, setReplayModalTs] = useState(null);
+  const [replayHover, setReplayHover] = useState(null);
   const [pendingModify, setPendingModify] = useState(null); // { pos, field, nextPrice, prevPrice, lineId, estPnl, nextSl, nextTp }
   const [noteOpen, setNoteOpen] = useState(false);
   const bodyRef = useRef(null);
   const containerRef = useRef(null);
   const entryDragRef = useRef(null);
+  const replaySelectDragRef = useRef(null);
   const noteInputRef = useRef(null);
 
   useEffect(() => {
@@ -124,6 +133,104 @@ export default function ChartPage({ analyzeOnly = false }) {
       setPendingModify(null);
     }
   }, [term.connected]);
+
+  const replayActive = c.replay?.phase === 'active';
+  const replaySelecting = c.replay?.phase === 'select';
+
+  useEffect(() => {
+    setReplayPlaying(false);
+    setReplayHover(null);
+    setReplayModalTs(null);
+  }, [symbolId, tfId]);
+
+  useEffect(() => {
+    if (!replayActive) setReplayPlaying(false);
+  }, [replayActive]);
+
+  useEffect(() => {
+    if (!replayPlaying || !replayActive || c.replay?.atEnd) return undefined;
+    const timer = window.setInterval(() => {
+      c.tickChartReplay(replaySpeed);
+    }, liveTickTimingForSpeed(replaySpeed).tickMs);
+    return () => window.clearInterval(timer);
+  }, [replayPlaying, replayActive, c.replay?.atEnd, replaySpeed, c.tickChartReplay]);
+
+  useEffect(() => {
+    if (c.replay?.atEnd) setReplayPlaying(false);
+  }, [c.replay?.atEnd]);
+
+  const { armReplayFollow } = c;
+  const toggleReplayPlay = useCallback(() => {
+    if (!replayPlaying) armReplayFollow?.();
+    setReplayPlaying(!replayPlaying);
+  }, [replayPlaying, armReplayFollow]);
+
+  useEffect(() => {
+    if (replayModalTs != null || (!replayActive && !replaySelecting)) return undefined;
+    const onKey = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setReplayPlaying(false);
+        if (replaySelecting) c.cancelReplaySelect();
+        else c.exitChartReplay();
+        return;
+      }
+      if (!replayActive) return;
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        toggleReplayPlay();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setReplayPlaying(false);
+        void c.stepChartReplay(e.shiftKey ? 5 : 1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [replayModalTs, replayActive, replaySelecting, toggleReplayPlay, c.cancelReplaySelect, c.exitChartReplay, c.stepChartReplay]);
+
+  const handleReplayButton = useCallback(() => {
+    setPickTarget(null);
+    setPickHover(null);
+    c.cancelDrawing();
+    if (c.replay?.phase === 'live') {
+      const list = c.getChart()?.getDataList?.() || [];
+      if (!list.length) return;
+      // Default to a day before the latest candle so there is something to play.
+      const latest = list[list.length - 1].timestamp;
+      setReplayModalTs(Math.max(list[0].timestamp, latest - 24 * 60 * 60 * 1000));
+      return;
+    }
+    setReplayPlaying(false);
+    c.exitChartReplay();
+  }, [c]);
+
+  const handleReplaySelectMove = useCallback((e) => {
+    const origin = replaySelectDragRef.current;
+    if (origin && (Math.abs(e.clientX - origin.x) > 4 || Math.abs(e.clientY - origin.y) > 4)) {
+      origin.dragged = true;
+    }
+    const pt = c.pixelToReplayBar(e.clientX, e.clientY);
+    setReplayHover(pt);
+  }, [c]);
+
+  const handleReplaySelectDown = useCallback((e) => {
+    const onChart = e.button === 0 && containerRef.current?.contains(e.target);
+    replaySelectDragRef.current = onChart ? { x: e.clientX, y: e.clientY, dragged: false } : null;
+  }, []);
+
+  const handleReplaySelectUp = useCallback((e) => {
+    const origin = replaySelectDragRef.current;
+    replaySelectDragRef.current = null;
+    if (!origin || origin.dragged || Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 6) return;
+    const pt = c.pixelToReplayBar(e.clientX, e.clientY);
+    if (!pt) return;
+    setReplayPlaying(false);
+    setReplayHover(null);
+    c.startReplayAtIndex(pt.dataIndex);
+  }, [c]);
 
   // Open inline drawing note editor on double-click / new text drawing; close on deselect
   useEffect(() => {
@@ -1123,6 +1230,15 @@ export default function ChartPage({ analyzeOnly = false }) {
             Grid lines
           </MenuCheckboxItem>
         </Menu>
+        <IconButton
+          className="kc-replay-btn"
+          label={c.replay?.phase === 'live' ? 'Replay' : 'Exit replay'}
+          active={c.replay?.phase !== 'live'}
+          onClick={handleReplayButton}
+        >
+          <LuHistory aria-hidden="true" />
+          <span>Replay</span>
+        </IconButton>
         <span className="kc__spacer" />
         {c.limitHit ? <span className="kc__err">Drawing limit reached ({c.maxDrawings} per account). Delete one to add more.</span> : null}
         {c.planNotice ? <span className="kc__err">{c.planNotice} <Link to={`${V2_BASE}/pricing`}>See plans</Link></span> : null}
@@ -1178,10 +1294,28 @@ export default function ChartPage({ analyzeOnly = false }) {
           />
         ) : null}
         <div
-          className={`kc__chartwrap${pickTarget ? ' is-picking' : ''}`}
+          className={`kc__chartwrap${pickTarget ? ' is-picking' : ''}${replaySelecting ? ' is-replay-select' : ''}`}
           style={c.appearance?.background ? { background: c.appearance.background } : undefined}
+          onPointerDown={replaySelecting ? handleReplaySelectDown : undefined}
+          onPointerMove={replaySelecting ? handleReplaySelectMove : undefined}
+          onPointerUp={replaySelecting ? handleReplaySelectUp : undefined}
+          onPointerLeave={replaySelecting ? () => { replaySelectDragRef.current = null; setReplayHover(null); } : undefined}
         >
           <div ref={containerRef} className="kc__chart" data-testid="kline-chart" />
+          {replayActive ? <span className="kc-replay-badge">Replay</span> : null}
+          {replaySelecting ? (
+            <div className="kc-replay-hint" role="status">
+              <span>Click a candle to start replay from that bar.</span>
+              <button type="button" className="kc-replay__select" onClick={c.cancelReplaySelect}>Cancel</button>
+            </div>
+          ) : null}
+          {replaySelecting && replayHover ? (
+            <div className="kc-replay-layer" aria-hidden="true">
+              <div className="kc-replay-guide" style={{ left: `${replayHover.x}px` }}>
+                <span className="kc-replay-guide__pill">{formatReplayClock(replayHover.bar?.timestamp)}</span>
+              </div>
+            </div>
+          ) : null}
           <FootprintLayer
             active={c.chartType === 'footprint'}
             ready={c.ready}
@@ -1348,7 +1482,7 @@ export default function ChartPage({ analyzeOnly = false }) {
             </div>
           ) : null}
         </div>
-        {!analyzeOnly && term.connected && ticketOpen ? (
+        {!analyzeOnly && term.connected && ticketOpen && !replayActive && !replaySelecting ? (
           <OrderTicketPanel
             symbolId={symbolId}
             account={term.account}
@@ -1373,6 +1507,37 @@ export default function ChartPage({ analyzeOnly = false }) {
           />
         ) : null}
       </div>
+      <ChartReplayBar
+        replay={c.replay || { phase: 'live' }}
+        playing={replayPlaying}
+        speedId={replaySpeed}
+        onPlayToggle={toggleReplayPlay}
+        onStep={(n) => {
+          setReplayPlaying(false);
+          void c.stepChartReplay(n);
+        }}
+        onSpeed={setReplaySpeed}
+        onChangeStart={() => {
+          setReplayPlaying(false);
+          setReplayModalTs(c.replay.cursorTs);
+        }}
+        onExit={() => {
+          setReplayPlaying(false);
+          c.exitChartReplay();
+        }}
+      />
+      {replayModalTs != null ? (
+        <ChartReplayModal
+          initialTs={replayModalTs}
+          active={replayActive}
+          onStart={c.startReplayAtTime}
+          onPickCandle={() => {
+            setReplayModalTs(null);
+            c.startReplaySelect();
+          }}
+          onClose={() => setReplayModalTs(null)}
+        />
+      ) : null}
       {!analyzeOnly && term.connected ? (
         <PositionsDock
           account={term.account}
