@@ -8,11 +8,14 @@ import {
   predictionBiasInfo,
   predictionConfidenceLabel,
   predictionConsensusDisplay,
+  predictionGoldDirection,
   viewerTimeZone,
 } from '../../../lib/economicCalendar';
 import { hasRichPrediction, predictionSourcesList } from '../../../lib/predictionDetail';
 import { V2_DASHBOARD } from '../../shell/nav';
 import Badge from '../../ui/Badge';
+import CurrencyFlag from './CurrencyFlag';
+import GoldDirection from './GoldDirection';
 import { Button } from '../../ui/Button';
 import GlassCard from '../../ui/GlassCard';
 import Skeleton from '../../ui/Skeleton';
@@ -76,6 +79,7 @@ export default function PredictionDetailPage() {
   const bias = predictionBiasInfo(event.prediction_bias);
   const confidence = predictionConfidenceLabel(event.prediction_confidence);
   const display = predictionConsensusDisplay(event);
+  const gold = predictionGoldDirection(event);
   const rich = hasRichPrediction(event);
   const sources = predictionSourcesList(event.prediction_sources);
 
@@ -90,8 +94,11 @@ export default function PredictionDetailPage() {
           <div className="nw-brief__heading">
             <h1 className="nw-brief__title">{event.title}</h1>
             <div className="nw-brief__meta">
-              <Badge tone="accent">{event.currency}</Badge>
-              <Badge>{impactLabel(event.impact)}</Badge>
+              <Badge tone="accent"><CurrencyFlag currency={event.currency} /></Badge>
+              <span className="nw-impact" data-impact={event.impact}>
+                <span className="nw-swatch" data-impact={event.impact} aria-hidden="true" />
+                {impactLabel(event.impact)}
+              </span>
               <time className="nw-brief__when" dateTime={event.starts_at || undefined}>
                 {formatEventWhen(event, TZ)}
               </time>
@@ -122,6 +129,12 @@ export default function PredictionDetailPage() {
               )}
             </dd>
             {confidence ? <p className="nw-release__confidence">Confidence · {confidence}</p> : null}
+            {gold ? (
+              <div className="nw-release__gold">
+                <span className="nw-release__gold-row">Gold direction <GoldDirection event={event} /></span>
+                <p className="nw-release__confidence" aria-hidden="true">{gold.reason}</p>
+              </div>
+            ) : null}
           </div>
           <div className="nw-release__cell">
             <dt>Forecast</dt>

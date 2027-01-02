@@ -13,6 +13,7 @@ import {
 } from '../../../lib/economicCalendar';
 import { AI_NOTICE_ID } from '../news/aiNotice';
 import { V2_DASHBOARD } from '../../shell/nav';
+import CurrencyFlag from '../news/CurrencyFlag';
 import GlassCard from '../../ui/GlassCard';
 
 const TIME_ZONE = viewerTimeZone();
@@ -46,14 +47,18 @@ export default function NextEventsCard() {
     >
       <p className="ov-news__lead">
         <span className="ov-news__countdown">{countdownText(first.starts_at, now)}</span>
-        <span className="ov-news__lead-title">{`${first.currency} ${first.title}`}</span>
+        <span className="ov-news__lead-title">
+          <CurrencyFlag currency={first.currency} />
+          {' '}
+          {first.title}
+        </span>
       </p>
       <ol className="ov-news__list">
         {next.map((event) => {
           const ai = predictionConsensusDisplay(event);
           return (
             <li key={event.id} className="ov-news__item">
-              <span className="ov-news__cur">{event.currency}</span>
+              <span className="ov-news__cur"><CurrencyFlag currency={event.currency} /></span>
               <span className="ov-news__title" title={event.title}>{event.title}</span>
               <span className="ov-news__when">
                 {formatEventWhen(event, TIME_ZONE)}

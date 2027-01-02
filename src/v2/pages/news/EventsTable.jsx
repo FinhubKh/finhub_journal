@@ -9,8 +9,11 @@ import {
   predictionConsensusDisplay,
 } from '../../../lib/economicCalendar';
 import { V2_DASHBOARD } from '../../shell/nav';
+import CurrencyFlag from './CurrencyFlag';
+import GoldDirection from './GoldDirection';
 
 const AI_COLUMN = 'AI forecast';
+const GOLD_COLUMN = 'Gold direction';
 
 // In line: "≈ consensus" (no repeated number). Above / below: the AI number with ↑ / ↓ against
 // consensus. The violet (bullish/bearish) or grey (neutral) outline still carries the bias.
@@ -53,12 +56,12 @@ function EventRow({ event, isNext, timeZone, onInspect }) {
         {isNext ? <span className="nw-next">Next</span> : null}
       </td>
       <td className="nw-impact-cell">
-        <span className="nw-impact">
+        <span className="nw-impact" data-impact={event.impact}>
           <span className="nw-swatch" data-impact={event.impact} aria-hidden="true" />
           {impactLabel(event.impact)}
         </span>
       </td>
-      <td className="nw-cur-cell">{event.currency}</td>
+      <td className="nw-cur-cell"><CurrencyFlag currency={event.currency} /></td>
       <td className="nw-event">{event.title}</td>
       <td className={`nw-num${event.actual ? ' nw-num--actual' : ''}`} data-label="Actual">
         {event.actual ?? '—'}
@@ -73,6 +76,9 @@ function EventRow({ event, isNext, timeZone, onInspect }) {
       <td className="nw-num" data-label="Forecast">{event.forecast ?? '—'}</td>
       <td className="nw-num" data-label="Previous">{event.previous ?? '—'}</td>
       <PredictionCell event={event} onInspect={onInspect} />
+      <td className="nw-num nw-pred-cell nw-gold-cell" data-label={GOLD_COLUMN}>
+        <GoldDirection event={event} />
+      </td>
     </tr>
   );
 }
@@ -100,12 +106,13 @@ export default function EventsTable({ days, nextAt, timeZone, zone }) {
               <th scope="col" className="nw-num">Forecast</th>
               <th scope="col" className="nw-num">Previous</th>
               <th scope="col" className="nw-num">{AI_COLUMN}</th>
+              <th scope="col" className="nw-num" title="Expected XAU/USD direction based on the AI forecast">{GOLD_COLUMN}</th>
             </tr>
           </thead>
           {days.map((day) => (
             <tbody key={day.key}>
               <tr className="nw-day">
-                <th scope="colgroup" colSpan={8}>{day.label}</th>
+                <th scope="colgroup" colSpan={9}>{day.label}</th>
               </tr>
               {day.events.map((event) => (
                 <EventRow

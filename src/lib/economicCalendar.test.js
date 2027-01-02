@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CALENDAR_CURRENCIES,
   CALENDAR_FILTER_KEY,
+  calendarCountry,
   addDays,
   canGoBack,
   canGoForward,
@@ -20,6 +21,7 @@ import {
   predictionBiasText,
   predictionConfidenceLabel,
   predictionConsensusDisplay,
+  predictionGoldDirection,
   predictionVsConsensus,
   scorePredictionOutcome,
   summarizePredictionScorecard,
@@ -74,6 +76,16 @@ const throwingStorage = {
   getItem() { throw new Error('blocked'); },
   setItem() { throw new Error('blocked'); },
 };
+
+describe('calendarCountry', () => {
+  it('maps each calendar currency to its country flag', () => {
+    expect(calendarCountry('USD')).toMatchObject({ iso: 'US', name: 'United States', flag: '🇺🇸' });
+    expect(calendarCountry('eur')).toMatchObject({ iso: 'EU', name: 'Eurozone', flag: '🇪🇺' });
+    expect(calendarCountry('JPY')?.flag).toBe('🇯🇵');
+    expect(calendarCountry('XYZ')).toBeNull();
+    expect(calendarCountry('')).toBeNull();
+  });
+});
 
 describe('weeks', () => {
   it('finds the Forex Factory week in US Eastern time', () => {
@@ -417,5 +429,26 @@ describe('AI forecast against consensus', () => {
     });
     expect(predictionConsensusDisplay({ prediction: 'Dovish tilt', forecast: null }).aria).toBe('AI expects Dovish tilt');
     expect(predictionConsensusDisplay({ prediction: null, forecast: '0.2%' })).toBeNull();
+  });
+});
+
+describe('predictionGoldDirection', () => {
+  const dir = (currency, prediction_bias) => predictionGoldDirection({ prediction: '1%', currency, prediction_bias }).direction;
+
+  it('is null without an AI forecast', () => {
+    expect(predictionGoldDirection({ currency: 'USD', prediction_bias: 'bullish' })).toBeNull();
+  });
+
+  it('moves gold against the US dollar', () => {
+    expect(dir('USD', 'bullish')).toBe('bearish');
+    expect(dir('USD', 'bearish')).toBe('bullish');
+    expect(dir('USD', 'neutral')).toBe('neutral');
+    expect(dir('USD', null)).toBe('neutral');
+  });
+
+  it('moves gold with the main dollar-index currencies and ignores minor ones', () => {
+    expect(dir('EUR', 'bullish')).toBe('bullish');
+    expect(dir('JPY', 'bearish')).toBe('bearish');
+    expect(dir('NZD', 'bullish')).toBe('neutral');
   });
 });
