@@ -370,10 +370,7 @@ export default function CopyTraderPage() {
     return res;
   }
 
-  const poolOk = term.poolHealth?.ok === true;
   const poolOffline = term.poolHealth && term.poolHealth.ok === false;
-  const autoProvision = Boolean(term.poolHealth?.auto_provision || copier.mirrorStatus?.slots?.auto_provision);
-  const activeSlotCount = Number(term.poolHealth?.active_sessions ?? copier.mirrorStatus?.slots?.active_sessions ?? 0);
   const daemonOnline = Boolean(copier.mirrorStatus?.daemon_running);
   const hasEnoughAccounts = term.terminalAccounts.length >= 2;
 
@@ -403,14 +400,8 @@ export default function CopyTraderPage() {
             </span>
           </div>
 
-          {poolOk ? (
-            <span className="cp-slots cp-num">
-              {autoProvision
-                ? `Auto-scaling · ${activeSlotCount} active`
-                : `${term.poolHealth.available_slots}/${term.poolHealth.max_slots} bridge slots free`}
-            </span>
-          ) : poolOffline ? (
-            <span className="cp-slots cp-slots--bad">Trade bridge offline</span>
+          {poolOffline ? (
+            <span className="cp-slots cp-slots--bad">Trading temporarily unavailable</span>
           ) : null}
         </div>
 
@@ -427,7 +418,7 @@ export default function CopyTraderPage() {
             </Button>
           ) : null}
 
-          <IconButton label="Refresh bridge and accounts" disabled={refreshing} onClick={handleRefresh}>
+          <IconButton label="Refresh connection and accounts" disabled={refreshing} onClick={handleRefresh}>
             <LuRefreshCw className={refreshing ? 'cp-spin' : undefined} aria-hidden="true" />
           </IconButton>
 
@@ -672,7 +663,7 @@ export default function CopyTraderPage() {
       <p className="cp-security">
         <LuShieldCheck aria-hidden="true" />
         <span>
-          Saved MT5 logins are encrypted with AES-256-GCM to power 24/7 phone &amp; multi-account mirroring and can be revoked anytime from Terminal Accounts.
+          Saved MT5 logins are encrypted so copying can run 24/7. You can remove them anytime from Execution Accounts.
         </span>
       </p>
 

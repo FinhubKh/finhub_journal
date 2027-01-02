@@ -62,7 +62,6 @@ export default function TerminalAccountsPage() {
   }
 
   const count = term.terminalAccounts.length;
-  const poolOk = term.poolHealth?.ok === true;
   const poolOffline = term.poolHealth && term.poolHealth.ok === false;
 
   return (
@@ -74,12 +73,8 @@ export default function TerminalAccountsPage() {
               ? `${count} MT5 trade ${count === 1 ? 'account' : 'accounts'} · Separate from Journal accounts`
               : 'Standalone MT5 accounts for direct trade execution on the chart.'}
           </p>
-          {poolOk ? (
-            <span className="ta-pool-pill ta-pool-pill--ok">
-              {term.poolHealth.available_slots}/{term.poolHealth.max_slots} bridge slots free
-            </span>
-          ) : poolOffline ? (
-            <span className="ta-pool-pill ta-pool-pill--bad">Trade bridge offline</span>
+          {poolOffline ? (
+            <span className="ta-pool-pill ta-pool-pill--bad">Trading temporarily unavailable</span>
           ) : null}
         </div>
         <div className="ta-head__actions">
@@ -116,7 +111,7 @@ export default function TerminalAccountsPage() {
           <h2 className="ta-empty__title">No MT5 trade accounts yet</h2>
           <p className="ta-empty__copy">
             Save your MT5 master trading accounts here to switch and trade directly from the Trade Terminal.
-            Master passwords are never stored — they live only in session memory while the account is connected.
+            Your master password is saved, encrypted, only if you choose Remember login. You can remove it anytime.
           </p>
           <Button variant="primary" onClick={() => openModal('add')}>
             <LuPlus aria-hidden="true" />
@@ -251,7 +246,7 @@ export default function TerminalAccountsPage() {
       <p className="ta-security-note">
         <LuShieldCheck aria-hidden="true" />
         <span>
-          Multiple unlocked accounts stay live simultaneously for instant switching. Optional saved logins are AES-256 encrypted server-side and never readable by the browser.
+          Your accounts stay connected, so you can switch between them instantly. Saved logins are encrypted and can be removed anytime.
         </span>
       </p>
 

@@ -3,7 +3,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { useAppPath } from '../context/BasePathContext';
 
 const CONTACT_EMAIL = 'bunkheangheng99@gmail.com';
-const UPDATED = '25 November 2026';
+const UPDATED = '2 January 2027';
 
 function Section({ id, title, children }) {
   return (
@@ -54,6 +54,14 @@ export default function PrivacyPage() {
               used only to read your closed trades. It cannot place or change trades.
             </li>
             <li>
+              <strong>Live trading and copy trading (optional, on the web):</strong> if you add an account to the
+              Trade Terminal, we store its broker, server and account number, a record of the orders you send, and any
+              copy trading settings. Your MetaTrader <em>master</em> password, which can place and change trades, is
+              used to connect. If you choose Remember login, we store that password encrypted so you can reconnect
+              without typing it and so copy trading can keep running. You can remove it at any time by choosing Forget
+              or by removing the account. Otherwise it is used only while you are connected.
+            </li>
+            <li>
               <strong>Journal data:</strong> trades and their results, notes, screenshots you upload, backtest reports,
               compounding plans and checklist steps.
             </li>
@@ -70,8 +78,9 @@ export default function PrivacyPage() {
 
         <Section title="How we use it">
           <p>
-            Only to run the journal: to sign you in, sync and show your trades, calculate your statistics, and keep
-            your data in step between the web and mobile apps.
+            Only to run Finhub Desk: to sign you in, sync and show your trades, calculate your statistics, send the
+            orders and run the copy trading you set up, write AI reviews when you turn them on, and keep your data in
+            step between the web and mobile apps.
           </p>
         </Section>
 
@@ -92,8 +101,10 @@ export default function PrivacyPage() {
               <strong>Vercel</strong> hosts the web app and its API.
             </li>
             <li>
-              <strong>AI Singapore (SEA-LION)</strong>: when you use AI performance analysis on the web, a summary of
-              your trading statistics is sent to generate the report. Nothing is sent unless you use that feature.
+              <strong>Google (Gemini)</strong> and <strong>AI Singapore (SEA-LION)</strong>: when you turn on or use
+              the AI Advisor on the web, your trading statistics, details of individual trades, relevant journal
+              notes, your account name and your chat messages may be sent to generate reviews and answers. Nothing is
+              sent unless you turn on or use that feature.
             </li>
             <li>
               <strong>TradingView</strong> provides the market charts in the mobile Terminal. Charts load directly
@@ -106,7 +117,7 @@ export default function PrivacyPage() {
         <Section id="deleting" title="Deleting your account">
           <p>
             In the mobile app, open <strong>Settings → Delete account</strong>. This permanently deletes your account
-            together with your trading accounts, trades, screenshots, backtests and compounding plans, on web and
+            together with your trading accounts, saved MetaTrader passwords, copy trading settings, trades, screenshots, backtests and compounding plans, on web and
             mobile. You can also email us to ask for deletion.
           </p>
           <p>Data you delete is removed from our database straight away and cannot be recovered.</p>
@@ -114,8 +125,8 @@ export default function PrivacyPage() {
 
         <Section title="Security">
           <p>
-            Data is sent over encrypted connections, and each account can only read its own private data. MetaTrader
-            investor passwords are encrypted at rest.
+            Data is sent over encrypted connections, and each account can only read its own private data. Saved
+            MetaTrader passwords are encrypted at rest.
           </p>
         </Section>
 

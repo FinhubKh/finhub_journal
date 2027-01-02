@@ -612,48 +612,6 @@
 .kc-acct-manage svg { width: 15px; height: 15px; color: var(--muted); }
 .kc-acct-lock svg { width: 15px; height: 15px; color: var(--bad); }
 
-.kc-unlock__pickrow {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.kc-unlock__pickfield { flex: 1; min-width: 0; }
-.kc-unlock__addbtn { height: 36px; flex-shrink: 0; }
-.kc-unlock__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--well);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-.kc-unlock__meta strong {
-  font-family: var(--mono);
-  color: var(--text);
-}
-.kc-unlock__meta .kc-mode-pill { margin-left: auto; }
-.kc-unlock__divider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--faint);
-  margin-top: 2px;
-}
-.kc-unlock__divider::before,
-.kc-unlock__divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
 .kc-ws-dot {
   width: 7px;
   height: 7px;
@@ -1362,69 +1320,6 @@
 .kc-confirm-grid span { color: var(--faint); }
 .kc-confirm-grid strong { font-family: var(--font); font-variant-numeric: tabular-nums lining-nums; color: var(--text); text-align: right; }
 
-/* ── Unlock Modal ── */
-.kc-unlock {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.kc-unlock__banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--accent) 10%, var(--well));
-  font-size: var(--fs-xs);
-  line-height: 1.45;
-}
-.kc-unlock__banner svg { width: 18px; height: 18px; color: var(--accent); flex-shrink: 0; margin-top: 1px; }
-.kc-unlock__banner p { margin: 2px 0 0; color: var(--muted); }
-.kc-unlock__banner--warn {
-  background: color-mix(in oklab, var(--warn) 12%, var(--well));
-}
-.kc-slot-pill {
-  margin-left: auto;
-  flex-shrink: 0;
-  padding: 3px 8px;
-  border-radius: var(--r-pill);
-  background: var(--well-2);
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums lining-nums;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--good);
-  white-space: nowrap;
-}
-.kc-slot-pill--full { color: var(--bad); }
-.kc-unlock__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.kc-unlock__check {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  line-height: 1.4;
-  cursor: pointer;
-}
-.kc-unlock__check input { margin-top: 2px; accent-color: var(--accent); }
-.kc-unlock__err {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--bad) 14%, var(--well));
-  color: var(--bad);
-  font-size: var(--fs-xs);
-  line-height: 1.4;
-}
-.kc-unlock__err svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; }
-
 /* ── Bottom Positions / Orders / Executions Dock ── */
 .kc-dock {
   flex-shrink: 0;
@@ -1692,10 +1587,6 @@
   .kc-ticket { width: 100%; max-height: none; }
   .kc-dock__metric--hide-sm { display: none; }
 }
-@media (max-width: 600px) {
-  .kc-unlock__grid { grid-template-columns: 1fr; }
-}
-
 /* ── Inline Copy Trader Indicator inside Order Ticket ─────────────── */
 .kc-copy-bar {
   display: flex;

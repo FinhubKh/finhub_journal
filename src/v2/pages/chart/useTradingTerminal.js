@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { terminalErrorMessage } from '../../../lib/terminalErrors';
 import { toast } from 'react-toastify';
 import { getPreSessionBrief } from '../../../api/coach';
 import {
@@ -276,14 +277,14 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '', 
           }
           setPositions(Array.isArray(msg.positions) ? msg.positions : []);
           setOrders(Array.isArray(msg.orders) ? msg.orders : []);
-          setQuote(msg.quote || null);
+          setQuote(msg.quote?.error ? { ...msg.quote, error: terminalErrorMessage(msg.quote.error) } : msg.quote || null);
           if (msg.spec) setSpec(msg.spec);
           setWsStatus('live');
         } else if (msg?.type === 'session_expired') {
           const wasStaleRestore = restoredOnMountRef.current;
           restoredOnMountRef.current = false;
           if (!wasStaleRestore) {
-            toast.info(msg.message || 'MT5 trading session expired. Unlock again to continue trading.');
+            toast.info('MT5 trading session expired. Unlock again to continue trading.');
           }
           ws.close();
           const nextPool = removeTerminalPoolSession(accId);
@@ -505,7 +506,7 @@ export default function useTradingTerminal({ symbolId, newsBriefAccountId = '', 
     if (wasActive) clearActiveView();
     if (entry?.token) {
       await lockTerminalSession(entry.token);
-      toast.info(`Locked ${entry.accountName || 'MT5 session'} and wiped session memory.`);
+      toast.info(`Locked ${entry.accountName || 'MT5 session'}`);
       void refreshHealth();
     }
   }, [clearActiveView, refreshHealth]);

@@ -5,6 +5,7 @@
  * Master trading passwords are sent ONLY to POST /terminal/session/unlock over TLS and NEVER stored.
  * Only the short-lived random session_token handle is kept in per-tab sessionStorage to survive refresh/navigation.
  */
+import { cleanExecution, cleanTerminalResponse, terminalErrorKind, terminalErrorMessage } from '../lib/terminalErrors';
 import { SUPABASE_URL, authFetch, authHeaders, ensureFreshSession, getToken, getUserId } from './auth';
 
 const DEFAULT_TERMINAL_BASE = 'https://bridge.finhubkh.com/terminal';
@@ -33,21 +34,26 @@ async function terminalRequest(path, { method = 'GET', body, sessionToken } = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (sessionToken) headers['X-Terminal-Session'] = sessionToken;
 
+  const kind = terminalErrorKind(path);
   const res = await fetch(`${resolveTerminalHttpBase()}${path}`, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+  }).catch((cause) => {
+    const err = new Error(terminalErrorMessage('', { status: 503, kind }));
+    err.cause = cause;
+    throw err;
   });
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data?.error || `Terminal request failed (${res.status})`);
+    const err = new Error(terminalErrorMessage(data?.error, { status: res.status, kind }));
     err.status = res.status;
     err.code = data?.code || null;
-    err.data = data;
+    err.data = cleanTerminalResponse(data, path);
     throw err;
   }
-  return data;
+  return cleanTerminalResponse(data, path);
 }
 
 export function getTerminalHealth() {
@@ -71,7 +77,7 @@ export async function listTerminalAccounts() {
   });
   if (!res.ok) return [];
   const rows = await res.json().catch(() => []);
-  return Array.isArray(rows) ? rows : [];
+  return Array.isArray(rows) ? rows.map(cleanExecution) : [];
 }
 
 export async function createTerminalAccount({ label, broker = '', server, login, accountType = 'live' }) {
@@ -101,7 +107,7 @@ export async function createTerminalAccount({ label, broker = '', server, login,
     if (res.status === 409 || data?.code === '23505') {
       throw new Error(`MT5 login ${cleanLogin} on ${cleanServer} is already in your Trade Accounts list.`);
     }
-    throw new Error(data?.message || data?.error || `Could not save terminal account (${res.status})`);
+    throw new Error('Could not save this MT5 account. Please try again.');
   }
   return Array.isArray(data) ? data[0] : data;
 }
@@ -115,7 +121,7 @@ export async function deleteTerminalAccount(id) {
   );
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data?.message || data?.error || `Could not remove terminal account (${res.status})`);
+    throw new Error('Could not remove this MT5 account. Please try again.');
   }
 }
 
@@ -248,5 +254,5 @@ export async function listTradeExecutions(terminalAccountId, limit = 30) {
   });
   if (!res.ok) return [];
   const rows = await res.json().catch(() => []);
-  return Array.isArray(rows) ? rows : [];
+  return Array.isArray(rows) ? rows.map(cleanExecution) : [];
 }

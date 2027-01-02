@@ -1,0 +1,68 @@
+/* MT5 connect dialog. Imported by the dialog itself, so it looks the same on every page. */
+.tu-modal .v2-modal__panel { width: min(480px, 100%); }
+.tu-modal .v2-modal__panel:focus { outline: none; }
+.tu-modal .v2-modal__foot { flex-wrap: wrap; }
+.tu-back { margin-right: auto; }
+
+.tu { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.tu p, .tu dl, .tu dd { margin: 0; }
+.tu-intro { color: var(--muted); font-size: var(--fs-md); line-height: 1.5; }
+.tu-hint { color: var(--faint); font-size: var(--fs-sm); line-height: 1.45; }
+.tu-field { display: flex; flex-direction: column; gap: 6px; }
+.tu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tu-grid .v2-seg { display: flex; height: 36px; border-radius: 10px; }
+.tu-grid .v2-seg__opt { flex: 1; height: 100%; min-height: 0; padding: 0 6px; justify-content: center; }
+.tu-section { display: flex; flex-direction: column; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+.tu-pick { display: flex; align-items: flex-end; gap: 8px; }
+.tu-pick__field { flex: 1; min-width: 0; }
+.tu-pick .tu-pick__add { flex-shrink: 0; align-self: flex-end; border-radius: 10px; }
+
+.tu-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.4; }
+.tu-copy strong { color: var(--text); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.tu-copy > span { color: var(--faint); font-size: var(--fs-sm); }
+
+.tu-card { border: 1px solid var(--line); border-radius: var(--r-inner); background: var(--well); }
+.tu-card__head { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; }
+.tu-card__logo { flex-shrink: 0; border-radius: 8px; }
+.tu-card .tu-card__remove { flex-shrink: 0; color: var(--faint); }
+.tu-card .tu-card__remove:hover:not(:disabled) { color: var(--bad); }
+.tu-card__facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; padding: 0 14px 14px; }
+.tu-card__facts dt { margin-bottom: 2px; color: var(--faint); font-size: var(--fs-xs); }
+.tu-card__facts dd { color: var(--text); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.tu-card__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.tu-card__row .tu-copy { min-width: 150px; }
+.tu-card__icon { flex-shrink: 0; width: 18px; height: 18px; color: var(--accent); }
+.tu-card__actions { display: flex; gap: 14px; }
+
+.tu-link { padding: 4px 0; border: 0; background: none; color: var(--accent); font: 600 var(--fs-sm) var(--font); cursor: pointer; }
+.tu-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.tu-link--quiet { color: var(--faint); }
+.tu-link--quiet:hover:not(:disabled) { color: var(--bad); }
+.tu-link:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tu-check { display: flex; align-items: flex-start; gap: 10px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; cursor: pointer; }
+.tu-check input { flex-shrink: 0; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: inherit; }
+.tu-check + .tu-check--risk { padding-top: 16px; border-top: 1px solid var(--line); }
+
+.tu-alert { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in oklab, var(--bad) 12%, transparent); color: var(--bad); font-size: var(--fs-sm); line-height: 1.45; }
+.tu-alert svg { flex-shrink: 0; width: 16px; height: 16px; margin-top: 1px; }
+
+.tu-status { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-inner); background: color-mix(in oklab, var(--accent) 10%, transparent); }
+.tu-status__time { color: var(--accent); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tu-spin { display: inline-block; flex-shrink: 0; width: 14px; height: 14px; border: 2px solid color-mix(in srgb, currentColor 28%, transparent); border-top-color: currentColor; border-radius: 50%; animation: tu-spin 0.72s linear infinite; }
+.tu-spin--lg { width: 18px; height: 18px; color: var(--accent); }
+@keyframes tu-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tu-spin { animation-duration: 2s; } }
+
+@media (pointer: coarse) {
+  .tu-pick .tu-pick__add, .tu-grid .v2-seg { height: 44px; }
+}
+@media (max-width: 639px) {
+  .tu-modal .v2-modal__panel { width: 100%; }
+  .tu-grid { grid-template-columns: minmax(0, 1fr); }
+  .tu-modal .v2-modal__foot .v2-btn { flex: 1 1 auto; margin-right: 0; }
+}
+@media (max-width: 639px) and (pointer: coarse) {
+  .tu-pick .tu-pick__add, .tu-grid .v2-seg { height: 40px; }
+}

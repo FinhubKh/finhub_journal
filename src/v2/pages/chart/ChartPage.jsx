@@ -1043,8 +1043,6 @@ export default function ChartPage({ analyzeOnly = false }) {
         <span>MT5 Trade Accounts</span>
         {term.connected ? (
           <span className="kc-acct-head__badge">Connected</span>
-        ) : term.poolHealth?.ok ? (
-          <span className="kc-acct-head__meta">{term.poolHealth.available_slots}/{term.poolHealth.max_slots} slots</span>
         ) : null}
       </div>
       <div className="kc-acct-list">

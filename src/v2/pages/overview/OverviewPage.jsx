@@ -13,7 +13,6 @@ import Spinner from '../../ui/Spinner';
 import Heatmap from '../backtests/Heatmap';
 import '../backtests/backtests.css';
 import BreakdownCard from './BreakdownCard';
-import CoachCard from './CoachCard';
 import EquityCard from './EquityCard';
 import { EmptyOverview, GettingStarted } from './GettingStarted';
 import HighlightsCard from './HighlightsCard';
@@ -130,7 +129,6 @@ export default function OverviewPage() {
                 <HighlightsCard m={m} daily={daily} sessions={breakdown?.session} denomination={denomination} portfolioScope={portfolioScope} />
                 <BreakdownCard breakdown={breakdown} denomination={denomination} />
               </div>
-              {isAccountView ? <CoachCard accountId={activeAccountId} /> : null}
             </>
           )}
 
