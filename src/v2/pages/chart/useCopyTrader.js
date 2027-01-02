@@ -6,6 +6,7 @@ import {
   listCopyRoutesFromDb,
   listOpenCopyLinksFromDb,
   markCopyLinksStatusInDb,
+  setCopyRoutesEnabledInDb,
   updateCopyLinkVolumesInDb,
   upsertCopyRouteInDb,
 } from '../../../api/copyTrading';
@@ -38,6 +39,7 @@ import {
   readCopyFastMode,
   readCopyLinks,
   readCopyPaused,
+  readCopyPausedRouteIds,
   readCopyRoutes,
   readTerminalSessionPool,
   removeTerminalPoolSession,
@@ -45,14 +47,52 @@ import {
   writeCopyFastMode,
   writeCopyLinks,
   writeCopyPaused,
+  writeCopyPausedRouteIds,
   writeCopyRoutes,
 } from '../../../lib/copyTrading/copyStore';
+import { createPauseController } from '../../../lib/copyTrading/copyPause';
 
 const SPEC_CACHE_TTL_MS = 90_000;
 // Module-level shared spec cache + bridge copy endpoint probe so all mounted hooks share pre-warmed specs
 const sharedSpecCache = new Map(); // `${token}:${symbol}` -> { spec, fetchedAt }
 let bridgeCopyEndpointUnavailable = false;
 let cloudHydratedOnce = false;
+let pauseInFlight = false;
+
+const pauseController = createPauseController({
+  listRoutes: listCopyRoutesFromDb,
+  setEnabled: setCopyRoutesEnabledInDb,
+  sync: syncCopyMirror,
+  store: {
+    readPaused: readCopyPaused,
+    writePaused: writeCopyPaused,
+    readIds: readCopyPausedRouteIds,
+    writeIds: writeCopyPausedRouteIds,
+    readRoutes: readCopyRoutes,
+    writeRoutes: writeCopyRoutes,
+  },
+});
+
+function reportPauseFailure(res) {
+  toast.error(res.routesDisabled
+    ? `Routes were turned off, but the copy server did not confirm the pause (${res.error}). Try Pause All again.`
+    : `Could not pause copy trading: ${res.error}`);
+}
+
+/** While paused, keep the route off in the DB and remember whether resume should enable it. */
+function routeForDb(route) {
+  const ids = readCopyPausedRouteIds();
+  if (!ids) return route;
+  const id = String(route.id);
+  const rest = ids.filter((x) => x !== id);
+  if (!readCopyPaused()) {
+    // An unconfirmed pause attempt: an explicit edit now decides this route's state.
+    writeCopyPausedRouteIds(rest.length ? rest : null);
+    return route;
+  }
+  writeCopyPausedRouteIds(route.enabled ? [...rest, id] : rest);
+  return { ...route, enabled: false };
+}
 
 function makeId(prefix = 'cr') {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -104,6 +144,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
   const [cloudSynced, setCloudSynced] = useState(cloudHydratedOnce);
   const [busyCopierId, setBusyCopierId] = useState('');
   const [mirrorStatus, setMirrorStatus] = useState(null);
+  const [pauseBusy, setPauseBusy] = useState(false);
 
   const routesRef = useRef(routes);
   const pausedRef = useRef(globalPaused);
@@ -149,15 +190,19 @@ export default function useCopyTrader({ enabled = true } = {}) {
           setCloudSynced(true);
           const localRoutes = readCopyRoutes();
           if (dbRoutes.length > 0) {
-            setRoutes(dbRoutes);
-            writeCopyRoutes(dbRoutes);
+            const res = await pauseController.reconcile(dbRoutes);
+            if (!res.ok) reportPauseFailure(res);
+            else if (res.legacyServer) toast.warning('The copy server is on an older version and may take a few seconds to pause.');
+            setRoutes(readCopyRoutes());
+            setGlobalPausedState(readCopyPaused());
           } else if (localRoutes.length > 0) {
             // Migrate any locally created routes up to Supabase cleanly
-            const saved = await Promise.all(localRoutes.map((r) => upsertCopyRouteInDb(r)));
+            const saved = await Promise.all(localRoutes.map((r) => upsertCopyRouteInDb(routeForDb(r))));
             const synced = saved.filter(Boolean);
             if (!cancelled && synced.length > 0) {
-              setRoutes(synced);
-              writeCopyRoutes(synced);
+              const res = await pauseController.reconcile(synced);
+              if (!res.ok) reportPauseFailure(res);
+              setRoutes(readCopyRoutes());
             }
           }
         }
@@ -173,11 +218,33 @@ export default function useCopyTrader({ enabled = true } = {}) {
     return () => { cancelled = true; };
   }, [enabled]);
 
-  const setGlobalPaused = useCallback((paused) => {
+  const setGlobalPaused = useCallback(async (paused) => {
+    if (pauseInFlight) return false;
     const next = Boolean(paused);
-    setGlobalPausedState(next);
-    writeCopyPaused(next);
-    toast.info(next ? 'Copy trading paused — Master trades will not mirror.' : 'Copy trading resumed.');
+    pauseInFlight = true;
+    setPauseBusy(true);
+    try {
+      const res = next ? await pauseController.pause() : await pauseController.resume();
+      pausedRef.current = readCopyPaused();
+      setGlobalPausedState(pausedRef.current);
+      setRoutes(readCopyRoutes());
+      if (!res.ok) {
+        if (next) reportPauseFailure(res);
+        else toast.error(`Could not resume copy trading: ${res.error}`);
+        return false;
+      }
+      if (res.legacyServer) {
+        toast.warning('Copy routes paused. The copy server is on an older version, so open copied trades may need to be closed manually.');
+      } else {
+        toast.info(next
+          ? 'Copy trading paused. New trades will not mirror; open copied trades still close with the Master.'
+          : 'Copy trading resumed.');
+      }
+      return true;
+    } finally {
+      pauseInFlight = false;
+      setPauseBusy(false);
+    }
   }, []);
 
   const setFastMode = useCallback((enabled) => {
@@ -262,11 +329,17 @@ export default function useCopyTrader({ enabled = true } = {}) {
     toast.success(editingId ? 'Updated copy route.' : 'Added copy route.');
 
     // Sync to Supabase asynchronously (updates local ID with DB UUID on creation) & nudge 24/7 daemon
-    void upsertCopyRouteInDb(normalized).then((saved) => {
+    void upsertCopyRouteInDb(routeForDb(normalized)).then((saved) => {
       if (saved) {
         setCloudSynced(true);
+        let merged = saved;
+        const pausedIds = readCopyPausedRouteIds();
+        if (readCopyPaused() && pausedIds && normalized.enabled) {
+          writeCopyPausedRouteIds([...pausedIds.filter((x) => x !== normalized.id && x !== saved.id), saved.id]);
+          merged = { ...saved, enabled: true };
+        }
         const latest = readCopyRoutes();
-        const updated = latest.map((r) => (r.id === normalized.id ? saved : r));
+        const updated = latest.map((r) => (r.id === normalized.id ? merged : r));
         setRoutes(updated);
         writeCopyRoutes(updated);
       }
@@ -287,7 +360,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
     setRoutes(next);
     writeCopyRoutes(next);
     if (toggled) {
-      void upsertCopyRouteInDb(toggled).then(() => nudgeMirrorSync());
+      void upsertCopyRouteInDb(routeForDb(toggled)).then(() => nudgeMirrorSync());
     }
   }, [nudgeMirrorSync]);
 
@@ -575,7 +648,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
       } catch (err) {
         if (err?.status === 404 || err?.status === 405) {
           bridgeCopyEndpointUnavailable = true;
-        } else if (usedSingleHop) {
+        } else if (usedSingleHop || err?.code === 'copy_hold_failed') {
           throw err; // Master genuinely rejected
         }
       }
@@ -584,7 +657,10 @@ export default function useCopyTrader({ enabled = true } = {}) {
     // Automatic browser simultaneous fallback when running against pre-upgrade VPS
     if (!usedSingleHop) {
       const settled = await Promise.allSettled([
-        placeTerminalOrder(masterToken, masterPayload),
+        placeTerminalOrder(masterToken, {
+          ...masterPayload,
+          desk_managed_copiers: readyLegs.map((leg) => String(leg.route.copierAccountId)),
+        }),
         ...readyLegs.map((leg) => placeTerminalOrder(leg.cSess.token, leg.copierPayload)),
       ]);
       const masterSettled = settled[0];
@@ -799,7 +875,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
     sl,
     tp,
   }) => {
-    if (!masterTicket || pausedRef.current) return null;
+    if (!masterTicket) return null;
     const legs = (readCopyLinks()[String(masterTicket)] || []).filter(
       (l) => !masterAccountId || l.masterAccountId === String(masterAccountId),
     );
@@ -870,7 +946,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
     masterPositionVolume = null,
     silentToast = false,
   }) => {
-    if (!masterTicket || pausedRef.current) return null;
+    if (!masterTicket) return null;
     const key = String(masterTicket);
     const legs = (readCopyLinks()[key] || []).filter(
       (l) => !masterAccountId || l.masterAccountId === String(masterAccountId),
@@ -971,7 +1047,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
     masterTicket,
     silentToast = false,
   }) => {
-    if (!masterTicket || pausedRef.current) return null;
+    if (!masterTicket) return null;
     const key = String(masterTicket);
     const legs = (readCopyLinks()[key] || []).filter(
       (l) => !masterAccountId || l.masterAccountId === String(masterAccountId),
@@ -1043,7 +1119,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
   }, []);
 
   const getUnlockedCopierIdsForTicket = useCallback((masterTicket, masterAccountId) => {
-    if (!masterTicket || pausedRef.current) return [];
+    if (!masterTicket) return [];
     const pool = readTerminalSessionPool().sessions;
     const legs = (readCopyLinks()[String(masterTicket)] || []).filter(
       (l) => !masterAccountId || l.masterAccountId === String(masterAccountId),
@@ -1062,6 +1138,7 @@ export default function useCopyTrader({ enabled = true } = {}) {
   return {
     routes,
     globalPaused,
+    pauseBusy,
     fastMode,
     cloudSynced,
     copierSessions,

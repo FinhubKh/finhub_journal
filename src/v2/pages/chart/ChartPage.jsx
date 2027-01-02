@@ -20,6 +20,7 @@ import { CHART_BG_PRESETS, toColorInputValue } from '../../../lib/chart/chartApp
 import { DRAWING_TOOL_GROUPS, drawingToolsInGroup } from '../../../lib/chart/drawingTools';
 import { CHART_SYMBOLS, DEFAULT_CHART_SYMBOL, DEFAULT_TIMEFRAME, TIMEFRAMES, chartSymbol, isChartSymbol, isTimeframe, timeframe } from '../../../lib/chart/markets';
 import { formatReplayClock } from '../../../lib/chart/chartReplay';
+import { ESCAPE_LAYER_SELECTOR, effectiveChartType, guardHandlers, isReplayEngaged, shouldExitReplayOnEscape } from '../../../lib/chart/replayGuards';
 import {
   calcRiskPosition,
   defaultBracketPrices,
@@ -136,6 +137,18 @@ export default function ChartPage({ analyzeOnly = false }) {
 
   const replayActive = c.replay?.phase === 'active';
   const replaySelecting = c.replay?.phase === 'select';
+  const replayEngaged = isReplayEngaged(c.replay?.phase);
+  const { getReplayPhase } = c;
+  // Read at call time so handlers from an earlier render are blocked too.
+  const chartTradingBlocked = useCallback(() => isReplayEngaged(getReplayPhase()), [getReplayPhase]);
+
+  useEffect(() => {
+    if (!replayEngaged) return;
+    entryDragRef.current = null;
+    setPickTarget(null);
+    setPickHover(null);
+    setPendingModify(null);
+  }, [replayEngaged]);
 
   useEffect(() => {
     setReplayPlaying(false);
@@ -165,12 +178,38 @@ export default function ChartPage({ analyzeOnly = false }) {
     setReplayPlaying(!replayPlaying);
   }, [replayPlaying, armReplayFollow]);
 
+  const escapeLayersRef = useRef({});
+  useEffect(() => {
+    escapeLayersRef.current = {
+      drawing: Boolean(c.activeTool),
+      menu: Boolean(openGroup),
+      picker: Boolean(pickTarget),
+      note: noteOpen,
+      dialog: confirmClearDrawings || unlockModal.open || Boolean(pendingModify),
+      fullscreen: full,
+    };
+  }, [c.activeTool, openGroup, pickTarget, noteOpen, confirmClearDrawings, unlockModal.open, pendingModify, full]);
+
   useEffect(() => {
     if (replayModalTs != null || (!replayActive && !replaySelecting)) return undefined;
+    let exitOnEscape = false;
+    // Capture phase: look before menus and drawings handle the same key press and close.
+    const onKeyCapture = (e) => {
+      if (e.key !== 'Escape') return;
+      const layers = escapeLayersRef.current;
+      exitOnEscape = shouldExitReplayOnEscape({
+        ...layers,
+        menu: layers.menu || Boolean(document.querySelector(ESCAPE_LAYER_SELECTOR))
+          || Boolean(e.target?.closest?.('#co-sidechat')),
+        repeat: e.repeat,
+      });
+    };
     const onKey = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.key === 'Escape') {
+        if (escapeLayersRef.current.note) setNoteOpen(false);
+        if (!exitOnEscape || e.defaultPrevented) return;
         e.preventDefault();
         setReplayPlaying(false);
         if (replaySelecting) c.cancelReplaySelect();
@@ -187,8 +226,12 @@ export default function ChartPage({ analyzeOnly = false }) {
         void c.stepChartReplay(e.shiftKey ? 5 : 1);
       }
     };
+    window.addEventListener('keydown', onKeyCapture, true);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKeyCapture, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [replayModalTs, replayActive, replaySelecting, toggleReplayPlay, c.cancelReplaySelect, c.exitChartReplay, c.stepChartReplay]);
 
   const handleReplayButton = useCallback(() => {
@@ -321,6 +364,7 @@ export default function ChartPage({ analyzeOnly = false }) {
   const currencyPrefix = acctCurrency === 'USD' ? '$' : `${acctCurrency} `;
 
   const handleTogglePick = useCallback((kind) => {
+    if (chartTradingBlocked()) return;
     setPickHover(null);
     setPickTarget((cur) => {
       if (cur?.kind === kind) return null;
@@ -330,10 +374,10 @@ export default function ChartPage({ analyzeOnly = false }) {
       if (kind === 'draft_entry') return { kind, label: 'Trigger Price', color: '#d97706' };
       return null;
     });
-  }, [c]);
+  }, [c, chartTradingBlocked]);
 
   const handleDropChartBracket = useCallback(() => {
-    if (effectiveDraftEntry <= 0) return;
+    if (chartTradingBlocked() || effectiveDraftEntry <= 0) return;
     const { topPrice, bottomPrice, span } = c.getVisiblePriceRange();
     const res = defaultBracketPrices({
       side: ticketDraft.side,
@@ -348,15 +392,16 @@ export default function ChartPage({ analyzeOnly = false }) {
     setPickTarget(null);
     setPickHover(null);
     patchDraft({ slInput: res.slText, tpInput: res.tpText });
-  }, [c, effectiveDraftEntry, ticketDraft.side, term.spec, digits, patchDraft]);
+  }, [c, effectiveDraftEntry, ticketDraft.side, term.spec, digits, patchDraft, chartTradingBlocked]);
 
   const handleClearBracket = useCallback(() => {
+    if (chartTradingBlocked()) return;
     setPickTarget((cur) => (cur?.kind === 'draft_sl' || cur?.kind === 'draft_tp' ? null : cur));
     patchDraft({ slInput: '', tpInput: '' });
-  }, [patchDraft]);
+  }, [patchDraft, chartTradingBlocked]);
 
   const requestPositionStopUpdate = useCallback(({ pos, field, nextPrice, lineId }) => {
-    if (!pos) return;
+    if (!pos || chartTradingBlocked()) return;
     const isSl = field === 'sl';
     const prevPrice = isSl ? Number(pos.sl || 0) : Number(pos.tp || 0);
     const nextSl = isSl ? nextPrice : (Number(pos.sl || 0) > 0 ? Number(pos.sl) : 0);
@@ -374,11 +419,11 @@ export default function ChartPage({ analyzeOnly = false }) {
     void term.modifyPosition(pos.ticket, { sl: nextSl, tp: nextTp }).catch(() => {
       if (lineId && prevPrice > 0) c.resetTerminalLinePrice(lineId, prevPrice);
     });
-  }, [confirmEnabled, term, c]);
+  }, [confirmEnabled, term, c, chartTradingBlocked]);
 
   // Sync live MT5 open positions, pending orders, and pre-trade draft lines onto KLineChart
   const positionLines = useMemo(() => {
-    if (!term.connected) return [];
+    if (!term.connected || replayEngaged) return [];
     const lines = [];
 
     for (const pos of term.positions) {
@@ -534,6 +579,7 @@ export default function ChartPage({ analyzeOnly = false }) {
 
     return lines;
   }, [
+    replayEngaged,
     term.connected,
     term.positions,
     term.orders,
@@ -626,7 +672,7 @@ export default function ChartPage({ analyzeOnly = false }) {
     draftTpNum,
   ]);
 
-  const terminalLineCallbacks = useMemo(() => ({
+  const terminalLineCallbacks = useMemo(() => guardHandlers({
     onDragMove: (meta, rawPrice) => {
       if (!meta || !Number.isFinite(Number(rawPrice)) || Number(rawPrice) <= 0) return;
       if (meta.kind === 'draft_sl' || meta.kind === 'draft_tp' || meta.kind === 'draft_entry') {
@@ -759,7 +805,7 @@ export default function ChartPage({ analyzeOnly = false }) {
         }
       }
     },
-  }), [term.spec, term.positions, digits, patchDraft, c, requestPositionStopUpdate, evaluatePickHit]);
+  }, chartTradingBlocked), [term.spec, term.positions, digits, patchDraft, c, requestPositionStopUpdate, evaluatePickHit, chartTradingBlocked]);
 
   useEffect(() => {
     if (!c.ready) return;
@@ -768,7 +814,7 @@ export default function ChartPage({ analyzeOnly = false }) {
 
   // Sync live market Bid & Ask lines (prefers connected MT5 broker quote, falls back to chart relay / Binance bookTicker)
   const activeBidAsk = useMemo(() => {
-    if (!showBidAsk) return null;
+    if (!showBidAsk || replayEngaged) return null;
     if (term.connected) {
       const b = Number(term.quote?.bid);
       const a = Number(term.quote?.ask);
@@ -781,7 +827,7 @@ export default function ChartPage({ analyzeOnly = false }) {
       return { bid: c.relayQuote.bid, ask: c.relayQuote.ask };
     }
     return null;
-  }, [showBidAsk, term.connected, term.quote, c.relayQuote, symbolId]);
+  }, [showBidAsk, replayEngaged, term.connected, term.quote, c.relayQuote, symbolId]);
 
   useEffect(() => {
     if (!c.ready) return;
@@ -793,7 +839,7 @@ export default function ChartPage({ analyzeOnly = false }) {
   }, [c.ready, c.syncMarketBidAsk, activeBidAsk, digits, symbolId]);
 
   function evaluatePickPoint(clientX, clientY) {
-    if (!pickTarget) return null;
+    if (!pickTarget || chartTradingBlocked()) return null;
     const hit = c.pixelToCandlePrice(clientX, clientY);
     return evaluatePickHit(pickTarget, hit);
   }
@@ -804,7 +850,7 @@ export default function ChartPage({ analyzeOnly = false }) {
   }
 
   function handlePickClick(e) {
-    if (!pickTarget) return;
+    if (!pickTarget || chartTradingBlocked()) return;
     const info = evaluatePickPoint(e.clientX, e.clientY);
     if (!info) return;
 
@@ -1294,7 +1340,7 @@ export default function ChartPage({ analyzeOnly = false }) {
           />
         ) : null}
         <div
-          className={`kc__chartwrap${pickTarget ? ' is-picking' : ''}${replaySelecting ? ' is-replay-select' : ''}`}
+          className={`kc__chartwrap${pickTarget && !replayEngaged ? ' is-picking' : ''}${replaySelecting ? ' is-replay-select' : ''}`}
           style={c.appearance?.background ? { background: c.appearance.background } : undefined}
           onPointerDown={replaySelecting ? handleReplaySelectDown : undefined}
           onPointerMove={replaySelecting ? handleReplaySelectMove : undefined}
@@ -1317,7 +1363,7 @@ export default function ChartPage({ analyzeOnly = false }) {
             </div>
           ) : null}
           <FootprintLayer
-            active={c.chartType === 'footprint'}
+            active={effectiveChartType(c.chartType, c.replay?.phase) === 'footprint'}
             ready={c.ready}
             getChart={c.getChart}
             symbolId={symbolId}
@@ -1326,7 +1372,7 @@ export default function ChartPage({ analyzeOnly = false }) {
             downColor={c.appearance?.candleDown || '#f87171'}
             textColor="#d4d4de"
           />
-          {pickTarget ? (
+          {pickTarget && !replayEngaged ? (
             <>
               <div
                 className={`kc-pick-layer${pickTarget.dragging ? ' kc-pick-layer--drag' : ''}`}
@@ -1500,7 +1546,7 @@ export default function ChartPage({ analyzeOnly = false }) {
             onTogglePick={handleTogglePick}
             onDropBracket={handleDropChartBracket}
             onClearBracket={handleClearBracket}
-            onPlaceOrder={term.placeOrder}
+            onPlaceOrder={(...args) => (chartTradingBlocked() ? undefined : term.placeOrder(...args))}
             onClosePanel={() => setTicketOpen(false)}
             copyStatus={term.copyStatus}
             onOpenCopyTrader={() => navigate(`${V2_DASHBOARD}/chart/copy`)}
@@ -1579,7 +1625,7 @@ export default function ChartPage({ analyzeOnly = false }) {
         }}
       />
       <ConfirmModal
-        open={Boolean(pendingModify)}
+        open={Boolean(pendingModify) && !replayEngaged}
         title={pendingModify
           ? `${pendingModify.nextPrice === 0 ? 'Remove' : 'Update'} ${pendingModify.field === 'sl' ? 'Stop Loss' : 'Take Profit'} (#${pendingModify.pos.ticket})`
           : ''}
@@ -1597,6 +1643,10 @@ export default function ChartPage({ analyzeOnly = false }) {
         onConfirm={async () => {
           const target = pendingModify;
           if (!target) return;
+          if (chartTradingBlocked()) {
+            setPendingModify(null);
+            return;
+          }
           try {
             await term.modifyPosition(target.pos.ticket, { sl: target.nextSl, tp: target.nextTp });
           } catch {

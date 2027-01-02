@@ -11,6 +11,13 @@ export default function ChartReplayModal({ initialTs, active, onStart, onPickCan
   const [value, setValue] = useState(() => toDateTimeLocalValue(initialTs));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [earliestTs, setEarliestTs] = useState(null);
+
+  const changeValue = (next) => {
+    setValue(next);
+    setError('');
+    setEarliestTs(null);
+  };
 
   const close = () => {
     if (!busy) onClose();
@@ -25,6 +32,7 @@ export default function ChartReplayModal({ initialTs, active, onStart, onPickCan
     }
     setBusy(true);
     setError('');
+    setEarliestTs(null);
     try {
       if (await onStart(ts)) {
         onClose();
@@ -33,6 +41,7 @@ export default function ChartReplayModal({ initialTs, active, onStart, onPickCan
       setError('No candles are available for that time.');
     } catch (err) {
       setError(err?.message || 'Could not load candles for that time.');
+      setEarliestTs(Number.isFinite(err?.earliestTs) ? err.earliestTs : null);
     }
     setBusy(false);
   }
@@ -57,13 +66,18 @@ export default function ChartReplayModal({ initialTs, active, onStart, onPickCan
             type="datetime-local"
             value={value}
             max={toDateTimeLocalValue(Date.now())}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => changeValue(e.target.value)}
             disabled={busy}
             required
             data-autofocus
           />
         </Field>
         {error ? <p className="kc__err" role="alert">{error}</p> : null}
+        {earliestTs != null ? (
+          <Button onClick={() => changeValue(toDateTimeLocalValue(earliestTs))}>
+            Use earliest loaded time
+          </Button>
+        ) : null}
         <div className="kc-replay-modal__or">or</div>
         <Button onClick={onPickCandle} disabled={busy}>
           <LuCrosshair aria-hidden="true" />

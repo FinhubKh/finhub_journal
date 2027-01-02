@@ -8,6 +8,7 @@ import { RouteFallback } from './routes/guards';
 
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 const V2Routes = lazy(() => import('./v2/routes'));
+const SetPasswordPage = lazy(() => import('./v2/pages/auth/SetPasswordPage'));
 
 function AppChrome({ children }) {
   const { theme } = useTheme();
@@ -41,19 +42,22 @@ function ToV2({ to }) {
 }
 
 export default function App() {
-  const { ready } = useAuth();
+  const { ready, passwordSetup } = useAuth();
 
   return (
     !ready ? <RouteFallback /> : (
       <BrowserRouter>
         <AppChrome>
           <Suspense fallback={<RouteFallback />}>
+            {/* Replaces the routes, so no guard or host redirect can skip the recovery step. */}
+            {passwordSetup ? <SetPasswordPage /> : (
             <Routes>
               <Route path="/v2/*" element={<V2Routes />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/app" element={<ToV2 to="/dashboard" />} />
               <Route path="*" element={<ToV2 />} />
             </Routes>
+            )}
           </Suspense>
         </AppChrome>
       </BrowserRouter>

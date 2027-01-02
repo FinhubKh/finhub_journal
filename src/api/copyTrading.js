@@ -88,6 +88,27 @@ export async function upsertCopyRouteInDb(route) {
   return dbRowToRoute(row);
 }
 
+/** Strict bulk toggle for Pause All: throws on failure and returns the ids actually updated. */
+export async function setCopyRoutesEnabledInDb(routeIds, enabled) {
+  const uid = getUserId();
+  if (!uid) throw new Error('Sign in required');
+  const ids = (routeIds || []).filter(isUuid);
+  if (ids.length === 0) return [];
+  const p = new URLSearchParams({
+    select: 'id',
+    user_id: `eq.${uid}`,
+    id: `in.(${ids.join(',')})`,
+  });
+  const res = await authFetch(`${SUPABASE_URL}/rest/v1/copy_routes?${p.toString()}`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(getToken()), Prefer: 'return=representation' },
+    body: JSON.stringify({ enabled: Boolean(enabled), updated_at: new Date().toISOString() }),
+  });
+  const rows = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(rows)) throw new Error(rows?.message || `Could not update copy routes (${res.status})`);
+  return rows.map((r) => String(r.id));
+}
+
 export async function deleteCopyRouteInDb(routeId) {
   const uid = getUserId();
   if (!uid || !isUuid(routeId)) return;

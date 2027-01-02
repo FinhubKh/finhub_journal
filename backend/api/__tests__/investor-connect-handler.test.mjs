@@ -128,6 +128,7 @@ describe('handleInvestorVerifyStatus', () => {
           status: 'done',
           ok: false,
           error: 'Login failed — check broker server, MT5 login, and investor password',
+          error_code: 'invalid_credentials',
         }),
       })
       .mockResolvedValueOnce({ ok: true });
@@ -141,5 +142,53 @@ describe('handleInvestorVerifyStatus', () => {
     expect(result.body.status).toBe('failed');
     expect(result.body.error).toMatch(/broker server/i);
     expect(fetchMock.mock.calls[3][1].method).toBe('DELETE');
+  });
+});
+
+describe('verify failure classification', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function run(result) {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => [{ trading_account_id: 'acct-1' }] })
+      .mockResolvedValueOnce({ ok: true, json: async () => result })
+      .mockResolvedValueOnce({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    const out = await handleInvestorVerifyStatus(
+      makeReq('good-token', null, { job_id: 'verify-1', trading_account_id: 'acct-1' }), DEPS);
+    return { body: out.body, deleted: fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE') };
+  }
+  const failed = (extra) => ({ status: 'done', ok: false, ...extra });
+  const LOGIN = 'Login failed — check broker server, MetaTrader login, and investor password';
+
+  it.each([
+    failed({ error_code: 'verify_unavailable', error: 'Invalid account' }),
+    failed({ error_code: 'terminal_error', error: "Our sync server couldn't start MetaTrader" }),
+    failed({ error_code: 'something_new', error: 'x' }),
+    failed({ error: 'Could not verify right now — bridge busy or unreachable. Try again.' }),
+    failed({ error: LOGIN }),
+    failed({ error: `${LOGIN} (Authorization failed (not connected to trade server — company=X))` }),
+    failed({ error: `${LOGIN} (MT4 not connected to X (check server name / investor password))` }),
+    failed({ error: 'Bridge terminal error: invalid account' }),
+    failed({}),
+    {},
+  ])('keeps credentials for %j', async (result) => {
+    const { body, deleted } = await run(result);
+    expect(deleted).toBe(false);
+    expect(body.status).toBe('failed');
+    expect(body.credentials_kept).toBe(true);
+    expect(body.error).toMatch(/saved/i);
+  });
+
+  it.each([
+    failed({ error_code: 'invalid_credentials', error: LOGIN }),
+    failed({ error: `${LOGIN} (Invalid account)` }),
+    failed({ error: `${LOGIN} (Terminal: Authorization failed)` }),
+    failed({ error: 'Invalid password' }),
+  ])('deletes credentials for %j', async (result) => {
+    const { body, deleted } = await run(result);
+    expect(deleted).toBe(true);
+    expect(body).toEqual({ status: 'failed', error: result.error });
   });
 });

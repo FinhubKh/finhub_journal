@@ -97,22 +97,18 @@ export default function AuthPage() {
           <section className="au-form-wrap" aria-labelledby="au-title">
             <div className="au-brand-sm"><BrandLogo size="md" as="div" /></div>
 
-            {!f.showReset && f.remembered ? (
-              <div className="au-welcome-back">
-                <span>Welcome back, <strong>{f.remembered.email}</strong></span>
-                <Button variant="primary" disabled={f.quickLoading} onClick={f.handleQuickSignIn}>
-                  {f.quickLoading ? 'Signing in…' : 'Sign in instantly'}
-                </Button>
-                <button type="button" className="au-text-btn" onClick={f.forgetMe}>Not you? Forget me</button>
-              </div>
-            ) : null}
-
             <div>
               <h1 id="au-title" className="au-title">{title}</h1>
               <p className="au-sub">{sub}</p>
             </div>
 
             {!f.showReset ? <Seg label="Account" options={MODES} value={f.mode} onChange={f.setMode} /> : null}
+
+            {!f.showReset && f.mode === 'signin' && f.notice ? (
+              <p className={`au-notice au-notice--${f.notice.kind}`} role={f.notice.kind === 'error' ? 'alert' : 'status'}>
+                {f.notice.message}
+              </p>
+            ) : null}
 
             {!f.showReset && f.mode === 'signin' ? (
               <form className="au-form" onSubmit={(e) => { e.preventDefault(); void f.handleSignIn(); }}>

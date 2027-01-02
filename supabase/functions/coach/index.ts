@@ -15,6 +15,7 @@ import { requireUser, serviceClient } from '../_shared/auth.ts';
 import { corsHeadersFor, jsonResponse } from '../_shared/cors.ts';
 import { addDaysIso, focusCutoff, localToday } from '../_shared/coach/dates.js';
 import { createCoachLlm, DEFAULT_COACH_GEMINI_MODELS } from '../_shared/coach/llm.js';
+import { COACH_DAILY_MESSAGE_LIMIT } from '../_shared/coach/chat.js';
 import { handleCoachRequest } from '../_shared/coach/routes.js';
 import { FAST_MODEL, keyRotator, parseApiKeys } from '../_shared/coach/sealion.js';
 
@@ -193,6 +194,14 @@ async function recentDebriefs(userId: string, accountId: string) {
   return [...daily, ...weekly];
 }
 
+const PLAYBOOK_DAILY_LIMIT = 10;
+
+/** Takes one unit of today's quota (coach_daily_usage). Null when the cap is reached. */
+async function consumeQuota(userId: string, kind: string, limit: number): Promise<number | null> {
+  const used = must(await db.rpc('consume_coach_quota', { p_user_id: userId, p_kind: kind, p_limit: limit }));
+  return used == null ? null : Number(used);
+}
+
 const deps: any = {
   enabled: Deno.env.get('COACH_ENABLED') === 'true',
   syncSecret: Deno.env.get('COACH_SYNC_SECRET') ?? '',
@@ -338,16 +347,9 @@ const deps: any = {
     today: localToday(settings.timezone),
     timeZone: settings.timezone,
     accountName: account?.name || null,
-    countUserMessagesToday: async () => {
-      const since = new Date();
-      since.setUTCHours(0, 0, 0, 0);
-      const { count, error } = await db.from('ai_chat_messages')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', user.id).eq('channel', 'coach').eq('role', 'user')
-        .gte('created_at', since.toISOString());
-      if (error) throw new Error(error.message);
-      return count ?? 0;
-    },
+    // Called once per turn, before any model spend. A separate counter survives thread deletion.
+    countUserMessagesToday: async () =>
+      (await consumeQuota(user.id, 'chat', COACH_DAILY_MESSAGE_LIMIT)) ?? COACH_DAILY_MESSAGE_LIMIT + 1,
     loadThread: (limit: number) => listThread(user.id, accountId, debriefId, limit, threadId),
     loadLatestDebriefs: () => recentDebriefs(user.id, accountId),
     loadTrades: (from: string, to: string) => loadTrades(user.id, accountId, from, to),
@@ -407,6 +409,7 @@ const deps: any = {
     loadLatestDebrief: async () => (await latestDebrief(user.id, accountId, 'daily')) || (await latestDebrief(user.id, accountId, 'weekly')),
   }),
   makePlaybookDeps: (user: any, accountId: string, settings: any) => ({
+    consumeQuota: async () => (await consumeQuota(user.id, 'playbook', PLAYBOOK_DAILY_LIMIT)) != null,
     today: localToday(settings.timezone),
     loadTrades: (from: string, to: string) => loadTrades(user.id, accountId, from, to),
     loadHighImpactEvents: (from: string, to: string) => loadHighImpactEvents(from, to),

@@ -419,6 +419,7 @@ export default function CopyTraderPage() {
             <Button
               variant="ghost"
               className={`cp-kill-btn${copier.globalPaused ? ' is-paused' : ''}`}
+              disabled={copier.pauseBusy}
               onClick={() => copier.setGlobalPaused(!copier.globalPaused)}
             >
               {copier.globalPaused ? <LuPlay aria-hidden="true" /> : <LuPause aria-hidden="true" />}
@@ -489,7 +490,9 @@ export default function CopyTraderPage() {
             <div>
               <h2 className="cp-card__title">Copy Routes</h2>
               <p className="cp-card__sub">
-                {daemonOnline
+                {copier.globalPaused
+                  ? 'Copying is paused on this device and the 24/7 server. New trades are not copied; trades already copied still close with the Master.'
+                  : daemonOnline
                   ? '24/7 MT5 Phone & Desk Sync active — trades placed on MT5 mobile, MT5 desktop, or Finhub Desk mirror to all enabled Copiers automatically.'
                   : copier.fastMode
                     ? 'Fast parallel mode: Master & unlocked Copiers fire together with pre-warmed specs.'

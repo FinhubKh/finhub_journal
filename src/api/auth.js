@@ -218,42 +218,63 @@ export function clearRemembered() {
   _rememberPreferred = false;
 }
 
-/** Prefer restoring a remembered localStorage session; otherwise ask the user to sign in. */
-export async function quickSignIn() {
-  const rem = getRemembered();
-  if (!rem?.email) throw new Error('No remembered session.');
-  _rememberPreferred = true;
-  const raw = storageGet('local', 'nxuu_session');
-  if (!raw) {
-    clearRemembered();
-    throw new Error('Session expired, please sign in again.');
-  }
-  let s;
+const NETWORK_ERROR_MSG = 'Could not reach the server. Check your connection and try again.';
+const LINK_EXPIRED_MSG = 'Your reset session has expired. Cancel and request a new link.';
+
+function passwordUpdateError(status, data) {
+  const code = data.error_code || data.code;
+  const detail = data.msg || data.error_description || data.message;
+  if (code === 'same_password') return 'Choose a password different from your old one.';
+  if (status === 429) return 'Too many attempts. Wait a minute and try again.';
+  if (status >= 500) return 'Could not update your password. Please try again shortly.';
+  if (status === 401 || status === 403 || code === 'session_not_found' || code === 'session_expired') return LINK_EXPIRED_MSG;
+  return (typeof detail === 'string' && detail) || 'Could not update your password. Please try again.';
+}
+
+/** Sets a new password for the signed-in user and ends the recovery/invite step. */
+export async function updatePassword(password) {
   try {
-    s = JSON.parse(raw);
-  } catch {
-    clearRemembered();
-    throw new Error('Session expired, please sign in again.');
+    await ensureFreshSession();
+  } catch (e) {
+    if (!isDefiniteRefreshRejection(e)) throw new Error('Could not update your password right now. Check your connection and try again.');
+    throw new Error(LINK_EXPIRED_MSG);
   }
-  if (!s?.access_token || !s?.refresh_token) {
-    clearRemembered();
-    throw new Error('Session expired, please sign in again.');
-  }
-  _session = normalizeSession(s);
-  persistSession();
+  if (!_session?.access_token) throw new Error(LINK_EXPIRED_MSG);
+  let res;
   try {
-    await ensureFreshSession({ force: true });
+    res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'PUT',
+      headers: authHeaders(getToken()),
+      body: JSON.stringify({ password }),
+    });
   } catch {
-    clearRemembered();
-    await forceSignOutLocal();
-    throw new Error('Session expired, please sign in again.');
+    throw new Error(NETWORK_ERROR_MSG);
   }
-  notify();
-  return _session;
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) || {};
+    throw new Error(passwordUpdateError(res.status, data));
+  }
+  if (_session) {
+    _session = { ..._session };
+    delete _session.password_setup;
+    persistSession();
+    notify();
+  }
+}
+
+function refreshError(message, rejected) {
+  const err = new Error(message);
+  err.rejected = rejected;
+  return err;
+}
+
+/** True only when the refresh token is missing or the auth server refused it. */
+function isDefiniteRefreshRejection(err) {
+  return err?.rejected === true;
 }
 
 export async function refreshSession() {
-  if (!_session?.refresh_token) throw new Error('No refresh token');
+  if (!_session?.refresh_token) throw refreshError('No refresh token', true);
 
   // Deduplicate concurrent refreshes (many API calls can 401 at once).
   if (_refreshPromise) return _refreshPromise;
@@ -264,9 +285,12 @@ export async function refreshSession() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: _session.refresh_token }),
     });
-    const data = await res.json().catch(() => ({}));
+    const data = (await res.json().catch(() => ({}))) || {};
     if (!res.ok || !data.access_token) {
-      throw new Error(data.error || data.msg || data.error_description || 'Refresh failed');
+      const detail = data.error || data.msg || data.error_description;
+      // A 4xx without a JSON error comes from a proxy or firewall, so it proves nothing.
+      const rejected = [400, 401, 403].includes(res.status) && Boolean(detail);
+      throw refreshError(detail || 'Refresh failed', rejected);
     }
     _session = normalizeSession(data, _session);
     persistSession();
@@ -286,7 +310,7 @@ export async function ensureFreshSession({ force = false } = {}) {
   if (!_session?.access_token) return null;
   const left = secondsUntilExpiry();
   if (!force && left != null && left > 60) return _session;
-  if (!_session.refresh_token) throw new Error('Session expired');
+  if (!_session.refresh_token) throw refreshError('Session expired', true);
   return refreshSession();
 }
 
@@ -318,12 +342,14 @@ export async function authFetch(url, options = {}) {
   let res = await fetch(url, mergeAuthHeader(options, getToken()));
 
   if ((await looksLikeJwtExpired(res)) && _session?.refresh_token) {
+    let refreshed = false;
     try {
       await refreshSession();
-      res = await fetch(url, mergeAuthHeader(options, getToken()));
-    } catch {
-      await forceSignOutLocal();
+      refreshed = true;
+    } catch (e) {
+      if (isDefiniteRefreshRejection(e)) await forceSignOutLocal();
     }
+    if (refreshed) res = await fetch(url, mergeAuthHeader(options, getToken()));
   }
 
   return res;
@@ -370,13 +396,16 @@ export async function restoreSessionAndRefresh() {
     const left = secondsUntilExpiry();
     await ensureFreshSession({ force: left == null || left <= 0 });
     return !!_session;
-  } catch {
+  } catch (e) {
+    // Offline, rate limited or a server error: stay signed in and retry on the next request.
+    if (!isDefiniteRefreshRejection(e)) return !!_session;
     await forceSignOutLocal();
     return false;
   }
 }
 
-export async function setSessionFromTokens(accessToken, refreshToken) {
+/** `passwordSetup` ('recovery' | 'invite') is stored with the session, so it survives a reload. */
+export async function setSessionFromTokens(accessToken, refreshToken, { passwordSetup } = {}) {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
   });
@@ -388,6 +417,7 @@ export async function setSessionFromTokens(accessToken, refreshToken) {
     refresh_token: refreshToken,
     user,
     expires_in: 3600,
+    ...(passwordSetup ? { password_setup: passwordSetup } : {}),
   });
   storageRemove('local', 'nxuu_session');
   persistSession();

@@ -57,3 +57,4 @@ coverage/
 
 # Supabase CLI local state
 supabase/.temp/
+env.txt

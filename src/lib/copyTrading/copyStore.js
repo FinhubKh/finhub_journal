@@ -11,6 +11,7 @@ const ROUTES_PREFIX = 'finhub:v2:copy_routes_v1:';
 const LINKS_PREFIX = 'finhub:v2:copy_links_v1:';
 const ACTIVITY_PREFIX = 'finhub:v2:copy_activity_v1:';
 const PAUSED_PREFIX = 'finhub:v2:copy_paused_v1:';
+const PAUSED_IDS_PREFIX = 'finhub:v2:copy_paused_ids_v1:';
 const FAST_MODE_PREFIX = 'finhub:v2:copy_fast_mode_v1:';
 const TERMINAL_POOL_PREFIX = 'finhub:mt5_terminal_pool_v2:';
 
@@ -262,6 +263,20 @@ export function writeCopyPaused(paused) {
   if (!id) return;
   writeJson(ls(), `${PAUSED_PREFIX}${id}`, Boolean(paused));
   emitUpdate();
+}
+
+/** Route ids disabled in the DB by Pause All; null when no server-side pause is recorded. */
+export function readCopyPausedRouteIds() {
+  const id = uid();
+  if (!id) return null;
+  const ids = readJson(ls(), `${PAUSED_IDS_PREFIX}${id}`, null);
+  return Array.isArray(ids) ? ids.map(String) : null;
+}
+
+export function writeCopyPausedRouteIds(ids) {
+  const id = uid();
+  if (!id) return;
+  writeJson(ls(), `${PAUSED_IDS_PREFIX}${id}`, Array.isArray(ids) ? ids.map(String) : null);
 }
 
 /** Fast Mode (default ON): fires Master + all Copiers simultaneously in parallel (<200ms). */

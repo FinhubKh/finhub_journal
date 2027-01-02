@@ -10,7 +10,6 @@ import {
   LIVE_OFFSET_RIGHT_PX,
   buildReplayFrames,
   clampReplayIndex,
-  indexAtOrBefore,
   mergeReplayBars,
   nextReplayCursor,
   prependReplayHistory,
@@ -18,6 +17,8 @@ import {
   shouldFollowReplayHead,
   sliceReplayBars,
 } from '../lib/chart/chartReplay';
+import { createLoadGeneration, loadHistoryPage, resolveReplayStart } from '../lib/chart/chartHistory';
+import { effectiveChartType, guardHandlers, isReplayEngaged } from '../lib/chart/replayGuards';
 import { loadMoreReplayFutureBars, loadSubCandlesWindow } from '../lib/backtestReplay/replayCandles';
 import { subTimeframeCandidates } from '../lib/backtestReplay/replayTicks';
 import {
@@ -144,6 +145,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const liveBarSinkRef = useRef(null); // { symbolId, tfMs, callback } — KLineChart v10 subscribeBar sink
   const lastBarRef = useRef(null);
   const replayRef = useRef({ phase: 'live', bars: [], cursor: 0, cut: false });
+  const loadGenRef = useRef(null);
+  if (!loadGenRef.current) loadGenRef.current = createLoadGeneration();
   const replayFollowRef = useRef(true);
   const replaySubsRef = useRef({ key: '', bars: [], coveredTo: 0, loading: false });
   const activeDragIdRef = useRef(null);
@@ -302,7 +305,25 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     chart.setDataLoader({
       getBars: async ({ type, timestamp, symbol, period, callback }) => {
         const tf = timeframeOf(period);
+        const generation = loadGenRef.current;
+        // Every data reset (symbol, timeframe, replay start or exit) begins with an 'init' load.
+        const token = type === 'init' ? generation.next() : generation.current();
+        const isCurrent = () => generation.isCurrent(token) && symbol.ticker === live.current.symbolId;
         const replayState = replayRef.current;
+        // Sample data has no real history limit; cap scrolling back to keep it light.
+        const provider = chartSymbol(symbol.ticker).provider;
+        const canPage = provider === 'binance' || provider === 'relay';
+
+        const loadOlder = async () => {
+          const page = await loadHistoryPage(
+            () => fetchCandles(symbol.ticker, tf.id, { beforeTs: timestamp, count: CANDLES_PER_REQUEST, throwOnError: true }),
+            { isCurrent },
+          );
+          // Keep scroll-back armed; the next scroll to the left edge tries again.
+          if (page.status === 'failed') callback([], { forward: true, backward: false });
+          return page.status === 'ok' ? page.rows : null;
+        };
+
         if (replayState.cut) {
           try {
             if (type === 'init') {
@@ -313,11 +334,8 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
                 backward: false,
               });
             } else if (type === 'forward') {
-              const rows = await fetchCandles(symbol.ticker, tf.id, {
-                beforeTs: timestamp,
-                count: CANDLES_PER_REQUEST,
-              });
-              if (symbol.ticker !== live.current.symbolId) return;
+              const rows = await loadOlder();
+              if (!rows) return;
               const firstTs = replayRef.current.bars[0]?.timestamp;
               const older = firstTs == null ? rows : rows.filter((row) => row.timestamp < firstTs);
               if (older.length) {
@@ -330,47 +348,47 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
                   barCount: merged.bars.length,
                 });
               }
-              const provider = chartSymbol(symbol.ticker).provider;
               callback(older, {
-                forward: hasMoreCandleHistory(rows, CANDLES_PER_REQUEST) && (provider === 'binance' || provider === 'relay'),
+                forward: hasMoreCandleHistory(rows, CANDLES_PER_REQUEST) && canPage,
                 backward: false,
               });
             } else {
               callback([], { forward: false, backward: false });
             }
           } catch (e) {
-            if (symbol.ticker !== live.current.symbolId) return;
+            if (!isCurrent()) return;
             setLoadError(e?.message || 'Could not load market data');
             callback([], false);
           }
-          if (type === 'init' && symbol.ticker === live.current.symbolId) {
+          if (type === 'init' && isCurrent()) {
             session.current.dataReady = true;
             tryApply();
           }
           return;
         }
         try {
-          const rows = await fetchCandles(symbol.ticker, tf.id, {
-            beforeTs: type === 'forward' ? timestamp : null,
-            count: CANDLES_PER_REQUEST,
-          });
-          if (symbol.ticker !== live.current.symbolId) return;
+          let rows;
+          if (type === 'forward') {
+            rows = await loadOlder();
+            if (!rows) return;
+          } else {
+            rows = await fetchCandles(symbol.ticker, tf.id, { count: CANDLES_PER_REQUEST });
+            if (!isCurrent()) return;
+          }
           setLoadError('');
           if (type === 'init' && rows.length) {
             lastBarRef.current = rows[rows.length - 1];
           }
-          // Sample data has no real history limit; cap scrolling back to keep it light.
-          const provider = chartSymbol(symbol.ticker).provider;
           callback(rows, {
-            forward: hasMoreCandleHistory(rows, CANDLES_PER_REQUEST) && (provider === 'binance' || provider === 'relay'),
+            forward: hasMoreCandleHistory(rows, CANDLES_PER_REQUEST) && canPage,
             backward: false,
           });
         } catch (e) {
-          if (symbol.ticker !== live.current.symbolId) return;
+          if (!isCurrent()) return;
           setLoadError(e?.message || 'Could not load market data');
           callback([], false);
         }
-        if (type === 'init' && symbol.ticker === live.current.symbolId) {
+        if (type === 'init' && isCurrent()) {
           session.current.dataReady = true;
           tryApply();
         }
@@ -494,6 +512,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(el);
     return () => {
+      loadGenRef.current.next();
       liveFeedCleanupRef.current?.();
       liveFeedCleanupRef.current = null;
       liveBarSinkRef.current = null;
@@ -585,9 +604,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   }, []);
 
   // Theme.
+  const hideCandles = effectiveChartType(chartType, replay.phase) === 'footprint';
   useEffect(() => {
-    chartRef.current?.setStyles(chartStyles(tokens, isDark, { showLastPriceLine: showLastPriceLineRef.current, appearance, hideCandles: chartType === 'footprint' }));
-  }, [tokens, isDark, ready, appearance, chartType]);
+    chartRef.current?.setStyles(chartStyles(tokens, isDark, { showLastPriceLine: showLastPriceLineRef.current, appearance, hideCandles }));
+  }, [tokens, isDark, ready, appearance, hideCandles]);
 
   // Flush when the tab hides or closes; Delete removes the selected drawing; Esc cancels drawing.
   useEffect(() => {
@@ -712,14 +732,18 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const syncPositionLines = useCallback((lines = [], callbacks = null) => {
     const chart = chartRef.current;
     if (!chart) return;
-    if (callbacks) terminalCallbacksRef.current = callbacks;
+    const isBlocked = () => isReplayEngaged(replayRef.current.phase);
+    if (callbacks) terminalCallbacksRef.current = guardHandlers(callbacks, isBlocked);
+    const shown = isBlocked() ? [] : lines;
+    // A line removed mid-drag must not linger.
+    if (isBlocked()) activeDragIdRef.current = null;
     busy.current = true;
     try {
       const existing = chart.getOverlays({ groupId: TERMINAL_OVERLAY_GROUP });
       const existingById = new Map(existing.map((o) => [o.id, o]));
       const nextIds = new Set();
 
-      for (const line of lines) {
+      for (const line of shown) {
         const price = Number(line?.price);
         if (!Number.isFinite(price) || price <= 0) continue;
         const overlayId = `term_${line.id}`;
@@ -821,7 +845,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   const syncMarketBidAsk = useCallback((quote) => {
     const chart = chartRef.current;
     if (!chart) return;
-    const { bid, ask, digits = 2 } = quote || {};
+    const { bid, ask, digits = 2 } = (!isReplayEngaged(replayRef.current.phase) && quote) || {};
     const b = Number(bid);
     const a = Number(ask);
     const valid = Number.isFinite(b) && b > 0 && Number.isFinite(a) && a > 0;
@@ -962,7 +986,12 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
   );
 
   const publishReplay = useCallback((next) => {
+    const entering = isReplayEngaged(next.phase) && !isReplayEngaged(replayRef.current.phase);
     replayRef.current = next;
+    if (entering) {
+      syncPositionLines([]);
+      syncMarketBidAsk();
+    }
     const bar = next.bars[next.cursor];
     setReplay({
       phase: next.phase,
@@ -970,7 +999,10 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
       atEnd: next.cut && next.cursor >= next.bars.length - 1,
       barCount: next.bars.length,
     });
-  }, []);
+  }, [syncPositionLines, syncMarketBidAsk]);
+
+  /** Replay phase right now, ahead of the next render. */
+  const getReplayPhase = useCallback(() => replayRef.current.phase, []);
 
   const placeReplayHead = useCallback((chart, { force = false } = {}) => {
     if (!chart) return;
@@ -1077,31 +1109,22 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     return true;
   }, [placeReplayHead, prefetchReplaySubs, publishReplay]);
 
-  const ensureReplayHistory = useCallback(async (targetTs) => {
-    let bars = replayRef.current.bars.length ? replayRef.current.bars.slice() : (chartRef.current?.getDataList?.() || []).slice();
-    let hops = 0;
-    while (bars.length && bars[0].timestamp > targetTs && hops < 16) {
-      const older = await fetchCandles(live.current.symbolId, live.current.tfId, {
-        beforeTs: bars[0].timestamp,
-        count: CANDLES_PER_REQUEST,
-      });
-      if (!older.length) break;
-      const merged = mergeReplayBars(older, bars);
-      if (merged.length === bars.length) break;
-      bars = merged;
-      hops += 1;
-    }
-    return bars;
-  }, []);
-
+  /** Resolves false when there is nothing to replay; throws when the date can't be reached. */
   const startReplayAtTime = useCallback(async (timestamp) => {
     const chart = chartRef.current;
     const ts = Number(timestamp);
     if (!chart || !Number.isFinite(ts)) return false;
-    const bars = await ensureReplayHistory(ts);
-    const found = indexAtOrBefore(bars, ts);
-    const cursor = found < 0 ? 0 : found;
-    if (!bars.length) return false;
+    const generation = loadGenRef.current;
+    const token = generation.current();
+    const { symbolId: sym, tfId: tf } = live.current;
+    const start = await resolveReplayStart({
+      bars: replayRef.current.bars.length ? replayRef.current.bars : (chart.getDataList?.() || []),
+      targetTs: ts,
+      fetchOlder: (beforeTs) => fetchCandles(sym, tf, { beforeTs, count: CANDLES_PER_REQUEST, throwOnError: true }),
+      isCurrent: () => generation.isCurrent(token) && chartRef.current === chart,
+    });
+    if (!start) return false;
+    const { bars, cursor } = start;
     publishReplay({ phase: 'active', bars, cursor, cut: true });
     lastBarRef.current = bars[cursor];
     replayFollowRef.current = true;
@@ -1110,17 +1133,19 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     chart.resetData();
     placeReplayHead(chart, { force: true });
     return true;
-  }, [ensureReplayHistory, placeReplayHead, prefetchReplaySubs, publishReplay]);
+  }, [placeReplayHead, prefetchReplaySubs, publishReplay]);
 
   const loadReplayFuture = useCallback(async () => {
     const state = replayRef.current;
     if (state.phase !== 'active' || !state.bars.length) return state;
     const last = state.bars[state.bars.length - 1];
+    const token = loadGenRef.current.current();
     const more = await loadMoreReplayFutureBars({
       symbolId: live.current.symbolId,
       tfId: live.current.tfId,
       afterTs: last.timestamp,
     });
+    if (!loadGenRef.current.isCurrent(token)) return null;
     if (!more.bars.length) return replayRef.current;
     const bars = mergeReplayBars(replayRef.current.bars, more.bars);
     const next = { ...replayRef.current, bars };
@@ -1134,6 +1159,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     if (!chart || state.phase !== 'active') return false;
     if (state.cursor >= state.bars.length - 1) {
       state = await loadReplayFuture();
+      if (!state) return false;
     }
     const cursor = nextReplayCursor(state.bars, state.cursor, steps);
     if (cursor === state.cursor) {
@@ -1279,7 +1305,7 @@ export default function useKlineChart({ containerRef, symbolId, tfId, userId, to
     ready, loadError, status, feedStatus, relayQuote, limitHit, planNotice, maxDrawings: MAX_DRAWINGS_PER_USER, indicators, showVolume, chartType, activeTool, selected, magnet, locked, hidden, appearance, replay,
     startDrawing, cancelDrawing, removeAll, removeSelected, setMagnet, setLocked, setHidden,
     styleSelected, setSelectedNote, setChartType, setChartAppearance, toggleIndicator, toggleVolume, flush, syncPositionLines, syncMarketBidAsk, resetTerminalLinePrice, localToCandlePrice, pixelToCandlePrice, getVisiblePriceRange, pushLiveTick,
-    startReplaySelect, cancelReplaySelect, startReplayAtIndex, startReplayAtTime, stepChartReplay, tickChartReplay, exitChartReplay, pixelToReplayBar, armReplayFollow,
+    startReplaySelect, cancelReplaySelect, startReplayAtIndex, startReplayAtTime, stepChartReplay, tickChartReplay, exitChartReplay, pixelToReplayBar, armReplayFollow, getReplayPhase,
     getChart: () => chartRef.current,
   };
 }

@@ -195,6 +195,21 @@ describe('handleAuthRefresh', () => {
     expect(result.status).toBe(200);
     expect(fetchImpl.mock.calls[0][0]).toContain('grant_type=refresh_token');
   });
+
+  const refresh = (fetchImpl) => handleAuthRefresh(makeReq({ refresh_token: 'rt' }), { env: ENV, fetch: fetchImpl, rateLimit: allowRate });
+
+  it.each([400, 403, 429, 500, 503])('passes upstream %i through', async (status) => {
+    const result = await refresh(vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({ msg: 'nope' }) }));
+    expect(result.status).toBe(status);
+  });
+
+  it('reports an unreachable upstream as 502', async () => {
+    expect((await refresh(vi.fn().mockRejectedValue(new TypeError('fetch failed')))).status).toBe(502);
+  });
+
+  it('reports a 2xx without a token as 502', async () => {
+    expect((await refresh(vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }))).status).toBe(502);
+  });
 });
 
 describe('auth error messages', () => {

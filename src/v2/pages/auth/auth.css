@@ -58,8 +58,6 @@
 .au-divider::before,
 .au-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
-.au-welcome-back { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent); border-radius: var(--r-inner); background: color-mix(in oklab, var(--accent) 10%, transparent); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
-.au-welcome-back strong { color: var(--text); }
 .au-text-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .au-text-btn:hover { text-decoration: underline; }
 a.au-text-btn { text-decoration: none; }
@@ -81,3 +79,12 @@ a.au-text-btn { text-decoration: none; }
 
 /* Full white in dark: the lighter dark-theme gradient start is too close to 90% white. */
 [data-theme="dark"] .au-welcome__text { color: #fff; }
+
+.au-notice { padding: 10px 14px; border: 1px solid color-mix(in oklab, currentColor 35%, transparent); border-radius: var(--r-inner); background: color-mix(in oklab, currentColor 8%, transparent); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.au-notice--success { color: var(--good); }
+.au-notice--error { color: var(--bad); }
+.au-card--single { grid-template-columns: minmax(0, 1fr); width: min(440px, 100%); min-height: 0; }
+.au-card--single .au-brand-sm { display: block; }
+.au-card--single .au-form-wrap { padding: 32px; }
+.au-card--single .au-sub { overflow-wrap: anywhere; }
+@media (max-width: 767px) { .au-card--single .au-form-wrap { padding: 24px 16px; } }

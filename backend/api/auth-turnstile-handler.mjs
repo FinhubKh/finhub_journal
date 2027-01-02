@@ -212,18 +212,25 @@ export async function handleAuthRefresh(req, deps = {}) {
     return { status: 400, body: { error: 'refresh_token is required' } };
   }
 
-  const res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: anonKey,
-    },
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  });
-  const data = await res.json().catch(() => ({}));
+  // The client signs out only on a definite rejection (400/401/403), so upstream statuses pass
+  // through unchanged and anything inconclusive is a 502.
+  let res;
+  try {
+    res = await (deps.fetch || fetch)(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anonKey,
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+  } catch {
+    return { status: 502, body: { error: 'Auth service is unreachable' } };
+  }
+  const data = (await res.json().catch(() => ({}))) || {};
   if (!res.ok || !data.access_token) {
     return {
-      status: res.status >= 400 ? res.status : 401,
+      status: res.status >= 400 ? res.status : 502,
       body: { error: data.msg || data.error_description || 'Refresh failed' },
     };
   }

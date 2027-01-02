@@ -175,8 +175,11 @@ export function getCopyMirrorStatus() {
   return terminalRequest('/copy/status', { method: 'GET' });
 }
 
-export function syncCopyMirror() {
-  return terminalRequest('/copy/sync', { method: 'POST', body: {} });
+export function syncCopyMirror({ pausedRouteIds } = {}) {
+  return terminalRequest('/copy/sync', {
+    method: 'POST',
+    body: pausedRouteIds?.length ? { paused_route_ids: pausedRouteIds } : {},
+  });
 }
 
 export function lockTerminalSession(sessionToken) {

@@ -14,6 +14,20 @@ import { supabaseHeaders } from './trade-sync-shared.mjs';
 const LOGIN_FAILED_MSG = 'Login failed — check broker server, MetaTrader login, and investor password';
 const VERIFY_UNAVAILABLE_MSG = 'Could not verify right now — bridge busy or unreachable. Your login is saved; try Sync now shortly.';
 
+const VERIFY_UNCONFIRMED_MSG = 'Could not confirm your login with the broker. Check the server, login and investor password, or try Sync now shortly. Your login is saved.';
+
+// Older bridge builds send no error_code. Their generic "Login failed" and the pipe/MT4
+// "not connected" timeouts are ambiguous, so only explicit broker rejections count.
+const LEGACY_INVALID_LOGIN = /\b(invalid (account|password|credentials|login)|wrong password|incorrect password|terminal: authorization failed)\b/i;
+const LEGACY_TRANSIENT = /(bridge terminal error|sync server|could not verify|not connected|timed? ?out)/i;
+
+function isInvalidLogin(result) {
+  if (result.ok !== false) return false;
+  if (result.error_code) return result.error_code === 'invalid_credentials';
+  const message = typeof result.error === 'string' ? result.error : '';
+  return LEGACY_INVALID_LOGIN.test(message) && !LEGACY_TRANSIENT.test(message);
+}
+
 function bearerToken(req) {
   const header = req.headers.authorization || req.headers.Authorization || '';
   return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -205,8 +219,20 @@ export async function handleInvestorVerifyStatus(req, {
     return { status: 200, body: { status: 'ok' } };
   }
 
-  // The bridge gave us a definitive answer and it's a bad login — the saved
-  // credentials are actually wrong, so there's no reason to keep them.
+  if (!isInvalidLogin(result)) {
+    const message = typeof result.error === 'string' ? result.error : '';
+    const unconfirmed = result.error_code !== 'terminal_error' && /^login failed/i.test(message);
+    return {
+      status: 200,
+      body: {
+        status: 'failed',
+        error: unconfirmed ? VERIFY_UNCONFIRMED_MSG : VERIFY_UNAVAILABLE_MSG,
+        credentials_kept: true,
+      },
+    };
+  }
+
+  // The broker rejected the login, so there's no reason to keep the saved credentials.
   await deleteInvestorCredentials({
     supabaseUrl,
     serviceKey,
