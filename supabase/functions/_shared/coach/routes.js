@@ -355,6 +355,9 @@ export async function handleCoachRequest(req, deps) {
     }
 
     if (!trades.length) return { status: 400, body: { error: 'no_trades' } };
+    if (typeof pdeps.consumeQuota === 'function' && !(await pdeps.consumeQuota())) {
+      return { status: 429, body: { error: 'coach_daily_limit' } };
+    }
     const prompt = buildPlaybookPrompt({ audit, language: settings.language });
     const memoMaxTokens = tokenBudget(1000, settings.language);
     const memoSymbols = [...(audit.by_symbol || []).map((s) => s.name), ...symbolWords(prompt.user)];

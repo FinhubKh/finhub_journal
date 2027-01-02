@@ -612,6 +612,22 @@ describe('handleCoachRequest', () => {
       expect(postRes.body.memo.headline).toBe('Strong London gold edge');
     });
 
+    it('POST /playbook stops before the model call when the daily quota is spent', async () => {
+      const llm = vi.fn();
+      const d = deps({
+        makePlaybookDeps: () => ({
+          today: '2026-12-15',
+          loadTrades: async () => sampleTrades,
+          loadHighImpactEvents: async () => [],
+          consumeQuota: async () => false,
+          llm,
+        }),
+      });
+      const res = await handleCoachRequest(req('playbook', { body: { accountId: A1, range: '30d' }, headers: AUTH }), d);
+      expect(res).toEqual({ status: 429, body: { error: 'coach_daily_limit' } });
+      expect(llm).not.toHaveBeenCalled();
+    });
+
     it('POST /playbook returns 400 no_trades when window is empty', async () => {
       const d = deps({
         makePlaybookDeps: () => ({
