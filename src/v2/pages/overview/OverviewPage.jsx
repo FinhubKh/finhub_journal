@@ -4,6 +4,7 @@ import { useAppData } from '../../../context/AppDataContext';
 import { useTradeExtremes } from '../../../hooks/useTradeExtremes';
 import { viewPnlDenomination } from '../../../lib/accounts';
 import { computeOverviewMetrics } from '../../../lib/overviewMetrics';
+import { overviewEdgeLine } from '../../../lib/overviewHealth';
 import { OVERVIEW_TABS, overviewTabFromParam } from '../../../lib/overviewTabs';
 import { SIAC_ENABLED } from '../../../lib/siacView';
 import { V2_DASHBOARD } from '../../shell/nav';
@@ -64,6 +65,18 @@ export default function OverviewPage() {
 
   const hasActivity = m.trades > 0 || m.deposits > 0 || m.withdrawals > 0;
   const go = (path) => navigate(`${V2_DASHBOARD}${path}`);
+  const portfolioScope = !isAccountView;
+  const edgeLine = !dataLoading && hasActivity && m.trades > 0
+    ? overviewEdgeLine({
+      trades: m.trades,
+      wr: m.wr,
+      totalPnl: m.totalPnl,
+      avgWin: Number(stats?.avgWin) || 0,
+      avgLoss: Number(stats?.avgLoss) || 0,
+      expectancy: m.expectancy,
+      denomination,
+    })
+    : null;
 
   return (
     <>
@@ -71,6 +84,7 @@ export default function OverviewPage() {
         isAccountView={isAccountView}
         activeAccount={activeAccount}
         denomination={denomination}
+        edgeLine={edgeLine}
         tabs={<Seg label="Overview views" options={OVERVIEW_TABS} value={tab} onChange={selectTab} />}
       />
 
@@ -98,7 +112,7 @@ export default function OverviewPage() {
             )
           ) : (
             <>
-              <KpiRow m={m} denomination={denomination} />
+              <KpiRow m={m} denomination={denomination} portfolioScope={portfolioScope} />
               <div className="ov-row">
                 <EquityCard daily={daily} denomination={denomination} />
                 <WinRateCard
@@ -112,8 +126,8 @@ export default function OverviewPage() {
                 />
               </div>
               <div className="ov-row ov-row--3">
-                <RiskCard m={m} denomination={denomination} />
-                <HighlightsCard m={m} daily={daily} sessions={breakdown?.session} denomination={denomination} />
+                <RiskCard m={m} denomination={denomination} portfolioScope={portfolioScope} />
+                <HighlightsCard m={m} daily={daily} sessions={breakdown?.session} denomination={denomination} portfolioScope={portfolioScope} />
                 <BreakdownCard breakdown={breakdown} denomination={denomination} />
               </div>
               {isAccountView ? <CoachCard accountId={activeAccountId} /> : null}
