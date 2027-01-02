@@ -1,3 +1,5 @@
+import { sessionLabel } from './tradeLogView.js';
+
 const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function bestKey(totals) {
@@ -52,7 +54,7 @@ export function computeHighlights({ daily = [], sessions = [] } = {}) {
 
   return {
     bestDay: day != null ? DAYS_OF_WEEK[Number(day)] : '—',
-    bestSession: session ? session.charAt(0).toUpperCase() + session.slice(1) : '—',
+    bestSession: session ? sessionLabel(session) : '—',
     bestYear: year || '—',
     bestMonth,
   };

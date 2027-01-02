@@ -1,14 +1,16 @@
 import { fmtBalance, fmtPnlStrict } from '../../../lib/format';
 import { formatProfitFactor } from '../../../lib/overviewMetrics';
+import { portfolioRiskHint } from '../../../lib/overviewHealth';
 import Kpi from '../../ui/Kpi';
 
 const signTone = (n) => (n >= 0 ? 'good' : 'bad');
 
 /** `m` is the result of computeOverviewMetrics. */
-export default function KpiRow({ m, denomination }) {
+export default function KpiRow({ m, denomination, portfolioScope = false }) {
   const pfText = formatProfitFactor(m.pf);
+  const maxDdHint = m.maxDdPercent > 0 ? `${m.maxDdPercent}% of capital` : 'Peak-to-trough';
   return (
-    <div className="ov-kpis">
+    <div className={portfolioScope ? 'ov-kpis ov-kpis--portfolio' : 'ov-kpis'}>
       <Kpi
         label="Current balance"
         value={fmtBalance(m.currentBalance, denomination, { group: true })}
@@ -25,7 +27,7 @@ export default function KpiRow({ m, denomination }) {
       <Kpi
         label="Max drawdown"
         value={m.maxDd > 0 ? fmtBalance(m.maxDd, denomination, { group: true }) : '—'}
-        hint={m.maxDdPercent > 0 ? `${m.maxDdPercent}% of capital` : 'Peak-to-trough'}
+        hint={portfolioRiskHint(maxDdHint, portfolioScope)}
         tone={m.maxDd > 0 ? 'bad' : 'neutral'}
       />
       <Kpi

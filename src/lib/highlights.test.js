@@ -9,18 +9,24 @@ const DAILY = [
 ];
 const SESSIONS = [
   { name: 'london', pnl: 50 },
-  { name: 'new york', pnl: 80 },
-  { name: 'asia', pnl: -10 },
+  { name: 'ny', pnl: 80 },
+  { name: 'asian', pnl: -10 },
 ];
 
 describe('computeHighlights', () => {
   it('finds the most profitable weekday, session, year and month', () => {
     expect(computeHighlights({ daily: DAILY, sessions: SESSIONS })).toEqual({
       bestDay: 'Wednesday',
-      bestSession: 'New york',
+      bestSession: 'New York',
       bestYear: '2025',
       bestMonth: 'Dec 2025',
     });
+  });
+
+  it('labels ny as New York', () => {
+    expect(computeHighlights({
+      sessions: [{ name: 'london', pnl: 10 }, { name: 'ny', pnl: 40 }],
+    }).bestSession).toBe('New York');
   });
 
   it('sums several days that fall on the same weekday', () => {

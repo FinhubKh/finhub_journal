@@ -22,6 +22,13 @@
   font-size: var(--fs-md);
 }
 
+.ov-head__edge {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
 /* ── Grid rows ────────────────────────────────────────── */
 .ov-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .ov-kpis--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -365,3 +372,7 @@
 .ov-coach__focus { color: var(--muted); }
 .ov-coach__focus span { color: var(--faint); font-weight: 600; }
 .ov-coach__link { align-self: flex-end; color: var(--accent); font-weight: 600; }
+
+/* The Portfolio drawdown hint is longer, so let it wrap. */
+.ov-kpis--portfolio > :nth-child(3) .v2-kpi__hint { white-space: normal; }
+.ov-bd__flag { margin-top: 2px; color: var(--warn); font-size: var(--fs-xs); font-weight: 600; }
