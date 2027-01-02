@@ -12,9 +12,11 @@ export default function OverviewHeader({ isAccountView, activeAccount, denominat
   return (
     <header className="ov-head">
       <div className="ov-head__lead">
-        {logo?.logo ? <BrokerLogo key={logo.logo} broker={logo.name} server={logo.server} size={44} className="ov-head__logo" /> : null}
         <div className="ov-head__main">
-          <h2 className="ov-head__name">{isAccountView ? activeAccount.name : 'Portfolio'}</h2>
+          <div className="ov-head__title">
+            {logo?.logo ? <BrokerLogo key={logo.logo} broker={logo.name} server={logo.server} size={36} className="ov-head__logo" /> : null}
+            <h2 className="ov-head__name">{isAccountView ? activeAccount.name : 'Portfolio'}</h2>
+          </div>
           <p className="ov-head__sub">
             <span>
               {subtitle}

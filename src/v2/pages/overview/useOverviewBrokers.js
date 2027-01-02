@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { listInvestorCredentialsStatus } from '../../../api/investorSync';
-import { accountBroker, needsServerLookup, portfolioBrokers } from './overviewBrokers';
+import { needsServerLookup } from './overviewBrokers';
 
-/** Brokers for the accounts in view. Loads sync servers only when a saved broker is missing. */
-export default function useOverviewBrokers(accounts, activeAccount) {
+/** Sync servers by account id. Loaded only when a saved broker is missing. */
+export default function useBrokerServers(accounts) {
   const [servers, setServers] = useState({});
   const missing = (accounts || []).filter(needsServerLookup).map((a) => a.id).join(',');
 
@@ -20,9 +20,5 @@ export default function useOverviewBrokers(accounts, activeAccount) {
     return () => { alive = false; };
   }, [missing]);
 
-  return useMemo(() => {
-    if (!activeAccount) return portfolioBrokers(accounts, servers);
-    const one = accountBroker(activeAccount, servers[activeAccount.id]);
-    return one ? [one] : [];
-  }, [accounts, activeAccount, servers]);
+  return servers;
 }

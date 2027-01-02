@@ -22,7 +22,9 @@ import OverviewSkeleton from './OverviewSkeleton';
 import RiskCard from './RiskCard';
 import SiacSection from './SiacSection';
 import WinRateCard from './WinRateCard';
-import useOverviewBrokers from './useOverviewBrokers';
+import AccountCompareCard from './AccountCompareCard';
+import { accountBroker, portfolioBrokers } from './overviewBrokers';
+import useBrokerServers from './useOverviewBrokers';
 import './overview.css';
 
 const CalendarPage = lazy(() => import('../calendar/CalendarPage'));
@@ -41,6 +43,7 @@ export default function OverviewPage() {
     journalStats: stats,
     journalDaily: daily,
     journalBreakdown: breakdown,
+    journalAccounts,
     viewMode,
     activeAccountId,
     activeAccount,
@@ -52,7 +55,12 @@ export default function OverviewPage() {
   } = useAppData();
 
   const isAccountView = viewMode === 'account' && Boolean(activeAccount);
-  const brokers = useOverviewBrokers(tradingAccounts, isAccountView ? activeAccount : null);
+  const brokerServers = useBrokerServers(tradingAccounts);
+  const brokers = useMemo(() => {
+    if (!isAccountView) return portfolioBrokers(tradingAccounts, brokerServers);
+    const one = accountBroker(activeAccount, brokerServers[activeAccount.id]);
+    return one ? [one] : [];
+  }, [isAccountView, activeAccount, tradingAccounts, brokerServers]);
   const scopedAccountId = viewMode === 'account' && activeAccountId ? activeAccountId : null;
   const denomination = useMemo(() => viewPnlDenomination(viewMode, activeAccount), [viewMode, activeAccount]);
   const tradeExtremes = useTradeExtremes(scopedAccountId, tradingAccounts, tradesEpoch);
@@ -132,6 +140,17 @@ export default function OverviewPage() {
                 <HighlightsCard m={m} daily={daily} sessions={breakdown?.session} denomination={denomination} portfolioScope={portfolioScope} />
                 <BreakdownCard breakdown={breakdown} denomination={denomination} />
               </div>
+              {portfolioScope && !SIAC_ENABLED ? (
+                <AccountCompareCard
+                  journalAccounts={journalAccounts}
+                  tradingAccounts={tradingAccounts}
+                  servers={brokerServers}
+                  onSelectAccount={(id) => {
+                    setActiveAccountId(id);
+                    document.querySelector('.ov-head')?.scrollIntoView({ block: 'start' });
+                  }}
+                />
+              ) : null}
             </>
           )}
 
